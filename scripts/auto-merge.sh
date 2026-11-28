@@ -3,7 +3,7 @@
 #  auto-merge.sh
 #  Understudy
 #
-#  Created by Yousef Mohamed youseef.elserwey@gmail.com.
+#  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
 #  Copyright © 2026 Yousef Mohamed. MIT License.
 #
 
