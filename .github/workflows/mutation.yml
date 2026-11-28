@@ -75,13 +75,19 @@ jobs:
           # own Ubuntu archive, which apt checks against its signed index.
           apt-get update -q
           apt-get install -y -q --no-install-recommends python3
+          # Listing the mutants needs no build, so a change with none on its lines, such as one
+          # to comments only, stops here.
+          if [[ -z "$(scripts/mutate.py --list --changed-since "$BASE" "${files[@]}")" ]]; then
+            echo "No mutant on the lines this pull request changed." >>"$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           swift build --build-tests --quiet --force-resolved-versions
           touch mutants.tsv
           scripts/mutate.py --changed-since "$BASE" "${files[@]}"
 
       # Runs even when the step above failed or ran out of time, so a stopped run still shows the
       # mutants it finished. No mutants.tsv means the step above stopped before mutating, or found
-      # no Swift file to mutate and said so.
+      # no mutant to run and said so.
       - name: Write the summary
         if: always()
         shell: bash

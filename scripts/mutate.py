@@ -330,9 +330,10 @@ def changed_lines(commit):
     stops the run before git sees it, and git is told it is no option (--end-of-options)."""
     if not COMMIT_NAME.fullmatch(commit):
         sys.exit(f"error: --changed-since takes a commit name, not {commit!r}")
-    command = ["git", "-c", "core.quotePath=false", "diff", "-U0", "--find-renames", "--no-color",
-               "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", "--end-of-options", commit, "HEAD",
-               "--", "Sources"]
+    # No context and no joined hunks, so every line a hunk holds is one that changed.
+    command = ["git", "-c", "core.quotePath=false", "diff", "-U0", "--inter-hunk-context=0",
+               "--find-renames", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/",
+               "--end-of-options", commit, "HEAD", "--", "Sources"]
     diff = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
     if diff.returncode != 0:
         sys.exit(f"error: can't read the changes since {commit}:\n{diff.stderr}")
@@ -502,7 +503,7 @@ def main():
         if (*key, lines[index].strip()) in done:
             continue
         try:
-            path.write_text("\n".join(lines[:index] + [mutated] + lines[index + 1:]), encoding="utf-8")
+            path.write_text("\n".join([*lines[:index], mutated, *lines[index + 1:]]), encoding="utf-8")
             result = outcome(relative, timeout)
         finally:
             path.write_text(original, encoding="utf-8")
