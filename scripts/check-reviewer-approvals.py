@@ -23,18 +23,18 @@ so this script, run as the required "Reviewer approvals" check, is the one home 
 - The run summary says, for each reviewer, whether it approved, and if not, what it did last.
 
 It only reads the pull request and its reviews through the API, and runs no code from them.
-Python 3, nothing else.
+Python 3 and the GitHub CLI, both on the runner.
 
-Usage: check-reviewer-approvals.py               reads GITHUB_TOKEN, GITHUB_REPOSITORY and
+Usage: check-reviewer-approvals.py               reads GH_TOKEN, GITHUB_REPOSITORY and
                                                  PULL_REQUEST_NUMBER
        check-reviewer-approvals.py --self-check  runs its own cases and exits
 """
 
 import json
 import os
-import re
+import shutil
+import subprocess
 import sys
-import urllib.request
 
 # Each required reviewer's login, and the name the summary gives it.
 REQUIRED_REVIEWERS = {
@@ -43,7 +43,7 @@ REQUIRED_REVIEWERS = {
 }
 # The review states that set a reviewer's standing. COMMENTED and PENDING don't.
 DECIDING_STATES = {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}
-NEXT_LINK = re.compile(r'<([^>]+)>;\s*rel="next"')
+GH = shutil.which("gh") or "gh"
 
 
 def standing(reviews, login, head_commit):
@@ -80,37 +80,24 @@ def verdict(reviews, head_commit):
     return passed, lines
 
 
-class GitHub:
-    def __init__(self, token, repository):
-        self.token = token
-        api = os.environ.get("GITHUB_API_URL", "https://api.github.com")
-        self.base = f"{api}/repos/{repository}"
+def github_api(path, paginate=False):
+    """GET one API path with the runner's GitHub CLI, which reads the token from GH_TOKEN.
+    With paginate, every page's list is joined into one."""
+    arguments = [GH, "api", "--method", "GET", path]
+    if paginate:
+        arguments[2:2] = ["--paginate", "--slurp"]
+    # The arguments are this script's own: a fixed API path and a checked number.
+    output = subprocess.run(arguments, check=True, capture_output=True, text=True).stdout  # noqa: S603
+    pages = json.loads(output)
+    return [item for page in pages for item in page] if paginate else pages
 
-    def request(self, url):
-        if not url.startswith("https://"):
-            raise ValueError(f"Refusing a URL that isn't HTTPS: {url}")
-        # Checked above: only HTTPS, to GitHub's API or a Link header GitHub sent.
-        request = urllib.request.Request(url, headers={  # noqa: S310
-            "Authorization": f"Bearer {self.token}",
-            "Accept": "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2022-11-28",
-        })
-        with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
-            return json.loads(response.read()), response.headers.get("Link", "")
 
-    def head_commit(self, number):
-        pull_request = self.request(f"{self.base}/pulls/{number}")[0]
-        return pull_request["head"]["sha"]
+def head_commit(repository, number):
+    return github_api(f"repos/{repository}/pulls/{number}")["head"]["sha"]
 
-    def reviews(self, number):
-        items = []
-        url = f"{self.base}/pulls/{number}/reviews?per_page=100"
-        while url:
-            page, link = self.request(url)
-            items += page
-            next_link = NEXT_LINK.search(link)
-            url = next_link.group(1) if next_link else None
-        return items
+
+def pull_request_reviews(repository, number):
+    return github_api(f"repos/{repository}/pulls/{number}/reviews?per_page=100", paginate=True)
 
 
 def write_summary(text):
@@ -124,9 +111,9 @@ def run():
     number = os.environ["PULL_REQUEST_NUMBER"]
     if not number.isdigit():
         sys.exit(f"PULL_REQUEST_NUMBER isn't a number: {number!r}")
-    github = GitHub(os.environ["GITHUB_TOKEN"], os.environ["GITHUB_REPOSITORY"])
-    head_commit = github.head_commit(number)
-    passed, lines = verdict(github.reviews(number), head_commit)
+    repository = os.environ["GITHUB_REPOSITORY"]
+    reviews = pull_request_reviews(repository, number)
+    passed, lines = verdict(reviews, head_commit(repository, number))
     heading = ("Both review bots approved the head commit." if passed
                else "Waiting for both review bots to approve the head commit.")
     report = "\n".join([f"### Reviewer approvals: #{number}", "", heading, "", *lines])
