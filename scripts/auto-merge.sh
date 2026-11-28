@@ -99,13 +99,23 @@ merge_method_flag() {
         /^## / { in_section = ($0 ~ /^## Merge method[[:space:]]*$/); next }
         !in_section { next }
         {
-            text = $0
-            if (in_comment) {
-                if (!sub(/.*-->/, "", text)) { next }
-                in_comment = 0
+            # Walk the line from one comment delimiter to the next, keeping what is outside.
+            text = ""
+            rest = $0
+            while (rest != "") {
+                if (in_comment) {
+                    position = index(rest, "-->")
+                    if (!position) { break }
+                    rest = substr(rest, position + 3)
+                    in_comment = 0
+                } else {
+                    position = index(rest, "<!--")
+                    if (!position) { text = text rest; break }
+                    text = text substr(rest, 1, position - 1)
+                    rest = substr(rest, position + 4)
+                    in_comment = 1
+                }
             }
-            gsub(/<!--([^-]|-[^-]|--[^>])*-->/, "", text)
-            if (sub(/<!--.*/, "", text)) { in_comment = 1 }
             sub(/^[[:space:]]+/, "", text)
             if (text != "") { print text; exit }
         }
