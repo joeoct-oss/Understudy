@@ -34,8 +34,9 @@
 # never run.
 #
 # Usage: scripts/auto-merge.sh set     reads PULL_REQUEST_NUMBER and, for Dependabot,
-#                                      UPDATE_TYPE (empty when it couldn't be read); the rest
-#                                      it reads from the pull request as it is now
+#                                      UPDATE_TYPE (empty when it couldn't be read) and
+#                                      EVENT_HEAD_SHA (the head it was read for); the rest it
+#                                      reads from the pull request as it is now
 #        scripts/auto-merge.sh update
 # Environment: GITHUB_REPOSITORY (owner/name), GH_TOKEN, GITHUB_STEP_SUMMARY (optional)
 
@@ -118,6 +119,12 @@ set_auto_merge() {
     head_sha=$(jq -r '.head.sha' <<< "$state")
     if [[ "$(jq -r '.head.repo.full_name // ""' <<< "$state")" != "$repo" ]]; then
         note "#$number: left alone, its branch is not in this repo."
+        return 0
+    fi
+    if [[ "$AUTHOR" == "dependabot[bot]" && "$head_sha" != "${EVENT_HEAD_SHA:-}" ]]; then
+        # UPDATE_TYPE was read for the event's head. A newer head has its own run queued behind
+        # this one, which reads the update again, so this run leaves everything as it is.
+        note "#$number: left as it is, its head moved since this run started."
         return 0
     fi
     if wants_auto_merge; then

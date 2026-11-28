@@ -1,8 +1,8 @@
 # Lets pull requests into main merge on their own once every required check and review passes,
 # and keeps them up to date with main until then (Yousef, 2026-11-28).
 # scripts/auto-merge.sh is the one home for which pull requests merge on their own and how; this
-# file only starts it with the pull request's number and Dependabot's update type, and the script
-# reads the rest from the pull request as it is when it runs.
+# file only starts it with the pull request's number, Dependabot's update type and the head it was
+# read for, and the script reads the rest from the pull request as it is when it runs.
 # - A pull request from a branch of this repo, opened by a member or collaborator, that is ready
 #   for review gets GitHub auto-merge, with the merge method its description names. A draft or a "hold" label keeps it from merging; taking the label off lets it go.
 #   A Dependabot pull request gets it only for a patch or minor update; a major one waits for
@@ -79,6 +79,7 @@ jobs:
           GH_TOKEN: ${{ secrets.UNDERSTUDY_TEXT_PUBLISHER_TOKEN }}
           PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
           UPDATE_TYPE: ${{ steps.dependabot.outputs.update-type }}
+          EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: scripts/auto-merge.sh set
 
   update:
