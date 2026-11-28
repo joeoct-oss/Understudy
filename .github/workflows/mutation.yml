@@ -76,8 +76,10 @@ jobs:
           apt-get update -q
           apt-get install -y -q --no-install-recommends python3
           # Listing the mutants needs no build, so a change with none on its lines, such as one
-          # to comments only, stops here.
-          if [[ -z "$(scripts/mutate.py --list --changed-since "$BASE" "${files[@]}")" ]]; then
+          # to comments only, stops here. The listing is kept in a variable first, so a failed one
+          # fails the step (bash -e) instead of reading as no mutant.
+          listed="$(scripts/mutate.py --list --changed-since "$BASE" "${files[@]}")"
+          if [[ -z "$listed" ]]; then
             echo "No mutant on the lines this pull request changed." >>"$GITHUB_STEP_SUMMARY"
             exit 0
           fi
