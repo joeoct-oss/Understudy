@@ -21,6 +21,8 @@ so this script, run as the required "Reviewer approvals" check, is the one home 
   not from the event that started it. Main's ruleset also dismisses approvals on each push.
 - A person's approval never stands in for a bot's.
 - The run summary says, for each reviewer, whether it approved, and if not, what it did last.
+- Main's check runs the copy of this script on the pull request's base branch, so a pull
+  request can't change the rule that holds it.
 
 It only reads the pull request and its reviews through the API, and runs no code from them.
 Python 3 and the GitHub CLI, both on the runner.
@@ -121,7 +123,7 @@ def run():
     write_summary(report)
     if not passed:
         print("::error::Gitar and CodeRabbit must both approve the head commit. "
-              "This check runs again after each review.")
+              "This check runs again after each review.", file=sys.stderr)
         sys.exit(1)
 
 
@@ -176,11 +178,13 @@ def self_check():
         found, lines = verdict(reviews, HEAD)
         if found != expected:
             failures += 1
-            print(f"FAIL: {promise}: expected {expected}, got {found}", *lines, sep="\n  ")
+            print(f"FAIL: {promise}: expected {expected}, got {found}", *lines, sep="\n  ",
+                  file=sys.stderr)
     lines = verdict([review(RABBIT, "APPROVED", OLD)], HEAD)[1]
     if "not the head commit" not in lines[0] or "hasn't approved" not in lines[1]:
         failures += 1
-        print("FAIL: the summary says why each reviewer is missing", *lines, sep="\n  ")
+        print("FAIL: the summary says why each reviewer is missing", *lines, sep="\n  ",
+              file=sys.stderr)
     if failures:
         sys.exit(1)
     print(f"All {len(CASES) + 1} cases pass.")

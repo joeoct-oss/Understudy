@@ -1,9 +1,9 @@
 # How to review an Understudy pull request
 
-Gitar reviews beside CodeRabbit and gates the merge with it: a pull request merges only once both
-have approved its head commit (the required "Reviewer approvals" check), any finding of important
-severity or higher requests changes, and the "Gitar" check is required on `main`. Gitar never
-writes commits and never edits the pull request description. So rate a finding important only
+Gitar reviews beside CodeRabbit and gates the merge: its approval is one of the two that
+[`scripts/check-reviewer-approvals.py`](../../scripts/check-reviewer-approvals.py) requires, any
+finding of important severity or higher requests changes, and the "Gitar" check is required on
+`main`. Gitar never writes commits and never edits the pull request description. So rate a finding important only
 when it is a blocker or a should-fix item below. Every merge to `main` publishes a release, so a
 change reaches package users at once.
 

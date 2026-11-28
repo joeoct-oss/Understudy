@@ -3,13 +3,17 @@
 # count of two would take any two approvals; this required check names both bots instead.
 # scripts/check-reviewer-approvals.py holds the rules and checks itself first.
 # - Runs on each push to a pull request and after each review, so the check turns green with the
-#   second approval and red again when a review requests changes or is dismissed. A newer run
-#   for the same pull request cancels the one still going, and every run reads the reviews and
-#   the head commit from GitHub when it starts, so the last run has the last word.
+#   second approval and red again when a review requests changes or is dismissed. Every run reads
+#   the reviews and the head commit from GitHub when it starts. A newer run for the same head
+#   commit cancels the one still going, and runs for different head commits never cancel each
+#   other, so a late run for an older head can't cancel the current head's check.
+# - The decision is made by the script as it is on the base branch, never by the pull request's
+#   copy, so a pull request can't change the rule that holds it. The pull request's copy only
+#   runs its own cases, so a change to the script is still tested. A pull request that adds the
+#   script fails this check, since its base has no copy yet.
 # - Drafts run too: they fail until both bots have reviewed, which they do once it is ready.
-# Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkout
-# keeps no token and holds only the script, and the job may only read the pull request. It runs
-# no code from the pull request but the script.
+# Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkouts
+# keep no token and hold only the script, and the job may only read the pull request.
 name: Reviewer approvals
 
 on:
@@ -21,7 +25,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: reviewer-approvals-${{ github.event.pull_request.number }}
+  group: reviewer-approvals-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -33,15 +37,25 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out the base branch's script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
           persist-credentials: false
           sparse-checkout: scripts/check-reviewer-approvals.py
           sparse-checkout-cone-mode: false
-      - name: Check the script itself
-        run: python3 -I scripts/check-reviewer-approvals.py --self-check
-      - name: Check the approvals
+      - name: Check out the pull request's script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: proposed
+          persist-credentials: false
+          sparse-checkout: scripts/check-reviewer-approvals.py
+          sparse-checkout-cone-mode: false
+      - name: Check the pull request's script itself
+        run: python3 -I proposed/scripts/check-reviewer-approvals.py --self-check
+      - name: Check the approvals with the base branch's script
         env:
           GH_TOKEN: ${{ github.token }}
           PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
-        run: python3 -I scripts/check-reviewer-approvals.py
+        run: python3 -I base/scripts/check-reviewer-approvals.py
