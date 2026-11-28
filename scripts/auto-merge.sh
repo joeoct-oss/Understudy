@@ -88,13 +88,14 @@ wants_auto_merge() {
 # "## Merge method", leaving out the template's HTML comments.
 merge_method_flag() {
     local first_line
-    first_line=$(awk '
+    # Descriptions edited on github.com come back with CRLF line endings: drop the CRs first.
+    first_line=$(tr -d '\r' <<< "${BODY:-}" | awk '
         /^## / { in_section = ($0 ~ /^## Merge method[[:space:]]*$/); next }
         !in_section { next }
         /<!--/ { in_comment = 1 }
         in_comment { if (/-->/) { in_comment = 0 }; next }
-        NF { print; exit }
-    ' <<< "${BODY:-}")
+        /[^[:space:]]/ { print; exit }
+    ')
     if [[ "$(tr '[:upper:]' '[:lower:]' <<< "$first_line")" == "merge commit"* ]]; then
         echo "--merge"
     else
