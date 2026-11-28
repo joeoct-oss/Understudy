@@ -33,8 +33,9 @@
 # token would start no workflows, so main's push checks and the updated branch's checks would
 # never run.
 #
-# Usage: scripts/auto-merge.sh set     reads PULL_REQUEST_NUMBER, AUTHOR, DRAFT, HOLD,
-#                                      AUTO_MERGE_ON and, for Dependabot, UPDATE_TYPE
+# Usage: scripts/auto-merge.sh set     reads PULL_REQUEST_NUMBER and, for Dependabot,
+#                                      UPDATE_TYPE (empty when it couldn't be read); the rest
+#                                      it reads from the pull request as it is now
 #        scripts/auto-merge.sh update
 # Environment: GITHUB_REPOSITORY (owner/name), GH_TOKEN, GITHUB_STEP_SUMMARY (optional)
 
@@ -102,24 +103,37 @@ merge_method_flag() {
 
 set_auto_merge() {
     local number="${PULL_REQUEST_NUMBER:?PULL_REQUEST_NUMBER must be set}"
-    : "${AUTHOR:?AUTHOR must be set}" "${DRAFT:?DRAFT must be set}" "${HOLD:?HOLD must be set}"
-    : "${AUTO_MERGE_ON:?AUTO_MERGE_ON must be set}"
-    : "${AUTHOR_ASSOCIATION:?AUTHOR_ASSOCIATION must be set}"
     local url="https://github.com/$repo/pull/$number"
+    # The pull request as it is now, not as the event saw it: a run can wait behind an earlier
+    # one for the same pull request, and a "hold" label or a draft added meanwhile must win.
+    local state auto_merge_on head_sha
+    state=$(gh api "repos/$repo/pulls/$number")
+    AUTHOR=$(jq -r '.user.login' <<< "$state")
+    AUTHOR_ASSOCIATION=$(jq -r '.author_association' <<< "$state")
+    DRAFT=$(jq -r '.draft' <<< "$state")
+    HOLD=$(jq -r 'any(.labels[]; .name == "hold")' <<< "$state")
+    BODY=$(jq -r '.body // ""' <<< "$state")
+    auto_merge_on=$(jq -r '.auto_merge != null' <<< "$state")
+    head_sha=$(jq -r '.head.sha' <<< "$state")
+    if [[ "$(jq -r '.head.repo.full_name // ""' <<< "$state")" != "$repo" ]]; then
+        note "#$number: left alone, its branch is not in this repo."
+        return 0
+    fi
     if wants_auto_merge; then
         local method_flag
         method_flag=$(merge_method_flag)
-        if gh pr merge --auto "$method_flag" "$url"; then
+        if gh pr merge --auto "$method_flag" --match-head-commit "$head_sha" "$url"; then
             note "#$number: auto-merge on, $method_flag ($reason)."
         elif [[ "$(gh api "repos/$repo/pulls/$number" --jq '.mergeable_state')" == "clean" ]]; then
             # GitHub won't set auto-merge on a pull request that can already merge, as after a
-            # "hold" label comes off once the checks have passed. Merging it now is the same.
-            gh pr merge "$method_flag" "$url"
+            # "hold" label comes off once the checks have passed. Merging it now is the same,
+            # and only at the commit this run judged.
+            gh pr merge "$method_flag" --match-head-commit "$head_sha" "$url"
             note "#$number: merged with $method_flag, since it could already merge ($reason)."
         else
             return 1
         fi
-    elif [[ "$AUTO_MERGE_ON" == "true" ]]; then
+    elif [[ "$auto_merge_on" == "true" ]]; then
         gh pr merge --disable-auto "$url"
         note "#$number: auto-merge off ($reason)."
     else
@@ -135,7 +149,11 @@ update_behind_branches() {
         --jq '.[] | select(.auto_merge != null) | "\(.number) \(.head.sha)"')
     while read -r number head_sha; do
         [[ -n "$number" ]] || continue
-        behind_by=$(gh api "repos/$repo/compare/$base_sha...$head_sha" --jq '.behind_by')
+        if ! behind_by=$(gh api "repos/$repo/compare/$base_sha...$head_sha" --jq '.behind_by'); then
+            echo "::warning::#$number couldn't be compared with $base_branch."
+            note "#$number: couldn't be compared with $base_branch, see the log."
+            continue
+        fi
         if (( behind_by > 0 )); then
             if gh api --method PUT "repos/$repo/pulls/$number/update-branch" \
                 -f expected_head_sha="$head_sha" --silent; then

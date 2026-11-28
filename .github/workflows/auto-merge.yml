@@ -56,21 +56,18 @@ jobs:
 
       # Checks that Dependabot opened the pull request and signed its first commit, and reads
       # the highest semver change across the group from that commit's message.
+      # A failure here leaves the update type empty, which the next step reads as "couldn't be
+      # read", so auto-merge is turned off rather than the next step being skipped.
       - name: Read the Dependabot update
         id: dependabot
         if: github.event.pull_request.user.login == 'dependabot[bot]'
+        continue-on-error: true
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
 
       - name: Set auto-merge
         env:
           GH_TOKEN: ${{ secrets.UNDERSTUDY_TEXT_PUBLISHER_TOKEN }}
           PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
-          AUTHOR: ${{ github.event.pull_request.user.login }}
-          AUTHOR_ASSOCIATION: ${{ github.event.pull_request.author_association }}
-          BODY: ${{ github.event.pull_request.body }}
-          DRAFT: ${{ github.event.pull_request.draft }}
-          HOLD: ${{ contains(github.event.pull_request.labels.*.name, 'hold') }}
-          AUTO_MERGE_ON: ${{ github.event.pull_request.auto_merge != null }}
           UPDATE_TYPE: ${{ steps.dependabot.outputs.update-type }}
         run: scripts/auto-merge.sh set
 
