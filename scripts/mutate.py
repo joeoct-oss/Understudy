@@ -327,11 +327,12 @@ def selected(paths, part):
 def changed_lines(commit):
     """The lines of Sources/ changed since `commit`, as {path from the root: line numbers}. The
     commit is a commit name, such as a hash or origin/main: anything else, an option above all,
-    stops the run before git sees it."""
+    stops the run before git sees it, and git is told it is no option (--end-of-options)."""
     if not COMMIT_NAME.fullmatch(commit):
         sys.exit(f"error: --changed-since takes a commit name, not {commit!r}")
     command = ["git", "-c", "core.quotePath=false", "diff", "-U0", "--find-renames", "--no-color",
-               "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", commit, "HEAD", "--", "Sources"]
+               "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", "--end-of-options", commit, "HEAD",
+               "--", "Sources"]
     diff = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
     if diff.returncode != 0:
         sys.exit(f"error: can't read the changes since {commit}:\n{diff.stderr}")
