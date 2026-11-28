@@ -1,10 +1,14 @@
-# Mutation testing for the files a pull request changes in Sources/ (scripts/mutate.py): each
+# Mutation testing for the lines a pull request changes in Sources/ (scripts/mutate.py): each
 # mutant that no test notices is listed in the job summary, so the review sees which breaks the
 # tests would let through. It reports and never fails: a survivor can be an equivalent change, which
 # only a person can judge.
 # - Pull requests to main, called by the checks workflow (checks.yml) once SonarQube Cloud's quality
 #   gate passed. A pull request that changes no Swift file in Sources/ outside a DocC catalog
-#   (*.docc) stops before the build.
+#   (*.docc) stops before the build. Only the mutants on the lines it changed since its base commit
+#   run (`--changed-since`), not every line of the files it touched, and a test run that hangs is
+#   stopped after 3 times the clean test run's time, so the job takes minutes (Yousef, 2026-11-28).
+#   It stops after 60 minutes; the summary is written in a step of its own even then, from the
+#   results kept so far.
 # - A DocC catalog's code files are never mutated, as SwiftPM doesn't build them.
 # - A manual run mutates all of Sources/, which takes about 11 hours in one job, past the 6 hour
 #   job limit: it runs as parallel jobs instead, one per group of `scripts/mutate.py --shard`
@@ -30,7 +34,7 @@ jobs:
     name: Mutation testing (Swift 6.4)
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 300
+    timeout-minutes: 60
     permissions:
       contents: read
     container:
@@ -49,17 +53,21 @@ jobs:
           path: .build
           key: swift-6.4.3-${{ hashFiles('Package.swift', 'Package.resolved') }}
 
-      # Bash, which the container's default `sh` isn't, for the arrays.
-      - name: Mutate the changed sources
+      # Bash, which the container's default `sh` isn't, for the arrays. The step's own limit, 15
+      # minutes under the job's, leaves the checkout, the cache and the summary step time to run.
+      - name: Mutate the changed lines
+        id: mutate
         shell: bash
+        timeout-minutes: 45
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           files=()
-          while IFS= read -r file; do
+          # NUL-separated, so a path that holds a quote or a space comes through as it is.
+          while IFS= read -r -d '' file; do
             [[ -f "$file" ]] && files+=("$file")
-          done < <(git diff --name-only "$BASE" HEAD -- 'Sources/*.swift' ':(exclude)Sources/*.docc/*')
+          done < <(git diff -z --name-only "$BASE" HEAD -- 'Sources/*.swift' ':(exclude)Sources/*.docc/*')
           if [[ ${#files[@]} -eq 0 ]]; then
             echo "No Swift file in Sources/ changed." >>"$GITHUB_STEP_SUMMARY"
             exit 0
@@ -68,17 +76,54 @@ jobs:
           # own Ubuntu archive, which apt checks against its signed index.
           apt-get update -q
           apt-get install -y -q --no-install-recommends python3
+          # Listing the mutants needs no build, so a change with none on its lines, such as one
+          # to comments only, stops here. The listing is kept in a variable first, so a failed one
+          # fails the step (bash -e) instead of reading as no mutant.
+          listed="$(scripts/mutate.py --list --changed-since "$BASE" "${files[@]}")"
+          if [[ -z "$listed" ]]; then
+            echo "No mutant on the lines this pull request changed." >>"$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           swift build --build-tests --quiet --force-resolved-versions
           touch mutants.tsv
-          scripts/mutate.py "${files[@]}"
+          scripts/mutate.py --changed-since "$BASE" "${files[@]}"
+
+      # Runs even when the step above failed or ran out of time, so a stopped run still shows the
+      # mutants it finished. No mutants.tsv means the step above stopped before mutating, or found
+      # no mutant to run and said so.
+      - name: Write the summary
+        if: always()
+        shell: bash
+        env:
+          MUTATE_OUTCOME: ${{ steps.mutate.outcome }}
+        run: |
+          if [[ ! -f mutants.tsv ]]; then
+            if [[ "$MUTATE_OUTCOME" != success ]]; then
+              echo "Mutation testing stopped before any mutant ran." >>"$GITHUB_STEP_SUMMARY"
+            fi
+            exit 0
+          fi
           {
-            echo "## Mutation testing"
+            if [[ "$MUTATE_OUTCOME" == success ]]; then
+              echo "## Mutation testing"
+            else
+              echo "## Mutation testing, incomplete"
+              echo
+              echo "The run failed or ran out of time. Every mutant it finished is below, whatever its result."
+            fi
+            # A finished run lists only the survivors; a stopped one lists every result it has.
+            shown=survived
+            [[ "$MUTATE_OUTCOME" == success ]] || shown=all
             echo
-            echo "| File | Line | Change | Result |"
-            echo "| --- | --- | --- | --- |"
-            awk -F '\t' '$4 == "survived" { gsub(/\|/, "\\|", $3); printf "| %s | %s | %s | %s |\n", $1, $2, $3, $4 }' mutants.tsv
-            echo
-            awk -F '\t' '{ count[$4]++ } END { for (r in count) printf "%s: %d  \n", r, count[r] }' mutants.tsv
+            if [[ -s mutants.tsv ]]; then
+              echo "| File | Line | Change | Result |"
+              echo "| --- | --- | --- | --- |"
+              awk -F '\t' -v shown="$shown" '$4 == "survived" || shown == "all" { gsub(/\|/, "\\|", $3); printf "| %s | %s | %s | %s |\n", $1, $2, $3, $4 }' mutants.tsv
+              echo
+              awk -F '\t' '{ count[$4]++ } END { for (result in count) printf "%s: %d  \n", result, count[result] }' mutants.tsv
+            else
+              echo "No mutant ran on the changed lines."
+            fi
           } >>"$GITHUB_STEP_SUMMARY"
 
   # The manual run, in three jobs: the list of groups, one job per group, and the summary.

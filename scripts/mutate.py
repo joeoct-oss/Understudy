@@ -17,34 +17,56 @@ alone): `==` and `!=` swapped, `<` and `<=` or `>` and `>=` swapped, `&&` and `|
 package is built with the tests, and every test must pass before the first change; a mutant that
 doesn't build counts as neither killed nor survived. The tests of the feature the file belongs to
 run first; a mutant they miss runs against every test before it is recorded as survived, so a
-survivor is one the whole suite misses. A run longer than the time limit counts as killed, since a
-test that hangs noticed the change.
+survivor is one the whole suite misses. A test run longer than the time limit counts as killed,
+since a test that hangs noticed the change. The limit is 3 times what the clean run of every test
+took, and at least 60 seconds, so a hang costs minutes, not ten; `--timeout` sets it instead. A
+build may take 600 seconds, as one whose time runs out is killed too.
 
 Results go to mutants.tsv at the package's root, which git ignores, one line per mutant, as they
 come; a run reads it first and skips every mutant already in it whose line is unchanged, so a long
 run can stop and go on later. Only files under Sources/ are mutated, and only when git has every
 change to them.
 
+With `--changed-since <commit>`, only the mutants on lines changed since that commit are run: the
+lines `git diff -U0` adds or rewrites, a moved file's unchanged lines left out. Pull requests use
+it with their base commit, so they test what they changed, not every line of the files they
+touched. A line that was only deleted leaves nothing behind to mutate.
+
 With `--shard K/N`, only the K-th of N groups of the files is mutated. The groups hold about the
 same number of mutants each, and are the same on every machine, so N jobs can run the N groups in
 parallel and their mutants.tsv files together hold every mutant once.
 
-Usage: scripts/mutate.py [--list] [--timeout <seconds>] [--shard <k>/<n>]
-                         [<file or folder under Sources/>...]
+Usage: scripts/mutate.py [--list] [--timeout <seconds>] [--changed-since <commit>]
+                         [--shard <k>/<n>] [<file or folder under Sources/>...]
+       scripts/mutate.py --self-check   runs its own cases and exits
 """
 
 import argparse
+import codecs
 import ctypes
+import math
 import os
 import re
 import shutil
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 PR_SET_CHILD_SUBREAPER = 36
 ROOT = Path(__file__).resolve().parent.parent
+BUILD = ["swift", "build", "--build-tests", "--quiet"]
+BUILD_TIMEOUT = 600
+TEST_TIMEOUT_FACTOR = 3
+MINIMUM_TEST_TIMEOUT = 60
+# A `git diff -U0` hunk header: each side's first line and how many lines it holds (1 if left out).
+HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+# A commit name --changed-since takes: a hash, a branch or a tag, with ~, ^ or @{...} after it,
+# and never one that starts with "-", which git would read as an option.
+COMMIT_NAME = re.compile(r"[\w.][\w./~^@{}-]*")
+# A full commit hash, as git prints it: SHA-1 or SHA-256.
+COMMIT_HASH = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
 INLINE_COMMENT = re.compile(r"/\*.*?\*/")
 SWAPS = [
@@ -109,7 +131,7 @@ def balanced(code):
 
 def mutants(path):
     """Every mutant of one file, as (line index, column, description, mutated line)."""
-    lines = path.read_text().split("\n")
+    lines = path.read_text(encoding="utf-8").split("\n")
     for index, code in code_lines("\n".join(lines)):
         original = lines[index]
         for pattern, replacement in SWAPS:
@@ -249,8 +271,9 @@ def signal_if_running(pid, number):
 
 
 def outcome(relative, timeout):
-    """What the tests made of the mutant now on disk: killed, survived or not built."""
-    built = run(["swift", "build", "--build-tests", "--quiet"], timeout)
+    """What the tests made of the mutant now on disk: killed, survived or not built. `timeout` is
+    the limit for each test run."""
+    built = run(BUILD, BUILD_TIMEOUT)
     if built != "pass":
         return "killed" if built == "timeout" else "not built"
     feature = next(tests for prefix, tests in FEATURE_TESTS if relative.startswith(prefix))
@@ -304,49 +327,230 @@ def selected(paths, part):
     return files if part is None else shard(files, part)
 
 
-def main():
-    adopt_orphans()
+def git_program():
+    """git by its full path where the PATH finds it, so no file in the working folder can stand in."""
+    return shutil.which("git") or "git"
+
+
+def changed_lines(commit):
+    """The lines of Sources/ changed since `commit`, as {path from the root: line numbers}."""
+    base = commit_hash(commit)
+    # No context and no joined hunks, so every line a hunk holds is one that changed.
+    command = [git_program(), "-c", "core.quotePath=false", "diff", "-U0", "--inter-hunk-context=0",
+               "--find-renames", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/",
+               "--end-of-options", base, "HEAD", "--", "Sources"]
+    diff = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)  # noqa: S603
+    if diff.returncode != 0:
+        sys.exit(f"error: can't read the changes since {commit}:\n{diff.stderr}")
+    return parse_changed_lines(diff.stdout)
+
+
+def commit_hash(commit):
+    """The full hash of a commit name, such as a hash or origin/main. git reads the name on its
+    standard input, never as an argument, so no name can pass for an option, and only the hash it
+    answers, rebuilt from its digits, reaches the diff. A name that isn't a commit stops the run."""
+    if not COMMIT_NAME.fullmatch(commit):
+        sys.exit(f"error: --changed-since takes a commit name, not {commit!r}")
+    # Fixed arguments only: the name travels on standard input, which git reads as data.
+    lookup = subprocess.run([git_program(), "cat-file", "--batch-check=%(objectname)"],  # noqa: S603
+                            cwd=ROOT, input=f"{commit}^{{commit}}\n", capture_output=True, text=True,
+                            check=False)
+    answer = lookup.stdout.strip()
+    if lookup.returncode != 0 or not COMMIT_HASH.fullmatch(answer):
+        sys.exit(f"error: --changed-since takes a commit, and {commit!r} is none")
+    return format(int(answer, 16), f"0{len(answer)}x")
+
+
+def parse_changed_lines(diff):
+    """The lines that a `git diff -U0` adds or rewrites, by file, numbered as in the new file. A
+    deleted file has none. Inside a hunk every line is content, even one that looks like a file
+    header, since the hunk's header says how many lines it holds."""
+    changed, current, remaining = {}, None, 0
+    for line in diff.splitlines():
+        if remaining > 0:
+            remaining -= 1 if line.startswith(("+", "-")) else 0
+        elif line.startswith("+++ "):
+            current = diff_target(line[len("+++ "):])
+        elif current is not None and (hunk := HUNK.match(line)):
+            first, new_count = int(hunk.group(3)), int(hunk.group(4) or "1")
+            remaining = int(hunk.group(2) or "1") + new_count
+            changed.setdefault(current, set()).update(range(first, first + new_count))
+    return changed
+
+
+def diff_target(header):
+    """The new file's path from a diff's "+++" header, or None for a deleted file (/dev/null). git
+    ends the header with a tab when the path holds a space, and quotes a path that holds a quote,
+    a backslash or a control character, with C escapes inside."""
+    header = header.removesuffix("\t")
+    if header.startswith('"') and header.endswith('"'):
+        header = codecs.escape_decode(header[1:-1].encode("utf-8"))[0].decode("utf-8")
+    return header[len("b/"):] if header.startswith("b/") else None
+
+
+def test_timeout(clean_seconds):
+    """The limit for each test run of a mutant, from how long the clean run of every test took."""
+    return max(MINIMUM_TEST_TIMEOUT, math.ceil(TEST_TIMEOUT_FACTOR * clean_seconds))
+
+
+def planned(options):
+    """Every mutant to run, as (path, its path from the root, line index, column, change, mutated
+    line): those of the selected files, on changed lines only with `--changed-since`."""
+    lines = changed_lines(options.changed_since) if options.changed_since else None
+    plan = []
+    for path in selected(options.paths, options.shard):
+        relative = path.relative_to(ROOT).as_posix()
+        wanted = None if lines is None else lines.get(relative, set())
+        plan += [(path, relative, *mutant) for mutant in mutants(path)
+                 if wanted is None or mutant[0] + 1 in wanted]
+    return plan
+
+
+def clean_run(timeout):
+    """Builds the package and runs every test as it is, and returns the time limit for each test
+    run of a mutant: `timeout` when it is set, else 3 times what the tests took. A test that
+    already fails would count every mutant as killed, so a failure stops the run."""
+    built = run(BUILD, BUILD_TIMEOUT) == "pass"
+    started = time.monotonic()
+    if not built or run(["swift", "test", "--skip-build"], timeout or BUILD_TIMEOUT) != "pass":
+        sys.exit("error: the package doesn't build or a test fails before any change; fix that first")
+    limit = timeout or test_timeout(time.monotonic() - started)
+    print(f"Each test run of a mutant may take {limit} s.", flush=True)
+    return limit
+
+
+SELF_CHECK_DIFF = """\
+diff --git a/Sources/Understudy/Spy.swift b/Sources/Understudy/Spy.swift
+--- a/Sources/Understudy/Spy.swift
++++ b/Sources/Understudy/Spy.swift
+@@ -3 +3 @@ struct Spy {
+-    let count = 1
++    let count = 2
+@@ -10,0 +11,2 @@ struct Spy {
++++ a line whose text starts like a file header
++--- and one like the old side's header
+@@ -20,2 +22,0 @@ struct Spy {
+-    removed()
+-    removed()
+diff --git a/Sources/Understudy/Gone.swift b/Sources/Understudy/Gone.swift
+--- a/Sources/Understudy/Gone.swift
++++ /dev/null
+@@ -1,2 +0,0 @@
+-struct Gone {}
+-
+diff --git a/Sources/Understudy/Old.swift b/Sources/Understudy/Moved.swift
+similarity index 90%
+rename from Sources/Understudy/Old.swift
+rename to Sources/Understudy/Moved.swift
+--- a/Sources/Understudy/Old.swift
++++ b/Sources/Understudy/Moved.swift
+@@ -7,2 +7,3 @@ struct Moved {
+-    first()
+-    second()
++    first()
++    second()
++    third()
+diff --git a/Sources/Understudy/Spy Copy.swift b/Sources/Understudy/Spy Copy.swift
+--- a/Sources/Understudy/Spy Copy.swift	
++++ b/Sources/Understudy/Spy Copy.swift	
+@@ -4 +4 @@
+-    old()
++    new()
+diff --git "a/Sources/Understudy/Quote\\"d.swift" "b/Sources/Understudy/Quote\\"d.swift"
+--- "a/Sources/Understudy/Quote\\"d.swift"
++++ "b/Sources/Understudy/Quote\\"d.swift"
+@@ -5 +5 @@
+-    old()
++    new()
+"""
+SELF_CHECK_LINES = {
+    "Sources/Understudy/Spy.swift": {3, 11, 12},
+    "Sources/Understudy/Moved.swift": {7, 8, 9},
+    "Sources/Understudy/Spy Copy.swift": {4},
+    'Sources/Understudy/Quote"d.swift': {5},
+}
+SELF_CHECK_COMMIT_NAMES = [
+    ("0123abc", True), ("origin/main", True), ("ci/117-mutate-changed-lines~2", True),
+    ("HEAD@{1}", True), ("--output=/tmp/file", False), ("-p", False), ("main..HEAD x", False),
+]
+SELF_CHECK_TIMEOUTS = [(0.5, 60), (19.9, 60), (20.1, 61), (45, 135)]
+
+
+def self_check():
+    """Runs the script's own cases for reading a diff and for the time limit."""
+    failures = []
+    found = parse_changed_lines(SELF_CHECK_DIFF)
+    if found != SELF_CHECK_LINES:
+        failures.append(f"changed lines: got {found}, want {SELF_CHECK_LINES}")
+    for name, want in SELF_CHECK_COMMIT_NAMES:
+        if bool(COMMIT_NAME.fullmatch(name)) != want:
+            failures.append(f"commit name {name!r}: want {'taken' if want else 'refused'}")
+    for clean_seconds, want in SELF_CHECK_TIMEOUTS:
+        if test_timeout(clean_seconds) != want:
+            got = test_timeout(clean_seconds)
+            failures.append(f"time limit after a {clean_seconds} s clean run: got {got}, want {want}")
+    for failure in failures:
+        print(f"error: {failure}", file=sys.stderr)
+    if failures:
+        print(f"mutate.py: {len(failures)} case(s) failed.", file=sys.stderr)
+    else:
+        print("mutate.py: every case passed.")
+    return 1 if failures else 0
+
+
+def options_parsed():
     parser = argparse.ArgumentParser(description="Mutation testing for Understudy.")
     parser.add_argument("paths", nargs="*", help="files or folders under the package, Sources/ by default")
     parser.add_argument("--list", action="store_true", help="list the mutants without running them")
-    parser.add_argument("--timeout", type=int, default=600, help="seconds a build or a test run may take")
+    parser.add_argument("--timeout", type=int,
+                        help="seconds each test run may take, 3 times the clean run's by default")
+    parser.add_argument("--changed-since", metavar="COMMIT", help="mutate only lines changed since COMMIT")
     parser.add_argument("--shard", metavar="K/N", help="mutate only the K-th of N groups of about equal size")
-    options = parser.parse_args()
+    parser.add_argument("--self-check", action="store_true", help="run the script's own cases and exit")
+    return parser.parse_args()
+
+
+def main():
+    options = options_parsed()
+    if options.self_check:
+        return self_check()
+    adopt_orphans()
     out = ROOT / "mutants.tsv"
     # A file changed before the run would be taken as the original, and an earlier run stopped
     # abruptly may have left a mutant behind: start only from what git has.
-    status = ["git", "status", "--porcelain", "--ignored", "--untracked-files=all", "--", "Sources"]
-    changed = subprocess.run(status, cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    status = [git_program(), "status", "--porcelain", "--ignored", "--untracked-files=all", "--", "Sources"]
+    changed = subprocess.run(status, cwd=ROOT, capture_output=True, text=True, check=True).stdout  # noqa: S603
     if changed and not options.list:
         sys.exit(f"error: Sources/ has changes git doesn't have; commit or restore them first:\n{changed}")
-    # A test that already fails would count every mutant as killed, so the run starts only when the
-    # package builds and every test passes as it is.
-    build = ["swift", "build", "--build-tests", "--quiet"]
-    if not options.list and (run(build, options.timeout) != "pass"
-                             or run(["swift", "test", "--skip-build"], options.timeout) != "pass"):
-        sys.exit("error: the package doesn't build or a test fails before any change; fix that first")
+    plan = planned(options)
+    if options.list:
+        for mutant in plan:
+            relative, index, column, change = mutant[1:5]
+            print("\t".join([relative, str(index + 1), f"{column}:{change}"]))
+        return 0
+    if not plan:
+        print("No mutant to run: the selected lines hold nothing to change.")
+        return 0
+    timeout = clean_run(options.timeout)
     # Each result keeps the line it mutated, so a result whose line has changed since is run again.
-    rows = [line.split("\t", 4) for line in out.read_text().splitlines()] if out.exists() else []
+    rows = [line.split("\t", 4) for line in out.read_text(encoding="utf-8").splitlines()] if out.exists() else []
     done = {(*row[:3], row[4]) for row in rows if len(row) == 5}
-    for path in selected(options.paths, options.shard):
-        relative = path.relative_to(ROOT).as_posix()
-        original = path.read_text()
+    originals = {}
+    for path, relative, index, column, change, mutated in plan:
+        original = originals.setdefault(path, path.read_text(encoding="utf-8"))
         lines = original.split("\n")
-        for index, column, change, mutated in mutants(path):
-            key = (relative, str(index + 1), f"{column}:{change}")
-            if options.list:
-                print("\t".join(key))
-                continue
-            if (*key, lines[index].strip()) in done:
-                continue
-            try:
-                path.write_text("\n".join(lines[:index] + [mutated] + lines[index + 1:]))
-                result = outcome(relative, options.timeout)
-            finally:
-                path.write_text(original)
-            with out.open("a") as file:
-                file.write("\t".join([*key, result, lines[index].strip()]) + "\n")
-            print("\t".join([*key, result]), flush=True)
+        key = (relative, str(index + 1), f"{column}:{change}")
+        if (*key, lines[index].strip()) in done:
+            continue
+        try:
+            path.write_text("\n".join([*lines[:index], mutated, *lines[index + 1:]]), encoding="utf-8")
+            result = outcome(relative, timeout)
+        finally:
+            path.write_text(original, encoding="utf-8")
+        with out.open("a", encoding="utf-8") as file:
+            file.write("\t".join([*key, result, lines[index].strip()]) + "\n")
+        print("\t".join([*key, result]), flush=True)
+    return 0
 
 
 if __name__ == "__main__":
