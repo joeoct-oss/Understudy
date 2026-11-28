@@ -56,8 +56,6 @@ from pathlib import Path
 
 PR_SET_CHILD_SUBREAPER = 36
 ROOT = Path(__file__).resolve().parent.parent
-# git by its full path where the PATH finds it, so no file in the working folder can stand in.
-GIT = shutil.which("git") or "git"
 BUILD = ["swift", "build", "--build-tests", "--quiet"]
 BUILD_TIMEOUT = 600
 TEST_TIMEOUT_FACTOR = 3
@@ -329,14 +327,19 @@ def selected(paths, part):
     return files if part is None else shard(files, part)
 
 
+def git_program():
+    """git by its full path where the PATH finds it, so no file in the working folder can stand in."""
+    return shutil.which("git") or "git"
+
+
 def changed_lines(commit):
     """The lines of Sources/ changed since `commit`, as {path from the root: line numbers}."""
     base = commit_hash(commit)
     # No context and no joined hunks, so every line a hunk holds is one that changed.
-    command = [GIT, "-c", "core.quotePath=false", "diff", "-U0", "--inter-hunk-context=0",
+    command = [git_program(), "-c", "core.quotePath=false", "diff", "-U0", "--inter-hunk-context=0",
                "--find-renames", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/",
                "--end-of-options", base, "HEAD", "--", "Sources"]
-    diff = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+    diff = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)  # noqa: S603
     if diff.returncode != 0:
         sys.exit(f"error: can't read the changes since {commit}:\n{diff.stderr}")
     return parse_changed_lines(diff.stdout)
@@ -348,8 +351,10 @@ def commit_hash(commit):
     answers, rebuilt from its digits, reaches the diff. A name that isn't a commit stops the run."""
     if not COMMIT_NAME.fullmatch(commit):
         sys.exit(f"error: --changed-since takes a commit name, not {commit!r}")
-    lookup = subprocess.run([GIT, "cat-file", "--batch-check=%(objectname)"], cwd=ROOT,
-                            input=f"{commit}^{{commit}}\n", capture_output=True, text=True)
+    # Fixed arguments only: the name travels on standard input, which git reads as data.
+    lookup = subprocess.run([git_program(), "cat-file", "--batch-check=%(objectname)"],  # noqa: S603
+                            cwd=ROOT, input=f"{commit}^{{commit}}\n", capture_output=True, text=True,
+                            check=False)
     answer = lookup.stdout.strip()
     if lookup.returncode != 0 or not COMMIT_HASH.fullmatch(answer):
         sys.exit(f"error: --changed-since takes a commit, and {commit!r} is none")
@@ -513,8 +518,8 @@ def main():
     out = ROOT / "mutants.tsv"
     # A file changed before the run would be taken as the original, and an earlier run stopped
     # abruptly may have left a mutant behind: start only from what git has.
-    status = [GIT, "status", "--porcelain", "--ignored", "--untracked-files=all", "--", "Sources"]
-    changed = subprocess.run(status, cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    status = [git_program(), "status", "--porcelain", "--ignored", "--untracked-files=all", "--", "Sources"]
+    changed = subprocess.run(status, cwd=ROOT, capture_output=True, text=True, check=True).stdout  # noqa: S603
     if changed and not options.list:
         sys.exit(f"error: Sources/ has changes git doesn't have; commit or restore them first:\n{changed}")
     plan = planned(options)
