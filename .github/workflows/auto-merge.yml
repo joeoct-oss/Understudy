@@ -26,7 +26,16 @@ on:
   # zizmor: ignore[dangerous-triggers] nothing from the pull request is checked out or run
   pull_request_target:
     branches: [main]
-    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft, labeled, unlabeled]
+    # edited: the description's Merge method may have changed.
+    types:
+      - opened
+      - reopened
+      - edited
+      - synchronize
+      - ready_for_review
+      - converted_to_draft
+      - labeled
+      - unlabeled
   push:
     branches: [main]
   workflow_dispatch:

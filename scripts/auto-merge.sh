@@ -106,7 +106,7 @@ set_auto_merge() {
     local url="https://github.com/$repo/pull/$number"
     # The pull request as it is now, not as the event saw it: a run can wait behind an earlier
     # one for the same pull request, and a "hold" label or a draft added meanwhile must win.
-    local state auto_merge_on head_sha
+    local state auto_merge_on auto_merge_method head_sha
     state=$(gh api "repos/$repo/pulls/$number")
     AUTHOR=$(jq -r '.user.login' <<< "$state")
     AUTHOR_ASSOCIATION=$(jq -r '.author_association' <<< "$state")
@@ -114,6 +114,7 @@ set_auto_merge() {
     HOLD=$(jq -r 'any(.labels[]; .name == "hold")' <<< "$state")
     BODY=$(jq -r '.body // ""' <<< "$state")
     auto_merge_on=$(jq -r '.auto_merge != null' <<< "$state")
+    auto_merge_method=$(jq -r '.auto_merge.merge_method // ""' <<< "$state")
     head_sha=$(jq -r '.head.sha' <<< "$state")
     if [[ "$(jq -r '.head.repo.full_name // ""' <<< "$state")" != "$repo" ]]; then
         note "#$number: left alone, its branch is not in this repo."
@@ -122,6 +123,10 @@ set_auto_merge() {
     if wants_auto_merge; then
         local method_flag
         method_flag=$(merge_method_flag)
+        if [[ "$auto_merge_on" == "true" && "--$auto_merge_method" != "$method_flag" ]]; then
+            # The description now names another method: replace the request, not keep the old one.
+            gh pr merge --disable-auto "$url"
+        fi
         if gh pr merge --auto "$method_flag" --match-head-commit "$head_sha" "$url"; then
             note "#$number: auto-merge on, $method_flag ($reason)."
         elif [[ "$(gh api "repos/$repo/pulls/$number" --jq '.mergeable_state')" == "clean" ]]; then
