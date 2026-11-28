@@ -1,0 +1,92 @@
+# Lets pull requests into main merge on their own once every required check and review passes,
+# and keeps them up to date with main until then (Yousef, 2026-11-28).
+# scripts/auto-merge.sh is the one home for which pull requests merge on their own and how; this
+# file only starts it and hands it what GitHub knows about the pull request.
+# - A pull request from a branch of this repo, opened by a member or collaborator, that is ready
+#   for review gets GitHub auto-merge (squash). A draft or a "hold" label keeps it from merging; taking the label off lets it go.
+#   A Dependabot pull request gets it only for a patch or minor update; a major one waits for
+#   Yousef. Pull requests from forks and outsiders are left alone.
+# - Whenever main moves, every pull request set to auto-merge that is behind main is brought up
+#   to date with it, so it merges once its checks pass again.
+# - It runs on pull_request_target, so the file and script come from main, never from the pull
+#   request, and nothing from the pull request is checked out or run. That is also what lets a
+#   Dependabot pull request read the secret: on pull_request it would get neither the secret
+#   nor a token that can write.
+# - UNDERSTUDY_TEXT_PUBLISHER_TOKEN, Yousef's own token (see publish-github-text.yml), sets
+#   auto-merge and updates the branches. A merge or a push made with the workflow's own token
+#   would start no workflows, so main's push checks and the updated branch's checks would never
+#   run.
+# - Needs "Allow auto-merge" on in the repo settings.
+# Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkout
+# keeps no token, and the job's own token can only read; the secret does the writing.
+name: Auto-merge
+
+on:
+  # zizmor: ignore[dangerous-triggers] nothing from the pull request is checked out or run
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft, labeled, unlabeled]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: auto-merge-${{ github.event.pull_request.number || 'main' }}
+  cancel-in-progress: false
+
+jobs:
+  set:
+    name: Set auto-merge
+    if: >-
+      github.event_name == 'pull_request_target'
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      # Checks that Dependabot opened the pull request and signed its first commit, and reads
+      # the highest semver change across the group from that commit's message.
+      - name: Read the Dependabot update
+        id: dependabot
+        if: github.event.pull_request.user.login == 'dependabot[bot]'
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+
+      - name: Set auto-merge
+        env:
+          GH_TOKEN: ${{ secrets.UNDERSTUDY_TEXT_PUBLISHER_TOKEN }}
+          PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          AUTHOR_ASSOCIATION: ${{ github.event.pull_request.author_association }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          HOLD: ${{ contains(github.event.pull_request.labels.*.name, 'hold') }}
+          AUTO_MERGE_ON: ${{ github.event.pull_request.auto_merge != null }}
+          UPDATE_TYPE: ${{ steps.dependabot.outputs.update-type }}
+        run: scripts/auto-merge.sh set
+
+  update:
+    name: Keep auto-merge pull requests up to date
+    if: github.event_name != 'pull_request_target' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Bring them up to date with main
+        env:
+          GH_TOKEN: ${{ secrets.UNDERSTUDY_TEXT_PUBLISHER_TOKEN }}
+        run: scripts/auto-merge.sh update
