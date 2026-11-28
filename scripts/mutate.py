@@ -61,6 +61,9 @@ TEST_TIMEOUT_FACTOR = 3
 MINIMUM_TEST_TIMEOUT = 60
 # A `git diff -U0` hunk header: each side's first line and how many lines it holds (1 if left out).
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+# A commit name --changed-since takes: a hash, a branch or a tag, with ~, ^ or @{...} after it,
+# and never one that starts with "-", which git would read as an option.
+COMMIT_NAME = re.compile(r"[\w.][\w./~^@{}-]*")
 STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
 INLINE_COMMENT = re.compile(r"/\*.*?\*/")
 SWAPS = [
@@ -125,7 +128,7 @@ def balanced(code):
 
 def mutants(path):
     """Every mutant of one file, as (line index, column, description, mutated line)."""
-    lines = path.read_text().split("\n")
+    lines = path.read_text(encoding="utf-8").split("\n")
     for index, code in code_lines("\n".join(lines)):
         original = lines[index]
         for pattern, replacement in SWAPS:
@@ -322,7 +325,11 @@ def selected(paths, part):
 
 
 def changed_lines(commit):
-    """The lines of Sources/ changed since `commit`, as {path from the root: line numbers}."""
+    """The lines of Sources/ changed since `commit`, as {path from the root: line numbers}. The
+    commit is a commit name, such as a hash or origin/main: anything else, an option above all,
+    stops the run before git sees it."""
+    if not COMMIT_NAME.fullmatch(commit):
+        sys.exit(f"error: --changed-since takes a commit name, not {commit!r}")
     command = ["git", "-c", "core.quotePath=false", "diff", "-U0", "--find-renames", "--no-color",
                "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", commit, "HEAD", "--", "Sources"]
     diff = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
@@ -338,19 +345,19 @@ def parse_changed_lines(diff):
     changed, current, remaining = {}, None, 0
     for line in diff.splitlines():
         if remaining > 0:
-            if line.startswith(("+", "-")):
-                remaining -= 1
-            continue
-        if line.startswith("+++ "):
-            target = line[len("+++ "):]
-            current = target[len("b/"):] if target.startswith("b/") else None
-            continue
-        hunk = HUNK.match(line)
-        if hunk and current is not None:
+            remaining -= 1 if line.startswith(("+", "-")) else 0
+        elif line.startswith("+++ "):
+            current = diff_target(line[len("+++ "):])
+        elif current is not None and (hunk := HUNK.match(line)):
             first, new_count = int(hunk.group(3)), int(hunk.group(4) or "1")
             remaining = int(hunk.group(2) or "1") + new_count
             changed.setdefault(current, set()).update(range(first, first + new_count))
     return changed
+
+
+def diff_target(header):
+    """The new file's path from a diff's "+++" header, or None for a deleted file (/dev/null)."""
+    return header[len("b/"):] if header.startswith("b/") else None
 
 
 def test_timeout(clean_seconds):
@@ -420,6 +427,10 @@ SELF_CHECK_LINES = {
     "Sources/Understudy/Spy.swift": {3, 11, 12},
     "Sources/Understudy/Moved.swift": {7, 8, 9},
 }
+SELF_CHECK_COMMIT_NAMES = [
+    ("0123abc", True), ("origin/main", True), ("ci/117-mutate-changed-lines~2", True),
+    ("HEAD@{1}", True), ("--output=/tmp/file", False), ("-p", False), ("main..HEAD x", False),
+]
 SELF_CHECK_TIMEOUTS = [(0.5, 60), (19.9, 60), (20.1, 61), (45, 135)]
 
 
@@ -429,13 +440,19 @@ def self_check():
     found = parse_changed_lines(SELF_CHECK_DIFF)
     if found != SELF_CHECK_LINES:
         failures.append(f"changed lines: got {found}, want {SELF_CHECK_LINES}")
+    for name, want in SELF_CHECK_COMMIT_NAMES:
+        if bool(COMMIT_NAME.fullmatch(name)) != want:
+            failures.append(f"commit name {name!r}: want {'taken' if want else 'refused'}")
     for clean_seconds, want in SELF_CHECK_TIMEOUTS:
         if test_timeout(clean_seconds) != want:
             got = test_timeout(clean_seconds)
             failures.append(f"time limit after a {clean_seconds} s clean run: got {got}, want {want}")
     for failure in failures:
-        print(f"error: {failure}")
-    print(f"mutate.py: {len(failures)} case(s) failed." if failures else "mutate.py: every case passed.")
+        print(f"error: {failure}", file=sys.stderr)
+    if failures:
+        print(f"mutate.py: {len(failures)} case(s) failed.", file=sys.stderr)
+    else:
+        print("mutate.py: every case passed.")
     return 1 if failures else 0
 
 
@@ -474,21 +491,21 @@ def main():
         return 0
     timeout = clean_run(options.timeout)
     # Each result keeps the line it mutated, so a result whose line has changed since is run again.
-    rows = [line.split("\t", 4) for line in out.read_text().splitlines()] if out.exists() else []
+    rows = [line.split("\t", 4) for line in out.read_text(encoding="utf-8").splitlines()] if out.exists() else []
     done = {(*row[:3], row[4]) for row in rows if len(row) == 5}
     originals = {}
     for path, relative, index, column, change, mutated in plan:
-        original = originals.setdefault(path, path.read_text())
+        original = originals.setdefault(path, path.read_text(encoding="utf-8"))
         lines = original.split("\n")
         key = (relative, str(index + 1), f"{column}:{change}")
         if (*key, lines[index].strip()) in done:
             continue
         try:
-            path.write_text("\n".join(lines[:index] + [mutated] + lines[index + 1:]))
+            path.write_text("\n".join(lines[:index] + [mutated] + lines[index + 1:]), encoding="utf-8")
             result = outcome(relative, timeout)
         finally:
-            path.write_text(original)
-        with out.open("a") as file:
+            path.write_text(original, encoding="utf-8")
+        with out.open("a", encoding="utf-8") as file:
             file.write("\t".join([*key, result, lines[index].strip()]) + "\n")
         print("\t".join([*key, result]), flush=True)
     return 0
