@@ -13,8 +13,9 @@
 #
 # "set" turns GitHub auto-merge on or off for one pull request:
 # - On for a pull request from a branch of this repo, opened by a member or collaborator, that is
-#   ready for review and has no "hold" label. Outsiders never get it: the workflow doesn't run
-#   this for a fork, and an author with any other association is left for Yousef.
+#   ready for review and has no "hold" label. Outsiders' pull requests are left exactly as they
+#   are, auto-merge included: the workflow doesn't run this for a fork, and an author with any
+#   other association is left for Yousef.
 # - A Dependabot pull request gets it only for a patch or minor update, as fetch-metadata reads
 #   it. A major update, or one it couldn't read, waits for Yousef.
 # - Off when none of that holds and it was on, so a draft, a "hold" label or a new major update
@@ -24,7 +25,8 @@
 #   have no such section). No commit message is passed, so GitHub builds its own default.
 # Then it runs "update".
 #
-# "update" brings every open pull request into main that is set to auto-merge, and is behind
+# "update" brings every open pull request into main that is set to auto-merge, is one "set"
+# manages (a branch of this repo, by Dependabot, a member or a collaborator), and is behind
 # main, up to date with it (the "Protect main" ruleset merges only up-to-date branches). GitHub
 # makes the merge commit, so it is Verified, and its checks run again on the latest main. One that
 # can't be updated, most often for a merge conflict, gets a warning and the rest still go.
@@ -52,6 +54,16 @@ note() {
     echo "- $1" >> "$summary_file"
 }
 
+# Whether this script manages the pull request at all: Dependabot's, or one by a member or
+# collaborator. Anyone else's is left exactly as it is, auto-merge included.
+is_managed() {
+    [[ "$AUTHOR" == "dependabot[bot]" ]] && return 0
+    case "$AUTHOR_ASSOCIATION" in
+        OWNER | MEMBER | COLLABORATOR) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
 wants_auto_merge() {
     if [[ "$DRAFT" == "true" ]]; then
         reason="it is a draft"
@@ -74,27 +86,29 @@ wants_auto_merge() {
                 return 1 ;;
         esac
     fi
-    case "$AUTHOR_ASSOCIATION" in
-        OWNER | MEMBER | COLLABORATOR) ;;
-        *)
-            reason="its author isn't a member or collaborator of this repo"
-            return 1 ;;
-    esac
     reason="ready for review"
     return 0
 }
 
 # Prints the gh flag for the merge method the description names: the first line of text under
-# "## Merge method", leaving out the template's HTML comments.
+# "## Merge method", leaving out the template's HTML comments but keeping any text beside one.
 merge_method_flag() {
     local first_line
     # Descriptions edited on github.com come back with CRLF line endings: drop the CRs first.
     first_line=$(tr -d '\r' <<< "${BODY:-}" | awk '
         /^## / { in_section = ($0 ~ /^## Merge method[[:space:]]*$/); next }
         !in_section { next }
-        /<!--/ { in_comment = 1 }
-        in_comment { if (/-->/) { in_comment = 0 }; next }
-        /[^[:space:]]/ { print; exit }
+        {
+            text = $0
+            if (in_comment) {
+                if (!sub(/.*-->/, "", text)) { next }
+                in_comment = 0
+            }
+            gsub(/<!--([^-]|-[^-]|--[^>])*-->/, "", text)
+            if (sub(/<!--.*/, "", text)) { in_comment = 1 }
+            sub(/^[[:space:]]+/, "", text)
+            if (text != "") { print text; exit }
+        }
     ')
     if [[ "$(tr '[:upper:]' '[:lower:]' <<< "$first_line")" == "merge commit"* ]]; then
         echo "--merge"
@@ -120,6 +134,10 @@ set_auto_merge() {
     head_sha=$(jq -r '.head.sha' <<< "$state")
     if [[ "$(jq -r '.head.repo.full_name // ""' <<< "$state")" != "$repo" ]]; then
         note "#$number: left alone, its branch is not in this repo."
+        return 0
+    fi
+    if ! is_managed; then
+        note "#$number: left alone, its author isn't a member or collaborator of this repo."
         return 0
     fi
     if wants_auto_merge; then
@@ -161,7 +179,11 @@ update_behind_branches() {
     base_sha=$(gh api "repos/$repo/branches/$base_branch" --jq '.commit.sha')
     pull_requests=$(gh api --paginate \
         "repos/$repo/pulls?state=open&base=$base_branch&per_page=100" \
-        --jq '.[] | select(.auto_merge != null) | "\(.number) \(.head.sha)"')
+        --jq '.[]
+            | select(.auto_merge != null and .head.repo.full_name == "'"$repo"'")
+            | select(.user.login == "dependabot[bot]"
+                or (.author_association | IN("OWNER", "MEMBER", "COLLABORATOR")))
+            | "\(.number) \(.head.sha)"')
     while read -r number head_sha; do
         [[ -n "$number" ]] || continue
         if ! behind_by=$(gh api "repos/$repo/compare/$base_sha...$head_sha" --jq '.behind_by'); then
