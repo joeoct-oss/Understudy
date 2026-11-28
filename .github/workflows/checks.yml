@@ -123,6 +123,13 @@ jobs:
           python3 -I scripts/check-doc-examples.py --self-check
           python3 -I scripts/check-doc-examples.py
 
+      # scripts/mutate.py's own cases, for how it reads a diff's changed lines and sets the time
+      # limit of a test run. They need no Swift, so they run here and not in the mutation job,
+      # which only runs when Sources/ changed.
+      - name: Mutation script cases
+        if: ${{ !cancelled() }}
+        run: python3 -I scripts/mutate.py --self-check
+
       # Waypoint's CODE_STYLE.md, checked by swift-format and SwiftLint (scripts/lint.sh), as in
       # the cloud while working. swift-format runs in the Swift image the Linux checks pin, whose
       # `swift format` is the version scripts/lint-tools.sh expects. SwiftLint runs on the runner
