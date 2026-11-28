@@ -65,6 +65,8 @@ HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 # A commit name --changed-since takes: a hash, a branch or a tag, with ~, ^ or @{...} after it,
 # and never one that starts with "-", which git would read as an option.
 COMMIT_NAME = re.compile(r"[\w.][\w./~^@{}-]*")
+# A full commit hash, as git prints it: SHA-1 or SHA-256.
+COMMIT_HASH = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
 INLINE_COMMENT = re.compile(r"/\*.*?\*/")
 SWAPS = [
@@ -326,19 +328,30 @@ def selected(paths, part):
 
 
 def changed_lines(commit):
-    """The lines of Sources/ changed since `commit`, as {path from the root: line numbers}. The
-    commit is a commit name, such as a hash or origin/main: anything else, an option above all,
-    stops the run before git sees it, and git is told it is no option (--end-of-options)."""
-    if not COMMIT_NAME.fullmatch(commit):
-        sys.exit(f"error: --changed-since takes a commit name, not {commit!r}")
+    """The lines of Sources/ changed since `commit`, as {path from the root: line numbers}."""
+    base = commit_hash(commit)
     # No context and no joined hunks, so every line a hunk holds is one that changed.
     command = ["git", "-c", "core.quotePath=false", "diff", "-U0", "--inter-hunk-context=0",
                "--find-renames", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/",
-               "--end-of-options", commit, "HEAD", "--", "Sources"]
+               "--end-of-options", base, "HEAD", "--", "Sources"]
     diff = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
     if diff.returncode != 0:
         sys.exit(f"error: can't read the changes since {commit}:\n{diff.stderr}")
     return parse_changed_lines(diff.stdout)
+
+
+def commit_hash(commit):
+    """The full hash of a commit name, such as a hash or origin/main. git reads the name on its
+    standard input, never as an argument, so no name can pass for an option, and only the hash it
+    answers, rebuilt from its digits, reaches the diff. A name that isn't a commit stops the run."""
+    if not COMMIT_NAME.fullmatch(commit):
+        sys.exit(f"error: --changed-since takes a commit name, not {commit!r}")
+    lookup = subprocess.run(["git", "cat-file", "--batch-check=%(objectname)"], cwd=ROOT,
+                            input=f"{commit}^{{commit}}\n", capture_output=True, text=True)
+    answer = lookup.stdout.strip()
+    if lookup.returncode != 0 or not COMMIT_HASH.fullmatch(answer):
+        sys.exit(f"error: --changed-since takes a commit, and {commit!r} is none")
+    return format(int(answer, 16), f"0{len(answer)}x")
 
 
 def parse_changed_lines(diff):
