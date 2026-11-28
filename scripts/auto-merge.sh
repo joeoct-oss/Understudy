@@ -121,13 +121,13 @@ set_auto_merge() {
         note "#$number: left alone, its branch is not in this repo."
         return 0
     fi
-    if [[ "$AUTHOR" == "dependabot[bot]" && "$head_sha" != "${EVENT_HEAD_SHA:-}" ]]; then
-        # UPDATE_TYPE was read for the event's head. A newer head has its own run queued behind
-        # this one, which reads the update again, so this run leaves everything as it is.
-        note "#$number: left as it is, its head moved since this run started."
-        return 0
-    fi
     if wants_auto_merge; then
+        if [[ "$AUTHOR" == "dependabot[bot]" && "$head_sha" != "${EVENT_HEAD_SHA:-}" ]]; then
+            # UPDATE_TYPE was read for the event's head. A newer head has its own run queued
+            # behind this one, which reads the update again, so this run turns nothing on.
+            note "#$number: left as it is, its head moved since this run started."
+            return 0
+        fi
         local method_flag
         method_flag=$(merge_method_flag)
         if [[ "$auto_merge_on" == "true" && "--$auto_merge_method" != "$method_flag" ]]; then
@@ -136,10 +136,12 @@ set_auto_merge() {
         fi
         if gh pr merge --auto "$method_flag" --match-head-commit "$head_sha" "$url"; then
             note "#$number: auto-merge on, $method_flag ($reason)."
-        elif [[ "$(gh api "repos/$repo/pulls/$number" --jq '.mergeable_state')" == "clean" ]]; then
+        elif [[ "$(gh api "repos/$repo/pulls/$number" \
+            --jq '.mergeable_state == "clean" and .draft == false
+                  and (any(.labels[]; .name == "hold") | not)')" == "true" ]]; then
             # GitHub won't set auto-merge on a pull request that can already merge, as after a
             # "hold" label comes off once the checks have passed. Merging it now is the same,
-            # and only at the commit this run judged.
+            # and only at the commit this run judged, if it is still not a draft or on hold.
             gh pr merge "$method_flag" --match-head-commit "$head_sha" "$url"
             note "#$number: merged with $method_flag, since it could already merge ($reason)."
         else
