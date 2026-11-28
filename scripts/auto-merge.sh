@@ -26,8 +26,9 @@
 # Then it runs "update".
 #
 # "update" brings every open pull request into main that is set to auto-merge, is one "set"
-# manages (a branch of this repo, by Dependabot, a member or a collaborator), and is behind
-# main, up to date with it (the "Protect main" ruleset merges only up-to-date branches). GitHub
+# manages (a branch of this repo, by Dependabot, a member or a collaborator), is not a draft
+# or on hold (in case turning auto-merge off for it failed), and is behind main, up to date
+# with it (the "Protect main" ruleset merges only up-to-date branches). GitHub
 # makes the merge commit, so it is Verified, and its checks run again on the latest main. One that
 # can't be updated, most often for a merge conflict, gets a warning and the rest still go.
 #
@@ -193,6 +194,7 @@ update_behind_branches() {
             | select(.auto_merge != null and .head.repo.full_name == "'"$repo"'")
             | select(.user.login == "dependabot[bot]"
                 or (.author_association | IN("OWNER", "MEMBER", "COLLABORATOR")))
+            | select(.draft == false and (any(.labels[]; .name == "hold") | not))
             | "\(.number) \(.head.sha)"')
     while read -r number head_sha; do
         [[ -n "$number" ]] || continue
