@@ -11,7 +11,7 @@
 # (Yousef, 2026-11-28). The Auto-merge workflow runs it; this file is the one home for which
 # pull requests merge on their own and how they stay up to date.
 #
-# "set" turns GitHub auto-merge (squash) on or off for one pull request:
+# "set" turns GitHub auto-merge on or off for one pull request:
 # - On for a pull request from a branch of this repo, opened by a member or collaborator, that is
 #   ready for review and has no "hold" label. Outsiders never get it: the workflow doesn't run
 #   this for a fork, and an author with any other association is left for Yousef.
@@ -19,7 +19,9 @@
 #   it. A major update, or one it couldn't read, waits for Yousef.
 # - Off when none of that holds and it was on, so a draft, a "hold" label or a new major update
 #   stops a merge that was set up earlier.
-# - The squash message is GitHub's own default, built from the pull request: none is passed.
+# - It merges the way the description's "Merge method" section asks: a merge commit when its
+#   first line of text starts with "Merge commit", a squash otherwise (Dependabot's pull requests
+#   have no such section). No commit message is passed, so GitHub builds its own default.
 # Then it runs "update".
 #
 # "update" brings every open pull request into main that is set to auto-merge, and is behind
@@ -80,6 +82,24 @@ wants_auto_merge() {
     return 0
 }
 
+# Prints the gh flag for the merge method the description names: the first line of text under
+# "## Merge method", leaving out the template's HTML comments.
+merge_method_flag() {
+    local first_line
+    first_line=$(awk '
+        /^## / { in_section = ($0 ~ /^## Merge method[[:space:]]*$/); next }
+        !in_section { next }
+        /<!--/ { in_comment = 1 }
+        in_comment { if (/-->/) { in_comment = 0 }; next }
+        NF { print; exit }
+    ' <<< "${BODY:-}")
+    if [[ "$(tr '[:upper:]' '[:lower:]' <<< "$first_line")" == "merge commit"* ]]; then
+        echo "--merge"
+    else
+        echo "--squash"
+    fi
+}
+
 set_auto_merge() {
     local number="${PULL_REQUEST_NUMBER:?PULL_REQUEST_NUMBER must be set}"
     : "${AUTHOR:?AUTHOR must be set}" "${DRAFT:?DRAFT must be set}" "${HOLD:?HOLD must be set}"
@@ -87,13 +107,15 @@ set_auto_merge() {
     : "${AUTHOR_ASSOCIATION:?AUTHOR_ASSOCIATION must be set}"
     local url="https://github.com/$repo/pull/$number"
     if wants_auto_merge; then
-        if gh pr merge --auto --squash "$url"; then
-            note "#$number: auto-merge on ($reason)."
+        local method_flag
+        method_flag=$(merge_method_flag)
+        if gh pr merge --auto "$method_flag" "$url"; then
+            note "#$number: auto-merge on, $method_flag ($reason)."
         elif [[ "$(gh api "repos/$repo/pulls/$number" --jq '.mergeable_state')" == "clean" ]]; then
             # GitHub won't set auto-merge on a pull request that can already merge, as after a
             # "hold" label comes off once the checks have passed. Merging it now is the same.
-            gh pr merge --squash "$url"
-            note "#$number: merged, since it could already merge ($reason)."
+            gh pr merge "$method_flag" "$url"
+            note "#$number: merged with $method_flag, since it could already merge ($reason)."
         else
             return 1
         fi

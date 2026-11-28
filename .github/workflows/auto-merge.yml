@@ -3,7 +3,7 @@
 # scripts/auto-merge.sh is the one home for which pull requests merge on their own and how; this
 # file only starts it and hands it what GitHub knows about the pull request.
 # - A pull request from a branch of this repo, opened by a member or collaborator, that is ready
-#   for review gets GitHub auto-merge (squash). A draft or a "hold" label keeps it from merging; taking the label off lets it go.
+#   for review gets GitHub auto-merge, with the merge method its description names. A draft or a "hold" label keeps it from merging; taking the label off lets it go.
 #   A Dependabot pull request gets it only for a patch or minor update; a major one waits for
 #   Yousef. Pull requests from forks and outsiders are left alone.
 # - Whenever main moves, every pull request set to auto-merge that is behind main is brought up
@@ -67,6 +67,7 @@ jobs:
           PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
           AUTHOR_ASSOCIATION: ${{ github.event.pull_request.author_association }}
+          BODY: ${{ github.event.pull_request.body }}
           DRAFT: ${{ github.event.pull_request.draft }}
           HOLD: ${{ contains(github.event.pull_request.labels.*.name, 'hold') }}
           AUTO_MERGE_ON: ${{ github.event.pull_request.auto_merge != null }}
