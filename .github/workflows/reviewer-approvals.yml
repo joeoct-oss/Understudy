@@ -1,0 +1,47 @@
+# Fails a pull request until both Gitar and CodeRabbit approve its head commit (Yousef,
+# 2026-11-28). Main's ruleset asks for one approving review but can't name the reviewer, so a
+# count of two would take any two approvals; this required check names both bots instead.
+# scripts/check-reviewer-approvals.py holds the rules and checks itself first.
+# - Runs on each push to a pull request and after each review, so the check turns green with the
+#   second approval and red again when a review requests changes or is dismissed. A newer run
+#   for the same pull request cancels the one still going, and every run reads the reviews and
+#   the head commit from GitHub when it starts, so the last run has the last word.
+# - Drafts run too: they fail until both bots have reviewed, which they do once it is ready.
+# Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkout
+# keeps no token and holds only the script, and the job may only read the pull request. It runs
+# no code from the pull request but the script.
+name: Reviewer approvals
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+
+permissions: {}
+
+concurrency:
+  group: reviewer-approvals-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  reviewer-approvals:
+    name: Reviewer approvals
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/check-reviewer-approvals.py
+          sparse-checkout-cone-mode: false
+      - name: Check the script itself
+        run: python3 -I scripts/check-reviewer-approvals.py --self-check
+      - name: Check the approvals
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
+        run: python3 -I scripts/check-reviewer-approvals.py

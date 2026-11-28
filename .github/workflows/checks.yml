@@ -23,11 +23,13 @@
 #   pass, so it can merge, and the CodeQL Swift scan still runs (apple.yml), since the code
 #   scanning rule waits for a Swift result on every commit.
 # - CodeRabbit, CodeQL and Gitar are apps outside this workflow, and each gates the merge itself
-#   (Yousef, 2026-11-27). CodeRabbit: a required check, its approval as the required review, and
-#   every thread resolved. CodeQL: the ruleset's code scanning rule fails a PR with a new security
-#   alert of high severity or higher, or any error, from codeql.yml (workflows, Python) or the
-#   Swift scan in the oldest Xcode Apple job (apple.yml). Gitar: the required "Gitar" check, and
-#   changes requested on any finding of important severity or higher.
+#   (Yousef, 2026-11-27). CodeRabbit and Gitar must both approve the head commit, which the
+#   required "Reviewer approvals" check (reviewer-approvals.yml) holds the merge for (Yousef,
+#   2026-11-28). CodeRabbit: a required check, its approval, and every thread resolved. CodeQL:
+#   the ruleset's code scanning rule fails a PR with a new security alert of high severity or
+#   higher, or any error, from codeql.yml (workflows, Python) or the Swift scan in the oldest
+#   Xcode Apple job (apple.yml). Gitar: the required "Gitar" check, its approval, and changes
+#   requested on any finding of important severity or higher.
 # - The branch name check stays in its own workflow: it runs no package code and is the same file
 #   in every repo.
 # - Drafts are skipped until they are ready for review. A newer push cancels the run still going
