@@ -1,0 +1,225 @@
+//
+//  ScriptASpyAndReadItsCallsGuide.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import Testing
+import Understudy
+
+/// The examples of the "Script a spy and read its calls" article, as the article shows them.
+@Suite("Guide: script a spy and read its calls")
+struct ScriptASpyAndReadItsCallsGuide {
+    @Test("A spy keeps every call, in order")
+    func spyKeepsEveryCall() {
+        let catalog = SpyCatalog()
+
+        _ = catalog.product(id: 7)
+        _ = catalog.product(id: 9)
+
+        let expectedIDs = [7, 9]
+        #expect(catalog.productSpy.calls == expectedIDs)
+        #expect(catalog.productSpy.callCount == 2)
+        #expect(catalog.productSpy.lastCall == 9)
+        #expect(catalog.productSpy.wasCalled)
+    }
+
+    @Test("A function with several parameters records them as a labelled tuple")
+    func severalParametersAreALabelledTuple() {
+        let finder = SpyFinder()
+
+        _ = finder.search(for: "lamp", limit: 5)
+
+        #expect(finder.searchSpy.lastCall?.query == "lamp")
+        #expect(finder.searchSpy.lastCall?.limit == 5)
+    }
+
+    @Test("A double answers what it was made with, then what the test scripts")
+    func doubleAnswersWhatTheTestScripts() throws {
+        let pricing = SpyPricing(product: .apple)  // price answers 0
+        let pricier = SpyPricing(price: 10, product: .apple)  // price answers 10
+        #expect(pricing.price(of: 1) == 0)
+        #expect(pricier.price(of: 1) == 10)
+        let loader = SpyLoader()
+
+        pricing.priceSpy.willReturn(12)  // every later call
+        pricing.priceSpy.willReturnNext(1, then: 2)  // the next two calls, then back to 12
+        pricing.priceSpy.willAnswer { productID in productID * 100 }  // worked out from the input
+
+        loader.loadSpy.willThrow(LoadError.offline)  // a function that throws
+        loader.loadSpy.willGiveNext(.failure(LoadError.offline), then: .success("ok"))
+
+        #expect(pricing.price(of: 3) == 300)
+        #expect(throws: LoadError.offline) { try loader.load() }
+        #expect(try loader.load() == "ok")
+        #expect(throws: LoadError.offline) { try loader.load() }
+    }
+
+    @Test("A function with typed throws throws the error the test scripts, as its type")
+    func typedThrowsThrowsTheScriptedError() async {
+        let auth = SpyAuth(signIn: Account(email: "ana@example.com"))
+
+        auth.signInSpy.willThrow(AuthError.wrongPassword)  // the caller catches an AuthError
+
+        do {
+            _ = try await auth.signIn(email: "ana@example.com", password: "secret")
+            Issue.record("The sign in should have thrown")
+        } catch {
+            #expect(error == .wrongPassword)
+        }
+    }
+
+    @Test("Reset forgets the calls so far, so the test checks one step at a time")
+    func resetChecksOneStepAtATime() {
+        let analytics = SpyAnalytics()
+        let checkout = TrackedCheckout(analytics: analytics)
+
+        checkout.addItem(.apple)
+        analytics.trackSpy.reset()
+
+        checkout.complete()
+
+        let expectedEvents = ["checkout"]
+        #expect(analytics.trackSpy.calls == expectedEvents)
+    }
+}
+
+/// A product in the shop.
+///
+/// Conformances:
+/// - `Equatable`, so a test can compare the product a double answers.
+/// - `Sendable`, so a spy can keep it as an answer.
+private struct Product: Equatable, Sendable {
+    /// An apple, the product the examples answer with.
+    static let apple = Self(name: "Apple")
+
+    /// The product's name.
+    let name: String
+}
+
+/// Where the app looks products up.
+private protocol Catalog {
+    func product(id: Int) -> Product?
+}
+
+/// The catalog the examples read.
+///
+/// Conformances:
+/// - `Catalog`, so it stands in for the real catalog.
+@GenerateSpies
+private final class SpyCatalog: Catalog {
+    @Spied func product(id: Int) -> Product?
+}
+
+/// What searches the shop.
+private protocol ProductFinder {
+    func search(for query: String, limit: Int) -> [Product]
+}
+
+/// The finder the labelled tuple example reads.
+///
+/// Conformances:
+/// - `ProductFinder`, so it stands in for the real finder.
+@GenerateSpies
+private final class SpyFinder: ProductFinder {
+    @Spied func search(for query: String, limit: Int) -> [Product]
+}
+
+/// What prices products.
+private protocol Pricing {
+    func price(of productID: Int) -> Int
+    func product(id: Int) -> Product
+}
+
+/// The pricing the answer examples script.
+///
+/// Conformances:
+/// - `Pricing`, so it stands in for the real pricing.
+@GenerateSpies
+private final class SpyPricing: Pricing {
+    @Spied func price(of productID: Int) -> Int
+    @Spied func product(id: Int) -> Product
+}
+
+/// Why a load fails.
+///
+/// Conformances:
+/// - `Error`, so a spy can throw it.
+/// - `Equatable`, so a test can check which error came out.
+private enum LoadError: Error, Equatable {
+    case offline
+}
+
+/// What loads a page of text.
+private protocol Loader {
+    func load() throws -> String
+}
+
+/// The loader the throwing examples script.
+///
+/// Conformances:
+/// - `Loader`, so it stands in for the real loader.
+@GenerateSpies
+private final class SpyLoader: Loader {
+    @Spied func load() throws -> String
+}
+
+/// A signed in account.
+///
+/// Conformances:
+/// - `Sendable`, so a spy can keep it as an answer.
+private struct Account: Sendable {
+    /// The account's email address.
+    let email: String
+}
+
+/// Why signing in fails.
+///
+/// Conformances:
+/// - `Error`, so a spy can throw it.
+private enum AuthError: Error {
+    case wrongPassword
+}
+
+/// What signs a user in, throwing only an `AuthError`.
+private protocol AuthService {
+    func signIn(email: String, password: String) async throws(AuthError) -> Account
+}
+
+/// The sign in the typed throws example scripts.
+///
+/// Conformances:
+/// - `AuthService`, so it stands in for the real sign in.
+@GenerateSpies
+private final class SpyAuth: AuthService {
+    @Spied func signIn(email: String, password: String) async throws(AuthError) -> Account
+}
+
+/// What records the events of the shop.
+private protocol Analytics {
+    func track(_ event: String)
+}
+
+/// The analytics the reset example reads.
+///
+/// Conformances:
+/// - `Analytics`, so it stands in for the real analytics.
+@GenerateSpies
+private final class SpyAnalytics: Analytics {
+    @Spied func track(_ event: String)
+}
+
+/// A checkout that records an event for each step.
+private struct TrackedCheckout {
+    let analytics: any Analytics
+
+    func addItem(_ product: Product) {
+        analytics.track("add \(product.name)")
+    }
+
+    func complete() {
+        analytics.track("checkout")
+    }
+}

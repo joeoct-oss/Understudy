@@ -1,0 +1,120 @@
+//
+//  DoublePropertiesAndSubscriptsGuide.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import Testing
+import Understudy
+
+/// The examples of the "Double properties and subscripts" article, as the article shows them.
+@Suite("Guide: double properties and subscripts")
+struct DoublePropertiesAndSubscriptsGuide {
+    @Test("A spied property records its sets and answers what the test scripts")
+    func spiedPropertyRecordsItsSets() {
+        let session = SpySession(user: "ana")
+        session.token = "abc"
+
+        let expectedTokens = ["abc"]
+        #expect(session.tokenSpy.sets == expectedTokens)
+        #expect(session.userSpy.getCount == 0)  // how many times `user` was read
+        session.userSpy.willReturn("bo")
+
+        #expect(session.user == "bo")
+        #expect(session.theme == "light")
+    }
+
+    @Test("A recorded property in a double written by hand records its sets")
+    func recordedPropertyRecordsItsSets() {
+        let session = HandWrittenSession()
+
+        session.user = "bo"
+
+        let expectedUsers = ["bo"]
+        #expect(session.$user.sets == expectedUsers)
+    }
+
+    #if compiler(>=6.4)
+    @Test("A subscript's gets and sets go to their own spies")
+    func subscriptGetsAndSetsGoToTheirOwnSpies() {
+        let list = SpyList(subscript: .apple)
+        list.subscriptSpy.willReturn(.pear)
+        list[2] = .plum
+
+        let expectedGets = [0]  // the index of every get
+        let expectedSets = [2]
+        #expect(list[0] == .pear)
+        #expect(list.subscriptSpy.calls == expectedGets)
+        #expect(list.subscriptSetSpy.calls.map(\.index) == expectedSets)
+    }
+    #endif
+}
+
+/// A signed in session.
+private protocol Session: AnyObject {
+    var user: String { get set }
+    var token: String? { get set }
+    var theme: String { get set }
+}
+
+// The example shows a double as a reader writes it: `@SpiedProperty` needs a `var`, which the
+// protocol's settable properties ask for anyway.
+// swiftlint:disable stored_var_needs_reason
+/// The session the property examples read.
+///
+/// Conformances:
+/// - `Session`, so it stands in for the real session.
+@GenerateSpies
+private final class SpySession: Session {
+    @SpiedProperty var user: String
+    @SpiedProperty var token: String?
+    @SpiedProperty var theme: String = "light"  // starts as "light"; the init doesn't ask
+}
+// swiftlint:enable stored_var_needs_reason
+
+/// A session written by hand, with a recorded property.
+///
+/// Conformances:
+/// - `Session`, so it stands in for the real session.
+private final class HandWrittenSession: Session {
+    @Recorded var user = "ana"
+    // `var` because the protocol asks for a settable token.
+    var token: String?
+    // `var` because the protocol asks for a settable theme.
+    var theme = "light"
+}
+
+/// An item on a list.
+///
+/// Conformances:
+/// - `Equatable`, so a test can compare the item a get answers.
+/// - `Sendable`, so a spy can keep it as an answer.
+private enum Item: Equatable, Sendable {
+    case apple
+    case pear
+    case plum
+}
+
+/// A list of items, read and written by index.
+private protocol ItemList: AnyObject {
+    subscript(index: Int) -> Item { get set }
+}
+
+#if compiler(>=6.4)
+// The macro writes the get and the set, so the empty set has no use for its new value yet.
+// swiftlint:disable unused_setter_value
+/// The list the subscript example reads.
+///
+/// Conformances:
+/// - `ItemList`, so it stands in for the real list.
+@GenerateSpies
+private final class SpyList: ItemList {
+    subscript(index: Int) -> Item {
+        @Spied get { }
+        @Spied set { }
+    }
+}
+// swiftlint:enable unused_setter_value
+#endif
