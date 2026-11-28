@@ -43,7 +43,7 @@ REQUIRED_REVIEWERS = {
 }
 # The review states that set a reviewer's standing. COMMENTED and PENDING don't.
 DECIDING_STATES = {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}
-GH = shutil.which("gh") or "gh"
+GITHUB_CLI = shutil.which("gh") or "gh"
 
 
 def standing(reviews, login, head_commit):
@@ -83,7 +83,7 @@ def verdict(reviews, head_commit):
 def github_api(path, paginate=False):
     """GET one API path with the runner's GitHub CLI, which reads the token from GH_TOKEN.
     With paginate, every page's list is joined into one."""
-    arguments = [GH, "api", "--method", "GET", path]
+    arguments = [GITHUB_CLI, "api", "--method", "GET", path]
     if paginate:
         arguments[2:2] = ["--paginate", "--slurp"]
     # The arguments are this script's own: a fixed API path and a checked number.
