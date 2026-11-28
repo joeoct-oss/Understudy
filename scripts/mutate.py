@@ -42,6 +42,7 @@ Usage: scripts/mutate.py [--list] [--timeout <seconds>] [--changed-since <commit
 """
 
 import argparse
+import codecs
 import ctypes
 import math
 import os
@@ -358,7 +359,12 @@ def parse_changed_lines(diff):
 
 
 def diff_target(header):
-    """The new file's path from a diff's "+++" header, or None for a deleted file (/dev/null)."""
+    """The new file's path from a diff's "+++" header, or None for a deleted file (/dev/null). git
+    ends the header with a tab when the path holds a space, and quotes a path that holds a quote,
+    a backslash or a control character, with C escapes inside."""
+    header = header.removesuffix("\t")
+    if header.startswith('"') and header.endswith('"'):
+        header = codecs.escape_decode(header[1:-1].encode("utf-8"))[0].decode("utf-8")
     return header[len("b/"):] if header.startswith("b/") else None
 
 
@@ -424,10 +430,24 @@ rename to Sources/Understudy/Moved.swift
 +    first()
 +    second()
 +    third()
+diff --git a/Sources/Understudy/Spy Copy.swift b/Sources/Understudy/Spy Copy.swift
+--- a/Sources/Understudy/Spy Copy.swift	
++++ b/Sources/Understudy/Spy Copy.swift	
+@@ -4 +4 @@
+-    old()
++    new()
+diff --git "a/Sources/Understudy/Quote\\"d.swift" "b/Sources/Understudy/Quote\\"d.swift"
+--- "a/Sources/Understudy/Quote\\"d.swift"
++++ "b/Sources/Understudy/Quote\\"d.swift"
+@@ -5 +5 @@
+-    old()
++    new()
 """
 SELF_CHECK_LINES = {
     "Sources/Understudy/Spy.swift": {3, 11, 12},
     "Sources/Understudy/Moved.swift": {7, 8, 9},
+    "Sources/Understudy/Spy Copy.swift": {4},
+    'Sources/Understudy/Quote"d.swift': {5},
 }
 SELF_CHECK_COMMIT_NAMES = [
     ("0123abc", True), ("origin/main", True), ("ci/117-mutate-changed-lines~2", True),
