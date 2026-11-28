@@ -53,12 +53,12 @@ jobs:
           path: .build
           key: swift-6.4.3-${{ hashFiles('Package.swift', 'Package.resolved') }}
 
-      # Bash, which the container's default `sh` isn't, for the arrays. The step's own limit, a
-      # little under the job's, leaves the summary step time to run.
+      # Bash, which the container's default `sh` isn't, for the arrays. The step's own limit, 15
+      # minutes under the job's, leaves the checkout, the cache and the summary step time to run.
       - name: Mutate the changed lines
         id: mutate
         shell: bash
-        timeout-minutes: 55
+        timeout-minutes: 45
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
