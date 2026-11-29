@@ -48,7 +48,7 @@ the clean one. It is the one home for these rules:
 
 The same file is in every repo. It needs Python 3, git and the GitHub CLI (gh).
 
-Usage: publish-github-text.py               reads UNDERSTUDY_TEXT_PUBLISHER_TOKEN,
+Usage: publish-github-text.py               reads YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN,
                                             GITHUB_REPOSITORY, PUSHED_BY (who started the run),
                                             and TEXT_COMMIT (the pushed commit) with
                                             PUSHED_BRANCH (the pushed branch), or REQUEST (one
@@ -758,7 +758,7 @@ def run_request(token, request):
 
 
 def run():
-    token = os.environ.get("UNDERSTUDY_TEXT_PUBLISHER_TOKEN", "")
+    token = os.environ.get("YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN", "")
     pushed_by = os.environ.get("PUSHED_BY", "")
     request = os.environ.get("REQUEST")
     if request is not None:
@@ -766,7 +766,7 @@ def run():
         if errors:
             raise PublishError(errors[0])
         if not token:
-            raise PublishError("the UNDERSTUDY_TEXT_PUBLISHER_TOKEN secret is missing")
+            raise PublishError("the YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN secret is missing")
         return run_request(token, request)
     return run_text_commit(token, pushed_by, os.environ["TEXT_COMMIT"], os.environ["PUSHED_BRANCH"])
 
@@ -799,7 +799,8 @@ def run_text_commit(token, pushed_by, text_commit, branch):
         raise PublishError(errors[0])
     if not token:
         raise PublishError(
-            "the UNDERSTUDY_TEXT_PUBLISHER_TOKEN secret is missing. Yousef makes it; see the workflow file's comment."
+            "the YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN secret is missing. Yousef makes it; "
+            "see the workflow file's comment."
         )
     # Every message is read and checked before anything is published or moved.
     messages = read_messages(text_commit)

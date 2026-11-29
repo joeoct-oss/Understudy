@@ -7,9 +7,11 @@
 #   request, and nothing from the pull request is checked out or run. That is also what lets a
 #   Dependabot pull request read the secret: on pull_request it would get neither the secret
 #   nor a token that can write.
-# - UNDERSTUDY_TEXT_PUBLISHER_TOKEN, Yousef's own token (see publish-github-text.yml), sets
-#   auto-merge and takes a pull request out of the queue. A merge made with the workflow's own
-#   token would start no workflows, so main's push checks would never run.
+# - YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN, Yousef's own token (see publish-github-text.yml),
+#   sets auto-merge and takes a pull request out of the queue. A merge made with the workflow's
+#   own token would start no workflows, so main's push checks would never run. It lives in the
+#   "github-text-publisher" environment, which only main and claude/** branches may use; on
+#   pull_request_target the run is on main, so it may.
 # - Needs "Allow auto-merge" on in the repo settings.
 # Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkout
 # keeps no token, and the job's own token can only read; the secret does the writing.
@@ -40,6 +42,9 @@ jobs:
   set:
     name: Set auto-merge
     if: github.event.pull_request.head.repo.full_name == github.repository
+    environment:
+      name: github-text-publisher
+      deployment: false
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -63,9 +68,8 @@ jobs:
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
 
       - name: Set auto-merge
-        # A repository secret, not an environment's: .github/zizmor.yml says why.
         env:
-          GH_TOKEN: ${{ secrets.UNDERSTUDY_TEXT_PUBLISHER_TOKEN }}
+          GH_TOKEN: ${{ secrets.YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN }}
           PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
           UPDATE_TYPE: ${{ steps.dependabot.outputs.update-type }}
           EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
