@@ -2,7 +2,7 @@
 id: public-symbols-documented
 name: "Public symbols documented"
 mode: error
-report: platform
+report: coderabbit
 paths:
   - "Sources/**/*.swift"
 ---

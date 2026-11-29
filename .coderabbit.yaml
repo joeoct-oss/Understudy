@@ -24,6 +24,7 @@ reviews:
     # chill, not quiet: on a probe PR, quiet folded broken style rules into the review body as
     # nitpicks, where no thread has to be resolved.
     profile: chill
+    # Generated or build output, never written by hand: nothing in it to review.
     path_filters:
       - "!**/Package.resolved"
       - "!**/.build/**"
@@ -61,6 +62,9 @@ reviews:
       enabled: true
       filePatterns:
         - CODE_STYLE.md
+    # No repositories linked on their own: the private repos stay out of reviews here.
+    multi_repo_analysis:
+      automatic_linking_mode: disabled
     # "CodeRabbit" is a check on main: pending while the review runs, failed when a review stops
     # on an error.
     status:

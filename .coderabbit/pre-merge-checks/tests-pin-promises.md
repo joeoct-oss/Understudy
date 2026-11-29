@@ -2,7 +2,7 @@
 id: tests-pin-promises
 name: "Tests pin promises"
 mode: error
-report: platform
+report: coderabbit
 ---
 
 # Tests pin promises

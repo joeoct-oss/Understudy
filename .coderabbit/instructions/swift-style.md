@@ -49,9 +49,9 @@ restyled as a side effect.
 - No nested call and no `map`, `filter`, `compactMap`, `flatMap`, `reduce` or `sorted` inside a
   call's arguments: bind the result to a named constant first. Simple property access or one
   optional chain may stay inline.
-- No non-empty array, dictionary or set literal inside a call's arguments or a comparison in
-  `#expect`: name it with `let` first. An empty literal (`[]`, `[:]`) may be a parameter's
-  default value.
+- No array, dictionary or set literal, empty ones included, inside a call's arguments or a
+  comparison in `#expect`: name it with `let` first. An empty literal (`[]`, `[:]`) may be a
+  parameter's default value.
   `Package.swift` is the exception.
 - A chained higher-order expression whose type isn't obvious gets an explicit type annotation.
 - No nested ternaries.

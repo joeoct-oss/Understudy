@@ -2,7 +2,7 @@
 id: breaking-change-recorded
 name: "Breaking change recorded"
 mode: error
-report: platform
+report: coderabbit
 paths:
   - "Sources/**/*.swift"
   - "Package.swift"

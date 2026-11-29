@@ -2,7 +2,7 @@
 id: macro-changes-tested
 name: "Macro changes come with behaviour tests"
 mode: error
-report: platform
+report: coderabbit
 paths:
   - "Sources/*Macros/**/*.swift"
 ---

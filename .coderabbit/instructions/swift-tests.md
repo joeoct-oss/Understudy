@@ -10,7 +10,8 @@ Report each broken rule in this block as an inline should-fix finding (major sev
 
 Also flag, from Swift Testing's documentation:
 
-- A loop over inputs inside one test where `@Test(arguments:)` would run each input as its own case.
+- A loop over independent inputs inside one test where `@Test(arguments:)` would run each input
+  as its own case. Not a loop whose iterations build one sequence the test checks together.
 - `#expect` on a `Bool` computed earlier instead of on the expression, so a failure can't print the
   values.
 - Mutable state shared between tests without `.serialized` and a comment saying why.
