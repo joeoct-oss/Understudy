@@ -88,7 +88,7 @@ reviews:
   # such as one whose review was rate limited, waits instead of merging (Yousef, 2026-11-26).
   # The required "Reviewer approvals" check (scripts/check-reviewer-approvals.py) also holds a
   # PR until both CodeRabbit and Gitar have approved its head commit, so neither bot's approval,
-  # nor a person's, is enough alone (Yousef, 2026-11-28).
+  # nor a person's, is enough alone (Yousef, 2026-11-28). It decides in main's merge queue.
   # The author can't approve with "@coderabbitai approve": that would meet the required review
   # with no review at all (Yousef, 2026-11-27). Another org member still could, and no key turns
   # that off; Yousef is the only member, so none can today. Revisit when someone joins the org.
@@ -358,7 +358,8 @@ reviews:
         6.1 to 6.3 from the run on main and before a release, drops a job from the Apple
         platform checks or stops a release waiting for them, renames a job that is a required
         check (SonarQube Cloud quality gate, Linux checks / Linux build and tests, Branch name,
-        Gitar, Release / Release check, CodeRabbit, Fast checks), or breaks the stage order in
+        Release / Release check, Fast checks, Apple platform checks / Apple builds and tests,
+        Pull request rules, Reviewer approvals), or breaks the stage order in
         checks.yml: Fast checks, then the SonarQube Cloud quality gate, then the Linux checks,
         then the Apple checks, benchmarks and mutation testing, so a later stage never starts
         before an earlier one passed. Flag a new pinned commit of
