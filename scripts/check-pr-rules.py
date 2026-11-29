@@ -58,7 +58,12 @@ DOCS = "Docs and CHANGELOG"
 SECTIONS = [WHAT, MERGE, TESTS, DOCS, "Checklist"]
 AUTHOR_TEXT_SECTIONS = [WHAT, MERGE, TESTS]
 # These files hold the patterns below, so their own lines would always match.
-PATTERN_FILES = {"scripts/check-pr-rules.py", "scripts/check-public-text.sh", ".coderabbit.yaml"}
+PATTERN_FILES = {
+    "scripts/check-pr-rules.py",
+    "scripts/check-public-text.sh",
+    ".coderabbit.yaml",
+    ".coderabbit/pre-merge-checks/no-attribution.md",
+}
 
 # The tool's name can't run on into a letter or digit, so "cursors" or "Devinder" is plain text.
 # An underscore may follow it, as in Markdown emphasis, so "_Made using ChatGPT_" still fails.

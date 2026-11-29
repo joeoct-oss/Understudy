@@ -9,19 +9,16 @@ when it is a blocker or a should-fix item below. Every merge to `main` publishes
 change reaches package users at once.
 
 - Report only blockers and should-fix items, each as one inline comment that names the rule it
-  breaks and why. Breaking a code style rule is a should-fix item. No praise, no recaps and no
-  nitpicks the code style doesn't ask for.
+  breaks and why. No praise, no recaps and no nitpicks.
 - Look hardest at what the linters and SonarQube Cloud can't see: logic and behaviour bugs,
-  changes to the code the macros generate or to their diagnostics, locking and waiting code,
-  breaking public API changes, and tests that would pass with the bug.
+  races, security, changes to the code the macros generate or to their diagnostics, locking and
+  waiting code, breaking public API changes, and tests that would pass with the bug.
 - The checks in `.gitar/rules/` (macro diagnostics, macro tests, Swift 6 concurrency, breaking
-  changes and file headers) are reported under Verification. Verification alone doesn't block a
-  merge, so a diff line that breaks one of those rules is also a should-fix finding.
-- Code style, including docs and examples. `CODE_STYLE.md` holds this package's own rules and
-  links to the shared rules, which live outside this repo. The shared rules a diff can show are
-  restated in the `path_instructions` of `.coderabbit.yaml`: apply those too, and ignore its
-  CodeRabbit-only settings.
+  changes, file headers, silenced checks and error handling) are reported under Verification.
+  Verification alone doesn't block a merge, so a diff line that breaks one of those rules is also
+  a should-fix finding.
+- Written code style rules (layout, naming, comments, member order) belong to CodeRabbit, which
+  reads them from `.coderabbit/instructions/`. Don't repeat its style findings; raise style only
+  where it hides a bug, such as a name that says the opposite of what the code does.
 
 @CODE_STYLE.md
-
-@.coderabbit.yaml
