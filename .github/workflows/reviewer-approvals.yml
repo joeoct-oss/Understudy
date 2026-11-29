@@ -55,7 +55,7 @@ jobs:
     timeout-minutes: 3
     permissions:
       contents: read
-      pull-requests: read
+      pull-requests: read # reads the reviews
     steps:
       - name: Check out the base branch's script
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -102,7 +102,7 @@ jobs:
     timeout-minutes: 3
     permissions:
       contents: read
-      pull-requests: read
+      pull-requests: read # reads the reviews
     steps:
       - name: Check out the base branch's script
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -129,8 +129,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions:
-      contents: write
-      pull-requests: write
+      contents: write # takes the pull request out of the merge queue
+      pull-requests: write # takes the pull request out of the merge queue
     steps:
       - name: Take the pull request out of the merge queue
         env:

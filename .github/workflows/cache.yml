@@ -115,7 +115,7 @@ jobs:
     timeout-minutes: 40
     permissions:
       contents: read
-      id-token: write
+      id-token: write # signs in to Tuist with GitHub's OIDC token
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       # Read by ApplePlatforms/Tuist.swift: only this job uploads to Xcode's compilation cache.

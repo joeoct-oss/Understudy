@@ -67,8 +67,7 @@ ATTRIBUTION = [
     re.compile(r"co-authored-by:.*" + AI_TOOLS, re.IGNORECASE),
     re.compile(r"\bclaude-session\s*:", re.IGNORECASE),
     re.compile(
-        r"(generated|written|created|made)[*_]*\s+[*_]*(with|by|using)[\W_]*(github[\W_]+)?"
-        + AI_TOOLS,
+        r"(generated|written|created|made)[*_]*\s+[*_]*(with|by|using)[\W_]*(github[\W_]+)?" + AI_TOOLS,
         re.IGNORECASE,
     ),
     # Any claude.ai link: a session, a project or thread, an artifact, a chat or a share. The
@@ -124,12 +123,9 @@ def author_lines(body_lines, template_lines):
 
 
 def template_errors(body, template):
-    errors = []
     body_sections = sections(body)
     template_sections = sections(template)
-    for name in SECTIONS:
-        if name not in body_sections:
-            errors.append(f'the "## {name}" section is missing')
+    errors = [f'the "## {name}" section is missing' for name in SECTIONS if name not in body_sections]
     for name in AUTHOR_TEXT_SECTIONS:
         if name in body_sections:
             own = author_lines(body_sections[name], template_sections.get(name, []))
@@ -151,9 +147,9 @@ def issue_errors(body):
     part_of = [line for line in lines if PART_OF.match(line) and REFERENCE.search(line)]
     if len(closing) > 1:
         errors.append(f"{len(closing)} closing lines: a pull request closes one issue")
-    for line in closing:
-        if len(REFERENCE.findall(line)) > 1:
-            errors.append(f'"{line.strip()}" closes more than one issue')
+    errors.extend(
+        f'"{line.strip()}" closes more than one issue' for line in closing if len(REFERENCE.findall(line)) > 1
+    )
     if not closing and not part_of:
         errors.append('no "Closes <owner/repo>#<n>" or "Part of <owner/repo>#<n>" line')
     return errors
@@ -167,21 +163,17 @@ def heading_above(lines, number):
 def added_changelog_errors(changelog, added_lines):
     lines = changelog.split("\n")
     new_headings = {number for number in added_lines if VERSION_HEADING.match(lines[number - 1])}
-    headings = [
-        heading_above(lines, number) for number in added_lines if lines[number - 1].strip()
-    ]
+    headings = [heading_above(lines, number) for number in added_lines if lines[number - 1].strip()]
     # Only an entry counts, never a heading: editing "## Unreleased" itself adds no entry.
     unreleased = any(
-        (heading := heading_above(lines, number)) is not None
-        and lines[heading - 1].strip() == UNRELEASED
+        (heading := heading_above(lines, number)) is not None and lines[heading - 1].strip() == UNRELEASED
         for number in added_lines
         if lines[number - 1].strip() and not MARKDOWN_HEADING.match(lines[number - 1])
     )
     errors = [
         f'{CHANGELOG} adds a line under "{lines[heading - 1].strip()}", which is already released'
         for heading in sorted({heading for heading in headings if heading is not None})
-        if lines[heading - 1].strip() != UNRELEASED
-        and heading not in new_headings
+        if lines[heading - 1].strip() != UNRELEASED and heading not in new_headings
     ]
     if not unreleased and not new_headings:
         errors.append(f'{CHANGELOG} gains no line under "{UNRELEASED}"')
@@ -193,7 +185,7 @@ def changelog_errors(changelog, added_lines, changed_files, body, template):
     if added_lines:
         return added_changelog_errors(changelog, added_lines)
     if CHANGELOG in changed_files:
-        return [f"{CHANGELOG} changes but gains no line under \"{UNRELEASED}\""]
+        return [f'{CHANGELOG} changes but gains no line under "{UNRELEASED}"']
     package = [f for f in changed_files if f.startswith("Sources/") or f == "Package.swift"]
     if package:
         return [f"{CHANGELOG} has no entry, and the package changes ({package[0]})"]
@@ -211,9 +203,7 @@ def credit_errors(where, text):
     """Each line of the text that credits a tool, or, when the credit is wrapped over several
     lines (as in a Markdown paragraph), the wrapped part."""
     errors = [
-        f'{where} credits an AI or tool: "{line.strip()[:80]}"'
-        for line in text.splitlines()
-        if credits_a_tool(line)
+        f'{where} credits an AI or tool: "{line.strip()[:80]}"' for line in text.splitlines() if credits_a_tool(line)
     ]
     if errors:
         return errors
@@ -267,8 +257,11 @@ def attribution_errors(title, body, commit_messages, added, added_numbers=None):
 
 def unpublished_text_errors(changed):
     """The changed files under the text folder, which never merge."""
-    return [f"{path} is text to publish, which never merges; remove it from the branch"
-            for path in changed if path.startswith(TEXT_FOLDER)]
+    return [
+        f"{path} is text to publish, which never merges; remove it from the branch"
+        for path in changed
+        if path.startswith(TEXT_FOLDER)
+    ]
 
 
 GIT = shutil.which("git") or "git"
@@ -345,9 +338,7 @@ def run():
     checks = {
         "PR template filled in": template_errors(body, template),
         "One issue per PR": issue_errors(body),
-        "CHANGELOG under Unreleased": changelog_errors(
-            changelog, numbers.get(CHANGELOG, []), changed, body, template
-        ),
+        "CHANGELOG under Unreleased": changelog_errors(changelog, numbers.get(CHANGELOG, []), changed, body, template),
         "No attribution or private refs": attribution_errors(
             os.environ.get("PR_TITLE", ""), body, messages, added, numbers
         ),
@@ -363,8 +354,7 @@ def run():
             print(f"{name}: passes")
     if failed:
         print(
-            f"Fix the title, the body or the branch, as {TEMPLATE} asks. Editing the title or"
-            " the body reruns this.",
+            f"Fix the title, the body or the branch, as {TEMPLATE} asks. Editing the title or the body reruns this.",
             file=sys.stderr,
         )
     return 1 if failed else 0
@@ -722,16 +712,12 @@ def added_line_cases():
         ),
         (
             "a credit wrapped over two added lines fails",
-            attribution_errors(
-                "", "", [], {"README.md": WRAPPED_LINES}, {"README.md": [4, 5]}
-            ),
+            attribution_errors("", "", [], {"README.md": WRAPPED_LINES}, {"README.md": [4, 5]}),
             1,
         ),
         (
             "a credit split across two hunks passes",
-            attribution_errors(
-                "", "", [], {"README.md": WRAPPED_LINES}, {"README.md": [4, 9]}
-            ),
+            attribution_errors("", "", [], {"README.md": WRAPPED_LINES}, {"README.md": [4, 9]}),
             0,
         ),
         (
@@ -799,10 +785,16 @@ def patch_cases():
 def unpublished_text_cases():
     """The text folder never merges."""
     return [
-        ("a text file to publish fails",
-         unpublished_text_errors([".github/text-to-publish/pull-request.md", "README.md"]), 1),
-        ("a file merely named text-to-publish elsewhere passes",
-         unpublished_text_errors(["docs/text-to-publish/notes.md"]), 0),
+        (
+            "a text file to publish fails",
+            unpublished_text_errors([".github/text-to-publish/pull-request.md", "README.md"]),
+            1,
+        ),
+        (
+            "a file merely named text-to-publish elsewhere passes",
+            unpublished_text_errors(["docs/text-to-publish/notes.md"]),
+            0,
+        ),
     ]
 
 

@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      actions: read
+      actions: read # the last successful scan's commit
     outputs:
       scan: ${{ steps.last.outputs.scan }}
     steps:
@@ -69,7 +69,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      security-events: write
+      security-events: write # uploads the scan's results
     env:
       DEVELOPER_DIR: /Applications/Xcode_16.0.app/Contents/Developer
     steps:

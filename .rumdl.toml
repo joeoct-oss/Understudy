@@ -1,0 +1,23 @@
+# rumdl's rules for the repo's Markdown (the root documents, the DocC catalog, the Gitar rules and
+# the pull request template), checked by the fast checks (.github/workflows/checks.yml) with
+# `rumdl check`, the version pinned there. Run `rumdl fmt` to fix what it can.
+[global]
+# Off: most files keep each paragraph on one line, so a line is as long as its paragraph.
+disable = ["MD013"]
+
+# A Gitar rule repeats its front matter title as its heading.
+[MD025]
+front-matter-title = ""
+
+[MD041]
+front-matter-title = ""
+
+# The README's centered banner, which Markdown can't center.
+[MD033]
+allowed-elements = ["p", "img"]
+
+[per-file-ignores]
+# The template opens with instructions in an HTML comment and its "Closes" line, not a heading.
+".github/pull_request_template.md" = ["MD041"]
+# The banner comes before the title.
+"README.md" = ["MD041"]
