@@ -76,7 +76,8 @@ private protocol Repository {
 ///
 /// Constraints:
 /// - `Page: Sequence` and `Page.Element == Product`, so a page reads as products.
-/// - `Cursor: Hashable & Sendable`, a conformance in the associated type's own clause.
+/// - `Cursor: Hashable & Sendable`, in the associated type's own clause: `Hashable` so the shop
+///   can key pages by their cursor, and `Sendable` so a cursor can cross into the `async` call.
 /// - `ProductID == Int`, which fixes `ProductID`, so the spy has no generic parameter for it.
 @GenerateSpies
 private protocol Shop {
