@@ -47,13 +47,13 @@ on:
 
 permissions: {}
 
-# A push's run has a group of its own commit, so no push's run is ever cancelled as a pending run
-# (GitHub keeps one pending run per group): every push to a publish branch gets the run that
-# clears it, and runs on the same branch stay safe through the lease on each one's own commit.
-# Manual runs on main share one group: one runs at a time, and a newer pending run replaces an
-# older pending one, so start the next only after the last has begun.
+# One group per branch, so runs on a branch take turns. GitHub keeps one pending run per group,
+# and a newer pending run replaces an older one, so the newest push on a branch always gets its run
+# and that run clears the branch. Only the newest push publishes: the script also refuses a text
+# commit its branch no longer points at, so an older text never overwrites a newer one. Manual
+# runs on main work the same way: start the next only after the last has begun.
 concurrency:
-  group: publish-github-text-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: publish-github-text-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:

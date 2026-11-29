@@ -886,6 +886,13 @@ def publish_text_commit(github, pushed_by, text_commit, branch, summary):
     errors = identity_errors(pushed_by, *github.commit_accounts(text_commit))
     if errors:
         raise PublishError("; ".join(errors))
+    # Runs on one branch take turns but may start out of order, so only the newest push publishes:
+    # an older text commit must never overwrite what a newer one already posted.
+    if github.branch_commit(branch) != text_commit:
+        raise PublishError(
+            f"{branch} no longer points at {text_commit[:12]}, so a newer push replaced it and this text "
+            "isn't published; push it again if it is still needed"
+        )
     work_commit = git("rev-parse", f"{text_commit}^").strip()
     summary.write(f"### Text commit {text_commit[:12]} on {branch}\n")
     for path, message in messages:
