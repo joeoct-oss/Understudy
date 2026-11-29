@@ -21,7 +21,7 @@ struct ExpectARangeOfCallsGuide {
         payment = DebuggedPayment(analytics: analytics)
     }
 
-    @Test("Browsing the gallery opens it, shows a few photos and closes it")
+    @Test("Browsing opens the gallery at least once, views one to five photos and closes it at most once")
     func browsingTracksARangeOfEvents() {
         analytics.trackSpy.expect("opened", times: 1...)
         analytics.trackSpy.expect(times: 1...5) { event in event.hasPrefix("view") }

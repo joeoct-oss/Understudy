@@ -13,13 +13,13 @@ import Understudy
 /// outside it with the range in words, and a call the range accepts is expected.
 @Suite("Call-count ranges")
 struct CallCountRangeTests {
-    /// Call counts a lower-bounded range from 1 accepts.
+    // Call counts a lower-bounded range from 1 accepts.
     static let someCallCounts = [1, 3]
 
-    /// Ranges that start at zero, or below it, and end at 1.
+    // Ranges that start at zero, or below it, and end at 1.
     static let rangesFromZeroOrBelow = [0...1, -2...1]
 
-    /// One range of each standard type with no count of calls in it.
+    // One range of each standard type with no count of calls in it.
     static let emptyRanges = [
         CountRange.halfOpen(5..<5), .upTo(..<0), .upTo(..<(-1)), .closed(-3...(-1)), .through(...(-1)),
     ]
@@ -224,7 +224,7 @@ struct CallCountRangeTests {
         #expect(problems == expected)
     }
 
-    /// What `spy.verify()` reports, as a known issue, since each test here expects one.
+    // What `spy.verify()` reports, as a known issue, since each test here expects one.
     private func reported(by spy: Spy<Int, Void>) -> [String] {
         // `var` because `withKnownIssue`'s body sets it.
         var problems: [String] = []
