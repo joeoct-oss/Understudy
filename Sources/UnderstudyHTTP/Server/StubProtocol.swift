@@ -36,19 +36,16 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
         true
     }
 
-    #if !canImport(FoundationNetworking)
     /// The request as it came, since the server matches it as the code under test sent it.
-    /// Only Apple's loading system asks for a canonical form, so Linux, whose loading system
-    /// never does, builds without it; "A request reaches its route with its URL as sent" in
-    /// `PlatformTests` checks it on Apple platforms.
+    /// Apple's loading system asks for it before loading; Linux's never does, so
+    /// ``startLoading()`` records this form on every platform.
     override static func canonicalRequest(for request: URLRequest) -> URLRequest {
         request
     }
-    #endif
 
-    /// Records the request and starts the task that answers it.
+    /// Records the request in its canonical form and starts the task that answers it.
     override func startLoading() {
-        let recorded = RecordedRequest(request)
+        let recorded = RecordedRequest(Self.canonicalRequest(for: request))
         let slot = Slot.key - 1
         let loading = LoadingRequest(loading: self)
         let task = Task {
