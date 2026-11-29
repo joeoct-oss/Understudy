@@ -144,10 +144,14 @@ struct AuthTests {
     @Test("An invalid client is challenged with Basic, and no other token error is challenged")
     func invalidClientIsChallengedWithBasic() {
         let clientError = StubResponse.oauthError(.invalidClient)
-        let grantError = StubResponse.oauthError(.invalidGrant)
+        let otherCodes: [OAuthErrorCode] = [
+            .invalidRequest, .invalidGrant, .unauthorizedClient, .unsupportedGrantType, .invalidScope,
+        ]
+        let otherChallenges = otherCodes.map { code in StubResponse.oauthError(code).headers["WWW-Authenticate"] }
 
         #expect(clientError.headers["WWW-Authenticate"] == #"Basic realm="oauth""#)
-        #expect(grantError.headers["WWW-Authenticate"] == nil)
+        let noChallenges: [String?] = Array(repeating: nil, count: otherCodes.count)
+        #expect(otherChallenges == noChallenges)
     }
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
