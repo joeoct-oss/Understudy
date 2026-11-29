@@ -191,8 +191,8 @@ struct ProtocolSpy {
         return lowered.lowercased() + name.dropFirst(lowered.count)
     }
 
-    /// The requirement a member declares; `nil` for an associated type, which becomes a generic
-    /// parameter instead.
+    /// The requirement a member declares; `nil` for an associated type, which `SpyGenerics`
+    /// reads instead.
     private static func requirement(
         _ member: DeclSyntax,
         in declaration: ProtocolDeclSyntax

@@ -29,6 +29,14 @@ struct SpyGenerics {
         let type: String
     }
 
+    /// A requirement for the spy's `where` clause, with the place in the protocol it comes from.
+    private struct Clause {
+        /// What a refusal of it points to: the requirement or the constraint as written.
+        let origin: Syntax
+        /// The requirement, with `Self.Item` written `Item`.
+        let requirement: GenericRequirementSyntax
+    }
+
     /// The generics of a protocol with no associated types: none.
     static let none = Self()
 
@@ -72,22 +80,26 @@ struct SpyGenerics {
             self = .none
             return
         }
-        let clauses = [declaration.genericWhereClause] + declared.map(\.genericWhereClause)
-        let written = try clauses.compactMap(\.self).flatMap(\.requirements).map { requirement in
-            try Self.withoutSelf(requirement, in: declaration.name.text, written: "a where clause")
+        let protocolName = declaration.name.text
+        let whereClauses = [declaration.genericWhereClause] + declared.map(\.genericWhereClause)
+        let written = try whereClauses.compactMap(\.self).flatMap(\.requirements).map { requirement in
+            let rewritten = try Self.withoutSelf(requirement, in: protocolName, written: "a where clause")
+            return Clause(origin: Syntax(requirement), requirement: rewritten)
         }
-        let (reader, kept) = ClauseReader.read(written, names: declared.map(\.name.text))
+        let (reader, kept) = ClauseReader.read(written, requirement: \.requirement, names: declared.map(\.name.text))
         let fixed = reader.fixed
         aliases = declared.compactMap { associated in
             fixed[associated.name.text].map { type in Alias(name: associated.name.text, type: type.trimmedDescription) }
         }
         let generic = Set(declared.map(\.name.text)).subtracting(fixed.keys)
         parameters = try declared.filter { associated in generic.contains(associated.name.text) }.map { associated in
-            try Self.parameter(for: associated, reader: reader, in: declaration.name.text, isSendable: isSendable)
+            try Self.parameter(for: associated, reader: reader, in: protocolName, isSendable: isSendable)
         }
-        requirements = kept.map { requirement in reader.substituted(requirement) }
-            .filter { requirement in ClauseReader.constrains(requirement, anyOf: generic) }
-            .map { requirement in requirement.requirement.trimmedDescription }
+        let fixedConstraints = try declared.filter { associated in fixed[associated.name.text] != nil }
+            .flatMap { associated in try Self.constraintClauses(of: associated, in: protocolName) }
+        requirements = try (kept + fixedConstraints).compactMap { clause in
+            try Self.spyRequirement(for: clause, reader: reader, generic: generic, in: protocolName)
+        }
         hasAssociatedTypes = true
     }
 
@@ -119,6 +131,50 @@ struct SpyGenerics {
             constraints.append(GeneratedName.sendable)
         }
         return Parameter(name: associated.name.text, constraints: constraints)
+    }
+
+    /// The inherited constraints of a fixed associated type, as requirements on it, so that one
+    /// on another associated type, such as `Right: Hashable` with `Right == Left`, reaches `Left`.
+    private static func constraintClauses(
+        of associated: AssociatedTypeDeclSyntax,
+        in protocolName: String
+    ) throws -> [Clause] {
+        try (associated.inheritanceClause?.inheritedTypes ?? []).map { inherited in
+            let constraint = try withoutSelf(inherited.type, in: protocolName, written: "a constraint")
+            let conformance = ConformanceRequirementSyntax(
+                leftType: IdentifierTypeSyntax(name: .identifier(associated.name.text)),
+                colon: .colonToken(trailingTrivia: .space),
+                rightType: constraint.trimmed
+            )
+            return Clause(
+                origin: Syntax(inherited.type),
+                requirement: GenericRequirementSyntax(requirement: .conformanceRequirement(conformance))
+            )
+        }
+    }
+
+    /// The text `clause` has in the spy's `where` clause once each fixed associated type in it is
+    /// written as its type, or `nil` when it constrains none of the `generic` parameters. Refuses
+    /// one whose subject is a fixed type but that names a generic parameter, such as
+    /// `[Int]: Sequence<Item>`, which a `where` clause can't say.
+    private static func spyRequirement(
+        for clause: Clause,
+        reader: ClauseReader,
+        generic: Set<String>,
+        in protocolName: String
+    ) throws -> String? {
+        let substituted = reader.substituted(clause.requirement)
+        let text = substituted.requirement.trimmedDescription
+        let reach = ClauseReader.reach(of: substituted, parameters: generic)
+        if reach == .fixedSubject {
+            throw UnderstudyError(
+                "'\(protocolName)' requires '\(text)' once each associated type a where clause fixes is "
+                    + "written as its type, which the spy's where clause can't say; use @GenerateSpies on a "
+                    + "class or an actor that conforms to '\(protocolName)' instead",
+                at: clause.origin
+            )
+        }
+        return reach == .constrains ? text : nil
     }
 
     /// `node`, `written` in the protocol, such as "a where clause", with each `Self.Item` written

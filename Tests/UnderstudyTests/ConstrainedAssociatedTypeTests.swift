@@ -79,15 +79,15 @@ struct ConstrainedAssociatedTypeTests {
         #expect(nest.first(of: bases) == "lamp")
     }
 
-    /// The first post's title of the page after `cursor`, through any feed of posts, so the test
-    /// shows the spy meets the protocol's clauses where a generic function asks for them.
+    // The first post's title of the page after `cursor`, through any feed of posts, so the test
+    // shows the spy meets the protocol's clauses where a generic function asks for them.
     private func firstTitle<SomeFeed: Feed>(in feed: SomeFeed, after cursor: SomeFeed.Cursor) async throws -> String? {
         try await feed.page(after: cursor).first { post in !post.title.isEmpty }?.title
     }
 }
 
 /// A post a feed pages through.
-private struct Post: Equatable, Sendable {
+private struct Post {
     let title: String
 }
 
@@ -101,12 +101,12 @@ private struct Entry: Identifiable, Sendable {
     let note: String
 }
 
-/// Pages through posts: an associated type's own clause with a same-type requirement on its
-/// element, and another with a conformance.
+/// Pages through posts: a clause on the protocol, an associated type's own clause with a
+/// same-type requirement on its element, and another with a conformance.
 @GenerateSpies
-private protocol Feed {
+private protocol Feed where Cursor: Hashable {
     associatedtype Page: Sequence where Page.Element == Post
-    associatedtype Cursor where Cursor: Hashable & Sendable
+    associatedtype Cursor where Cursor: Sendable
 
     func page(after cursor: Cursor?) async throws -> Page
 }
@@ -134,11 +134,12 @@ private protocol Register: Sendable {
     func record(_ entry: Entry)
 }
 
-/// Pairs values: `Right` is fixed to `Left`, and `Count` to `Int`, written on the right.
+/// Pairs values: `Right` is fixed to `Left`, so its `Equatable` constraint reaches `Left`, and
+/// `Count` to `Int`, written on the right.
 @GenerateSpies
 private protocol Pair {
     associatedtype Left
-    associatedtype Right where Right == Left
+    associatedtype Right: Equatable where Right == Left
     associatedtype Count where Int == Count
 
     func pair(_ left: Left) -> Right

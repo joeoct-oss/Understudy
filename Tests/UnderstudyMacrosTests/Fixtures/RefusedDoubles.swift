@@ -196,6 +196,24 @@ extension ExpansionTests {
             column: 26
         ),
         refusedProtocol(
+            "a constraint on a fixed associated type that names a generic one",
+            "protocol Store {\n    associatedtype Item\n"
+                + "    associatedtype Values where Values == [Int], Values: Sequence<Item>",
+            "'Store' requires '[Int]: Sequence<Item>' once each associated type a where clause fixes is written "
+                + "as its type, which the spy's where clause can't say; \(classForm) 'Store' instead",
+            line: 4,
+            column: 50
+        ),
+        refusedProtocol(
+            "an inherited constraint on a fixed associated type that names a generic one",
+            "protocol Store {\n    associatedtype Item\n"
+                + "    associatedtype Values: Sequence<Item> where Values == [Int]",
+            "'Store' requires '[Int]: Sequence<Item>' once each associated type a where clause fixes is written "
+                + "as its type, which the spy's where clause can't say; \(classForm) 'Store' instead",
+            line: 4,
+            column: 28
+        ),
+        refusedProtocol(
             "a protocol where clause on Self next to an associated type",
             "protocol Repository where Self: Equatable {\n    associatedtype Item",
             "'Repository' has a where clause that names 'Self', which its spy can't keep; "

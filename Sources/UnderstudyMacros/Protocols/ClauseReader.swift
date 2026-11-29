@@ -13,53 +13,87 @@ import SwiftSyntax
 /// each fixed associated type is written as its type, since the spy's `where` clause can't see the
 /// `typealias` the spy declares for it.
 struct ClauseReader {
+    /// How a requirement reads once each fixed associated type in it is written as its type.
+    enum Reach {
+        /// It constrains a generic parameter of the spy, so the spy's `where` clause keeps it.
+        case constrains
+        /// It names no generic parameter, such as `Int: Hashable` once `ID` is fixed to `Int`, so
+        /// it is left out: the compiler checks it where the spy conforms to the protocol.
+        case none
+        /// Its subject is a fixed type but it names a generic parameter, such as
+        /// `[Int]: Sequence<Item>`, which a `where` clause can't say.
+        case fixedSubject
+    }
+
     /// The protocol's associated types, by name.
     private let names: Set<String>
     /// Each fixed associated type, and its type with every other fixed associated type in it
     /// written as its own type.
     let fixed: [String: TypeSyntax]
 
-    /// Reads `requirements` for a protocol whose associated types have `names`, and gives the
-    /// reader with every associated type they fix, and the requirements that fix none. A type
-    /// fixed late, such as `Base` in `Item == Base.Element` before `Base == [Int]`, can let an
-    /// earlier requirement fix another, so the requirements are read again until a pass fixes
-    /// nothing more.
-    static func read(
-        _ requirements: [GenericRequirementSyntax],
+    /// Reads `clauses`, each with its `requirement`, for a protocol whose associated types have
+    /// `names`, and gives the reader with every associated type they fix, and the clauses that
+    /// fix none. A type fixed late, such as `Base` in `Item == Base.Element` before
+    /// `Base == [Int]`, can let an earlier clause fix another, so the clauses are read again until
+    /// a pass fixes nothing more.
+    static func read<Clause>(
+        _ clauses: [Clause],
+        requirement: (Clause) -> GenericRequirementSyntax,
         names: [String]
-    ) -> (reader: Self, kept: [GenericRequirementSyntax]) {
-        pass(over: requirements, with: Self(names: Set(names), fixed: [:]))
+    ) -> (reader: Self, kept: [Clause]) {
+        let noneFixed: [String: TypeSyntax] = [:]
+        return pass(over: clauses, requirement: requirement, with: Self(names: Set(names), fixed: noneFixed))
     }
 
-    /// Whether `requirement` constrains a generic parameter of the spy, one of `parameters`: its
-    /// subject names one, or either side of a same-type requirement does. One that doesn't, such
-    /// as `Int: Hashable` once `ID` is fixed to `Int`, is left out, since the compiler checks it
-    /// where the spy conforms to the protocol.
-    static func constrains(_ requirement: GenericRequirementSyntax, anyOf parameters: Set<String>) -> Bool {
+    /// How `requirement` reaches the spy's generic parameters, `parameters`: a same-type
+    /// requirement constrains one when either side names one, and any other requirement when its
+    /// subject does.
+    static func reach(of requirement: GenericRequirementSyntax, parameters: Set<String>) -> Reach {
         switch requirement.requirement {
         case .sameTypeRequirement(let sameType):
-            names(sameType, anyOf: parameters)
+            reach(ofSameType: sameType, parameters: parameters)
         case .conformanceRequirement(let conformance):
-            names(conformance.leftType, anyOf: parameters)
+            reach(ofSubject: conformance.leftType, in: requirement, parameters: parameters)
         case .layoutRequirement(let layout):
-            names(layout.type, anyOf: parameters)
+            reach(ofSubject: layout.type, in: requirement, parameters: parameters)
         }
     }
 
-    /// One reading of `requirements`, and another after it when this one fixed an associated type.
-    private static func pass(
-        over requirements: [GenericRequirementSyntax],
+    /// How a same-type requirement reaches `parameters`: it constrains one when either side names
+    /// one.
+    private static func reach(ofSameType sameType: SameTypeRequirementSyntax, parameters: Set<String>) -> Reach {
+        names(sameType, anyOf: parameters) ? .constrains : .none
+    }
+
+    /// How `requirement`, whose subject is `subject`, reaches `parameters`: it constrains one when
+    /// its subject names one, and has a fixed subject when only the rest of it does.
+    private static func reach(
+        ofSubject subject: TypeSyntax,
+        in requirement: GenericRequirementSyntax,
+        parameters: Set<String>
+    ) -> Reach {
+        if names(subject, anyOf: parameters) {
+            return .constrains
+        }
+        return names(requirement, anyOf: parameters) ? .fixedSubject : .none
+    }
+
+    /// One reading of `clauses`, and another after it when this one fixed an associated type.
+    private static func pass<Clause>(
+        over clauses: [Clause],
+        requirement: (Clause) -> GenericRequirementSyntax,
         with reader: Self
-    ) -> (reader: Self, kept: [GenericRequirementSyntax]) {
-        let unfixed: [GenericRequirementSyntax] = []
-        let read = requirements.reduce(into: (reader: reader, kept: unfixed)) { reading, requirement in
-            if let fixing = reading.reader.fixing(requirement) {
+    ) -> (reader: Self, kept: [Clause]) {
+        let unfixed: [Clause] = []
+        let read = clauses.reduce(into: (reader: reader, kept: unfixed)) { reading, clause in
+            if let fixing = reading.reader.fixing(requirement(clause)) {
                 reading.reader = fixing
             } else {
-                reading.kept.append(requirement)
+                reading.kept.append(clause)
             }
         }
-        return read.kept.count < requirements.count ? pass(over: read.kept, with: read.reader) : read
+        return read.kept.count < clauses.count
+            ? pass(over: read.kept, requirement: requirement, with: read.reader) : read
     }
 
     /// Whether `node` names one of `types` as a type of its own, not as a member of another, so
@@ -131,11 +165,13 @@ private final class FixedTypeRewriter: SyntaxRewriter {
     /// Each fixed associated type, and its type.
     private let fixed: [String: TypeSyntax]
 
+    /// A rewriter that writes each associated type in `fixed` as its type.
     init(fixed: [String: TypeSyntax]) {
         self.fixed = fixed
         super.init()
     }
 
+    /// `node` written as its fixed type, when it names a fixed associated type by itself.
     override func visit(_ node: IdentifierTypeSyntax) -> TypeSyntax {
         guard node.genericArgumentClause == nil, let type = fixed[node.name.text] else {
             return super.visit(node)

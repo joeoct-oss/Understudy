@@ -408,7 +408,7 @@ let clock = ClockSpy(now: 0)
 
 That protocol's target then depends on Understudy, so prefer the class form for protocols in shipped code. A protocol that inherits `Actor` gets an actor spy.
 
-**Associated types.** The spy is generic, with one generic parameter per associated type, in order, keeping its constraints. The test names the type:
+**Associated types.** The spy is generic, with one generic parameter per associated type, in order, keeping its constraints, except one a `where` clause fixes to one type (see below). The test names the type:
 
 ```swift
 @GenerateSpies
@@ -423,7 +423,7 @@ repository.itemSpy.willReturn(.lamp)
 
 An associated type's default (`= String`) is ignored, because Swift has no default generic arguments. In a `Sendable` protocol and in an actor protocol, each generic parameter is also `Sendable`, because the spy stores values of it.
 
-A `where` clause on an associated type or on the protocol becomes the spy's `where` clause, with `Self.Item` written `Item`. An associated type a clause fixes to one type, such as `ID` in `where ID == Int`, gets no generic parameter: the spy declares `typealias ID = Int` instead, since Swift refuses a generic parameter that is the same type as another type.
+A `where` clause on an associated type or on the protocol becomes the spy's `where` clause, with `Self.Item` written `Item`. An associated type a clause fixes to one type, such as `ID` in `where ID == Int`, gets no generic parameter: the spy declares `typealias ID = Int` instead, since Swift refuses a generic parameter that is the same type as another type, and the fixed type's own constraints move to what it is fixed to.
 
 ```swift
 @GenerateSpies
@@ -438,7 +438,7 @@ protocol Feed {
 let feed = FeedSpy<[Post], String>(page: [])
 ```
 
-A clause that names `Self` itself, such as `where Self: Equatable`, and a static requirement next to an associated type, need the class form: the spy can't promise a conformance it doesn't write, and a generic class can't keep a static spy.
+A clause that names `Self` itself, such as `where Self: Equatable`, a constraint that ties a fixed type to a generic one, such as `associatedtype Values: Sequence<Item> where Values == [Int]`, and a static requirement next to an associated type, need the class form: the spy can't promise a conformance it doesn't write, a `where` clause can't say `[Int]: Sequence<Item>`, and a generic class can't keep a static spy.
 
 **Initializers.** For each `init` the protocol declares, the spy gets that `init` and a static spy that records what it was given, named like a function's: `initSpy`, or `initUserSpy` for `init(user:)` when there are several. The `init` builds the double with its first answers, so each other requirement needs an obvious one (make the rest optional). One that throws has a `ThrowingSpy`, so the test can make it throw:
 
@@ -629,7 +629,7 @@ Each of these is a compile error at the line it's about, saying what to do inste
 | Two requirements that would share a spy name | Rename one, or give the overloads different labels. |
 | A failable or generic protocol `init`, or one next to a requirement with no obvious first answer, a `nonisolated` one under a global actor next to a requirement that needs a first answer, or one whose labels and types the spy's own initializer also takes, in order (its defaults would let a call to it reach the `init`); a generic, `static`, `async` or throwing subscript | The macro can't write them; use the class form or write it by hand. |
 | A protocol that inherits a standard library protocol, such as `Identifiable`, or a protocol written with its associated types (`Box<Int>`); an actor protocol that inherits another | There is no spy to forward to, or forwarding across the actor needs its own design; use the class form. See [Doubles next to your protocol](#doubles-next-to-your-protocol). |
-| A `where` clause or a constraint that names `Self` itself (`where Self: Equatable`) next to an associated type, or a static requirement or an `init` next to an associated type | The spy can't promise a conformance it doesn't write, and a generic class can't keep a static spy; use the class form. |
+| A `where` clause or a constraint that names `Self` itself (`where Self: Equatable`) next to an associated type, a constraint that ties an associated type fixed to one type to another associated type (`Values: Sequence<Item>` with `Values == [Int]`), or a static requirement or an `init` next to an associated type | The spy can't promise a conformance it doesn't write, a `where` clause can't constrain a fixed type, and a generic class can't keep a static spy; use the class form. |
 | An `init` in a protocol that inherits one with `@GenerateSpies` | The spy's own initializer takes the parent's spy, which the `init` can't pass; use the class form. A protocol with an `init` can't be a parent either. |
 
 ## What 1.x promises
