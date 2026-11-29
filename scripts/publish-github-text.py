@@ -7,7 +7,8 @@
 #  Copyright © 2026 Yousef Mohamed. MIT License.
 #
 
-"""Publishes the GitHub text a pushed text commit carries, as Yousef (2026-11-28).
+"""Publishes the GitHub text a pushed text commit carries, and runs the gh commands it lists, as
+Yousef (text 2026-11-28, commands 2026-11-29).
 
 Text written to GitHub from the cloud gets a tool credit line added on the way, and GitHub keeps
 that first revision in the edit history. Commits pushed with git are untouched. So cloud work
@@ -18,7 +19,7 @@ the clean one. It is the one home for these rules:
 - The text commit is the pushed commit. It must be Verified and change only files under
   .github/text-to-publish/. A pushed commit that touches none of them is not a text commit, and
   nothing happens.
-- Each file there is one message: "key: value" lines, a line holding only "---", then the
+- Each .md file there is one message: "key: value" lines, a line holding only "---", then the
   Markdown text. Files are published in name order, so 1-issue.md goes before
   2-pull-request.md. The kinds and their keys are in KINDS below.
 - A pull request's head branch is moved to the text commit's parent, the last work commit:
@@ -34,13 +35,24 @@ the clean one. It is the one home for these rules:
   since is left alone, and so is a branch after a failure. The pushing side drops the text
   commit from its own copy (git reset --hard HEAD~1) right after the push, so its next push is a
   fast-forward again.
+- A "gh" message's text is gh commands, one a line. Every line is checked against COMMANDS,
+  an allowlist of gh commands and flags, before anything runs, and runs with Yousef's token
+  without a shell, in this repo only. Text bodies keep going through the other kinds.
+- Only Yousef starts it: the push must be his (PUSHED_BY) and the text commit authored and
+  committed by his GitHub account. A manual run (workflow dispatch) on main started by him
+  passes one message in REQUEST instead of a commit; it can't open a pull request or read a
+  file.
+- Files ending in .md are messages. Files ending in .json are only read by a gh api --input
+  line in the same commit. Nothing else may be in the folder.
 - The run summary links each published item as it goes.
 
-The same file is in every repo. Python 3 and git, nothing else.
+The same file is in every repo. It needs Python 3, git and the GitHub CLI (gh).
 
 Usage: publish-github-text.py               reads UNDERSTUDY_TEXT_PUBLISHER_TOKEN,
-                                            GITHUB_REPOSITORY, TEXT_COMMIT (the pushed commit)
-                                            and PUSHED_BRANCH (the pushed branch)
+                                            GITHUB_REPOSITORY, PUSHED_BY (who started the run),
+                                            and TEXT_COMMIT (the pushed commit) with
+                                            PUSHED_BRANCH (the pushed branch), or REQUEST (one
+                                            message, from a manual run)
        publish-github-text.py --self-check  runs its own cases and exits
 """
 
@@ -48,6 +60,7 @@ import base64
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -58,6 +71,11 @@ from pathlib import Path
 TEXT_FOLDER = ".github/text-to-publish/"
 SEPARATOR = "---"
 GIT = shutil.which("git") or "git"
+GH_EXECUTABLE = shutil.which("gh") or "gh"
+# The one account whose pushes and manual runs this script acts on.
+OWNER_LOGIN = "JoeOCT91"
+MESSAGE_SUFFIX = ".md"
+INPUT_SUFFIX = ".json"
 
 # Each kind's keys: True marks the ones a message must have.
 KINDS = {
@@ -72,6 +90,8 @@ KINDS = {
     # A comment on the issue or pull request number "on". With reply-to, a reply in that review
     # comment's thread instead; with edit, that comment's text is replaced.
     "comment": {"on": True, "reply-to": False, "edit": False},
+    # Runs the gh commands its text lists, one a line; lines starting with # are notes.
+    "gh": {},
 }
 NUMBER_KEYS = {"number", "on", "reply-to", "edit"}
 BRANCH_NAME = re.compile(r"^[A-Za-z0-9._/-]+$")
@@ -84,6 +104,167 @@ TOOL_PREFIX = re.compile(r"^(claude|codex|copilot|dependabot)/")
 
 class PublishError(Exception):
     """A message or a commit that can't be posted, with a reason a person can act on."""
+
+
+# The values a gh flag or argument may take. None marks a flag that takes no value.
+ISSUE_NUMBER = re.compile(r"^[0-9]+$")
+RUN_NUMBER = re.compile(r"^[0-9]+$")
+COMMIT_SHA = re.compile(r"^[0-9a-f]{40}$")
+ONE_LINE = re.compile(r"^[^\x00-\x1f\x7f]{1,256}$")
+LOGIN_LIST = re.compile(r"^@?[A-Za-z0-9-]+(\[bot\])?(,@?[A-Za-z0-9-]+(\[bot\])?)*$")
+COLOR = re.compile(r"^#?[0-9A-Fa-f]{6}$")
+WORKFLOW_FILE = re.compile(r"^[a-z0-9][a-z0-9-]*\.ya?ml$")
+CLOSE_REASON = re.compile(r"^(completed|not planned)$")
+# A -f field: key=value on one line. A value starting with @ would make gh read a file from
+# the runner, so it is refused.
+FIELD = re.compile(r"^[A-Za-z0-9_\[\]-]+=(?!@)[^\x00-\x1f\x7f]{0,1024}$")
+INPUT_FILE = re.compile(r"^\.github/text-to-publish/[A-Za-z0-9._-]+\.json$")
+HTTP_METHOD = re.compile(r"^(GET|POST|PUT|PATCH|DELETE)$")
+
+LABEL_FLAGS = {"--add-label": ONE_LINE, "--remove-label": ONE_LINE,
+               "--add-assignee": LOGIN_LIST, "--remove-assignee": LOGIN_LIST,
+               "--title": ONE_LINE, "--milestone": ONE_LINE, "--remove-milestone": None}
+# Each allowed gh command: (positional arguments, flags). A command, flag or value not listed
+# here is refused, so a gh message can't reach a shell, another repo or a file on the runner.
+COMMANDS = {
+    ("pr", "edit"): ([ISSUE_NUMBER], {**LABEL_FLAGS, "--add-reviewer": LOGIN_LIST,
+                                      "--remove-reviewer": LOGIN_LIST, "--base": BRANCH_NAME}),
+    ("pr", "ready"): ([ISSUE_NUMBER], {"--undo": None}),
+    # Squash only, and never a message of its own: GitHub builds it from the signed commits.
+    # No --delete-branch here: the head could be the pushed branch this run moves back, and the
+    # repo deletes a merged head itself; a branch is deleted through gh api, which is checked.
+    ("pr", "merge"): ([ISSUE_NUMBER], {"--squash": None, "--auto": None, "--disable-auto": None,
+                                       "--match-head-commit": COMMIT_SHA}),
+    ("pr", "close"): ([ISSUE_NUMBER], {}),
+    ("pr", "reopen"): ([ISSUE_NUMBER], {}),
+    ("issue", "edit"): ([ISSUE_NUMBER], LABEL_FLAGS),
+    ("issue", "close"): ([ISSUE_NUMBER], {"--reason": CLOSE_REASON}),
+    ("issue", "reopen"): ([ISSUE_NUMBER], {}),
+    ("label", "create"): ([ONE_LINE], {"--color": COLOR, "--description": ONE_LINE,
+                                       "--force": None}),
+    ("label", "edit"): ([ONE_LINE], {"--name": ONE_LINE, "--color": COLOR,
+                                     "--description": ONE_LINE}),
+    ("label", "delete"): ([ONE_LINE], {"--yes": None}),
+    ("run", "rerun"): ([RUN_NUMBER], {"--failed": None, "--job": RUN_NUMBER}),
+    ("run", "cancel"): ([RUN_NUMBER], {}),
+    ("workflow", "run"): ([WORKFLOW_FILE], {"--ref": BRANCH_NAME, "-f": FIELD,
+                                            "--raw-field": FIELD}),
+    # No fields: gh sends a POST when any are given, whatever the path looked like. No --jq:
+    # gh's jq can read the environment, which holds the token.
+    ("api",): ([ONE_LINE], {"-X": HTTP_METHOD, "--method": HTTP_METHOD, "--input": INPUT_FILE,
+                            "--paginate": None}),
+}
+# A command that must carry a flag, because gh would otherwise stop to ask.
+REQUIRED_FLAGS = {("label", "delete"): "--yes"}
+# What gh api may do, by method: the path, always this repo through gh's {owner}/{repo}.
+# No ".." anywhere and no percent escapes, so a path can't climb out of this repo.
+REPO_PATH = r"(?!.*\.\.)repos/\{owner\}/\{repo\}"
+API_RULES = {
+    "GET": re.compile(rf"^{REPO_PATH}(/[A-Za-z0-9._~-]+)*(\?[A-Za-z0-9._~&=,-]*)?$"),
+    # A branch delete, never main or a release branch.
+    "DELETE": re.compile(rf"^{REPO_PATH}/git/refs/heads/(?!main$)(?!release/)[A-Za-z0-9._/-]+$"),
+    "POST": re.compile(rf"^{REPO_PATH}/rulesets$"),
+    "PUT": re.compile(rf"^{REPO_PATH}/rulesets/[0-9]+$"),
+    # Nothing: text edits go through the issue and comment kinds.
+    "PATCH": re.compile(r"(?!)"),
+}
+
+
+def split_flags(path, number, words, flags):
+    """Splits a command's words into positionals and (flag, value) pairs, checking each."""
+    positionals, pairs = [], []
+    position = 0
+    while position < len(words):
+        word = words[position]
+        position += 1
+        if not word.startswith("-"):
+            positionals.append(word)
+            continue
+        name, equals, value = word.partition("=")
+        if name not in flags:
+            raise PublishError(f"{path} line {number}: {name} isn't an allowed flag here")
+        pattern = flags[name]
+        if pattern is None:
+            if equals:
+                raise PublishError(f"{path} line {number}: {name} takes no value")
+            pairs.append((name, None))
+            continue
+        if not equals:
+            if position >= len(words):
+                raise PublishError(f"{path} line {number}: {name} needs a value")
+            value = words[position]
+            position += 1
+        if not pattern.match(value):
+            raise PublishError(f"{path} line {number}: {name} {value!r} isn't an allowed value")
+        pairs.append((name, value))
+    return positionals, pairs
+
+
+def check_api(path, number, target, pairs, allow_input):
+    """gh api: one method, a path in this repo the method may touch, and no file but an input
+    file in the same text commit."""
+    methods = [value for name, value in pairs if name in ("-X", "--method")]
+    if len(methods) > 1:
+        raise PublishError(f"{path} line {number}: gh api sets its method twice")
+    method = methods[0] if methods else "GET"
+    if not API_RULES[method].match(target):
+        raise PublishError(f"{path} line {number}: gh api {method} {target!r} isn't allowed")
+    inputs = [value for name, value in pairs if name == "--input"]
+    if inputs and not allow_input:
+        raise PublishError(f"{path} line {number}: a manual run can't read an --input file")
+    if inputs and method not in ("POST", "PUT"):
+        raise PublishError(f"{path} line {number}: --input goes with POST or PUT only")
+    if method in ("POST", "PUT") and not inputs:
+        raise PublishError(f"{path} line {number}: gh api {method} needs an --input file")
+    if method != "GET" and any(name == "--paginate" for name, _ in pairs):
+        raise PublishError(f"{path} line {number}: --paginate goes with GET only")
+    return method
+
+
+def parse_command(path, number, line, allow_input=True):
+    """One line of a gh message into the arguments gh is run with, or a PublishError."""
+    try:
+        words = shlex.split(line)
+    except ValueError as error:
+        raise PublishError(f"{path} line {number}: can't read the quoting: {error}") from error
+    if not words or words[0] != "gh":
+        raise PublishError(f"{path} line {number} doesn't start with gh: {line!r}")
+    words = words[1:]
+    command = tuple(words[:1]) if words[:1] == ["api"] else tuple(words[:2])
+    if command not in COMMANDS:
+        raise PublishError(f"{path} line {number}: gh {' '.join(command)} isn't an allowed "
+                           "command")
+    expected, flags = COMMANDS[command]
+    positionals, pairs = split_flags(path, number, words[len(command):], flags)
+    if len(positionals) != len(expected) or not all(
+            pattern.match(value) for pattern, value in zip(expected, positionals, strict=True)):
+        raise PublishError(f"{path} line {number}: gh {' '.join(command)} takes "
+                           f"{len(expected)} plain argument(s) of the allowed form, not "
+                           f"{positionals!r}")
+    required = REQUIRED_FLAGS.get(command)
+    if required and all(name != required for name, _ in pairs):
+        raise PublishError(f"{path} line {number}: gh {' '.join(command)} needs {required}")
+    if command == ("api",) and not any(name in ("-X", "--method") for name, _ in pairs):
+        # The method gh will use is stated, so what runs is what was checked.
+        words = [*words, "--method", check_api(path, number, positionals[0], pairs,
+                                               allow_input)]
+    elif command == ("api",):
+        check_api(path, number, positionals[0], pairs, allow_input)
+    if command == ("pr", "merge") and all(name != "--squash" for name, _ in pairs) and all(
+            name != "--disable-auto" for name, _ in pairs):
+        raise PublishError(f"{path} line {number}: gh pr merge needs --squash")
+    return words
+
+
+def parse_commands(path, body, allow_input=True):
+    """Every command line of a gh message, checked; notes and blank lines are skipped."""
+    commands = []
+    for number, line in enumerate(body.splitlines(), start=1):
+        if line.strip() and not line.strip().startswith("#"):
+            commands.append(parse_command(path, number, line.strip(), allow_input))
+    if not commands:
+        raise PublishError(f"{path} lists no gh command")
+    return commands
 
 
 def split_message(path, text):
@@ -142,8 +323,9 @@ def check_head(path, fields):
         raise PublishError(f"{path} head and base are both {head!r}")
 
 
-def parse_message(path, text):
-    """Reads one text file into (kind, fields, body). Raises PublishError naming the file."""
+def parse_message(path, text, allow_input=True):
+    """Reads one text file into (kind, fields, body). Raises PublishError naming the file. A gh
+    message's body is its checked list of commands."""
     fields, body = split_message(path, text)
     kind = fields.pop("kind", "")
     if kind not in KINDS:
@@ -151,6 +333,8 @@ def parse_message(path, text):
     check_keys(path, kind, fields)
     if kind == "pull-request":
         check_head(path, fields)
+    if kind == "gh":
+        return kind, fields, parse_commands(path, body, allow_input)
     return kind, fields, body
 
 
@@ -167,7 +351,48 @@ def text_commit_errors(changed_paths):
     if others:
         return [f"the text commit changes files outside {TEXT_FOLDER}: {', '.join(others)}. "
                 "Commit the work first and the text files in a commit of their own on top."]
+    strays = [path for path in text_paths
+              if not path.endswith((MESSAGE_SUFFIX, INPUT_SUFFIX))]
+    if strays:
+        return [f"{', '.join(strays)}: files in {TEXT_FOLDER} end in {MESSAGE_SUFFIX} (a "
+                f"message) or {INPUT_SUFFIX} (a gh api --input file)"]
     return []
+
+
+def identity_errors(pushed_by, author_login, committer_login):
+    """Why a run isn't Yousef's own: who started it and whose the text commit is."""
+    errors = []
+    if (pushed_by or "").lower() != OWNER_LOGIN.lower():
+        errors.append(f"the run was started by {pushed_by or 'nobody'}, not {OWNER_LOGIN}")
+    for role, login in (("authored", author_login), ("committed", committer_login)):
+        if (login or "").lower() != OWNER_LOGIN.lower():
+            errors.append(f"the text commit was {role} by {login or 'an unknown account'}, "
+                          f"not {OWNER_LOGIN}")
+    return errors
+
+
+def api_parts(words):
+    """A checked gh api command's (path, method, input files), read from its flags, not its
+    values; None for any other command."""
+    if words[:1] != ["api"]:
+        return None
+    positionals, pairs = split_flags("", 0, words[1:], COMMANDS[("api",)][1])
+    methods = [value for name, value in pairs if name in ("-X", "--method")]
+    return (positionals[0], methods[0] if methods else "GET",
+            [value for name, value in pairs if name == "--input"])
+
+
+def input_files(words):
+    """The --input files of a checked gh api command."""
+    parts = api_parts(words)
+    return parts[2] if parts else []
+
+
+def input_file_errors(commands, published_paths):
+    """Every gh api --input file must be a file the same text commit adds or changes."""
+    return [f"--input {value} isn't a file this text commit adds or changes"
+            for words in commands for value in input_files(words)
+            if value not in published_paths]
 
 
 def head_move(head_commit, work_commit, is_ancestor):
@@ -249,6 +474,29 @@ class GitHub:
     def verified(self, sha):
         commit = self.request("GET", f"/commits/{sha}")
         return bool(commit["commit"]["verification"]["verified"])
+
+    def commit_accounts(self, sha):
+        """The GitHub accounts a commit's author and committer emails belong to."""
+        commit = self.request("GET", f"/commits/{sha}")
+        return ((commit.get("author") or {}).get("login"),
+                (commit.get("committer") or {}).get("login"))
+
+    def run_gh(self, words):
+        """Runs one checked gh command with the token, no shell, in this repo only."""
+        environment = {
+            "PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", ""),
+            "GH_TOKEN": self.token, "GH_REPO": self.repository, "GH_PROMPT_DISABLED": "1",
+            "GH_NO_UPDATE_NOTIFIER": "1", "NO_COLOR": "1",
+        }
+        # words passed parse_command: an allowed command, flags and values only.
+        completed = subprocess.run(  # noqa: S603
+            [GH_EXECUTABLE, *words], check=False, capture_output=True, env=environment, timeout=120,
+        )
+        output = (completed.stdout + completed.stderr).decode("utf-8", "replace").strip()
+        if completed.returncode != 0:
+            raise PublishError(f"gh {' '.join(words)} failed ({completed.returncode}): "
+                               f"{output[:1000]}")
+        return output
 
     def branch_commit(self, name):
         ref = self.request("GET", f"/git/ref/heads/{name}", allow_missing=True)
@@ -367,21 +615,56 @@ def post_comment(github, fields, body):
 
 
 def read_messages(text_commit):
-    """The (path, (kind, fields, body)) of each file the text commit adds or changes, in name
-    order. A file it deletes has nothing to publish."""
+    """The (path, (kind, fields, body)) of each message file the text commit adds or changes,
+    in name order. A file it deletes has nothing to publish; an input file is read by gh."""
     paths = sorted(path for path in git("diff-tree", "--no-commit-id", "--name-only", "-r", "-z",
                                         "--root", "--diff-filter=AM", text_commit).split("\0")
                    if path)
-    return [(path, parse_message(path, git("show", f"{text_commit}:{path}"))) for path in paths]
+    messages = [(path, parse_message(path, git("show", f"{text_commit}:{path}")))
+                for path in paths if path.endswith(MESSAGE_SUFFIX)]
+    errors = []
+    for _, (kind, _, body) in messages:
+        if kind == "gh":
+            errors += input_file_errors(body, set(paths))
+    if errors:
+        raise PublishError("; ".join(errors))
+    return messages
 
 
-def publish(github, message, work_commit):
+def pushed_branch_errors(messages, branch):
+    """A gh message may not delete the branch the run moves back once it is done."""
+    target = f"repos/{{owner}}/{{repo}}/git/refs/heads/{branch}"
+    deletes = [api_parts(words) for _, (kind, _, body) in messages if kind == "gh"
+               for words in body]
+    return [f"a gh message deletes {branch}, the pushed branch this run moves back"
+            for parts in deletes if parts and parts[1] == "DELETE" and parts[0] == target]
+
+
+def run_commands(github, commands, path, summary):
+    """Runs a gh message's commands in order, stopping at the first that fails. Each result is
+    in the summary as soon as it is done, so a later failure doesn't hide what already ran."""
+    summary.write(f"- {path}: {len(commands)} gh command(s)")
+    for words in commands:
+        output = github.run_gh(words)
+        shown = output if len(output) <= 1500 else output[:1500] + " ..."
+        summary.write(f"  - `gh {shlex.join(words)}`" + (f": {shown}" if shown else ""))
+
+
+def publish(github, path, message, work_commit, summary):
+    """Publishes one message and writes what it did to the summary."""
     kind, fields, body = message
+    if kind == "gh":
+        run_commands(github, body, path, summary)
+        return
     if kind == "pull-request":
-        return post_pull_request(github, fields, body, work_commit)
-    if kind == "issue":
-        return post_issue(github, fields, body)
-    return post_comment(github, fields, body)
+        line, warnings = post_pull_request(github, fields, body, work_commit)
+    elif kind == "issue":
+        line, warnings = post_issue(github, fields, body)
+    else:
+        line, warnings = post_comment(github, fields, body)
+    summary.write(f"- {path}: {line}")
+    for warning in warnings:
+        print(f"::warning::{path}: {warning}")
 
 
 def move_back(github, branch, text_commit, work_commit, summary):
@@ -400,21 +683,52 @@ def move_back(github, branch, text_commit, work_commit, summary):
     summary.write(f"\nMoved {branch} back to the work commit {work_commit[:12]}.")
 
 
+def run_request(token, request):
+    """A manual run: one message from REQUEST, started by Yousef on main. It has no text commit,
+    so it can't open or update a pull request, which needs one, nor read an --input file."""
+    path = "the manual run's request"
+    kind, fields, body = parse_message(path, request.replace("\r\n", "\n"), allow_input=False)
+    if kind == "pull-request":
+        raise PublishError("a manual run can't open or update a pull request; push a text "
+                           "commit for that")
+    github = GitHub(token, os.environ["GITHUB_REPOSITORY"])
+    summary = Summary()
+    summary.write("### Manual run\n")
+    publish(github, "request", (kind, fields, body), None, summary)
+    return 0
+
+
 def run():
     token = os.environ.get("UNDERSTUDY_TEXT_PUBLISHER_TOKEN", "")
-    text_commit = os.environ["TEXT_COMMIT"]
-    branch = os.environ["PUSHED_BRANCH"]
-    changed = [path for path in git("diff-tree", "--no-commit-id", "--name-only", "-r", "-z",
-                                    "--root", text_commit).split("\0") if path]
+    pushed_by = os.environ.get("PUSHED_BY", "")
+    request = os.environ.get("REQUEST")
+    if request is not None:
+        errors = identity_errors(pushed_by, OWNER_LOGIN, OWNER_LOGIN)
+        if errors:
+            raise PublishError(errors[0])
+        if not token:
+            raise PublishError("the UNDERSTUDY_TEXT_PUBLISHER_TOKEN secret is missing")
+        return run_request(token, request)
+    return run_text_commit(token, pushed_by, os.environ["TEXT_COMMIT"],
+                           os.environ["PUSHED_BRANCH"])
+
+
+def changed_paths(text_commit):
+    """The paths the pushed commit changes. git lists none for a merge, so its tree decides: a
+    merge that holds text files can't be published, one without them isn't a text commit."""
     parents = git("rev-list", "--parents", "-n", "1", text_commit).split()[1:]
-    if len(parents) != 1:
-        # git lists no changed paths for a merge, so its tree decides: a merge that holds text
-        # files can't be published, one without them isn't a text commit.
-        if git("ls-tree", "-r", "--name-only", text_commit, "--", TEXT_FOLDER).strip():
-            raise PublishError(f"the pushed commit {text_commit} has {len(parents)} parents; a "
-                               "text commit has exactly one, on top of the work")
-        changed = []
-    errors = text_commit_errors(changed)
+    if len(parents) == 1:
+        return [path for path in git("diff-tree", "--no-commit-id", "--name-only", "-r", "-z",
+                                     "--root", text_commit).split("\0") if path]
+    if git("ls-tree", "-r", "--name-only", text_commit, "--", TEXT_FOLDER).strip():
+        raise PublishError(f"the pushed commit {text_commit} has {len(parents)} parents; a "
+                           "text commit has exactly one, on top of the work")
+    return []
+
+
+def run_text_commit(token, pushed_by, text_commit, branch):
+    """A push: the text commit's messages, checked whole before any is published."""
+    errors = text_commit_errors(changed_paths(text_commit))
     if errors is None:
         print(f"{text_commit} changes no file under {TEXT_FOLDER}, so it isn't a text commit.")
         return 0
@@ -425,17 +739,20 @@ def run():
                            "makes it; see the workflow file's comment.")
     # Every message is read and checked before anything is published or moved.
     messages = read_messages(text_commit)
+    errors = pushed_branch_errors(messages, branch)
+    if errors:
+        raise PublishError(errors[0])
     github = GitHub(token, os.environ["GITHUB_REPOSITORY"])
     if not github.verified(text_commit):
         raise PublishError(f"the text commit {text_commit} is not Verified")
+    errors = identity_errors(pushed_by, *github.commit_accounts(text_commit))
+    if errors:
+        raise PublishError("; ".join(errors))
     work_commit = git("rev-parse", f"{text_commit}^").strip()
     summary = Summary()
     summary.write(f"### Text commit {text_commit[:12]} on {branch}\n")
     for path, message in messages:
-        line, warnings = publish(github, message, work_commit)
-        summary.write(f"- {path}: {line}")
-        for warning in warnings:
-            print(f"::warning::{path}: {warning}")
+        publish(github, path, message, work_commit, summary)
     move_back(github, branch, text_commit, work_commit, summary)
     return 0
 
@@ -572,9 +889,144 @@ def head_cases():
     ]
 
 
+def command_errors(line, allow_input=True):
+    try:
+        parse_command("commands.md", 1, line, allow_input)
+    except PublishError as error:
+        return [str(error)]
+    return []
+
+
+def allowed_command_cases():
+    """gh command lines the allowlist lets through."""
+    passing = (
+        "gh pr edit 12 --add-label hold --remove-label 'needs review'",
+        "gh pr edit 12 --add-reviewer coderabbitai --add-assignee JoeOCT91",
+        "gh pr ready 12",
+        "gh pr ready 12 --undo",
+        "gh pr merge 12 --squash --auto",
+        "gh pr merge 12 --squash --match-head-commit " + "a" * 40,
+        "gh pr merge 12 --disable-auto",
+        "gh pr close 12",
+        "gh issue edit 128 --add-label ci --title 'A new title'",
+        "gh issue close 128 --reason 'not planned'",
+        "gh label create hold --color '#d73a4a' --description 'Keep it out of auto-merge'",
+        "gh label delete old-label --yes",
+        "gh run rerun 46267195053 --failed",
+        "gh workflow run delete-unused-claude-branches.yml --ref main -f dry-run=true",
+        "gh api repos/{owner}/{repo}/rulesets",
+        "gh api repos/{owner}/{repo}/pulls?state=open --paginate",
+        "gh api -X DELETE repos/{owner}/{repo}/git/refs/heads/fix/127-reviewer-approvals",
+        "gh api --method=PUT repos/{owner}/{repo}/rulesets/42 "
+        "--input .github/text-to-publish/ruleset.json",
+    )
+    return [(f"allowed: {line}", command_errors(line), 0) for line in passing]
+
+
+def refused_command_cases():
+    """gh command lines the allowlist refuses."""
+    refused = (
+        ("not gh", "git push origin main"),
+        ("a command not listed", "gh repo delete joeoct-oss/Understudy --yes"),
+        ("another repo", "gh pr merge 12 --squash --repo someone/else"),
+        ("a body from the runner", "gh pr edit 12 --body-file /etc/passwd"),
+        ("a merge message", "gh pr merge 12 --squash --subject 'Mine'"),
+        ("a merge without squash", "gh pr merge 12 --merge"),
+        ("a merge that deletes its head", "gh pr merge 12 --squash --delete-branch"),
+        ("a close that deletes its head", "gh pr close 12 --delete-branch"),
+        ("a shell trick as the number", "gh pr ready '12; rm -rf /'"),
+        ("a missing number", "gh pr ready"),
+        ("a flag without its value", "gh pr edit 12 --add-label"),
+        ("a value for a flag that takes none", "gh pr ready 12 --undo=yes"),
+        ("a label delete that would stop to ask", "gh label delete old-label"),
+        ("a field reading a runner file", "gh workflow run ci.yml -f token=@/proc/self/environ"),
+        ("a typed field", "gh workflow run ci.yml -F count=3"),
+        ("an api path in another repo", "gh api repos/someone/else/pulls"),
+        ("an api delete of main", "gh api -X DELETE repos/{owner}/{repo}/git/refs/heads/main"),
+        ("an api delete of a release",
+         "gh api -X DELETE repos/{owner}/{repo}/git/refs/heads/release/1.0"),
+        ("an api delete of a ruleset", "gh api -X DELETE repos/{owner}/{repo}/rulesets/42"),
+        ("an api patch", "gh api -X PATCH repos/{owner}/{repo}/issues/1 -f body=Hi"),
+        ("an api put without input", "gh api -X PUT repos/{owner}/{repo}/rulesets/42"),
+        ("an api input outside the folder",
+         "gh api -X PUT repos/{owner}/{repo}/rulesets/42 --input /etc/hosts"),
+        ("graphql", "gh api graphql -f query={viewer{login}}"),
+        ("an api field, which gh sends as a POST",
+         "gh api repos/{owner}/{repo}/merges -f base=main -f head=fix/1-work"),
+        ("jq, which can read the token from the environment",
+         "gh api repos/{owner}/{repo} --jq 'env.GH_TOKEN | @base64'"),
+        ("a header", "gh api repos/{owner}/{repo} -H 'Authorization: token other'"),
+        ("an api path climbing out", "gh api repos/{owner}/{repo}/../../user"),
+        ("bad quoting", "gh pr edit 12 --title 'open"),
+    )
+    cases = [(f"refused: {name}", command_errors(line), 1) for name, line in refused]
+    cases.append(("refused: an input file in a manual run", command_errors(
+        "gh api -X POST repos/{owner}/{repo}/rulesets --input .github/text-to-publish/rule.json",
+        allow_input=False), 1))
+    return cases
+
+
+def gh_message_cases():
+    """gh messages, files in the folder and who may start a run."""
+    def message_errors(text):
+        try:
+            parse_message(".github/text-to-publish/commands.md", text)
+        except PublishError as error:
+            return [str(error)]
+        return []
+
+    kind, _, commands = parse_message("commands.md", "kind: gh\n---\n# Clean up\n\n"
+                                      "gh pr ready 12\ngh issue close 128\n")
+    return [
+        ("a gh message reads its commands and skips notes",
+         [] if kind == "gh" and commands == [["pr", "ready", "12"], ["issue", "close", "128"]]
+         else [repr(commands)], 0),
+        ("a gh message with no command fails", message_errors("kind: gh\n---\n# nothing\n"), 1),
+        ("a gh message with one bad line fails as a whole",
+         message_errors("kind: gh\n---\ngh pr ready 12\ngh repo delete x --yes\n"), 1),
+        ("a json input file passes", text_commit_errors([".github/text-to-publish/rule.json"]), 0),
+        ("a file that is neither a message nor an input fails",
+         text_commit_errors([".github/text-to-publish/run.sh"]), 1),
+        ("an input file the commit doesn't carry fails", input_file_errors(
+            [["api", "-X", "PUT", "repos/{owner}/{repo}/rulesets/4", "--input",
+              ".github/text-to-publish/rule.json"]], {".github/text-to-publish/commands.md"}), 1),
+        ("a flag value that reads --input is not an input file", input_file_errors(
+            [["label", "create", "sample", "--description", "--input"]], set()), 0),
+        ("a gh api line with no method runs as GET",
+         [] if parse_command("commands.md", 1, "gh api repos/{owner}/{repo}/rulesets")[-2:]
+         == ["--method", "GET"] else ["no method added"], 0),
+        ("an input file the commit carries passes", input_file_errors(
+            [["api", "-X", "PUT", "repos/{owner}/{repo}/rulesets/4",
+              "--input=.github/text-to-publish/rule.json"]],
+            {".github/text-to-publish/rule.json"}), 0),
+    ]
+
+
+def run_guard_cases():
+    """Who may start a run, and which branch a run may not delete."""
+    def deletes(line, branch):
+        commands = [parse_command("commands.md", 1, line)]
+        return pushed_branch_errors([("commands.md", ("gh", {}, commands))], branch)
+
+    return [
+        ("Yousef's own run passes", identity_errors("JoeOCT91", "JoeOCT91", "JoeOCT91"), 0),
+        ("a bot's push fails", identity_errors("dependabot[bot]", "JoeOCT91", "JoeOCT91"), 1),
+        ("someone else's commit fails", identity_errors("JoeOCT91", "someone", "JoeOCT91"), 1),
+        ("a commit with no account fails", identity_errors("JoeOCT91", None, None), 2),
+        ("deleting the pushed branch fails", deletes(
+            "gh api -X DELETE repos/{owner}/{repo}/git/refs/heads/claude/work", "claude/work"), 1),
+        ("deleting another branch passes", deletes(
+            "gh api -X DELETE repos/{owner}/{repo}/git/refs/heads/fix/1-old", "claude/work"), 0),
+        ("reading the pushed branch passes", deletes(
+            "gh api repos/{owner}/{repo}/git/refs/heads/claude/work", "claude/work"), 0),
+    ]
+
+
 def self_check_cases():
     """Each case is (name, errors found, errors expected): the table the self-check runs."""
-    return parse_cases() + head_rule_cases() + commit_cases() + head_cases()
+    return (parse_cases() + head_rule_cases() + commit_cases() + head_cases()
+            + allowed_command_cases() + refused_command_cases() + gh_message_cases()
+            + run_guard_cases())
 
 
 def self_check():
