@@ -14,6 +14,7 @@
 /// ```
 ///
 /// Conformances:
+/// - `RawRepresentable`, so a method is made from, and read as, the name it is sent with.
 /// - `Hashable`, so a server keeps its routes by method and path.
 /// - `Sendable`, so a recorded request that holds it can cross tasks: it stores only a string.
 /// - `CustomStringConvertible`, so a report names the method as it is sent, such as `GET`.

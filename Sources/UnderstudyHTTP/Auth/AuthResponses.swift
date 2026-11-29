@@ -64,30 +64,48 @@ extension StubResponse {
 
     /// A token endpoint's error (RFC 6749 §5.2): status 400, or 401 for
     /// ``OAuthErrorCode/invalidClient``, with the error JSON, such as
-    /// `{"error":"invalid_grant"}`.
+    /// `{"error":"invalid_grant"}`. An invalid client also gets the Basic challenge
+    /// `WWW-Authenticate: Basic realm="oauth"`, which §5.2 asks for when the client sent Basic.
     public static func oauthError(_ code: OAuthErrorCode, description: String? = nil) -> Self {
-        let status = code == .invalidClient ? 401 : 400
-        return authJSON(ErrorBody(error: code.rawValue, errorDescription: description), status: status)
+        let body = ErrorBody(error: code.rawValue, errorDescription: description)
+        guard code == .invalidClient else {
+            return authJSON(body, status: 400)
+        }
+        return authJSON(body, status: 401, challenge: #"Basic realm="oauth""#)
     }
 
     /// A resource server's refusal of a bearer token (RFC 6750 §3): status 401 for
     /// ``BearerTokenError/invalidToken``, 403 for ``BearerTokenError/insufficientScope`` and 400
-    /// for ``BearerTokenError/invalidRequest``, with `WWW-Authenticate: Bearer error="..."`.
+    /// for ``BearerTokenError/invalidRequest``, with `WWW-Authenticate: Bearer error="..."`. A
+    /// `description` keeps only the characters RFC 6750 §3 allows in the challenge: printable
+    /// ASCII but `"` and `\`.
     public static func unauthorized(_ error: BearerTokenError, description: String? = nil) -> Self {
         let statuses: [BearerTokenError: Int] = [.invalidRequest: 400, .invalidToken: 401, .insufficientScope: 403]
-        let detail = description.map { text in ", error_description=\"\(text)\"" } ?? ""
+        let allowed = description.map { text in text.unicodeScalars.filter(isAllowedInChallenge) }
+        let detail =
+            allowed.map { scalars in ", error_description=\"\(String(String.UnicodeScalarView(scalars)))\"" } ?? ""
         let challenge = "Bearer error=\"\(error.rawValue)\"\(detail)"
         let headers = ["WWW-Authenticate": challenge]
         return Self(status: statuses[error] ?? 401, headers: headers)
     }
 
+    /// Whether `scalar` may stand in a challenge's quoted `error_description` (RFC 6750 §3).
+    private static func isAllowedInChallenge(_ scalar: Unicode.Scalar) -> Bool {
+        let printable: ClosedRange<UInt32> = 0x20...0x7E
+        let quote: UInt32 = 0x22
+        let backslash: UInt32 = 0x5C
+        return printable.contains(scalar.value) && scalar.value != quote && scalar.value != backslash
+    }
+
     /// `body` as JSON with `status`, marked as never to be cached, as RFC 6749 asks of every
-    /// token endpoint answer.
-    private static func authJSON(_ body: some Encodable, status: Int) -> Self {
+    /// token endpoint answer, with `challenge` as its `WWW-Authenticate` header when given.
+    private static func authJSON(_ body: some Encodable, status: Int, challenge: String? = nil) -> Self {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         let response = json(body, status: status, encoder: encoder)
-        let headers = ["Content-Type": "application/json", "Cache-Control": "no-store", "Pragma": "no-cache"]
+        let cacheHeaders = ["Content-Type": "application/json", "Cache-Control": "no-store", "Pragma": "no-cache"]
+        let challengeHeaders = challenge.map { value in ["WWW-Authenticate": value] } ?? [:]
+        let headers = cacheHeaders.merging(challengeHeaders) { cacheValue, _ in cacheValue }
         return Self(status: status, headers: headers, body: response.body)
     }
 }
@@ -98,6 +116,10 @@ extension StubResponse {
 /// - `Encodable`, so it is written as JSON with the standard's field names.
 private struct TokenBody: Encodable {
     /// The JSON field names of RFC 6749 §5.1.
+    ///
+    /// Conformances:
+    /// - `String` raw values and `CodingKey`, so each property is written under the standard's
+    ///   field name.
     enum CodingKeys: String, CodingKey {
         case accessToken = "access_token"
         case tokenType = "token_type"
@@ -124,6 +146,10 @@ private struct TokenBody: Encodable {
 /// - `Encodable`, so it is written as JSON with the standard's field names.
 private struct ErrorBody: Encodable {
     /// The JSON field names of RFC 6749 §5.2.
+    ///
+    /// Conformances:
+    /// - `String` raw values and `CodingKey`, so each property is written under the standard's
+    ///   field name.
     enum CodingKeys: String, CodingKey {
         case error
         case errorDescription = "error_description"

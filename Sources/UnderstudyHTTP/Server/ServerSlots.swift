@@ -24,6 +24,9 @@ protocol ServerSlot {
 }
 
 /// The leading binary digit, 1, that every slot's type starts from.
+///
+/// Conformances:
+/// - `ServerSlot`, so it is a slot's type on its own: slot 0's.
 enum SlotLead: ServerSlot {
     /// One: a key's leading digit.
     static var key: Int {
@@ -32,6 +35,10 @@ enum SlotLead: ServerSlot {
 }
 
 /// A 0 after `Parent`'s digits.
+///
+/// Conformances and constraints:
+/// - `ServerSlot`, so the digits so far name a slot's type.
+/// - `Parent: ServerSlot`, so the digits before this one have a key to build on.
 enum ZeroDigit<Parent: ServerSlot>: ServerSlot {
     /// `Parent`'s key with a 0 after it.
     static var key: Int {
@@ -40,6 +47,10 @@ enum ZeroDigit<Parent: ServerSlot>: ServerSlot {
 }
 
 /// A 1 after `Parent`'s digits.
+///
+/// Conformances and constraints:
+/// - `ServerSlot`, so the digits so far name a slot's type.
+/// - `Parent: ServerSlot`, so the digits before this one have a key to build on.
 enum OneDigit<Parent: ServerSlot>: ServerSlot {
     /// `Parent`'s key with a 1 after it.
     static var key: Int {
@@ -87,9 +98,15 @@ private func appending(_ digit: Int, to parent: any ServerSlot.Type) -> any Serv
 @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 final class ServerRegistry: @unchecked Sendable {
     /// A server the registry doesn't keep alive.
-    private struct WeakServer {
-        /// The server, until it goes away.
+    private final class WeakServer {
+        /// The server, until it goes away. `var` because a weak reference turns `nil` when its
+        /// server is freed.
         weak var server: StubServer?
+
+        /// Holds `server` weakly.
+        init(server: StubServer) {
+            self.server = server
+        }
     }
 
     /// The one registry every server and protocol class shares.
@@ -107,8 +124,8 @@ final class ServerRegistry: @unchecked Sendable {
     /// and ``releaseSlot(_:)`` change it.
     private var servers: [Int: WeakServer] = [:]
 
-    /// The slots servers gave back, oldest first, for later servers to take. `var` for the same
-    /// reason as ``servers``.
+    /// The slots servers gave back, oldest first, for later servers to take. `var` because
+    /// ``releaseSlot(_:)`` adds a slot and ``claimSlot()`` takes the oldest.
     private var freeSlots: [Int] = []
 
     /// The lowest slot no server has taken yet. `var` because each new slot moves it on.

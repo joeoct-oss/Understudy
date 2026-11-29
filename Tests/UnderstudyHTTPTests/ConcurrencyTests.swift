@@ -35,7 +35,8 @@ struct ConcurrencyTests {
                     return String(bytes: reply.body, encoding: .utf8) == "\(serverNumber)" && route.callCount == 1
                 }
             }
-            return try await group.reduce(into: [Bool]()) { results, result in results.append(result) }
+            let noResults: [Bool] = []
+            return try await group.reduce(into: noResults) { results, result in results.append(result) }
         }
 
         #expect(answered.count == Self.parallelServers)
@@ -96,7 +97,7 @@ struct ConcurrencyTests {
     }
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
-    @Test("Cancelling the session's task cancels a held answer")
+    @Test("Cancelling the session's task fails a held request as cancelled")
     func cancellingTheTaskCancelsTheStub() async throws {
         let server = StubServer()
         let profileRoute = server.route(.get, "/me")
@@ -115,7 +116,7 @@ struct ConcurrencyTests {
     }
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
-    @Test("A delayed answer comes only once the test clock reaches it, and cancelling stops it")
+    @Test("A delayed answer comes only once the test clock reaches it, and cancelling fails it as cancelled")
     func delayRunsOnTheTestClock() async throws {
         let clock = TestClock()
         let server = StubServer(clock: clock)

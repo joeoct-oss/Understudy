@@ -71,8 +71,10 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
 /// The protocol instance a request is loading in, handed to the task that answers it.
 ///
 /// Conformances:
-/// - `@unchecked Sendable`, so the task can take it: the task only gives the instance's client the
-///   answer once, and the loading system allows that from any thread.
+/// - `@unchecked Sendable`, so the task can take it. No lock guards it, as it has no state to
+///   guard: its one field is a `let`, and the task only gives the instance's client the answer
+///   once, which the loading system allows from any thread. `URLProtocol` itself isn't
+///   `Sendable` in every SDK this supports, so the checked form doesn't compile.
 private struct LoadingRequest: @unchecked Sendable {
     /// The instance.
     let loading: URLProtocol

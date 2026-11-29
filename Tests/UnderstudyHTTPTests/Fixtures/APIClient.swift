@@ -83,6 +83,10 @@ actor APIClient {
     /// refresh starts and ends.
     private var refreshing: Task<Tokens, any Error>?
 
+    /// Whether a refresh failed, so a request whose 401 comes after it signs out too, instead
+    /// of starting another refresh. `var` because a failed refresh sets it.
+    private var isSignedOut = false
+
     /// Creates a client that sends `tokens` through `session`.
     init(session: URLSession, tokens: Tokens = Tokens(access: "old", refresh: "first"), tokenStore: any TokenStore) {
         self.session = session
@@ -117,6 +121,9 @@ actor APIClient {
     /// Refreshes the tokens, unless another request already did since `staleToken` was sent, or
     /// joins the refresh in flight. A failed refresh clears the tokens and signs out.
     private func refresh(replacing staleToken: String) async throws {
+        guard !isSignedOut else {
+            throw APIError.signedOut
+        }
         guard tokens.access == staleToken else {
             return
         }
@@ -136,6 +143,7 @@ actor APIClient {
             tokens = try await refresh.value
             await tokenStore.save(tokens)
         } catch {
+            isSignedOut = true
             await tokenStore.clear()
             throw APIError.signedOut
         }
@@ -172,6 +180,10 @@ actor APIClient {
 /// - `Decodable`, so the client reads it from JSON.
 private struct TokenAnswer: Decodable {
     /// The standard's field names.
+    ///
+    /// Conformances:
+    /// - `String` raw values and `CodingKey`, so each property is read from the standard's
+    ///   field name.
     enum CodingKeys: String, CodingKey {
         case accessToken = "access_token"
         case refreshToken = "refresh_token"

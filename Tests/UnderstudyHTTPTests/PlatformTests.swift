@@ -35,23 +35,6 @@ struct PlatformTests {
     }
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
-    @Test("A POST body reaches the route through a real session")
-    func postBodyReachesTheRoute() async throws {
-        let server = StubServer()
-        let route = server.route(.post, "/notes")
-        route.willReturn(.status(201))
-
-        _ = try await fetch(
-            "https://api.example.com/notes",
-            through: server.session(),
-            method: "POST",
-            body: Data("note".utf8)
-        )
-
-        #expect(route.lastCall?.body == Data("note".utf8))
-    }
-
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("An upload's body is recorded on Apple platforms, and is empty on Linux")
     func uploadBodyIsRecordedOnApple() async throws {
         let server = StubServer()

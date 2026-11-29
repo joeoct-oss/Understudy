@@ -13,13 +13,13 @@ import UnderstudyHTTP
 /// The auth helpers read what a client sent and answer like an auth server, by the standards.
 @Suite("Reading credentials and answering like an auth server")
 struct AuthTests {
-    /// A request to the API with `body` and one `Authorization` header, when given.
+    // A request to the API with `body` and one `Authorization` header, when given.
     private func request(authorization: String, body: String = "") -> RecordedRequest {
         let headers = ["Authorization": authorization]
         return request(headers: headers, body: body)
     }
 
-    /// A request to the API with `headers` and `body`.
+    // A request to the API with `headers` and `body`.
     private func request(headers: [String: String] = [:], body: String = "") -> RecordedRequest {
         RecordedRequest(
             method: .post,
@@ -29,7 +29,7 @@ struct AuthTests {
         )
     }
 
-    /// `text` in base64, as Basic sends credentials.
+    // `text` in base64, as Basic sends credentials.
     private func base64(_ text: String) -> String {
         Data(text.utf8).base64EncodedString()
     }
@@ -138,6 +138,35 @@ struct AuthTests {
         let codes: [OAuthErrorCode] = [.invalidRequest, .unauthorizedClient, .unsupportedGrantType, .invalidScope]
         let badRequests = [400, 400, 400, 400]
         #expect(codes.map { code in StubResponse.oauthError(code).status } == badRequests)
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("An invalid client is challenged with Basic, and no other token error is challenged")
+    func invalidClientIsChallengedWithBasic() {
+        let clientError = StubResponse.oauthError(.invalidClient)
+        let grantError = StubResponse.oauthError(.invalidGrant)
+
+        #expect(clientError.headers["WWW-Authenticate"] == #"Basic realm="oauth""#)
+        #expect(grantError.headers["WWW-Authenticate"] == nil)
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A bearer error description drops the characters a challenge can't hold")
+    func bearerDescriptionDropsCharactersAChallengeCantHold() {
+        let refused = StubResponse.unauthorized(.insufficientScope, description: "needs \"admin\" \\ São\n")
+
+        let challenge = #"Bearer error="insufficient_scope", error_description="needs admin  So""#
+        #expect(refused.headers["WWW-Authenticate"] == challenge)
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("Basic client credentials are form-decoded: a plus is a space, and %2B a plus")
+    func basicClientCredentialsAreFormDecoded() {
+        let basicHeader = ["Authorization": "Basic \(base64("app+one:my%2Bsecret"))"]
+        let sent = request(headers: basicHeader, body: "grant_type=client_credentials")
+
+        #expect(sent.oauthTokenRequest?.clientID == "app one")
+        #expect(sent.oauthTokenRequest?.clientSecret == "my+secret")
     }
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)

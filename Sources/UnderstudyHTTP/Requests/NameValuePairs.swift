@@ -65,8 +65,9 @@ extension RecordedRequest {
         text.trimmingCharacters(in: .whitespaces)
     }
 
-    /// `text` decoded as a form field: `+` is a space, and percent escapes are undone.
-    private func formDecoded(_ text: some StringProtocol) -> String {
+    /// `text` decoded as a form field: `+` is a space, and percent escapes are undone. OAuth's
+    /// Basic client credentials are encoded this way too (RFC 6749 §2.3.1).
+    func formDecoded(_ text: some StringProtocol) -> String {
         let spaced = text.replacingOccurrences(of: "+", with: " ")
         return spaced.removingPercentEncoding ?? spaced
     }

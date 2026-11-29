@@ -57,10 +57,11 @@ public struct RecordedRequest: Sendable, CustomStringConvertible {
     /// Records `request` as the stub received it, reading its body from its stream when it has no
     /// `httpBody`.
     init(_ request: URLRequest) {
+        let noHeaders: [String: String] = [:]
         self.init(
             method: HTTPMethod(rawValue: request.httpMethod ?? "GET"),
             url: request.url ?? URL(fileURLWithPath: "/"),
-            headers: request.allHTTPHeaderFields ?? [:],
+            headers: request.allHTTPHeaderFields ?? noHeaders,
             body: request.httpBody ?? request.httpBodyStream.map(Self.readAll) ?? Data()
         )
     }

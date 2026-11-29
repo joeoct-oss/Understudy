@@ -13,7 +13,8 @@ import Testing
 ///
 /// ```swift
 /// let soon = Date().addingTimeInterval(30)
-/// let accessToken = TestJWT.unsigned(expiresAt: soon, claims: ["sub": "ana"])
+/// let claims = ["sub": "ana"]
+/// let accessToken = TestJWT.unsigned(expiresAt: soon, claims: claims)
 /// tokenRoute.willReturn(.oauthToken(access: accessToken, refresh: "second"))
 /// ```
 ///

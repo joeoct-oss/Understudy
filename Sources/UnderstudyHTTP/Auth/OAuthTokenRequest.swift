@@ -72,8 +72,8 @@ extension RecordedRequest {
         return OAuthTokenRequest(
             grant: grant(named: grantType),
             scope: formValue("scope"),
-            clientID: client?.user.removingPercentEncoding ?? formValue("client_id"),
-            clientSecret: client?.password.removingPercentEncoding ?? formValue("client_secret")
+            clientID: client.map { credentials in formDecoded(credentials.user) } ?? formValue("client_id"),
+            clientSecret: client.map { credentials in formDecoded(credentials.password) } ?? formValue("client_secret")
         )
     }
 

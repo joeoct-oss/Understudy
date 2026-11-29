@@ -111,8 +111,8 @@ struct RefreshTokenTests {
     }
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
-    @Test("A route's expectation is checked by .verifiesMocks", .verifiesMocks)
-    func verifiesMocksChecksRoutes() async throws {
+    @Test("A route's met expectation passes under .verifiesMocks", .verifiesMocks)
+    func verifiesMocksPassesAMetRoute() async throws {
         let server = StubServer()
         let profileRoute = server.route(.get, "/me")
         profileRoute.willReturn(.status(200))
@@ -123,7 +123,30 @@ struct RefreshTokenTests {
         profileRoute.expect(times: 1, where: { request in request.bearerToken == "token" })
     }
 
-    /// The `APIError` `body` fails with, or `nil` when it succeeds.
+    // A problem the trait finds is recorded after the test's body, where no `withKnownIssue`
+    // in the body sees it, so this runs its body through the trait's own scope, as Swift
+    // Testing does, and reads what was recorded.
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A route's unmet expectation is reported by .verifiesMocks when the test ends")
+    func verifiesMocksReportsAnUnmetRoute() async throws {
+        let test = try #require(Test.current)
+        let recorded = Spy<Issue, Bool>(returning: true)
+
+        try await withKnownIssue(isIntermittent: true) {
+            try await VerifiesMocks.verifiesMocks.provideScope(for: test, testCase: Test.Case.current) {
+                let server = StubServer()
+                server.route(.get, "/me").expect(times: 1)
+            }
+        } matching: { issue in
+            recorded(issue)
+        }
+
+        let messages = recorded.calls.map { issue in issue.comments.map(\.rawValue).joined() }
+        let unmet = ["expected 1 call with a matching input, got 0 calls"]
+        #expect(messages == unmet)
+    }
+
+    // The `APIError` `body` fails with, or `nil` when it succeeds.
     private func outcome(_ body: () async throws -> User) async -> APIError? {
         do {
             _ = try await body()

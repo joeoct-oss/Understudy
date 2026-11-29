@@ -13,7 +13,7 @@ import UnderstudyHTTP
 /// A test JWT carries the expiry and claims the test chose, unsigned.
 @Suite("Unsigned test JWTs")
 struct TestJWTTests {
-    /// The JSON object in a JWT part, decoded from base64url.
+    // The JSON object in a JWT part, decoded from base64url.
     private func decodedPart(_ part: Substring) throws -> [String: Any] {
         // `var` because the padding goes on after the characters are swapped back.
         var base64 = part.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")

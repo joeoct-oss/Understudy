@@ -62,10 +62,7 @@ extension RecordedRequest {
         case "bearer":
             return .bearer(value)
         case "basic":
-            guard let credentials = Self.basicCredentials(decoding: value) else {
-                return .other(scheme: scheme, value: value)
-            }
-            return .basic(user: credentials.user, password: credentials.password)
+            return Self.basicAuthorization(scheme: scheme, value: value)
         default:
             return .other(scheme: scheme, value: value)
         }
@@ -87,9 +84,21 @@ extension RecordedRequest {
         return BasicCredentials(user: user, password: password)
     }
 
+    /// A Basic header's credentials, or ``Authorization/other(scheme:value:)`` when `value`
+    /// doesn't decode.
+    private static func basicAuthorization(scheme: String, value: String) -> Authorization {
+        guard let credentials = basicCredentials(decoding: value) else {
+            return .other(scheme: scheme, value: value)
+        }
+        return .basic(user: credentials.user, password: credentials.password)
+    }
+
     /// The user and password in Basic's base64 `encoded`, split at the first colon.
     private static func basicCredentials(decoding encoded: String) -> BasicCredentials? {
-        guard let decoded = Data(base64Encoded: encoded).flatMap({ data in String(data: data, encoding: .utf8) }),
+        guard
+            let decoded = Data(base64Encoded: encoded).flatMap({ credentialBytes in
+                String(bytes: credentialBytes, encoding: .utf8)
+            }),
             let colon = decoded.firstIndex(of: ":")
         else {
             return nil

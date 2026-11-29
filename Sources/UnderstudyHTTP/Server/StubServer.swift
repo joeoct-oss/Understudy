@@ -59,7 +59,8 @@ public final class StubServer: @unchecked Sendable {
     /// the test adds routes; only ``route(_:_:host:sourceLocation:)`` adds.
     private var routes: [RouteKey: (route: Route, site: SourceLocation)] = [:]
 
-    /// The routes in the order the test made them, for a report. `var` for the same reason.
+    /// The routes in the order the test made them, for a report. `var` because
+    /// ``route(_:_:host:sourceLocation:)`` adds each new route's key.
     private var routeOrder: [RouteKey] = []
 
     /// What went wrong and where it is reported, oldest first. `var` because requests add
