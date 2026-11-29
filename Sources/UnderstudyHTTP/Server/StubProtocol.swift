@@ -36,12 +36,15 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
         true
     }
 
+    #if !canImport(FoundationNetworking)
     /// The request as it came, since the server matches it as the code under test sent it.
-    /// Only Apple's loading system asks for it; "A request reaches its route with its URL as
-    /// sent" in `PlatformTests` checks it there.
-    override static func canonicalRequest(for request: URLRequest) -> URLRequest {  // Covered on Apple platforms only
+    /// Only Apple's loading system asks for a canonical form, so Linux, whose loading system
+    /// never does, builds without it; "A request reaches its route with its URL as sent" in
+    /// `PlatformTests` checks it on Apple platforms.
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest {
         request
     }
+    #endif
 
     /// Records the request and starts the task that answers it.
     override func startLoading() {

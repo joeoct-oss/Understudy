@@ -11,10 +11,7 @@
 # The spies are measured in the runtime's tests, and each set of macros in its own macro tests,
 # which run them in process, and the network stubs in their own tests. `UnderstudySamples` holds
 # only macro declarations, so it has no lines to measure. `Plugin.swift` is left out: it is the
-# compiler plugin's entry point, which only the compiler starts. A function whose declaration ends
-# with `// Covered on Apple platforms only` is left out too: Linux's loading system never calls it,
-# so only the Apple test runs reach it, and its documentation names the test that does. Extra
-# arguments go to `swift test`.
+# compiler plugin's entry point, which only the compiler starts. Extra arguments go to `swift test`.
 # With COVERAGE_LCOV set to a path, it also writes the measured lines there as one LCOV file, each
 # set of sources from its own tests, for a coverage report such as Codecov's.
 #
@@ -64,22 +61,7 @@ uncovered() {
         awk -F'[:,]' -v sources="$sources" '
             /^SF:/ { file = substr($0, 4) }
             /^DA:/ && $3 == 0 && index(file, sources) { print file ":" $2 }
-        ' |
-        while IFS=: read -r file line; do
-            if ! apple_only_lines "$file" | grep -qx "$line"; then
-                echo "$file:$line"
-            fi
-        done
-}
-
-# Prints the numbers of the lines in `$1` that only Apple platforms run: each function whose
-# declaration line ends with `// Covered on Apple platforms only`, through its closing brace.
-apple_only_lines() {
-    awk '
-        /\/\/ Covered on Apple platforms only$/ { inside = 1 }
-        inside { print NR }
-        inside && /^ *}$/ { inside = 0 }
-    ' "$1"
+        '
 }
 
 # The test binary that holds the target `$1`. Newer toolchains build one per test target, a shared
