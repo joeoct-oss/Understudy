@@ -39,7 +39,13 @@ try await SessionSpy.withFreshSpies {
 }
 ```
 
-The spy's own initializer, `SessionSpy(ping: 3)`, is unchanged and records nothing. The protocol's `init` can't take answers, so every other requirement needs an obvious first answer, such as `0` or `nil`; make the rest optional. A failable or generic `init`, and one next to an associated type, need the class form below.
+The spy's own initializer, `SessionSpy(ping: 3)`, is unchanged and records nothing. The protocol's `init` can't take answers, so every other requirement needs an obvious first answer, such as `0` or `nil`; make the rest optional.
+
+- With several `init` requirements, each spy adds the labels, such as `initUserSpy` for `init(user:)`.
+- An `init` keeps its `nonisolated` modifier as written.
+- Under a global actor, a `nonisolated` `init` needs a spy whose own initializer takes no answer, since it can't set an answer that isn't `Sendable` from outside the actor; that initializer is then `nonisolated` too.
+- When the protocol declares `init()` and the spy's own initializer would take nothing, the protocol's `init()` is the spy's, so the test's own `SessionSpy()` is recorded too.
+- A failable or generic `init`, an `init` next to an associated type, and an `init` in a protocol that inherits one with a spy, need the class form below. See <doc:WhatTheMacrosRefuse>.
 
 ### In a class double
 
@@ -60,6 +66,7 @@ final class SpyRenderer: Renderer {
 
 The test reads `SpyRenderer.madeSpy`, with `.freshSpies(SpyRenderer.self)` on the suite. See <doc:GiveEachTestItsOwnStaticSpies>.
 
-## Where the rules live
+## See Also
 
-- [Doubles next to your protocol](https://github.com/joeoct-oss/Understudy#doubles-next-to-your-protocol) in the README, and its table of what the macros refuse.
+- <doc:GenerateADoubleNextToYourProtocol>
+- <doc:WhatTheMacrosRefuse>

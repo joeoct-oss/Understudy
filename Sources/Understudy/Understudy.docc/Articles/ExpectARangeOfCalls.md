@@ -31,7 +31,10 @@ payment.confirm()
 analytics.trackSpy.verify()
 ```
 
-## Where the rules live
+<doc:CheckThatAMockWasUsed> says which range types work, how a report words each one, what an empty range does, and what `.verifiesMocks` checks.
 
-- [Strict mocks](https://github.com/joeoct-oss/Understudy#strict-mocks) in the README: which range types work, how a report words each one, what an empty range does, and what `.verifiesMocks` checks.
-- ``Spy`` and ``ThrowingSpy``, whose `expect` functions take an exact count or a range.
+## See Also
+
+- <doc:CheckThatAMockWasUsed>
+- ``Spy``
+- ``ThrowingSpy``
