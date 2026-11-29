@@ -147,9 +147,9 @@ loader.loadSpy.willThrow(LoadError.notFound, for: "missing.json")
 loader.loadSpy.willThrow(LoadError.offline, when: { path in path.hasPrefix("https:") })
 ```
 
-`for:` takes an `Equatable` input. A function with several parameters records a labelled tuple, which isn't `Equatable`, so it uses `when:`: `orders.placeSpy.willReturn(.paid, when: { order in order.id == 7 && order.express })`.
+`for:` takes an `Equatable` input. A function with several parameters records a labelled tuple, which isn't `Equatable`, so it uses `when:`: `orders.placeSpy.willReturn(.paid, when: { order in order.productID == 7 && order.express })`.
 
-A call gets the newest answer by argument that matches it. A call none matches gets the next answer from `willReturnNext` or `willGiveNext`, then the standing answer, as before, so a queued answer is for the calls no answer by argument names, and those calls don't use it up. `willReturn(_:)`, `willThrow(_:)` and `willAnswer(_:)` answer every later call, so they drop the answers by argument scripted before them: script the default first, then the exceptions. `reset()` keeps them, and a held call resumed with `resumeWithScriptedAnswer()` gets the one that matches it. A `when:` condition runs outside the spy's lock, so it may read the spy. Expectations take their condition as `where:` instead (see [Strict mocks](#strict-mocks)).
+A call gets the newest answer by argument that matches it. A call none matches gets the next answer from `willReturnNext` or `willGiveNext`, then the standing answer, as before: queued answers go, in order, to the calls no answer by argument names, and a call answered by argument leaves the queue as it is. `willReturn(_:)`, `willThrow(_:)` and `willAnswer(_:)` answer every later call, so they drop the answers by argument scripted before them: script the default first, then the exceptions. `reset()` keeps them, and a held call resumed with `resumeWithScriptedAnswer()` gets the one that matches it. A `when:` condition runs outside the spy's lock, before the call is recorded, so it may read the spy and sees the calls before this one. Expectations take their condition as `where:` instead (see [Strict mocks](#strict-mocks)).
 
 ### Typed throws
 

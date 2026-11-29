@@ -56,6 +56,10 @@ struct ScriptAnswersByArgumentGuide {
 }
 
 /// A product the catalog sells.
+///
+/// Conformances:
+/// - `Equatable`, so a test can compare the product a call gave.
+/// - `Sendable`, so a spy that answers it can be kept by the suite.
 private enum Product: Equatable, Sendable {
     case lamp
     case chair
@@ -68,6 +72,9 @@ private protocol Catalog {
 }
 
 /// Why signing in fails.
+///
+/// Conformances:
+/// - `Error`, so the sign-in spy can throw it and a test can expect it.
 private enum AuthError: Error {
     /// The account is blocked.
     case locked
@@ -80,6 +87,10 @@ private protocol Auth {
 }
 
 /// Where an order stands once it is placed.
+///
+/// Conformances:
+/// - `Equatable`, so a test can compare the state a call gave.
+/// - `Sendable`, so a spy that answers it can be kept by the suite.
 private enum OrderState: Equatable, Sendable {
     case pending
     case paid

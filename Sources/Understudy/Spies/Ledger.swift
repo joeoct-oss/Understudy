@@ -20,37 +20,6 @@ final class Ledger<Input, Output> {
     /// would have given, and gives the answer the call returns.
     typealias Hold = (isolated (any Actor)?, Input, Output) async -> Output
 
-    /// How the ledger answers a call.
-    enum Answer {
-        /// The same value for every call.
-        case value(Output)
-        /// A value worked out from each call's input.
-        case computed(@Sendable (Input) -> Output)
-    }
-
-    /// An answer for the calls a test names: the calls it matches, and what they get.
-    struct Rule {
-        /// Whether the rule answers a call. A test's own closure comes in `@Sendable`; the equality
-        /// check captures only the scripted input, which is `Sendable` whenever the spy is.
-        let matches: (Input) -> Bool
-        /// What a call the rule matches gets.
-        let answer: Output
-    }
-
-    /// One expectation: the calls it matches, how many it wants, how a report names them, and
-    /// where the test set it.
-    struct Expectation {
-        /// Whether a call matches. A test's own closure comes in `@Sendable`; the equality check
-        /// captures only the expected input, which is `Sendable` whenever the spy is.
-        let matches: (Input) -> Bool
-        /// How many matching calls it wants.
-        let times: Int
-        /// How a report names the calls it matches.
-        let description: String
-        /// The `expect` call, where `.verifiesMocks` reports it when it isn't met.
-        let site: ExpectationSite?
-    }
-
     /// Guards every stored value below.
     private let lock = NSLock()
 
@@ -143,10 +112,12 @@ final class Ledger<Input, Output> {
     /// function can't take an `NSLock` directly, so ``recordHolding(_:isolation:)`` still uses it.
     func record(_ input: Input) -> Output {
         lock.lock()
-        recordedCalls.append(input)
         guard !hasRules else {
-            return recordByRules(input)
+            let scriptedRules = rules
+            lock.unlock()
+            return finish(recordMatching(input, by: scriptedRules, holding: false), for: input)
         }
+        recordedCalls.append(input)
         let answer = nextAnswer()
         let watching = currentWatchers()
         lock.unlock()
@@ -156,48 +127,46 @@ final class Ledger<Input, Output> {
         return resolve(answer, for: input)
     }
 
-    /// The rest of ``record(_:)`` for a spy with rules, entered under the lock: copies the rules
-    /// and watchers, lets the lock go, and gives the answer. Apart, so a spy with no rules does
-    /// no more work per call than before rules existed.
-    private func recordByRules(_ input: Input) -> Output {
-        let scriptedRules = rules
-        let watching = currentWatchers()
-        lock.unlock()
-        for watch in watching {
-            watch(input)
-        }
-        return resolve(ruleOrNextAnswer(for: input, by: scriptedRules), for: input)
-    }
-
     /// Keeps the input like ``record(_:)``, and when the test holds this call, waits until the
     /// test resumes it. Runs in the caller's isolation, so its input never leaves it.
     func recordHolding(_ input: Input, isolation: isolated (any Actor)? = #isolation) async -> Output {
-        let (scriptedRules, queuedOrStanding, watching, hold) = synchronized {
-            recordedCalls.append(input)
-            let hold = holds.isEmpty ? nil : holds.removeFirst()
-            return (rules, rules.isEmpty ? nextAnswer() : nil, currentWatchers(), hold)
+        let (recordedAtOnce, scriptedRules) = synchronized { () -> (RecordedCall?, [Rule]) in
+            hasRules ? (nil, rules) : (recordCall(input, matching: nil, holding: true), [])
         }
-        for watch in watching {
-            watch(input)
-        }
-        let answer = queuedOrStanding ?? ruleOrNextAnswer(for: input, by: scriptedRules)
-        let scripted = resolve(answer, for: input)
-        guard let hold else {
+        let call = recordedAtOnce ?? recordMatching(input, by: scriptedRules, holding: true)
+        let scripted = finish(call, for: input)
+        guard let hold = call.hold else {
             return scripted
         }
         return await hold(isolation, input, scripted)
     }
 
-    /// The newest of `scriptedRules` that matches `input`, or else the next queued answer, or else
-    /// the standing one. Runs the matchers outside the lock, then takes it for the queue, so a
-    /// rule never uses up a queued answer.
-    private func ruleOrNextAnswer(for input: Input, by scriptedRules: [Rule]) -> Answer {
-        if let rule = scriptedRules.last(where: { rule in rule.matches(input) }) {
-            return Answer.value(rule.answer)
-        }
+    /// Finds the newest of `scriptedRules` that matches `input`, outside the lock, then records
+    /// the call under it. The call is recorded and takes its queued answer in one hold of the
+    /// lock, so calls that match no rule take the queue in the order ``calls`` shows them, and a
+    /// matcher sees the calls before this one.
+    private func recordMatching(_ input: Input, by scriptedRules: [Rule], holding: Bool) -> RecordedCall {
+        let matched = scriptedRules.last { rule in rule.matches(input) }
         return synchronized {
-            nextAnswer()
+            recordCall(input, matching: matched, holding: holding)
         }
+    }
+
+    /// Keeps `input`, and gives `matched`'s answer, or else the next queued or standing one, with
+    /// the watchers and, when `holding`, the next hold. Called under the lock.
+    private func recordCall(_ input: Input, matching matched: Rule?, holding: Bool) -> RecordedCall {
+        recordedCalls.append(input)
+        let hold = holding && !holds.isEmpty ? holds.removeFirst() : nil
+        let answer = matched.map { rule in Answer.value(rule.answer) } ?? nextAnswer()
+        return RecordedCall(answer: answer, watching: currentWatchers(), hold: hold)
+    }
+
+    /// Runs the watchers on `input`, outside the lock, and gives the output of the call's answer.
+    private func finish(_ call: RecordedCall, for input: Input) -> Output {
+        for watch in call.watching {
+            watch(input)
+        }
+        return resolve(call.answer, for: input)
     }
 
     /// The next queued answer, or else the standing one. Called under the lock.

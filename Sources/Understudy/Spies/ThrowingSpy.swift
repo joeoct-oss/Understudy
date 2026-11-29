@@ -103,9 +103,9 @@ public final class ThrowingSpy<Input, Output> {
     /// standing answer. A success is returned and a failure is thrown. Replaces any answers still
     /// queued.
     ///
-    /// Answers by argument stay in front: a queued answer is for the calls that no
+    /// Answers by argument stay in front: a queued answer goes to the next call that no
     /// ``willReturn(_:for:)``, ``willThrow(_:for:)``, ``willReturn(_:when:)`` or
-    /// ``willThrow(_:when:)`` answers, and such a call doesn't use one up.
+    /// ``willThrow(_:when:)`` answers, and a call answered by argument leaves the queue as it is.
     public func willGiveNext(
         _ first: Result<Output, any Error>,
         then rest: Result<Output, any Error>...
@@ -125,7 +125,8 @@ public final class ThrowingSpy<Input, Output> {
     /// A call gets the newest answer by argument that matches it; a call none matches gets the
     /// next queued answer, or else the standing one, as before. ``willReturn(_:)``,
     /// ``willThrow(_:)`` and ``willAnswer(_:)`` drop it, since they answer every later call, and
-    /// ``reset()`` keeps it. `matches` runs outside the spy's lock, so it may read the spy. An
+    /// ``reset()`` keeps it. `matches` runs outside the spy's lock, before the call is recorded,
+    /// so it may read the spy and sees the calls before this one. An
     /// expectation takes its condition as `where:` instead, in
     /// ``expect(times:where:sourceLocation:)``.
     public func willReturn(_ answer: Output, when matches: @escaping @Sendable (Input) -> Bool) {

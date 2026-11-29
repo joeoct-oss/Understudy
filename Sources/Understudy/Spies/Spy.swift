@@ -85,9 +85,9 @@ public final class Spy<Input, Output> {
     /// Answers the next calls with `first`, then each of `rest`, once each, and then goes back to
     /// the standing answer. Replaces any answers still queued.
     ///
-    /// Answers by argument stay in front: a queued answer is for the calls that no
-    /// ``willReturn(_:for:)`` or ``willReturn(_:when:)`` answers, and such a call doesn't use one
-    /// up.
+    /// Answers by argument stay in front: a queued answer goes to the next call that no
+    /// ``willReturn(_:for:)`` or ``willReturn(_:when:)`` answers, and a call answered by argument
+    /// leaves the queue as it is.
     public func willReturnNext(_ first: Output, then rest: Output...) {
         ledger.answerNextCalls(with: CollectionOfOne(first) + rest)
     }
@@ -104,7 +104,8 @@ public final class Spy<Input, Output> {
     /// A call gets the newest answer by argument that matches it; a call none matches gets the
     /// next queued answer, or else the standing one, as before. ``willReturn(_:)`` and
     /// ``willAnswer(_:)`` drop it, since they answer every later call, and ``reset()`` keeps it.
-    /// `matches` runs outside the spy's lock, so it may read the spy. An expectation takes its
+    /// `matches` runs outside the spy's lock, before the call is recorded, so it may read the spy
+    /// and sees the calls before this one. An expectation takes its
     /// condition as `where:` instead, in ``expect(times:where:sourceLocation:)``.
     ///
     /// ```swift

@@ -44,7 +44,7 @@ orders.placeSpy.willReturn(.paid, when: { order in order.productID == 7 && order
 
 ### Which answer a call gets
 
-The newest answer by argument that matches a call wins. A call none matches gets the next queued answer, from `willReturnNext` or `willGiveNext`, and then the standing answer. An answer for every later call, `willReturn(_:)`, `willThrow(_:)` or `willAnswer(_:)`, drops the answers by argument scripted before it, so script the default first and the exceptions after it:
+An answer for every later call drops the answers by argument scripted before it, so script the default first and the exceptions after it. [Script answers](https://github.com/joeoct-oss/Understudy#script-answers) in the README says which answer each call gets.
 
 ```swift
 catalog.productSpy.willReturn(.chair)
@@ -56,5 +56,5 @@ catalog.productSpy.willReturn(.lamp, for: 1)
 
 ## Where the rules live
 
-- [Script answers](https://github.com/joeoct-oss/Understudy#script-answers) in the README, with how answers by argument meet queued answers, `reset()` and held calls.
+- [Script answers](https://github.com/joeoct-oss/Understudy#script-answers) in the README: which answer a call gets, and how answers by argument meet queued answers, `reset()` and held calls.
 - ``Spy/willReturn(_:for:)``, ``Spy/willReturn(_:when:)``, ``ThrowingSpy/willThrow(_:for:)`` and ``ThrowingSpy/willThrow(_:when:)``.

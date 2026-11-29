@@ -6,13 +6,14 @@
 //  Copyright © 2026 Yousef Mohamed. MIT License.
 //
 
+import Dispatch
 import Testing
 import Understudy
 
 /// A spy answers the calls a test names by their argument, in front of its other answers.
 @Suite("Answers by argument")
 struct AnswersByArgumentTests {
-    /// How many tasks script and call at once.
+    // How many tasks script and call at once.
     private static let concurrentTaskCount = 1_000
 
     @Test("An answer for one argument answers that argument and no other")
@@ -185,11 +186,45 @@ struct AnswersByArgumentTests {
         #expect(order.names == expectedNames)
     }
 
+    @Test("Queued answers go to the calls no answer by argument names, in the order the spy records them")
+    func queuedAnswersFollowTheRecordedOrder() {
+        let spy = Spy<Int, String>(returning: "standing")
+        let delivered = Spy<String, Void>()
+        let slowConditionStarted = DispatchSemaphore(value: 0)
+        let fastCallReturned = DispatchSemaphore(value: 0)
+        let slowCallReturned = DispatchSemaphore(value: 0)
+        spy.willReturnNext("first", then: "second")
+        spy.willReturn(
+            "never",
+            when: { productID in
+                if productID == 1 {
+                    slowConditionStarted.signal()
+                    fastCallReturned.wait()
+                }
+                return false
+            }
+        )
+
+        DispatchQueue.global().async {
+            delivered(spy(1))
+            slowCallReturned.signal()
+        }
+        slowConditionStarted.wait()
+        delivered(spy(2))
+        fastCallReturned.signal()
+        slowCallReturned.wait()
+
+        let expectedCalls = [2, 1]
+        let expectedAnswers = ["first", "second"]
+        #expect(spy.calls == expectedCalls)
+        #expect(delivered.calls == expectedAnswers)
+    }
+
     @Test("A condition that reads the spy doesn't deadlock")
     func conditionMayReadTheSpy() {
         let spy = Spy<Int, String>(returning: "standing")
 
-        spy.willReturn("first call", when: { _ in spy.callCount == 1 })
+        spy.willReturn("first call", when: { _ in spy.callCount == 0 })
         let first = spy(1)
         let second = spy(1)
 
@@ -239,6 +274,9 @@ struct AnswersByArgumentTests {
 }
 
 /// Why a product lookup fails.
+///
+/// Conformances:
+/// - `Error`, so a throwing spy can throw it and a test can expect it.
 private enum LookupError: Error {
     /// The product can't be sold.
     case locked
