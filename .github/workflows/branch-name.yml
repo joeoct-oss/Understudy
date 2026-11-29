@@ -10,17 +10,22 @@
 #   (Yousef, 2026-11-25), since it names its own branches. Anyone else's dependabot/ fails.
 # The same file is in every repo (Yousef, 2026-11-21 and 2026-11-25: one git rule for
 # every branch in every repo and project).
+# In a repo whose main merges through a merge queue, the check reports on the merge group too, as
+# a skipped job, which passes: the branch was checked on the pull request.
 name: Branch name
 
 on:
   pull_request:
     types: [opened, reopened, synchronize]
+  merge_group:
+    types: [checks_requested]
 
 permissions: {}
 
 jobs:
   branch-name:
     name: Branch name
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:

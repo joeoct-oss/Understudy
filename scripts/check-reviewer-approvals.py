@@ -11,7 +11,9 @@
 
 Gitar and CodeRabbit are the reviewers that approve a merge, and a pull request stays blocked
 until both have. Main's ruleset can ask for a number of approvals but can't name the reviewers,
-so this script, run as the required "Reviewer approvals" check, is the one home for these rules:
+so this script, run as the required "Reviewer approvals" check when main's merge queue tests the
+pull request, and as "Reviewer approvals so far" on the pull request itself, is the one home for
+these rules:
 
 - Each reviewer in REQUIRED_REVIEWERS must approve. A reviewer is matched by its bot login and
   by GitHub's own Bot account type, which no person's account can have.

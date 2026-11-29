@@ -6,23 +6,28 @@
 # body is edited, so fixing them clears it with no new push. CodeRabbit's pre-merge checks of the
 # same names explain a failure in words.
 # The same file is in every package repo. It runs no package code.
+# In the merge queue the check reports on the merge group as a skipped job, which passes: it
+# reads the pull request's text, which passed before the pull request joined the queue.
 name: Pull request rules
 
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize, ready_for_review, closed]
+  merge_group:
+    types: [checks_requested]
 
 permissions: {}
 
-# Closing the pull request cancels a check still running, and the close's own run skips it.
+# Closing the pull request cancels a check still running, and the close's own run skips it. Each
+# merge group has its own group, by commit.
 concurrency:
-  group: pr-rules-${{ github.event.pull_request.number }}
+  group: pr-rules-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 jobs:
   pr-rules:
     name: Pull request rules
-    if: github.event.action != 'closed'
+    if: github.event_name == 'pull_request' && github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:

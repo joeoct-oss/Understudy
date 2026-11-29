@@ -8,13 +8,13 @@
 # - Each job builds exactly as the Linux checks job that restores the cache does (ci.yml), in the
 #   same image, so the cached build matches: coverage, the thread sanitizer and the generated code
 #   budget's tool. The mutation testing job restores the coverage job's cache too.
-# - The Tuist job fills Tuist's remote caches from main for the iOS simulator job on pull requests
+# - The Tuist job fills Tuist's remote caches from main for the iOS simulator job in the merge queue
 #   (apple.yml): the module cache gets simulator binaries of swift-syntax and the package's
 #   targets, and Xcode's compilation cache what building them compiled. Tuist reuses what is
 #   already there, so a push that changes none of their inputs builds little. One macOS job,
 #   signed in with GitHub's OIDC token, so no secret.
-# - It gates nothing, and nothing waits on it. The checks restore a cache on pull requests only,
-#   so nothing a cache holds reaches a run that gates a release, as before.
+# - It gates nothing, and nothing waits on it. The checks restore a cache on pull requests and merge
+#   groups only, so nothing a cache holds reaches a run that gates a release, as before.
 # Hardening as in ci.yml: free GitHub-hosted runners only, actions pinned to a full commit SHA, the
 # image to a digest and Tuist to a checksum (scripts/install-tuist.sh), read-only, and no checkout
 # keeps the token.

@@ -1,19 +1,26 @@
-# Fails a pull request until both Gitar and CodeRabbit approve its head commit (Yousef,
-# 2026-11-28). Main's ruleset asks for one approving review but can't name the reviewer, so a
-# count of two would take any two approvals; this required check names both bots instead.
+# Keeps a pull request out of main until both Gitar and CodeRabbit approve its head commit
+# (Yousef, 2026-11-28). Main's ruleset asks for one approving review but can't name the reviewer,
+# so a count of two would take any two approvals; this required check names both bots instead.
 # scripts/check-reviewer-approvals.py holds the rules and checks itself first.
-# - Runs on each push to a pull request and after each review, so the check turns green with the
-#   second approval and red again when a review requests changes or is dismissed. Every run reads
+# - The required "Reviewer approvals" check decides in main's merge queue (Yousef, 2026-11-29):
+#   when the queue tests the pull request's merge group, it reads the pull request's reviews and
+#   head commit from GitHub, so it always sees the latest approvals and never needs a re-run. A
+#   missing approval fails the merge group, and the queue drops the pull request. On the pull
+#   request itself the job is skipped, which passes, so it can join the queue: a decision there
+#   would stay red beside the later runs once the bots approved.
+# - "Reviewer approvals so far" shows the same decision on the pull request, on each push and
+#   after each review, so the state is visible before the queue. It isn't required. Every run reads
 #   the reviews and the head commit from GitHub when it starts. A newer run for the same head
 #   commit cancels the one still going, and runs for different head commits never cancel each
-#   other, so a late run for an older head can't cancel the current head's check.
+#   other, so a late run for an older head can't cancel the current head's. Each merge group has
+#   its own group, by commit.
 # - The decision is made by the script as it is on the base branch, never by the pull request's
 #   copy, so a pull request can't change the rule that holds it. The pull request's copy only
 #   runs its own cases, in a separate job that shares no runner or files with the decision, so
 #   a change to the script is still tested. A pull request that adds the script fails this
 #   check, since its base has no copy yet.
 # - Closing a pull request cancels its run still going, and the run for the close does nothing.
-# - Drafts run too: they fail until both bots have reviewed, which they do once it is ready.
+# - Drafts run too: "so far" fails until both bots have reviewed, which they do once it is ready.
 # Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkouts
 # keep no token and hold only the script, and the job may only read the pull request.
 name: Reviewer approvals
@@ -23,17 +30,56 @@ on:
     types: [opened, reopened, synchronize, ready_for_review, closed]
   pull_request_review:
     types: [submitted, edited, dismissed]
+  merge_group:
+    types: [checks_requested]
 
 permissions: {}
 
 concurrency:
-  group: reviewer-approvals-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+  group: >-
+    reviewer-approvals-${{ github.event.pull_request.number || github.sha }}-${{
+    github.event.pull_request.head.sha }}
   cancel-in-progress: true
 
 jobs:
+  # The required check: decides in the merge queue, and is skipped (a pass) on the pull request.
   reviewer-approvals:
     name: Reviewer approvals
-    if: github.event.action != 'closed'
+    if: github.event_name == 'merge_group'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Check out the base branch's script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.merge_group.base_sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/check-reviewer-approvals.py
+          sparse-checkout-cone-mode: false
+      # The queue's branch is gh-readonly-queue/<base>/pr-<number>-<base commit>.
+      - name: Read the pull request's number from the merge group
+        id: pull-request
+        env:
+          HEAD_REF: ${{ github.event.merge_group.head_ref }}
+        run: |
+          if [[ ! "$HEAD_REF" =~ ^refs/heads/gh-readonly-queue/[^/]+/pr-([0-9]+)-[0-9a-f]+$ ]]; then
+            echo "::error::The merge group's branch '$HEAD_REF' names no pull request."
+            exit 1
+          fi
+          echo "number=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+      - name: Check the approvals with the base branch's script
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST_NUMBER: ${{ steps.pull-request.outputs.number }}
+        run: python3 -I scripts/check-reviewer-approvals.py
+
+  # The same decision on the pull request, to show where it stands. Not required.
+  reviewer-approvals-so-far:
+    name: Reviewer approvals so far
+    if: github.event_name != 'merge_group' && github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:
@@ -55,7 +101,7 @@ jobs:
 
   proposed-script-cases:
     name: Reviewer approvals script cases
-    if: github.event.action != 'closed'
+    if: github.event_name != 'merge_group' && github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:
