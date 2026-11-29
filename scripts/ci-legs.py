@@ -86,7 +86,8 @@ LEG_RULES = [
         (
             r"\.github/workflows/(branch-name|pr-rules|codeql|codeql-swift|security-alerts|stress"
             r"|release|cache"
-            r"|delete-unused-claude-branches|publish-github-text|reviewer-approvals|auto-merge)\.yml"
+            r"|delete-unused-claude-branches|publish-github-text|reviewer-approvals"
+            r"|auto-merge|auto-merge-after-approvals)\.yml"
         ),
         set(),
     ),
@@ -455,6 +456,7 @@ CLASSIFY_CASES = [
     ([".github/workflows/publish-github-text.yml", "scripts/publish-github-text.py"], set()),
     ([".github/workflows/reviewer-approvals.yml", "scripts/check-reviewer-approvals.py"], set()),
     ([".github/workflows/auto-merge.yml", "scripts/auto-merge.sh"], set()),
+    ([".github/workflows/auto-merge-after-approvals.yml"], set()),
     (["scripts/mutate.py"], {MUTATION}),
     (["Benchmarks/generated-code-budget.txt"], {LINUX, BENCHMARKS}),
     (["Sources/a.md/x.swift"], ALL),
