@@ -46,7 +46,7 @@ the clean one. It is the one home for these rules:
   line in the same commit. Nothing else may be in the folder.
 - The run summary links each published item as it goes.
 
-The same file is in every repo. Python 3 and git, nothing else.
+The same file is in every repo. It needs Python 3, git and the GitHub CLI (gh).
 
 Usage: publish-github-text.py               reads UNDERSTUDY_TEXT_PUBLISHER_TOKEN,
                                             GITHUB_REPOSITORY, PUSHED_BY (who started the run),
