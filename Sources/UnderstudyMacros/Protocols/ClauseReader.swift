@@ -98,7 +98,7 @@ struct ClauseReader {
 
     /// Whether `node` names one of `types` as a type of its own, not as a member of another, so
     /// `Base.Element` names `Base` and not `Element`.
-    private static func names(_ node: some SyntaxProtocol, anyOf types: Set<String>) -> Bool {
+    static func names(_ node: some SyntaxProtocol, anyOf types: Set<String>) -> Bool {
         node.tokens(viewMode: .sourceAccurate).contains { token in
             token.parent?.is(IdentifierTypeSyntax.self) == true && types.contains(token.text)
         }

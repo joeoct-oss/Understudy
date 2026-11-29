@@ -103,6 +103,13 @@ private struct Entry: Identifiable, Sendable {
 
 /// Pages through posts: a clause on the protocol, an associated type's own clause with a
 /// same-type requirement on its element, and another with a conformance.
+///
+/// Constraints:
+/// - `Cursor: Hashable`, a clause on the protocol, which the spy must keep as its own.
+/// - `Page: Sequence`, an inherited constraint, so a page can be read as posts.
+/// - `Page.Element == Post`, a same-type requirement on a member, which the spy must keep.
+/// - `Cursor: Sendable`, a conformance in an associated type's own clause, which the spy must
+///   keep next to the protocol's.
 @GenerateSpies
 private protocol Feed where Cursor: Hashable {
     associatedtype Page: Sequence where Page.Element == Post
@@ -132,6 +139,15 @@ private protocol Catalog where Self.Item: Hashable {
 
 /// Records entries by id: `EntryID` is fixed to `Int`, and other clauses name it, one of them
 /// with nothing generic left once it is `Int`.
+///
+/// Constraints:
+/// - `Sendable`, so the spy's generic parameters must be `Sendable` too.
+/// - `EntryID: Hashable` and `EntryID == Int`, which fix `EntryID` to a type that meets its
+///   constraint, so the spy declares a `typealias` for it.
+/// - `Entry: Identifiable` and `Entry.ID == EntryID`, which the spy must keep with `EntryID`
+///   written as `Int`.
+/// - `EntryID: Equatable`, which names nothing generic once `EntryID` is `Int`, so the spy leaves
+///   it out.
 @GenerateSpies
 private protocol Register: Sendable {
     associatedtype EntryID: Hashable where EntryID == Int
@@ -143,6 +159,11 @@ private protocol Register: Sendable {
 
 /// Pairs values: `Right` is fixed to `Left`, so its `Equatable` constraint reaches `Left`, and
 /// `Count` to `Int`, written on the right.
+///
+/// Constraints:
+/// - `Right: Equatable` and `Right == Left`, which fix `Right` to `Left`, so the spy must ask
+///   `Left` to be `Equatable`.
+/// - `Int == Count`, which fixes `Count` with the type written first.
 @GenerateSpies
 private protocol Pair {
     associatedtype Left
@@ -155,6 +176,13 @@ private protocol Pair {
 
 /// Keeps a box of labels: `Base` and `Label` are fixed after a clause names them, which fixes
 /// `Item` too.
+///
+/// Constraints:
+/// - `Item == Base.Element`, which fixes `Item` only once `Base` is fixed.
+/// - `Base: Sequence`, `Base == Label` and `Label == [Int]`, which fix `Base` and `Label` to
+///   `[Int]` in a clause read after the one that names them.
+/// - `Box: Collection`, `Box.Element == Label` and `Box.Index == Int`, which the spy must keep
+///   with `Label` written as `[Int]`.
 @GenerateSpies
 private protocol Shelf {
     associatedtype Item where Item == Base.Element
@@ -167,6 +195,11 @@ private protocol Shelf {
 }
 
 /// Looks keys up: `Key` is fixed to an optional, which the spy's clause writes in parentheses.
+///
+/// Constraints:
+/// - `Key == Int?`, which fixes `Key` to an optional.
+/// - `Table: Collection` and `Table.Element == Key`, which the spy must keep as
+///   `Table.Element == (Int?)`.
 @GenerateSpies
 private protocol Lookup {
     associatedtype Key where Key == Int?
@@ -176,6 +209,11 @@ private protocol Lookup {
 }
 
 /// Reads the first element: `Item` is the same type as `Base.Element`, so both stay generic.
+///
+/// Constraints:
+/// - `Base: Sequence`, with no generic arguments, so nothing fixes its element.
+/// - `Item == Base.Element`, which the spy must keep, since a generic parameter can be the same
+///   type as a member of another.
 @GenerateSpies
 private protocol Nest {
     associatedtype Base: Sequence

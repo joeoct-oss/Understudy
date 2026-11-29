@@ -97,10 +97,12 @@ struct SpyGenerics {
         }
         let fixedConstraints = try declared.filter { associated in fixed[associated.name.text] != nil }
             .flatMap { associated in try Self.constraintClauses(of: associated, in: protocolName) }
-        requirements = try (kept + fixedConstraints).compactMap { clause in
+        let spyClauses = kept + fixedConstraints
+        requirements = try spyClauses.compactMap { clause in
             try Self.spyRequirement(for: clause, reader: reader, generic: generic, in: protocolName)
         }
         hasAssociatedTypes = true
+        try checkSameTypes(of: spyClauses, reader: reader, in: protocolName)
     }
 
     /// The generics of a protocol with no associated types.
@@ -201,6 +203,28 @@ struct SpyGenerics {
     /// a space, so it is as visible as the requirement it meets.
     func aliasDeclarations(prefix: String) -> [DeclSyntax] {
         aliases.map { alias in "\(raw: prefix)typealias \(raw: alias.name) = \(raw: alias.type)" }
+    }
+
+    /// Refuses a requirement in `clauses` that, with the others, fixes a generic parameter of the
+    /// spy to one type or to another parameter, such as `[Item] == [Int]`, which the compiler
+    /// refuses in the Swift 6 language mode.
+    private func checkSameTypes(of clauses: [Clause], reader: ClauseReader, in protocolName: String) throws {
+        let written = clauses.map { clause in
+            Clause(origin: clause.origin, requirement: reader.substituted(clause.requirement))
+        }
+        let named = parameters.map { parameter in (parameter.name, parameter.constraints) }
+        let constraints = Dictionary(uniqueKeysWithValues: named)
+        guard let refused = SameTypeGroups.refused(in: written, requirement: \.requirement, parameters: constraints)
+        else {
+            return
+        }
+        throw UnderstudyError(
+            "'\(protocolName)' requires '\(refused.requirement.requirement.trimmedDescription)', which with its "
+                + "other clauses can fix an associated type the spy keeps generic, and a generic parameter fixed "
+                + "to one type is an error; use @GenerateSpies on a class or an actor that conforms to "
+                + "'\(protocolName)' instead",
+            at: refused.origin
+        )
     }
 }
 

@@ -214,6 +214,26 @@ extension ExpansionTests {
             column: 28
         ),
         refusedProtocol(
+            "same-type requirements that fix a generic associated type through two types",
+            "protocol Grid {\n    associatedtype Item\n"
+                + "    associatedtype Values where Values == [Item], Values == [Int]",
+            "'Grid' requires '[Item] == [Int]', which with its other clauses can fix an associated type the "
+                + "spy keeps generic, and a generic parameter fixed to one type is an error; \(classForm) 'Grid' "
+                + "instead",
+            line: 4,
+            column: 51
+        ),
+        refusedProtocol(
+            "a same-type requirement on a member that a constraint with generic arguments can fix",
+            "protocol Nest {\n    associatedtype Base: Sequence<Int>\n"
+                + "    associatedtype Item where Item == Base.Element",
+            "'Nest' requires 'Item == Base.Element', which with its other clauses can fix an associated type "
+                + "the spy keeps generic, and a generic parameter fixed to one type is an error; \(classForm) "
+                + "'Nest' instead",
+            line: 4,
+            column: 31
+        ),
+        refusedProtocol(
             "a protocol where clause on Self next to an associated type",
             "protocol Repository where Self: Equatable {\n    associatedtype Item",
             "'Repository' has a where clause that names 'Self', which its spy can't keep; "
