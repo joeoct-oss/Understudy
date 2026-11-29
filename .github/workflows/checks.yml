@@ -33,7 +33,9 @@
 # - The branch name check stays in its own workflow: it runs no package code and is the same file
 #   in every repo.
 # - Drafts are skipped until they are ready for review. A newer push cancels the run still going
-#   for the same PR. Runs on main are never cancelled.
+#   for the same PR, and so does closing it: the close starts a run in the PR's group whose jobs
+#   all skip, which stops the old one with every job in it (Yousef, 2026-11-28). Runs on main are
+#   never cancelled.
 # Hardening as in ci.yml: free GitHub-hosted runners only (Linux, and standard macOS for the Apple
 # checks), actions pinned to a full commit SHA, no checkout keeps the token, and each job gets only
 # the permissions its workflow uses.
@@ -42,7 +44,7 @@ name: Checks
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, closed]
   push:
     branches: [main]
 
@@ -55,7 +57,8 @@ concurrency:
 jobs:
   fast:
     name: Fast checks
-    if: ${{ !github.event.pull_request.draft }}
+    # Every other job needs this one, so a draft or a close runs nothing.
+    if: ${{ !github.event.pull_request.draft && github.event.action != 'closed' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
