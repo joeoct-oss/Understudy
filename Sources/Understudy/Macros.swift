@@ -27,7 +27,9 @@
 /// protocol you own, it writes a class named after the protocol with `Spy` added, such as
 /// `CatalogSpy`, next to it, or an actor when the protocol inherits `Actor`. The protocol's target
 /// then depends on Understudy. A protocol with associated types gets a generic spy, one generic
-/// parameter per associated type with its constraints: `RepositorySpy<Product>`. A protocol that
+/// parameter per associated type with its constraints and `where` clauses:
+/// `RepositorySpy<Product>`. An associated type a `where` clause fixes to one type gets a
+/// `typealias` instead. A protocol that
 /// inherits another protocol with `@GenerateSpies` gets a spy that stores the parent's spy, taken
 /// by its initializer, `ChildSpy(base: BaseSpy())`, and answers the parent's requirements
 /// through it, with the parent's spies read on the child's: `child.pingSpy`. For that, the macro

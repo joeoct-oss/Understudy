@@ -159,7 +159,8 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
         let spy = try ProtocolSpy(proto, isNested: isNested)
         let kind = spy.isActor ? "actor" : "final class"
         let members =
-            try storage(
+            try spy.generics.aliasDeclarations(prefix: spy.prefix)
+            + storage(
                 for: spy.requirements,
                 in: spy.spyName,
                 access: spy.access,
@@ -175,8 +176,8 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
             + (spy.requirements.contains(where: \.isStatic) ? [GeneratedName.staticSpies] : [])
         let body = members.map(\.trimmedDescription).joined(separator: "\n\n")
         let header =
-            "\(spy.prefix)\(kind) \(spy.spyName)\(spy.genericParameters): "
-            + conformances.joined(separator: ", ")
+            "\(spy.prefix)\(kind) \(spy.spyName)\(spy.generics.parameterClause): "
+            + conformances.joined(separator: ", ") + spy.generics.whereClause
         return [
             """
             /// A spy for `\(raw: spy.name)`, written by `@GenerateSpies`.

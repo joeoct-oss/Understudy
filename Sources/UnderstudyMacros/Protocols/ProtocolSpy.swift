@@ -63,8 +63,9 @@ struct ProtocolSpy {
     let isSendable: Bool
     /// The protocols it inherits that have requirements, whose spies its spy stores.
     let parents: [Parent]
-    /// Each associated type's name and the constraints its generic parameter keeps.
-    let associatedTypes: [(name: String, constraints: [String])]
+    /// What the protocol's associated types become in the spy: generic parameters, a `where`
+    /// clause and a `typealias` for each one a clause fixes to one type.
+    let generics: SpyGenerics
     /// The requirements the protocol declares itself, each of which gets a spy.
     let requirements: [any Requirement]
     /// The name of each requirement's spy, in the order of `requirements`.
@@ -92,20 +93,6 @@ struct ProtocolSpy {
             .joined()
     }
 
-    /// The spy's generic parameters, one per associated type, such as `<Item: Equatable>`; empty
-    /// when the protocol has none.
-    var genericParameters: String {
-        guard !associatedTypes.isEmpty else {
-            return ""
-        }
-        let parameters = associatedTypes.map { associated in
-            associated.constraints.isEmpty
-                ? associated.name
-                : associated.name + ": " + associated.constraints.joined(separator: " & ")
-        }
-        return "<" + parameters.joined(separator: ", ") + ">"
-    }
-
     /// This protocol as a parent: the spy that a child's spy stores for it.
     var own: Parent {
         Parent(type: name, label: Self.initializerLabel(for: name))
@@ -122,7 +109,7 @@ struct ProtocolSpy {
         if requirements.contains(where: { requirement in requirement is InitializerRequirement }) {
             return "declares an init"
         }
-        return associatedTypes.isEmpty ? nil : "has associated types"
+        return generics.hasAssociatedTypes ? "has associated types" : nil
     }
 
     /// Reads a protocol, or explains why its spy can't be written.
@@ -136,7 +123,7 @@ struct ProtocolSpy {
         isSendable = written.contains { parent in parent == "Sendable" || parent == "Swift.Sendable" }
         parents = try Self.parents(of: declaration, among: inherited, isActor: isActor)
         // An actor is Sendable, so its spy's nonisolated spies need Sendable values too.
-        associatedTypes = try Self.associatedTypes(of: declaration, isSendable: isSendable || isActor)
+        generics = try SpyGenerics(of: declaration, isSendable: isSendable || isActor)
         let declared = try declaration.memberBlock.members.compactMap { member in
             try Self.requirement(member.decl, in: declaration)
         }
@@ -149,7 +136,7 @@ struct ProtocolSpy {
             parents: parents
         )
         spyNames = names
-        if !associatedTypes.isEmpty, let shared = requirements.first(where: \.isStatic) {
+        if generics.hasAssociatedTypes, let shared = requirements.first(where: \.isStatic) {
             throw UnderstudyError(
                 "'\(shared.baseName)' is static, and a spy with associated types is generic, so it can't "
                     + "keep a static spy; use @GenerateSpies on a class or an actor that conforms to "
@@ -204,47 +191,8 @@ struct ProtocolSpy {
         return lowered.lowercased() + name.dropFirst(lowered.count)
     }
 
-    /// Each associated type, with the constraints its generic parameter keeps, and `Sendable`
-    /// when the protocol is, or is an actor protocol, because the spy stores values of it.
-    /// Refuses a `where` clause, on the protocol or on an associated type.
-    private static func associatedTypes(
-        of declaration: ProtocolDeclSyntax,
-        isSendable: Bool
-    ) throws -> [(name: String, constraints: [String])] {
-        let declared = declaration.memberBlock.members.compactMap { member in
-            member.decl.as(AssociatedTypeDeclSyntax.self)
-        }
-        if let clause = declaration.genericWhereClause, !declared.isEmpty {
-            throw UnderstudyError(
-                "'\(declaration.name.text)' has a where clause, which the spy's generic parameters can't "
-                    + "keep; use @GenerateSpies on a class or an actor that conforms to "
-                    + "'\(declaration.name.text)' instead",
-                at: clause
-            )
-        }
-        return try declared.map { associated in
-            if associated.genericWhereClause != nil {
-                throw UnderstudyError(
-                    "'\(associated.name.text)' has a where clause, which a generic parameter can't keep; "
-                        + "use @GenerateSpies on a class or an actor that conforms to "
-                        + "'\(declaration.name.text)' instead",
-                    at: associated.name
-                )
-            }
-            // `var` because `Sendable` joins the written constraints for a `Sendable` protocol.
-            var constraints = associated.inheritanceClause?.inheritedTypes.map(\.type.trimmedDescription) ?? []
-            let isMarkedSendable = constraints.contains { constraint in
-                constraint == "Sendable" || constraint == "Swift.Sendable"
-            }
-            if isSendable, !isMarkedSendable {
-                constraints.append(GeneratedName.sendable)
-            }
-            return (associated.name.text, constraints)
-        }
-    }
-
-    /// The requirement a member declares; `nil` for an associated type, which becomes a generic
-    /// parameter instead.
+    /// The requirement a member declares; `nil` for an associated type, which `SpyGenerics`
+    /// reads instead.
     private static func requirement(
         _ member: DeclSyntax,
         in declaration: ProtocolDeclSyntax
