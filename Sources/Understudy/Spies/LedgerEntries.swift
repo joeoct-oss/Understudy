@@ -1,0 +1,53 @@
+//
+//  LedgerEntries.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+/// What a ``Ledger`` keeps for a spy: its answers, its answers by argument, its expectations,
+/// and what recording one call gives.
+extension Ledger {
+    /// How the ledger answers a call.
+    enum Answer {
+        /// The same value for every call.
+        case value(Output)
+        /// A value worked out from each call's input.
+        case computed(@Sendable (Input) -> Output)
+    }
+
+    /// An answer for the calls a test names: the calls it matches, and what they get.
+    struct Rule {
+        /// Whether the rule answers a call. A test's own closure comes in `@Sendable`; the equality
+        /// check captures only the scripted input, which is `Sendable` whenever the spy is.
+        let matches: (Input) -> Bool
+        /// What a call the rule matches gets.
+        let answer: Output
+    }
+
+    /// One expectation: the calls it matches, how many it wants, how a report names them, and
+    /// where the test set it.
+    struct Expectation {
+        /// Whether a call matches. A test's own closure comes in `@Sendable`; the equality check
+        /// captures only the expected input, which is `Sendable` whenever the spy is.
+        let matches: (Input) -> Bool
+        /// How many matching calls it wants.
+        let times: Int
+        /// How a report names the calls it matches.
+        let description: String
+        /// The `expect` call, where `.verifiesMocks` reports it when it isn't met.
+        let site: ExpectationSite?
+    }
+
+    /// What recording one call gives: its answer, the watchers to run, and the hold the test set
+    /// for it, if any.
+    struct RecordedCall {
+        /// The answer the call gets.
+        let answer: Answer
+        /// The watchers to run, outside the lock.
+        let watching: [(Input) -> Void]
+        /// The hold the test set for this call, for an async call.
+        let hold: Hold?
+    }
+}
