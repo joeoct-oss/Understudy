@@ -22,17 +22,49 @@
 /// ```
 ///
 /// `sample(...)` has one parameter per property the memberwise initializer takes, each with a
-/// default, and builds the value with that initializer. The defaults are `""`, `0`, `false`,
-/// `nil`, empty collections, `Date(timeIntervalSince1970: 0)`, the all-zero `UUID` and
-/// `https://example.com`. A property's own initial value is its default, and
-/// ``SampleDefault(_:)`` sets another one. Any other type is asked for its own `.sample()`, so a
-/// property whose type has `@Sample` too just works; for a type without one, the compiler stops at
-/// that parameter, and ``SampleDefault(_:)`` gives it a value. A `let` that has its value,
-/// a computed property and a static one are left out.
+/// default, and builds the value with that initializer:
 ///
-/// `sample(...)` is written inside `#if DEBUG`, so a release build carries none of it, and it is as
-/// visible as the struct: a test that imports a module without `@testable` can call a public
-/// struct's sample. The struct needs its memberwise initializer.
+/// | Type | Default |
+/// |---|---|
+/// | `String`, `Substring` | `""` |
+/// | Numbers, `Decimal` | `0` |
+/// | `Bool` | `false` |
+/// | Optionals | `nil` |
+/// | Arrays, dictionaries, sets | empty |
+/// | `Date` | `Date(timeIntervalSince1970: 0)` |
+/// | `UUID` | all zeros |
+/// | `URL` | `https://example.com` |
+/// | Any other type | its own `.sample()` |
+///
+/// A property's own initial value is its default, and ``SampleDefault(_:)`` sets another one. Any
+/// other type is asked for its own `.sample()`, so a property whose type has `@Sample` too just
+/// works. A `let` that has its value, a computed property and a static one are left out.
+///
+/// Add `UnderstudySamples` to the target that declares the struct, even an app target. It knows
+/// nothing about spies, and `sample(...)` is written inside `#if DEBUG`, so a release build
+/// carries none of it:
+///
+/// ```swift
+/// .target(
+///     name: "App",
+///     dependencies: [
+///         .product(name: "UnderstudySamples", package: "Understudy"),
+///     ]
+/// ),
+/// ```
+///
+/// `sample(...)` is as visible as the struct: a test that imports a module without `@testable`
+/// can call a public struct's sample.
+///
+/// Its limits:
+///
+/// - **Structs only**, with their memberwise initializer, or one that takes every stored property.
+/// - **Every stored property needs a written type**, such as `var stock: Int = 5`.
+/// - **A type with no default and no `@Sample`**, such as a closure, stops the build at that
+///   parameter with "has no member 'sample'". Give it one with ``SampleDefault(_:)``, such as
+///   `@SampleDefault(Money(amount: 0))`.
+/// - **A nested type must be as visible as the struct**, so a public struct can't default to an
+///   internal type's `.sample()`.
 @attached(member, names: named(sample))
 public macro Sample() = #externalMacro(module: "UnderstudySamplesMacros", type: "SampleMacro")
 
