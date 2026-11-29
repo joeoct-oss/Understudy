@@ -30,7 +30,7 @@ The spy is generic, with one generic parameter per associated type, in order, ke
 protocol Repository {
     associatedtype Item: Equatable
 
-    func item(id: Int) -> Item?
+    func item(id itemID: Int) -> Item?
 }
 ```
 

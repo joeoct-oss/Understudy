@@ -53,32 +53,35 @@ struct DoublePropertiesAndSubscriptsGuide {
 }
 
 /// A signed in session.
+///
+/// Requirements:
+/// - `AnyObject`, so the code under test sets its properties through a shared reference.
 private protocol Session: AnyObject {
     var user: String { get set }
     var token: String? { get set }
     var theme: String { get set }
 }
 
-// The example shows a double as a reader writes it: `@SpiedProperty` needs a `var`, which the
-// protocol's settable properties ask for anyway.
-// swiftlint:disable stored_var_needs_reason
 /// The session the property examples read.
 ///
 /// Conformances:
 /// - `Session`, so it stands in for the real session.
 @GenerateSpies
 private final class SpySession: Session {
+    // `var` because the code under test signs a different user in.
     @SpiedProperty var user: String
+    // `var` because the code under test sets the token after signing in.
     @SpiedProperty var token: String?
+    // `var` because the code under test changes the theme.
     @SpiedProperty var theme: String = "light"  // starts as "light"; the init doesn't ask
 }
-// swiftlint:enable stored_var_needs_reason
 
 /// A session written by hand, with a recorded property.
 ///
 /// Conformances:
 /// - `Session`, so it stands in for the real session.
 private final class HandWrittenSession: Session {
+    // `var` because the code under test signs a different user in.
     @Recorded var user = "ana"
     // `var` because the protocol asks for a settable token.
     var token: String?
@@ -98,6 +101,9 @@ private enum Item: Equatable, Sendable {
 }
 
 /// A list of items, read and written by index.
+///
+/// Requirements:
+/// - `AnyObject`, so a set through the subscript reaches the one list every reader sees.
 private protocol ItemList: AnyObject {
     subscript(index: Int) -> Item { get set }
 }

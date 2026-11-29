@@ -4,7 +4,7 @@ Record the gets and sets of a property or a subscript, and choose what a get ans
 
 ## Overview
 
-A property or a subscript in your protocol gets a spy too. Each get is recorded and answers what the test scripted, and each set is recorded and changes what later gets answer, as a real property would.
+A property or a subscript in your protocol gets a spy too. Each get is recorded and answers what the test scripted, and each set is recorded. A property's set also changes what later gets answer, as a real property would; a subscript's gets and sets go to separate spies, so a set leaves the gets' answer as it was.
 
 ### Properties
 
@@ -13,8 +13,11 @@ Mark a `var` with ``SpiedProperty()`` and give it a type. Give it a first value 
 ```swift
 @GenerateSpies
 final class SpySession: Session {
+    // `var` because the code under test signs a different user in.
     @SpiedProperty var user: String
+    // `var` because the code under test sets the token after signing in.
     @SpiedProperty var token: String?
+    // `var` because the code under test changes the theme.
     @SpiedProperty var theme: String = "light"   // starts as "light"; the init doesn't ask
 }
 ```
@@ -36,6 +39,7 @@ session.userSpy.willReturn("bo")
 For a double written by hand, with no macro, use the ``Recorded`` property wrapper. `$user` is its spy:
 
 ```swift
+// `var` because the code under test signs a different user in.
 @Recorded var user = "ana"
 ```
 
@@ -56,9 +60,9 @@ Swift needs a body for a subscript in a class, so mark its `get`, and its `set` 
 @GenerateSpies
 final class SpyList: ItemList {
     subscript(index: Int) -> Item {
-    @Spied get { }
-    @Spied set { }
-}
+        @Spied get { }
+        @Spied set { }
+    }
 }
 ```
 

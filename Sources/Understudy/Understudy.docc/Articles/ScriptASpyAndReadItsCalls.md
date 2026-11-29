@@ -9,7 +9,7 @@ Put ``GenerateSpies()`` on a class that conforms to your protocol and ``Spied()`
 ```swift
 @GenerateSpies
 final class SpyCatalog: Catalog {
-    @Spied func product(id: Int) -> Product?
+    @Spied func product(id productID: Int) -> Product?
 }
 ```
 
@@ -49,7 +49,7 @@ Every function answers something from the start, so a double is never called wit
 @GenerateSpies
 final class SpyPricing: Pricing {
     @Spied func price(of productID: Int) -> Int
-    @Spied func product(id: Int) -> Product
+    @Spied func product(id productID: Int) -> Product
 }
 ```
 

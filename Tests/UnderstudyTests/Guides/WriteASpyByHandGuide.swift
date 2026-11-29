@@ -33,7 +33,7 @@ private struct Product: Sendable {
 
 /// Where the app looks products up.
 private protocol Catalog {
-    func product(id: Int) -> Product?
+    func product(id productID: Int) -> Product?
 }
 
 /// A catalog double written by hand, with no macro.
@@ -43,7 +43,7 @@ private protocol Catalog {
 private final class SpyCatalog: Catalog {
     let productSpy = Spy<Int, Product?>(returning: nil)
 
-    func product(id: Int) -> Product? {
-        productSpy(id)
+    func product(id productID: Int) -> Product? {
+        productSpy(productID)
     }
 }

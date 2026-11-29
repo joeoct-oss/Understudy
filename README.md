@@ -46,7 +46,7 @@ Your app has a protocol:
 
 ```swift
 protocol Catalog {
-    func product(id: Int) -> Product?
+    func product(id productID: Int) -> Product?
 }
 ```
 
@@ -58,7 +58,7 @@ import Understudy
 
 @GenerateSpies
 final class SpyCatalog: Catalog {
-    @Spied func product(id: Int) -> Product?
+    @Spied func product(id productID: Int) -> Product?
 }
 
 @Test

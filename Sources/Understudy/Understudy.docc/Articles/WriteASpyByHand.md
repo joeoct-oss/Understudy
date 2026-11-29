@@ -10,8 +10,8 @@ The macros write calls to ``Spy``, ``ThrowingSpy`` and ``PropertySpy``. Use them
 final class SpyCatalog: Catalog {
     let productSpy = Spy<Int, Product?>(returning: nil)
 
-    func product(id: Int) -> Product? {
-        productSpy(id)
+    func product(id productID: Int) -> Product? {
+        productSpy(productID)
     }
 }
 ```
@@ -19,7 +19,7 @@ final class SpyCatalog: Catalog {
 The spy records each call and answers as a macro's would, so a test scripts and reads it the same way. See <doc:ScriptASpyAndReadItsCalls>.
 
 - ``ThrowingSpy`` does the same for functions that throw.
-- In an `async` function, call `await productSpy.respond(to: id)`, so the test can hold the call. See <doc:TestCodeThatWaits>.
+- In an `async` function, call `await productSpy.respond(to: productID)`, so the test can hold the call. See <doc:TestCodeThatWaits>.
 - For a property, use the ``Recorded`` property wrapper. See <doc:DoublePropertiesAndSubscripts>.
 
 All three spies work under Swift 6 strict concurrency, in main-actor and `Sendable` doubles alike.

@@ -101,7 +101,7 @@ private struct Product: Equatable, Sendable {
 
 /// Where the app looks products up.
 private protocol Catalog {
-    func product(id: Int) -> Product?
+    func product(id productID: Int) -> Product?
 }
 
 /// The catalog the examples read.
@@ -110,7 +110,7 @@ private protocol Catalog {
 /// - `Catalog`, so it stands in for the real catalog.
 @GenerateSpies
 private final class SpyCatalog: Catalog {
-    @Spied func product(id: Int) -> Product?
+    @Spied func product(id productID: Int) -> Product?
 }
 
 /// What searches the shop.
@@ -130,7 +130,7 @@ private final class SpyFinder: ProductFinder {
 /// What prices products.
 private protocol Pricing {
     func price(of productID: Int) -> Int
-    func product(id: Int) -> Product
+    func product(id productID: Int) -> Product
 }
 
 /// The pricing the answer examples script.
@@ -140,7 +140,7 @@ private protocol Pricing {
 @GenerateSpies
 private final class SpyPricing: Pricing {
     @Spied func price(of productID: Int) -> Int
-    @Spied func product(id: Int) -> Product
+    @Spied func product(id productID: Int) -> Product
 }
 
 /// Why a load fails.
