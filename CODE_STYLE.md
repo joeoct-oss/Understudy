@@ -6,7 +6,7 @@ Its swift-format and SwiftLint setup is Waypoint's, as Waypoint's [How the tools
 
 The Python in `scripts/` and `Benchmarks/` follows [`ruff.toml`](ruff.toml), checked with `ruff check` and `ruff format --check`, and the Markdown follows [`.rumdl.toml`](.rumdl.toml), checked with `rumdl check`. The fast checks run both, at the versions `.github/workflows/checks.yml` pins; `ruff format`, `ruff check --fix` and `rumdl fmt` fix what they can.
 
-The reviewers check what a diff can show. CodeRabbit reads the style rules from [`.coderabbit/instructions/`](.coderabbit/instructions/), one file per kind of file, and runs the pre-merge checks in [`.coderabbit/pre-merge-checks/`](.coderabbit/pre-merge-checks/); Gitar looks for bugs, races, security and weak tests, and checks the rules in [`.gitar/rules/`](.gitar/rules/). A rule that changes here changes in those files in the same pull request.
+The reviewers check what a diff can show. The rules that hold for every repository of the organization are shared: CodeRabbit reads them as code guidelines, and Gitar through its configuration repository. Understudy's own rules are in [`.coderabbit/instructions/`](.coderabbit/instructions/), one file per kind of file, beside the pre-merge checks in [`.coderabbit/pre-merge-checks/`](.coderabbit/pre-merge-checks/), and in [`.gitar/rules/`](.gitar/rules/); Gitar looks for bugs, races, security and weak tests. A rule that changes here changes in those files in the same pull request.
 
 Rules of this package's own:
 

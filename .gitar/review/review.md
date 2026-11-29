@@ -8,17 +8,14 @@ commits and never edits the pull request description. So rate a finding importan
 when it is a blocker or a should-fix item below. Every merge to `main` publishes a release, so a
 change reaches package users at once.
 
-- Report only blockers and should-fix items, each as one inline comment that names the rule it
-  breaks and why. No praise, no recaps and no nitpicks.
-- Look hardest at what the linters and SonarQube Cloud can't see: logic and behaviour bugs,
-  races, security, changes to the code the macros generate or to their diagnostics, locking and
-  waiting code, breaking public API changes, and tests that would pass with the bug.
+The organization's review instructions and shared rules come from Gitar's configuration
+repository. On top of them, for Understudy:
+
+- Look hardest at changes to the code the macros generate or to their diagnostics, locking and
+  waiting code, and breaking public API changes: every merge reaches package users at once.
 - The checks in `.gitar/rules/` (macro diagnostics, macro tests, Swift 6 concurrency, breaking
-  changes, file headers, silenced checks and error handling) are reported under Verification.
-  Verification alone doesn't block a merge, so a diff line that breaks one of those rules is also
-  a should-fix finding.
-- Written code style rules (layout, naming, comments, member order) belong to CodeRabbit, which
-  reads them from `.coderabbit/instructions/`. Don't repeat its style findings; raise style only
-  where it hides a bug, such as a name that says the opposite of what the code does.
+  changes and file headers) are reported under Verification. Verification alone doesn't block a
+  merge, so a diff line that breaks one of those rules is also a should-fix finding.
+- Understudy's own style rules are in `.coderabbit/instructions/`, and CodeRabbit owns them.
 
 @CODE_STYLE.md
