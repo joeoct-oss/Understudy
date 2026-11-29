@@ -26,7 +26,8 @@ import Testing
 /// ```
 ///
 /// The test scripts the answers with ``willReturn(_:)``, ``willReturnNext(_:then:)`` or
-/// ``willAnswer(_:)``, and checks the calls with ``calls``. A requirement with several parameters
+/// ``willAnswer(_:)``, or by argument with ``willReturn(_:for:)`` and ``willReturn(_:when:)``, and
+/// checks the calls with ``calls``. A requirement with several parameters
 /// records a labelled tuple, such as `Spy<(id: Int, force: Bool), Void>`.
 ///
 /// A spy carries no actor, so it works in a main-actor double and in a `Sendable` one alike.
@@ -68,27 +69,49 @@ public final class Spy<Input, Output> {
         ledger = Ledger(answer: .computed(answer))
     }
 
-    /// Keeps `input` and gives the next answer: a queued one if any is left, else the standing one.
+    /// Keeps `input` and gives the next answer: the newest answer by argument that matches it, else
+    /// a queued one if any is left, else the standing one.
     @discardableResult
     public func callAsFunction(_ input: Input) -> Output {
         ledger.record(input)
     }
 
-    /// Answers every later call with `answer`, dropping any answers still queued.
+    /// Answers every later call with `answer`, dropping any answers still queued and any answers
+    /// by argument.
     public func willReturn(_ answer: Output) {
         ledger.answerEveryCall(with: .value(answer))
     }
 
     /// Answers the next calls with `first`, then each of `rest`, once each, and then goes back to
     /// the standing answer. Replaces any answers still queued.
+    ///
+    /// Answers by argument stay in front: a queued answer is for the calls that no
+    /// ``willReturn(_:for:)`` or ``willReturn(_:when:)`` answers, and such a call doesn't use one
+    /// up.
     public func willReturnNext(_ first: Output, then rest: Output...) {
         ledger.answerNextCalls(with: CollectionOfOne(first) + rest)
     }
 
     /// Answers every later call by running `answer` on the call's input, dropping any answers
-    /// still queued.
+    /// still queued and any answers by argument.
     public func willAnswer(_ answer: @escaping @Sendable (Input) -> Output) {
         ledger.answerEveryCall(with: .computed(answer))
+    }
+
+    /// Answers every later call whose input `matches` accepts with `answer`, in front of every
+    /// answer scripted before it.
+    ///
+    /// A call gets the newest answer by argument that matches it; a call none matches gets the
+    /// next queued answer, or else the standing one, as before. ``willReturn(_:)`` and
+    /// ``willAnswer(_:)`` drop it, since they answer every later call, and ``reset()`` keeps it.
+    /// `matches` runs outside the spy's lock, so it may read the spy. An expectation takes its
+    /// condition as `where:` instead, in ``expect(times:where:sourceLocation:)``.
+    ///
+    /// ```swift
+    /// pricing.priceSpy.willReturn(0, when: { productID in productID > 100 })
+    /// ```
+    public func willReturn(_ answer: Output, when matches: @escaping @Sendable (Input) -> Bool) {
+        ledger.answer(answer, whenCallMatches: matches)
     }
 
     /// Keeps `input` and gives the next answer, like calling the spy, for an async requirement:
@@ -99,8 +122,8 @@ public final class Spy<Input, Output> {
     }
 
     /// Forgets every call and every expectation, so the test can check what happens next on its
-    /// own. Keeps what the test scripted: the standing answer, answers queued for the next calls,
-    /// and calls the test holds.
+    /// own. Keeps what the test scripted: the standing answer, answers by argument, answers queued
+    /// for the next calls, and calls the test holds.
     public func reset() {
         ledger.reset()
     }
@@ -159,6 +182,16 @@ extension Spy where Input == Void {
 extension Spy: @unchecked Sendable where Input: Sendable, Output: Sendable { }
 
 extension Spy where Input: Equatable {
+    /// Answers every later call with `input` with `answer`, in front of every answer scripted
+    /// before it, as ``willReturn(_:when:)`` does for the inputs a condition accepts.
+    ///
+    /// ```swift
+    /// catalog.productSpy.willReturn(.lamp, for: 1)
+    /// ```
+    public func willReturn(_ answer: Output, for input: Input) {
+        ledger.answer(answer, whenCallMatches: { recorded in recorded == input })
+    }
+
     #if canImport(Testing)
     /// Expects `times` calls with `input`. The spy becomes strict: ``verify(sourceLocation:)``,
     /// or `.verifiesMocks` when the test ends, then reports each expectation not met, at

@@ -19,7 +19,7 @@ It has three tools, in two products:
 
 **Contents:** [Install](#install) · [Quick start](#quick-start) · [Spies](#spies) · [Test clock](#test-clock) · [Sample values](#sample-values) · [What the macros refuse](#what-the-macros-refuse) · [What 1.x promises](#what-1x-promises)
 
-The API docs for both products are on the [Swift Package Index](https://swiftpackageindex.com/joeoct-oss/Understudy/documentation), built for each release. [Understudy's docs](https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudy) there also hold a tutorial, *Write your first test double*, and guides for testing code that waits, checking calls across doubles, static spies in parallel tests, strict mocks, and protocols that declare an `init`. Every example in them is compiled and run by the tests in `Tests/UnderstudyTests/Guides/`.
+The API docs for both products are on the [Swift Package Index](https://swiftpackageindex.com/joeoct-oss/Understudy/documentation), built for each release. [Understudy's docs](https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudy) there also hold a tutorial, *Write your first test double*, and guides for scripting answers by argument, testing code that waits, checking calls across doubles, static spies in parallel tests, strict mocks, and protocols that declare an `init`. Every example in them is compiled and run by the tests in `Tests/UnderstudyTests/Guides/`.
 
 ## Install
 
@@ -137,6 +137,19 @@ pricing.priceSpy.willAnswer { productID in productID * 100 }  // worked out from
 loader.loadSpy.willThrow(LoadError.offline)   // a function that throws
 loader.loadSpy.willGiveNext(.failure(LoadError.offline), then: .success("ok"))
 ```
+
+Answer by argument, for the calls a test names:
+
+```swift
+catalog.productSpy.willReturn(.lamp, for: 1)                                 // calls with 1
+catalog.productSpy.willReturn(.chair, when: { productID in productID > 100 })  // calls the condition accepts
+loader.loadSpy.willThrow(LoadError.notFound, for: "missing.json")
+loader.loadSpy.willThrow(LoadError.offline, when: { path in path.hasPrefix("https:") })
+```
+
+`for:` takes an `Equatable` input. A function with several parameters records a labelled tuple, which isn't `Equatable`, so it uses `when:`: `orders.placeSpy.willReturn(.paid, when: { order in order.id == 7 && order.express })`.
+
+A call gets the newest answer by argument that matches it. A call none matches gets the next answer from `willReturnNext` or `willGiveNext`, then the standing answer, as before, so a queued answer is for the calls no answer by argument names, and those calls don't use it up. `willReturn(_:)`, `willThrow(_:)` and `willAnswer(_:)` answer every later call, so they drop the answers by argument scripted before them: script the default first, then the exceptions. `reset()` keeps them, and a held call resumed with `resumeWithScriptedAnswer()` gets the one that matches it. A `when:` condition runs outside the spy's lock, so it may read the spy. Expectations take their condition as `where:` instead (see [Strict mocks](#strict-mocks)).
 
 ### Typed throws
 

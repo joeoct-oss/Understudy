@@ -28,6 +28,15 @@ final class Ledger<Input, Output> {
         case computed(@Sendable (Input) -> Output)
     }
 
+    /// An answer for the calls a test names: the calls it matches, and what they get.
+    struct Rule {
+        /// Whether the rule answers a call. A test's own closure comes in `@Sendable`; the equality
+        /// check captures only the scripted input, which is `Sendable` whenever the spy is.
+        let matches: (Input) -> Bool
+        /// What a call the rule matches gets.
+        let answer: Output
+    }
+
     /// One expectation: the calls it matches, how many it wants, how a report names them, and
     /// where the test set it.
     struct Expectation {
@@ -51,6 +60,17 @@ final class Ledger<Input, Output> {
     /// The answer for every call once the queue is empty. `var` because a test can replace it;
     /// only ``answerEveryCall(with:)`` changes it.
     private var standingAnswer: Answer
+
+    /// Answers by argument, oldest first, in front of the queued and standing answers: a call
+    /// gets the newest one that matches it. `var` because a test adds rules; only
+    /// ``answer(_:whenCallMatches:)`` adds, and ``answerEveryCall(with:)`` drops them.
+    private var rules: [Rule] = []
+
+    /// Whether ``rules`` holds any, kept beside it because a call reads it first: in a debug build,
+    /// asking a generic array whether it is empty costs a call about a third more. `var` because
+    /// it follows ``rules``; only ``answer(_:whenCallMatches:)`` and ``answerEveryCall(with:)``
+    /// change it.
+    private var hasRules = false
 
     /// One-off answers in front of the standing one, next first. `var` because each call takes
     /// one; only ``record(_:)`` and the two `answer…` functions change it.
@@ -97,6 +117,11 @@ final class Ledger<Input, Output> {
         standingAnswer = answer
     }
 
+    /// "1 call" or "n calls".
+    private static func times(_ count: Int) -> String {
+        count == 1 ? "1 call" : "\(count) calls"
+    }
+
     /// Runs `body` while holding the lock.
     ///
     /// Not `NSLock.withLock`, which Apple platforms have only from iOS 17 and macOS 14.
@@ -108,15 +133,20 @@ final class Ledger<Input, Output> {
         return body()
     }
 
-    /// Keeps the input, then gives the next queued answer, or else the standing one.
+    /// Keeps the input, then gives the newest rule's answer that matches it, or else the next
+    /// queued answer, or else the standing one.
     ///
-    /// A computed answer and the watchers run outside the lock, so they may call the spy again.
+    /// A computed answer, the rules' matchers and the watchers run outside the lock, so they may
+    /// call the spy again. A spy with no rules takes the lock once, as before rules existed.
     /// Takes the lock itself, not through ``synchronized(_:)``, because every call to a spy comes
     /// through here and the closure costs a debug build about a quarter of the call. An async
     /// function can't take an `NSLock` directly, so ``recordHolding(_:isolation:)`` still uses it.
     func record(_ input: Input) -> Output {
         lock.lock()
         recordedCalls.append(input)
+        guard !hasRules else {
+            return recordByRules(input)
+        }
         let answer = nextAnswer()
         let watching = currentWatchers()
         lock.unlock()
@@ -126,22 +156,48 @@ final class Ledger<Input, Output> {
         return resolve(answer, for: input)
     }
 
+    /// The rest of ``record(_:)`` for a spy with rules, entered under the lock: copies the rules
+    /// and watchers, lets the lock go, and gives the answer. Apart, so a spy with no rules does
+    /// no more work per call than before rules existed.
+    private func recordByRules(_ input: Input) -> Output {
+        let scriptedRules = rules
+        let watching = currentWatchers()
+        lock.unlock()
+        for watch in watching {
+            watch(input)
+        }
+        return resolve(ruleOrNextAnswer(for: input, by: scriptedRules), for: input)
+    }
+
     /// Keeps the input like ``record(_:)``, and when the test holds this call, waits until the
     /// test resumes it. Runs in the caller's isolation, so its input never leaves it.
     func recordHolding(_ input: Input, isolation: isolated (any Actor)? = #isolation) async -> Output {
-        let (answer, watching, hold) = synchronized {
+        let (scriptedRules, queuedOrStanding, watching, hold) = synchronized {
             recordedCalls.append(input)
             let hold = holds.isEmpty ? nil : holds.removeFirst()
-            return (nextAnswer(), currentWatchers(), hold)
+            return (rules, rules.isEmpty ? nextAnswer() : nil, currentWatchers(), hold)
         }
         for watch in watching {
             watch(input)
         }
+        let answer = queuedOrStanding ?? ruleOrNextAnswer(for: input, by: scriptedRules)
         let scripted = resolve(answer, for: input)
         guard let hold else {
             return scripted
         }
         return await hold(isolation, input, scripted)
+    }
+
+    /// The newest of `scriptedRules` that matches `input`, or else the next queued answer, or else
+    /// the standing one. Runs the matchers outside the lock, then takes it for the queue, so a
+    /// rule never uses up a queued answer.
+    private func ruleOrNextAnswer(for input: Input, by scriptedRules: [Rule]) -> Answer {
+        if let rule = scriptedRules.last(where: { rule in rule.matches(input) }) {
+            return Answer.value(rule.answer)
+        }
+        return synchronized {
+            nextAnswer()
+        }
     }
 
     /// The next queued answer, or else the standing one. Called under the lock.
@@ -177,11 +233,22 @@ final class Ledger<Input, Output> {
         }
     }
 
-    /// Answers every later call with `answer`, dropping any queued answers.
+    /// Answers every later call with `answer`, dropping any rules and queued answers.
     func answerEveryCall(with answer: Answer) {
         synchronized {
             standingAnswer = answer
+            rules.removeAll()
+            hasRules = false
             queuedAnswers.removeAll()
+        }
+    }
+
+    /// Answers every later call that `matches` accepts with `answer`, in front of the rules
+    /// before it, the queued answers and the standing one.
+    func answer(_ answer: Output, whenCallMatches matches: @escaping (Input) -> Bool) {
+        synchronized {
+            rules.append(Rule(matches: matches, answer: answer))
+            hasRules = true
         }
     }
 
@@ -210,7 +277,7 @@ final class Ledger<Input, Output> {
     }
 
     /// Forgets every call, what ``nextCall(within:)`` handed out, and every expectation, and keeps
-    /// the answers, the held calls and the watchers.
+    /// the answers, the rules, the held calls and the watchers.
     func reset() {
         synchronized {
             recordedCalls.removeAll()
@@ -287,11 +354,6 @@ final class Ledger<Input, Output> {
             return VerificationProblem(id: .unexpected(index), message: message, site: nil)
         }
         return missed + unexpected
-    }
-
-    /// "1 call" or "n calls".
-    private static func times(_ count: Int) -> String {
-        count == 1 ? "1 call" : "\(count) calls"
     }
 }
 
