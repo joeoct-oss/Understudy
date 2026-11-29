@@ -182,20 +182,26 @@ extension ExpansionTests {
             marker: ""
         ),
         refusedProtocol(
-            "an associated type with a where clause",
-            "protocol Repository {\n    associatedtype Item where Item: Codable",
-            "'Item' has a where clause, which a generic parameter can't keep; "
-                + "\(classForm) 'Repository' instead",
+            "an associated type's where clause that names Self",
+            "protocol Tree {\n    associatedtype Node where Node.Parent == Self",
+            "'Tree' has a where clause that names 'Self', which its spy can't keep; \(classForm) 'Tree' instead",
             line: 3,
-            column: 20
+            column: 31
         ),
         refusedProtocol(
-            "a protocol where clause next to an associated type",
-            "protocol Repository where Item: Codable {\n    associatedtype Item",
-            "'Repository' has a where clause, which the spy's generic parameters can't keep; "
+            "an associated type's constraint that names Self",
+            "protocol Tree {\n    associatedtype Node: Collection<Self>",
+            "'Tree' has a constraint that names 'Self', which its spy can't keep; \(classForm) 'Tree' instead",
+            line: 3,
+            column: 26
+        ),
+        refusedProtocol(
+            "a protocol where clause on Self next to an associated type",
+            "protocol Repository where Self: Equatable {\n    associatedtype Item",
+            "'Repository' has a where clause that names 'Self', which its spy can't keep; "
                 + "\(classForm) 'Repository' instead",
             line: 2,
-            column: 21
+            column: 27
         ),
         refusedProtocol(
             "a static requirement next to an associated type",
