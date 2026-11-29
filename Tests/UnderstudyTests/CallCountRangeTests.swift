@@ -24,7 +24,7 @@ struct CallCountRangeTests {
         CountRange.halfOpen(5..<5), .upTo(..<0), .upTo(..<(-1)), .closed(-3...(-1)), .through(...(-1)),
     ]
 
-    @Test("A lower-bounded range is met by one call and by three, and not by none", arguments: Self.someCallCounts)
+    @Test("A lower-bounded range is met by one call and by more", arguments: Self.someCallCounts)
     func lowerBoundedRangeIsMetByOneAndMore(callCount: Int) {
         let spy = Spy<Int, Void>()
         spy.expect(7, times: 1...)
@@ -185,6 +185,7 @@ struct CallCountRangeTests {
         _ = try loader("/settings")
         _ = try loader("/settings")
         _ = try loader("/cache/1")
+        // `var` because `withKnownIssue`'s body sets it.
         var problems: [String] = []
         withKnownIssue {
             problems = loader.verify()
@@ -249,6 +250,7 @@ enum CountRange: Sendable, CustomTestStringConvertible {
     /// A range like `...(-1)`.
     case through(PartialRangeThrough<Int>)
 
+    /// The range as written, such as `..<0`, so each case reads as its range in the report.
     var testDescription: String {
         switch self {
         case .halfOpen(let range):

@@ -145,9 +145,7 @@ public final class Spy<Input, Output> {
         where matches: @escaping @Sendable (Input) -> Bool = { _ in true },
         sourceLocation: VerificationLocation = #_sourceLocation
     ) {
-        ledger.expect(
-            .init(matches: matches, count: .exactly(times), description: "a matching input", site: sourceLocation)
-        )
+        ledger.expect(.exactly(times), where: matches, site: sourceLocation)
     }
 
     /// Expects a number of calls in `times` that `matches` accepts, such as `1...` for at least
@@ -166,9 +164,7 @@ public final class Spy<Input, Output> {
         where matches: @escaping @Sendable (Input) -> Bool = { _ in true },
         sourceLocation: VerificationLocation = #_sourceLocation
     ) {
-        ledger.expect(
-            .init(matches: matches, count: CallCount(times), description: "a matching input", site: sourceLocation)
-        )
+        ledger.expect(CallCount(times), where: matches, site: sourceLocation)
     }
 
     /// Expects no calls at all. The spy becomes strict, so ``verify(sourceLocation:)``, or
@@ -221,15 +217,7 @@ extension Spy where Input: Equatable {
     /// or `.verifiesMocks` when the test ends, then reports each expectation not met, at
     /// `sourceLocation`, and each call no expectation accepts.
     public func expect(_ input: Input, times: Int = 1, sourceLocation: VerificationLocation = #_sourceLocation) {
-        let description = String(describing: input)
-        ledger.expect(
-            .init(
-                matches: { recorded in recorded == input },
-                count: .exactly(times),
-                description: description,
-                site: sourceLocation
-            )
-        )
+        ledger.expect(.exactly(times), of: input, site: sourceLocation)
     }
 
     /// Expects a number of calls with `input` in `times`, such as `1...` for at least one or
@@ -246,14 +234,7 @@ extension Spy where Input: Equatable {
         times: some RangeExpression<Int> & Sendable,
         sourceLocation: VerificationLocation = #_sourceLocation
     ) {
-        ledger.expect(
-            .init(
-                matches: { recorded in recorded == input },
-                count: CallCount(times),
-                description: String(describing: input),
-                site: sourceLocation
-            )
-        )
+        ledger.expect(CallCount(times), of: input, site: sourceLocation)
     }
     #endif
 }
