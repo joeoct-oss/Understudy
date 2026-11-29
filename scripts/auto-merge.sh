@@ -97,10 +97,10 @@ asks_for_merge_commit() {
     local first_line
     # Descriptions edited on github.com come back with CRLF line endings: drop the CRs first.
     first_line=$(tr -d '\r' <<< "${BODY:-}" | awk '
-        /^## / { in_section = ($0 ~ /^## Merge method[[:space:]]*$/); next }
-        !in_section { next }
         {
             # Walk the line from one comment delimiter to the next, keeping what is outside.
+            # This runs on every line, before headings are looked at, so a heading inside a
+            # comment neither starts nor ends the section.
             text = ""
             rest = $0
             while (rest != "") {
@@ -117,6 +117,8 @@ asks_for_merge_commit() {
                     in_comment = 1
                 }
             }
+            if (text ~ /^## /) { in_section = (text ~ /^## Merge method[[:space:]]*$/); next }
+            if (!in_section) { next }
             sub(/^[[:space:]]+/, "", text)
             if (text != "") { print text; exit }
         }
@@ -136,6 +138,23 @@ leave_merge_queue() {
             -f query="$dequeue_mutation" \
             --silent
         note "#$number: taken out of the merge queue ($reason)."
+    fi
+}
+
+# Reads the pull request again once auto-merge is on or it has joined the queue. A "hold" label
+# or a draft added while this run was deciding must still stop the merge, and the run that the
+# change started waits behind this one, so this run undoes its own step.
+undo_if_held() {
+    local number="$1" url="$2" node_id="$3" now
+    now=$(gh api "repos/$repo/pulls/$number" \
+        --jq 'if .draft then "it became a draft"
+              elif any(.labels[]; .name == "hold") then "it got the hold label"
+              else "" end')
+    if [[ -n "$now" ]]; then
+        reason="$now while this run was setting auto-merge"
+        gh pr merge --disable-auto "$url" || true
+        note "#$number: auto-merge off ($reason)."
+        leave_merge_queue "$node_id" "$number"
     fi
 }
 
@@ -172,6 +191,7 @@ set_auto_merge() {
         # The merge queue squashes; --squash only says so to gh.
         if gh pr merge --auto --squash --match-head-commit "$head_sha" "$url"; then
             note "#$number: auto-merge on ($reason)."
+            undo_if_held "$number" "$url" "$node_id"
         elif [[ "$(gh api "repos/$repo/pulls/$number" \
             --jq '.mergeable_state == "clean" and .draft == false
                   and (any(.labels[]; .name == "hold") | not)')" == "true" ]]; then
@@ -181,6 +201,7 @@ set_auto_merge() {
             # hold.
             gh pr merge --squash --match-head-commit "$head_sha" "$url"
             note "#$number: added to the merge queue, since it could already merge ($reason)."
+            undo_if_held "$number" "$url" "$node_id"
         else
             return 1
         fi
