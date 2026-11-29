@@ -50,6 +50,12 @@ note() {
     echo "- $1" >> "$summary_file"
 }
 
+# Like note, for an error: the message goes to stderr.
+note_error() {
+    echo "$1" >&2
+    echo "- $1" >> "$summary_file"
+}
+
 # Whether this script manages the pull request at all: Dependabot's, or one by a member or
 # collaborator. Anyone else's is left exactly as it is, auto-merge included.
 is_managed() {
@@ -167,7 +173,7 @@ turn_off_and_leave_queue() {
             note "#$number: auto-merge off ($reason)."
         else
             disable_failed=1
-            note "#$number: turning auto-merge off failed ($reason)."
+            note_error "#$number: turning auto-merge off failed ($reason)."
         fi
     else
         note "#$number: auto-merge stays off ($reason)."
