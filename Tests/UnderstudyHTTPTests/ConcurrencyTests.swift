@@ -9,8 +9,7 @@
 import Foundation
 import Testing
 import Understudy
-
-@testable import UnderstudyHTTP
+import UnderstudyHTTP
 
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -62,13 +61,11 @@ struct ConcurrencyTests {
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A request for a server that is gone fails as a host that can't be reached")
     func requestForAGoneServerFails() async {
-        let request = RecordedRequest(method: .get, url: testURL("https://api.example.com/me"))
+        let session = StubServer().session()
 
-        let outcome = await ServerRegistry.shared.answer(request, inSlot: -1)
+        let error = await fetchError("https://api.example.com/me", through: session)
 
-        #expect(throws: URLError(.cannotConnectToHost)) {
-            try outcome.get()
-        }
+        #expect(error?.code == .cannotConnectToHost)
     }
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)

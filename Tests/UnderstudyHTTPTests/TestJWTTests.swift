@@ -15,6 +15,7 @@ import UnderstudyHTTP
 struct TestJWTTests {
     /// The JSON object in a JWT part, decoded from base64url.
     private func decodedPart(_ part: Substring) throws -> [String: Any] {
+        // `var` because the padding goes on after the characters are swapped back.
         var base64 = part.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
         base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
         let data = try #require(Data(base64Encoded: base64))
@@ -45,6 +46,7 @@ struct TestJWTTests {
     @Test("A claim that doesn't encode fails the test at its line, and the token keeps the expiry")
     func claimThatDoesNotEncodeFailsTheTest() throws {
         let tokenSite = #_sourceLocation
+        // `var` because `withKnownIssue`'s body sets it.
         var token = ""
         withKnownIssue {
             let claims = ["score": Double.nan]

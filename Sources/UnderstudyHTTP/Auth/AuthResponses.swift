@@ -75,10 +75,8 @@ extension StubResponse {
     /// for ``BearerTokenError/invalidRequest``, with `WWW-Authenticate: Bearer error="..."`.
     public static func unauthorized(_ error: BearerTokenError, description: String? = nil) -> Self {
         let statuses: [BearerTokenError: Int] = [.invalidRequest: 400, .invalidToken: 401, .insufficientScope: 403]
-        var challenge = "Bearer error=\"\(error.rawValue)\""
-        if let description {
-            challenge += ", error_description=\"\(description)\""
-        }
+        let detail = description.map { text in ", error_description=\"\(text)\"" } ?? ""
+        let challenge = "Bearer error=\"\(error.rawValue)\"\(detail)"
         return Self(status: statuses[error] ?? 401, headers: ["WWW-Authenticate": challenge])
     }
 

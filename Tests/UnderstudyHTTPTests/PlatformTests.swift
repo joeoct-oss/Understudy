@@ -8,8 +8,7 @@
 
 import Foundation
 import Testing
-
-@testable import UnderstudyHTTP
+import UnderstudyHTTP
 
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -22,14 +21,17 @@ struct PlatformTests {
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A body sent as a stream is recorded in full")
     func postBodyIsRecordedFromTheStream() async throws {
+        let server = StubServer()
+        let route = server.route(.post, "/upload")
+        route.willReturn(.status(204))
+        // `var` because the method and body stream are set after it is made.
         var request = URLRequest(url: testURL("https://api.example.com/upload"))
         request.httpMethod = "POST"
         request.httpBodyStream = InputStream(data: Data(repeating: 7, count: 10_000))
 
-        let recorded = RecordedRequest(request)
+        _ = try await server.session().data(for: request)
 
-        #expect(recorded.body == Data(repeating: 7, count: 10_000))
-        #expect(RecordedRequest(URLRequest(url: testURL("https://api.example.com/"))).body.isEmpty)
+        #expect(route.lastCall?.body == Data(repeating: 7, count: 10_000))
     }
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
@@ -55,6 +57,7 @@ struct PlatformTests {
         let server = StubServer()
         let route = server.route(.put, "/avatar")
         route.willReturn(.status(204))
+        // `var` because the method is set after it is made.
         var request = URLRequest(url: testURL("https://api.example.com/avatar"))
         request.httpMethod = "PUT"
 
@@ -97,8 +100,9 @@ struct PlatformTests {
     @Test("A request is served as the code under test sent it, with nothing made canonical")
     func requestIsServedAsSent() {
         let request = URLRequest(url: testURL("HTTPS://API.example.com:443/me/?b=2&a=1"))
+        let protocolClass = StubServer().configuration().protocolClasses?.first as? URLProtocol.Type
 
-        let served = StubProtocol<SlotLead>.canonicalRequest(for: request)
+        let served = protocolClass?.canonicalRequest(for: request)
 
         #expect(served == request)
     }

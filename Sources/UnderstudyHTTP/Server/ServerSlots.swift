@@ -95,6 +95,11 @@ final class ServerRegistry: @unchecked Sendable {
     /// The one registry every server and protocol class shares.
     static let shared = ServerRegistry()
 
+    /// How many slots wait, freed, before the oldest is taken again. A session kept after its
+    /// server goes away then fails as a host that can't be reached, instead of reaching a newer
+    /// server in the same slot, unless that many servers came and went since.
+    private static let quarantinedSlots = 64
+
     /// Guards every stored value below.
     private let lock = NSLock()
 
@@ -102,23 +107,25 @@ final class ServerRegistry: @unchecked Sendable {
     /// and ``releaseSlot(_:)`` change it.
     private var servers: [Int: WeakServer] = [:]
 
-    /// The slots servers gave back, for the next servers to take. `var` for the same reason.
+    /// The slots servers gave back, oldest first, for later servers to take. `var` for the same
+    /// reason as ``servers``.
     private var freeSlots: [Int] = []
 
     /// The lowest slot no server has taken yet. `var` because each new slot moves it on.
     private var nextSlot = 0
 
-    /// A free slot, an old one when there is one, for a new server.
+    /// A free slot for a new server: the oldest one given back, once more than
+    /// ``quarantinedSlots`` wait, or else a new one.
     func claimSlot() -> Int {
         lock.lock()
         defer {
             lock.unlock()
         }
-        guard let reused = freeSlots.popLast() else {
+        guard freeSlots.count > Self.quarantinedSlots else {
             nextSlot += 1
             return nextSlot - 1
         }
-        return reused
+        return freeSlots.removeFirst()
     }
 
     /// Lists `server` in `slot`, which it claimed, so requests for that slot reach it.
