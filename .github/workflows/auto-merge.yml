@@ -10,7 +10,7 @@
 # - YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN, Yousef's own token (see publish-github-text.yml),
 #   sets auto-merge and takes a pull request out of the queue. A merge made with the workflow's
 #   own token would start no workflows, so main's push checks would never run. It lives in the
-#   "github-text-publisher" environment, which only main and claude/** branches may use; on
+#   "github-text-publisher" environment, which only main and publish/** branches may use; on
 #   pull_request_target the run is on main, so it may.
 # - Needs "Allow auto-merge" on in the repo settings.
 # Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkout

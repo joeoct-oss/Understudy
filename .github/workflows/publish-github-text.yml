@@ -5,11 +5,12 @@
 # so the text and the commands travel in a commit.
 # scripts/publish-github-text.py is the one home for the file format, the gh allowlist and the
 # rules; this file only starts it.
-# - Runs on a push to a claude/ branch whose commits change .github/text-to-publish/. The pushed
-#   commit must be Verified, authored and committed by JoeOCT91, and change only that folder.
-#   The work under it is moved onto the pull request's head branch, then the pushed branch is
-#   moved back to the work, so the text files never land. A forced push, such as that move
-#   back, doesn't run it.
+# - Runs on a push to a publish branch, publish/<issue number>-<plain words>, whose commits change
+#   .github/text-to-publish/. The pushed commit must be Verified, authored and committed by
+#   JoeOCT91, and change only that folder. The work under it is moved onto the pull request's
+#   head branch, and the publish branch is deleted at the end of every run, passed or failed, so
+#   the text files never land and no publish branch stays. No claude/ branch is used (Yousef,
+#   2026-11-29). A forced push or a branch delete doesn't run it.
 # - Or a manual run on main (workflow dispatch), with one message in "request": an issue, a
 #   comment or gh commands, never a pull request.
 # - Only JoeOCT91 can start it: the job's condition and the script both check, so a fork, a
@@ -24,7 +25,7 @@
 #   made on 2026-11-29 and expiring on 2027-11-30. Administration could also change repo settings,
 #   so only the allowlisted ruleset calls may reach it.
 # - The secret lives in the "github-text-publisher" environment (Settings > Environments), which
-#   only main and claude/** branches may use, so a workflow added on any other branch never gets
+#   only main and publish/** branches may use, so a workflow added on any other branch never gets
 #   it. The job uses the environment with deployment: false, so no deployment is recorded.
 # The same file is in every repo.
 # Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkout
@@ -33,7 +34,7 @@ name: Publish GitHub text
 
 on:
   push:
-    branches: ["claude/**"]
+    branches: ["publish/**"]
     paths: [".github/text-to-publish/**"]
   workflow_dispatch:
     inputs:
