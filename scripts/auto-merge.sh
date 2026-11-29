@@ -27,10 +27,12 @@
 # - Once both review bots have approved the head commit, the Auto-merge after approvals workflow
 #   runs this again with AFTER_APPROVALS=true. The merge queue drops a pull request that joined
 #   it before both approvals, which turns auto-merge off, so this turns it back on. That run
-#   leaves a closed pull request alone, and one that qualifies with auto-merge already on. Any
-#   other it decides as above, turning auto-merge off for one that doesn't qualify: the two
-#   workflows share a concurrency group, which keeps only the newest waiting run, so this run
-#   may take the place of an Auto-merge run that a "hold" label or a draft started.
+#   leaves alone a closed pull request, one into a branch other than the default, and one that
+#   qualifies with auto-merge already on. Any other it decides as above, turning auto-merge off
+#   for one that doesn't qualify: the two workflows share a concurrency group, which keeps only
+#   the newest waiting run, so this run may take the place of an Auto-merge run that a "hold"
+#   label or a draft started. When the workflow's own check found the approvals no longer both
+#   there (BOTH_APPROVED isn't true), it still turns auto-merge off that way, but turns nothing on.
 #   With no fetch-metadata there, a Dependabot update's kind is read from its first commit, which
 #   must be Dependabot's and verified, the way fetch-metadata reads it.
 #
@@ -40,7 +42,8 @@
 # Usage: scripts/auto-merge.sh   reads PULL_REQUEST_NUMBER and, for Dependabot, UPDATE_TYPE
 #                                (empty when it couldn't be read) and EVENT_HEAD_SHA (the head it
 #                                was read for); the rest it reads from the pull request as it is
-#                                now. AFTER_APPROVALS=true makes it the run after both approvals.
+#                                now. AFTER_APPROVALS=true makes it the run after both approvals,
+#                                with BOTH_APPROVED=true when they were both still there.
 # Environment: GITHUB_REPOSITORY (owner/name), GH_TOKEN, GITHUB_STEP_SUMMARY (optional)
 
 set -euo pipefail
@@ -239,12 +242,22 @@ set_auto_merge() {
             note "#$number: left alone after the approvals, it is no longer open."
             return 0
         fi
+        if [[ "$(jq -r '.base.ref == .base.repo.default_branch' <<< "$state")" != "true" ]]; then
+            note "#$number: left alone after the approvals, it doesn't go into the default branch."
+            return 0
+        fi
         if [[ "$AUTHOR" == "dependabot[bot]" && -z "${UPDATE_TYPE:-}" ]]; then
             UPDATE_TYPE=$(read_dependabot_update_type "$number")
         fi
-        if [[ "$auto_merge_on" == "true" ]] && wants_auto_merge; then
-            note "#$number: auto-merge was already on when both bots approved."
-            return 0
+        if wants_auto_merge; then
+            if [[ "${BOTH_APPROVED:-false}" != "true" ]]; then
+                note "#$number: auto-merge left as it is, both approvals aren't on the head now."
+                return 0
+            fi
+            if [[ "$auto_merge_on" == "true" ]]; then
+                note "#$number: auto-merge was already on when both bots approved."
+                return 0
+            fi
         fi
     fi
     if wants_auto_merge; then

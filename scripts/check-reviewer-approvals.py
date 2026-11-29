@@ -132,8 +132,9 @@ def run():
     if not passed:
         print(
             "::error::Gitar and CodeRabbit must both approve the head commit. On the pull "
-            "request this check runs again after each review; in the merge queue, add the pull "
-            "request to the queue again once both have.",
+            "request this check runs again after each review; a pull request the merge queue "
+            "dropped joins it again once both have, through the Auto-merge after approvals "
+            "workflow.",
             file=sys.stderr,
         )
         sys.exit(1)
