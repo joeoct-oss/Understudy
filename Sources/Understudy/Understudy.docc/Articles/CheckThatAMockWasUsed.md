@@ -30,13 +30,25 @@ func payingSendsOnePaymentEvent() {
 }
 ```
 
-A spy with no expectations is never checked, so lenient stays the default.
+- An expectation not met is reported at its `expect` line, and a call nobody expected at the test.
+- A spy with no expectations is never checked, so lenient stays the default.
+- It covers ``Spy`` and ``ThrowingSpy``, static spies, a spy whose input isn't `Sendable`, expectations set in a suite's `init`, and each case of a parameterized test on its own. It works next to `.freshSpies`.
+- `verify()` still works, for a check in the middle of a test, and a problem it reported isn't reported again.
+
+Its limits:
+
+- **It needs Swift 6.1 or later**, where test traits can wrap a test. On Swift 6.0 it doesn't exist, and `verify()` works as before.
+- **It doesn't see an `expect` called from a detached task or from Dispatch work**, because task locals don't reach those. Set expectations in the test, or call `verify()` for those spies.
+- **It checks after the test returns**, off the test's actor, so an input that other work still changes then is matched as it is then.
+- **It is opt-in.** A strict spy without the trait still needs `verify()`.
+
+`verify()` and the expectations need Swift Testing; everything else in Understudy works with any test framework.
 
 ### When to use a mock
 
 Check state first: what the screen shows, what the store holds. Keep a mock for an effect the user relies on that leaves no state to read, such as an event sent or a message posted.
 
-## Where the rules live
+## See Also
 
-- [Strict mocks](https://github.com/joeoct-oss/Understudy#strict-mocks) in the README, with what `.verifiesMocks` covers and its limits.
-- ``VerifiesMocks``.
+- <doc:ScriptASpyAndReadItsCalls>
+- ``VerifiesMocks``

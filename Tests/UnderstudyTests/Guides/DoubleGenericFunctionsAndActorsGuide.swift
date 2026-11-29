@@ -1,0 +1,112 @@
+//
+//  DoubleGenericFunctionsAndActorsGuide.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import Testing
+import Understudy
+
+/// The examples of the "Double generic functions and actors" article, as the article shows them.
+@Suite("Guide: double generic functions and actors")
+struct DoubleGenericFunctionsAndActorsGuide {
+    @Test("A generic function's answer comes back as the type the caller asks for")
+    func genericAnswerComesBackAsTheCallersType() {
+        let cache = SpyCache()
+
+        cache.valueSpy.willReturn(42)
+        let count: Int? = cache.value(for: "count")  // 42
+
+        #expect(count == 42)
+    }
+
+    @Test("A generic parameter inside an array is recorded in an array")
+    func genericArrayIsRecordedInAnArray() {
+        let tagger = SpyTagger()
+
+        let newLabels = [Label.new]
+        tagger.tagsSpy.willReturn(newLabels)
+        let labels: [Label] = tagger.tags(newLabels)
+
+        #expect(labels == newLabels)
+        #expect(tagger.tagsSpy.lastCall?.first as? Label == .new)
+    }
+
+    @Test("An actor double's spies are read without await")
+    func actorSpiesAreReadWithoutAwait() async throws {
+        let store = SpyStore()
+
+        try await store.save(.apple)
+        #expect(store.saveSpy.callCount == 1)
+    }
+}
+
+/// What keeps decoded values by key.
+private protocol Cache {
+    func value<Value: Decodable>(for key: String) -> Value?
+}
+
+/// The cache the generic example scripts.
+///
+/// Conformances:
+/// - `Cache`, so it stands in for the real cache.
+@GenerateSpies
+private final class SpyCache: Cache {
+    @Spied func value<Value: Decodable>(for key: String) -> Value?
+}
+
+/// Something a tagger can tag.
+///
+/// Requirements:
+/// - `Sendable`, so a spy can keep it.
+private protocol Tag: Sendable { }
+
+/// A label shown on a product.
+///
+/// Conformances:
+/// - `Tag`, so a tagger can tag it.
+/// - `Equatable`, so a test can compare labels.
+private enum Label: Tag, Equatable {
+    case new
+}
+
+/// What tags items.
+private protocol Tagger {
+    func tags<Tagged: Tag>(_ items: [Tagged]) -> [Tagged]
+}
+
+/// The tagger the array example scripts.
+///
+/// Conformances:
+/// - `Tagger`, so it stands in for the real tagger.
+@GenerateSpies
+private final class SpyTagger: Tagger {
+    @Spied func tags<Tagged: Tag>(_ items: [Tagged]) -> [Tagged]  // tagsSpy records [any Tag]
+}
+
+/// An item a store saves.
+///
+/// Conformances:
+/// - `Sendable`, so it can cross into the store's actor.
+private enum Item: Sendable {
+    case apple
+}
+
+/// Saves items on its own actor.
+///
+/// Requirements:
+/// - `Actor`, so saves run one at a time and the double must be an actor too.
+private protocol Store: Actor {
+    func save(_ item: Item) async throws
+}
+
+/// The store the actor example checks.
+///
+/// Conformances:
+/// - `Store`, so it stands in for the real store.
+@GenerateSpies
+private actor SpyStore: Store {
+    @Spied func save(_ item: Item) async throws
+}

@@ -22,6 +22,10 @@ let expectedOrder = ["save", "send"]
 
 Check the order only when it is the behaviour: a checkout that must save before it sends. When either order is fine, check each spy's calls instead, so the test doesn't break when the code changes an order nobody relies on.
 
-## Where the rules live
+A ``CallOrder`` keeps the names it has when a spy is reset; make a new one for the next step of a test.
 
-- [Call order](https://github.com/joeoct-oss/Understudy#call-order) in the README.
+## See Also
+
+- <doc:ScriptASpyAndReadItsCalls>
+- ``CallOrder``
+- ``Watched``

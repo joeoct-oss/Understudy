@@ -44,7 +44,7 @@ orders.placeSpy.willReturn(.paid, when: { order in order.productID == 7 && order
 
 ### Which answer a call gets
 
-An answer for every later call drops the answers by argument scripted before it, so script the default first and the exceptions after it. [Script answers](https://github.com/joeoct-oss/Understudy#script-answers) in the README says which answer each call gets.
+A call gets the newest answer by argument that matches it. A call none matches gets the next answer from `willReturnNext` or `willGiveNext`, then the standing answer. `willReturn(_:)`, `willThrow(_:)` and `willAnswer(_:)` answer every later call, so they drop the answers by argument scripted before them: script the default first and the exceptions after it.
 
 ```swift
 catalog.productSpy.willReturn(.chair)
@@ -54,7 +54,14 @@ catalog.productSpy.willReturn(.lamp, for: 1)
 #expect(catalog.product(id: 2) == .chair)
 ```
 
-## Where the rules live
+Queued answers go, in order, to the calls no answer by argument names, and a call answered by argument leaves the queue as it is. `reset()` keeps the answers by argument, and a held call resumed with `resumeWithScriptedAnswer()` gets the one that matches it.
 
-- [Script answers](https://github.com/joeoct-oss/Understudy#script-answers) in the README: which answer a call gets, and how answers by argument meet queued answers, `reset()` and held calls.
-- ``Spy/willReturn(_:for:)``, ``Spy/willReturn(_:when:)``, ``ThrowingSpy/willThrow(_:for:)`` and ``ThrowingSpy/willThrow(_:when:)``.
+A `when:` condition runs outside the spy's lock, before the call is recorded, so it may read the spy. It sees the calls recorded by the time it runs, which may miss a call made at the same time on another thread. Expectations take their condition as `where:` instead. See <doc:CheckThatAMockWasUsed>.
+
+## See Also
+
+- <doc:ScriptASpyAndReadItsCalls>
+- ``Spy/willReturn(_:for:)``
+- ``Spy/willReturn(_:when:)``
+- ``ThrowingSpy/willThrow(_:for:)``
+- ``ThrowingSpy/willThrow(_:when:)``

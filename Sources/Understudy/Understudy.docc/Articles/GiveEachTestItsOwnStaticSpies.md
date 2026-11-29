@@ -27,7 +27,7 @@ struct GreetingTests {
 }
 ```
 
-A static spy has no initializer to take its first answer, so it starts as `nil`, `()`, `""`, `0`, `false` or empty, and the test scripts any other with `willReturn`.
+`@SpiedProperty static var` works the same way. A static spy has no initializer to take its first answer, so it starts as `nil`, `()`, `""`, `0`, `false` or empty, and the test scripts any other with `willReturn`.
 
 ### Run the body with fresh spies
 
@@ -41,9 +41,17 @@ try await MetronomeSpy.withFreshSpies {
 }
 ```
 
-A detached task or Dispatch work started from the test reads the shared spies, because task locals don't reach them. Child tasks and `async let` see the test's own.
+Without `.freshSpies(...)` or `withFreshSpies`, every test shares one set of static spies.
 
-## Where the rules live
+### Limits
 
-- [Static members](https://github.com/joeoct-oss/Understudy#static-members) in the README, with the limits.
-- ``FreshSpies`` and ``StaticSpies``.
+- **Swift 6.1 or later** for `.freshSpies(...)`, which is a test scoping trait.
+- **Tasks that leave the test** don't see its spies: a detached task or Dispatch work reads the shared ones, because task locals don't cross them. Child tasks and `async let` do see them.
+- **A spy class next to a protocol** can't be named in a trait, so its tests use `withFreshSpies`, as above.
+- **A static requirement whose answer has no obvious first value**, such as `Date`, is refused, since no initializer takes its first answer. Make it optional.
+
+## See Also
+
+- <doc:DoubleAProtocolThatDeclaresAnInitializer>
+- ``FreshSpies``
+- ``StaticSpies``
