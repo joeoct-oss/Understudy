@@ -145,19 +145,35 @@ leave_merge_queue() {
 # or a draft added while this run was deciding must still stop the merge, and the run that the
 # change started waits behind this one, so this run undoes its own step.
 undo_if_held() {
-    local number="$1" url="$2" node_id="$3" auto_merge_on now
-    read -r auto_merge_on now < <(gh api "repos/$repo/pulls/$number" \
-        --jq '"\(.auto_merge != null) " + (if .draft then "it became a draft"
-              elif any(.labels[]; .name == "hold") then "it got the hold label"
-              else "" end)')
-    if [[ -n "$now" ]]; then
-        reason="$now while this run was setting auto-merge"
-        if [[ "$auto_merge_on" == "true" ]]; then
-            gh pr merge --disable-auto "$url"
-            note "#$number: auto-merge off ($reason)."
-        fi
-        leave_merge_queue "$node_id" "$number"
+    local number="$1" url="$2" node_id="$3" state auto_merge_on hold_reason
+    # Read into a variable first, so a failed call fails the run.
+    state=$(gh api "repos/$repo/pulls/$number")
+    auto_merge_on=$(jq -r '.auto_merge != null' <<< "$state")
+    hold_reason=$(jq -r 'if .draft then "it became a draft"
+        elif any(.labels[]; .name == "hold") then "it got the hold label"
+        else "" end' <<< "$state")
+    if [[ -n "$hold_reason" ]]; then
+        reason="$hold_reason while this run was setting auto-merge"
+        turn_off_and_leave_queue "$number" "$url" "$node_id" "$auto_merge_on"
     fi
+}
+
+# Turns auto-merge off if it is on, and takes the pull request out of the merge queue. Leaving
+# the queue is tried even when turning auto-merge off fails, and the run still fails then.
+turn_off_and_leave_queue() {
+    local number="$1" url="$2" node_id="$3" auto_merge_on="$4" disable_failed=0
+    if [[ "$auto_merge_on" == "true" ]]; then
+        if gh pr merge --disable-auto "$url"; then
+            note "#$number: auto-merge off ($reason)."
+        else
+            disable_failed=1
+            note "#$number: turning auto-merge off failed ($reason)."
+        fi
+    else
+        note "#$number: auto-merge stays off ($reason)."
+    fi
+    leave_merge_queue "$node_id" "$number"
+    return "$disable_failed"
 }
 
 set_auto_merge() {
@@ -208,13 +224,7 @@ set_auto_merge() {
             return 1
         fi
     else
-        if [[ "$auto_merge_on" == "true" ]]; then
-            gh pr merge --disable-auto "$url"
-            note "#$number: auto-merge off ($reason)."
-        else
-            note "#$number: auto-merge stays off ($reason)."
-        fi
-        leave_merge_queue "$node_id" "$number"
+        turn_off_and_leave_queue "$number" "$url" "$node_id" "$auto_merge_on"
     fi
 }
 
