@@ -42,6 +42,7 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ### Fixed
 
+- For maintainers: a pull request that left the merge queue because it joined before both Gitar and CodeRabbit had approved now joins again on its own once both have. A new **Auto-merge after approvals** workflow ([`.github/workflows/auto-merge-after-approvals.yml`](.github/workflows/auto-merge-after-approvals.yml)) starts only when a review leaves both approvals on the head commit, not on each review, and turns auto-merge back on for the pull requests the **Auto-merge** workflow covers. Nothing in the package changes.
 - A double under a global actor, such as `@MainActor`, with a static requirement now builds: its static spies, their box and `withFreshSpies` are `nonisolated`, so its conformance to `StaticSpies` no longer crosses into the actor's code, which Swift 6 refused. A test reads those spies without `await`. Breaking, in the generated code only: `@GenerateSpies` now writes those statics `nonisolated` for such a double, which in Swift 5 language mode built before. No test needs to change, because code that read its static spies still builds, since a `nonisolated` spy can be read from the actor too. The macros know a global actor by its name ending in `Actor`, as they already do when they copy a protocol's global actor to its spy, and only one written on the double itself, outside `#if`, not one it gets from a protocol or a superclass; write `@MainActor` on such a class. Doubles without a global actor are written as before.
 
 ## 1.0.1 - 2026-11-27

@@ -25,6 +25,8 @@ these rules:
 - The run summary says, for each reviewer, whether it approved, and if not, what it did last.
 - Main's check runs the copy of this script on the pull request's base branch, so a pull
   request can't change the rule that holds it.
+- The Auto-merge after approvals workflow runs main's copy too, before it puts a pull request
+  back on auto-merge once both bots approved.
 
 It only reads the pull request and its reviews through the API, and runs no code from them.
 Python 3 and the GitHub CLI, both on the runner.

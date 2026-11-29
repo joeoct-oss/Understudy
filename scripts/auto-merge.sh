@@ -24,6 +24,13 @@
 #   Yousef too: the queue only squashes.
 # - Off when none of that holds and it was on, so a draft, a "hold" label or a new major update
 #   stops a merge that was set up earlier.
+# - Once both review bots have approved the head commit, the Auto-merge after approvals workflow
+#   runs this again with AFTER_APPROVALS=true. The merge queue drops a pull request that joined
+#   it before both approvals, which turns auto-merge off, so this turns it back on. That run only
+#   ever turns auto-merge on: it leaves a pull request alone when auto-merge is already on, when
+#   it is closed, or when it doesn't qualify, since the Auto-merge workflow's own runs turn it off.
+#   With no fetch-metadata there, a Dependabot update's kind is read from its first commit, which
+#   must be Dependabot's and verified, the way fetch-metadata reads it.
 #
 # Every write uses GH_TOKEN, Yousef's own token: a merge made with the workflow's own token
 # would start no workflows, so main's push checks would never run.
@@ -31,7 +38,7 @@
 # Usage: scripts/auto-merge.sh   reads PULL_REQUEST_NUMBER and, for Dependabot, UPDATE_TYPE
 #                                (empty when it couldn't be read) and EVENT_HEAD_SHA (the head it
 #                                was read for); the rest it reads from the pull request as it is
-#                                now
+#                                now. AFTER_APPROVALS=true makes it the run after both approvals.
 # Environment: GITHUB_REPOSITORY (owner/name), GH_TOKEN, GITHUB_STEP_SUMMARY (optional)
 
 set -euo pipefail
@@ -54,6 +61,26 @@ note() {
 note_error() {
     echo "$1" >&2
     echo "- $1" >> "$summary_file"
+}
+
+# The highest semver change in the update-type lines of Dependabot's first commit, such as
+# version-update:semver-minor, or nothing when the commit isn't Dependabot's own and verified, or
+# names no update type. fetch-metadata reads it the same way, from the same commit.
+read_dependabot_update_type() {
+    local number="$1" first_commit
+    first_commit=$(gh api "repos/$repo/pulls/$number/commits?per_page=1" --jq '.[0]')
+    if [[ "$(jq -r '.author.login // ""' <<< "$first_commit")" != "dependabot[bot]" \
+        || "$(jq -r '.commit.verification.verified' <<< "$first_commit")" != "true" ]]; then
+        return 0
+    fi
+    jq -r '.commit.message' <<< "$first_commit" \
+        | { grep -oE 'update-type: version-update:semver-(major|minor|patch)' || true; } \
+        | sed 's/^update-type: //' \
+        | awk '
+            { rank = ($0 ~ /major$/) ? 3 : ($0 ~ /minor$/) ? 2 : 1 }
+            rank > highest { highest = rank; kind = $0 }
+            END { if (kind != "") print kind }
+        '
 }
 
 # Whether this script manages the pull request at all: Dependabot's, or one by a member or
@@ -187,7 +214,7 @@ set_auto_merge() {
     local url="https://github.com/$repo/pull/$number"
     # The pull request as it is now, not as the event saw it: a run can wait behind an earlier
     # one for the same pull request, and a "hold" label or a draft added meanwhile must win.
-    local state auto_merge_on head_sha node_id
+    local state auto_merge_on head_sha node_id after_approvals="${AFTER_APPROVALS:-false}"
     state=$(gh api "repos/$repo/pulls/$number")
     AUTHOR=$(jq -r '.user.login' <<< "$state")
     AUTHOR_ASSOCIATION=$(jq -r '.author_association' <<< "$state")
@@ -204,6 +231,19 @@ set_auto_merge() {
     if ! is_managed; then
         note "#$number: left alone, its author isn't a member or collaborator of this repo."
         return 0
+    fi
+    if [[ "$after_approvals" == "true" ]]; then
+        if [[ "$(jq -r '.state' <<< "$state")" != "open" ]]; then
+            note "#$number: left alone after the approvals, it is no longer open."
+            return 0
+        fi
+        if [[ "$auto_merge_on" == "true" ]]; then
+            note "#$number: auto-merge was already on when both bots approved."
+            return 0
+        fi
+        if [[ "$AUTHOR" == "dependabot[bot]" && -z "${UPDATE_TYPE:-}" ]]; then
+            UPDATE_TYPE=$(read_dependabot_update_type "$number")
+        fi
     fi
     if wants_auto_merge; then
         if [[ "$AUTHOR" == "dependabot[bot]" && "$head_sha" != "${EVENT_HEAD_SHA:-}" ]]; then
@@ -229,6 +269,8 @@ set_auto_merge() {
         else
             return 1
         fi
+    elif [[ "$after_approvals" == "true" ]]; then
+        note "#$number: auto-merge stays off after the approvals ($reason)."
     else
         turn_off_and_leave_queue "$number" "$url" "$node_id" "$auto_merge_on"
     fi
