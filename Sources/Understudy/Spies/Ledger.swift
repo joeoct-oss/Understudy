@@ -86,11 +86,6 @@ final class Ledger<Input, Output> {
         standingAnswer = answer
     }
 
-    /// "1 call" or "n calls".
-    private static func times(_ count: Int) -> String {
-        count == 1 ? "1 call" : "\(count) calls"
-    }
-
     /// Runs `body` while holding the lock.
     ///
     /// Not `NSLock.withLock`, which Apple platforms have only from iOS 17 and macOS 14.
@@ -308,12 +303,10 @@ final class Ledger<Input, Output> {
         }
         let missed = expected.enumerated().compactMap { index, expectation -> VerificationProblem? in
             let count = calls.filter(expectation.matches).count
-            guard count != expectation.times else {
+            guard !expectation.count.isMet(by: count) else {
                 return nil
             }
-            let message =
-                "expected \(Self.times(expectation.times)) with \(expectation.description), "
-                + "got \(Self.times(count))"
+            let message = expectation.count.problem(got: count, with: expectation.description)
             return VerificationProblem(id: .unmet(index, calls: count), message: message, site: expectation.site)
         }
         let unexpected = calls.enumerated().filter { _, input in

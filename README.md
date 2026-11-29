@@ -323,6 +323,16 @@ checkout.complete()
 analytics.trackSpy.verify()
 ```
 
+**Expect a range of calls.** `times:` also takes a range, for a count that may vary:
+
+```swift
+analytics.trackSpy.expect("opened", times: 1...)    // at least once
+analytics.trackSpy.expect(times: 1...5) { event in event.hasPrefix("view") }
+analytics.trackSpy.expect("closed", times: ...1)    // at most once
+```
+
+Every range type works: `1...`, `1...5`, `1..<5`, `...3` and `..<3`. A count outside the range is reported with the range in words, such as "expected at least 1 call with opened, got 0 calls" or "expected between 1 and 5 calls with a matching input, got 6 calls"; `1..<5` reads "between 1 and 4" and `..<3` "at most 2". A call a range accepts is expected, so a strict spy doesn't report it, and `times: 0...` allows the calls without asking for any. A range with no count in it, such as `5..<5`, can never be met, so it is reported as "expected a range of calls with no count in it". An integer, or no `times:` at all, still asks for an exact count.
+
 `expectNoCalls()` makes any call a failure. A spy with no expectations stays lenient. Check state first, and keep a mock for an effect the user relies on, such as an event sent or a message posted.
 
 **Verify by itself.** With `.verifiesMocks` on a test or a suite, every spy given an expectation is checked when the test ends, so a forgotten `verify()` can't pass silently:

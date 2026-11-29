@@ -128,7 +128,7 @@ public final class ThrowingSpy<Input, Output> {
     /// ``reset()`` keeps it. `matches` runs outside the spy's lock, before the call is recorded,
     /// so it may read the spy and sees the calls before this one. An
     /// expectation takes its condition as `where:` instead, in
-    /// ``expect(times:where:sourceLocation:)``.
+    /// ``expect(times:where:sourceLocation:)-(Int,_,_)``.
     public func willReturn(_ answer: Output, when matches: @escaping @Sendable (Input) -> Bool) {
         ledger.answer(.success(answer), whenCallMatches: matches)
     }
@@ -173,7 +173,30 @@ public final class ThrowingSpy<Input, Output> {
         where matches: @escaping @Sendable (Input) -> Bool = { _ in true },
         sourceLocation: VerificationLocation = #_sourceLocation
     ) {
-        ledger.expect(.init(matches: matches, times: times, description: "a matching input", site: sourceLocation))
+        ledger.expect(
+            .init(matches: matches, count: .exactly(times), description: "a matching input", site: sourceLocation)
+        )
+    }
+
+    /// Expects a number of calls in `times` that `matches` accepts, such as `1...` for at least
+    /// one, `...3` for at most three or `1...5` for between one and five; any call by default.
+    /// Every range type works. The spy becomes strict, as with an exact count: each call
+    /// `matches` accepts is expected, and ``verify(sourceLocation:)``, or `.verifiesMocks` when
+    /// the test ends, reports the range in words at `sourceLocation` when the count is outside
+    /// it. `times: 0...` allows the calls without asking for any. A range with no count in it,
+    /// such as `5..<5`, is reported, never met.
+    ///
+    /// ```swift
+    /// loader.loadSpy.expect(times: 1...3, where: { path in path.hasPrefix("/cache") })
+    /// ```
+    public func expect(
+        times: some RangeExpression<Int> & Sendable,
+        where matches: @escaping @Sendable (Input) -> Bool = { _ in true },
+        sourceLocation: VerificationLocation = #_sourceLocation
+    ) {
+        ledger.expect(
+            .init(matches: matches, count: CallCount(times), description: "a matching input", site: sourceLocation)
+        )
     }
 
     /// Expects no calls at all. The spy becomes strict, so ``verify(sourceLocation:)``, or
@@ -240,8 +263,32 @@ extension ThrowingSpy where Input: Equatable {
         ledger.expect(
             .init(
                 matches: { recorded in recorded == input },
-                times: times,
+                count: .exactly(times),
                 description: description,
+                site: sourceLocation
+            )
+        )
+    }
+
+    /// Expects a number of calls with `input` in `times`, such as `1...` for at least one or
+    /// `...1` for at most one. Every range type works. The spy becomes strict, as with an exact
+    /// count: ``verify(sourceLocation:)``, or `.verifiesMocks` when the test ends, reports the
+    /// range in words at `sourceLocation` when the count is outside it, and each call no
+    /// expectation accepts. A range with no count in it, such as `5..<5`, is reported, never met.
+    ///
+    /// ```swift
+    /// loader.loadSpy.expect("/settings", times: ...1)
+    /// ```
+    public func expect(
+        _ input: Input,
+        times: some RangeExpression<Int> & Sendable,
+        sourceLocation: VerificationLocation = #_sourceLocation
+    ) {
+        ledger.expect(
+            .init(
+                matches: { recorded in recorded == input },
+                count: CallCount(times),
+                description: String(describing: input),
                 site: sourceLocation
             )
         )

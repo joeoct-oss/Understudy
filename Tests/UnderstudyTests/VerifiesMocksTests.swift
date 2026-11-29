@@ -143,6 +143,40 @@ struct VerifiesMocksTests {
         #expect(issues.map(\.message) == expected)
     }
 
+    @Test("An unmet range of calls is reported when the test ends, in words, at the expect line")
+    func verifiesMocksReportsUnmetRange() async throws {
+        let expectLines = Spy<Int, Void>()
+
+        let issues = try await issuesAfterTest {
+            let analytics = Spy<String, Void>()
+            expectLines(#line + 1)
+            analytics.expect("opened", times: 1...)
+            expectLines(#line + 1)
+            analytics.expect(times: 1...2, where: { event in event.hasPrefix("view") })
+            analytics("view cart")
+            analytics("view cart")
+            analytics("view cart")
+        }
+
+        let expected = [
+            "expected at least 1 call with opened, got 0 calls",
+            "expected between 1 and 2 calls with a matching input, got 3 calls",
+        ]
+        #expect(issues.map(\.message) == expected)
+        let lines: [Int?] = expectLines.calls
+        #expect(issues.map(\.line) == lines)
+    }
+
+    @Test("A range the calls meet is not reported when the test ends", .verifiesMocks)
+    func verifiesMocksPassesMetRange() {
+        let analytics = Spy<String, Void>()
+        analytics.expect("opened", times: ...1)
+
+        analytics("opened")
+
+        #expect(analytics.callCount == 1)
+    }
+
     @Test("On a suite, the trait checks every test in it, nested suites too")
     func traitAppliesToEveryTestInASuite() {
         #expect(VerifiesMocks.verifiesMocks.isRecursive)

@@ -32,8 +32,8 @@ extension Ledger {
         /// Whether a call matches. A test's own closure comes in `@Sendable`; the equality check
         /// captures only the expected input, which is `Sendable` whenever the spy is.
         let matches: (Input) -> Bool
-        /// How many matching calls it wants.
-        let times: Int
+        /// How many matching calls it wants: an exact number, or a range.
+        let count: CallCount
         /// How a report names the calls it matches.
         let description: String
         /// The `expect` call, where `.verifiesMocks` reports it when it isn't met.
