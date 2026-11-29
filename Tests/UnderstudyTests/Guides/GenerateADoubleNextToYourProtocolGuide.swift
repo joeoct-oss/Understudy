@@ -31,6 +31,16 @@ struct GenerateADoubleNextToYourProtocolGuide {
         #expect(repository.item(id: 1) == .lamp)
     }
 
+    @Test("A protocol whose associated types have where clauses gets a spy that keeps them")
+    func whereClausesReachTheSpy() async throws {
+        let firstPage: [Product] = [.lamp]
+        let shop = ShopSpy<[Product], String>(page: firstPage)
+        let page = try await shop.page(after: nil)
+
+        #expect(page == firstPage)
+        #expect(shop.product(id: 1) == nil)
+    }
+
     @Test("A child protocol's spy answers its parent's requirements through the parent's spy")
     func childSpyAnswersThroughTheParentsSpy() {
         let child = ChildSpy(base: BaseSpy(ping: 3))
@@ -60,6 +70,23 @@ private protocol Repository {
     associatedtype Item: Equatable
 
     func item(id itemID: Int) -> Item?
+}
+
+/// Pages through the shop's products.
+///
+/// Constraints:
+/// - `Page: Sequence` and `Page.Element == Product`, so a page reads as products.
+/// - `Cursor: Hashable & Sendable`, in the associated type's own clause: `Hashable` so the shop
+///   can key pages by their cursor, and `Sendable` so a cursor can cross into the `async` call.
+/// - `ProductID == Int`, which fixes `ProductID`, so the spy has no generic parameter for it.
+@GenerateSpies
+private protocol Shop {
+    associatedtype Page: Sequence where Page.Element == Product
+    associatedtype Cursor where Cursor: Hashable & Sendable
+    associatedtype ProductID where ProductID == Int
+
+    func page(after cursor: Cursor?) async throws -> Page
+    func product(id productID: ProductID) -> Product?
 }
 
 @GenerateSpies

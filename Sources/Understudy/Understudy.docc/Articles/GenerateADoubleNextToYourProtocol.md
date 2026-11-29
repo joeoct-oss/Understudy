@@ -23,7 +23,7 @@ That protocol's target then depends on Understudy, so prefer the class form, a c
 
 ### Associated types
 
-The spy is generic, with one generic parameter per associated type, in order, keeping its constraints. The test names the type:
+The spy is generic, with one generic parameter per associated type, in order, keeping its constraints, except one a `where` clause fixes to one type (see below). The test names the type:
 
 ```swift
 @GenerateSpies
@@ -41,7 +41,29 @@ repository.itemSpy.willReturn(.lamp)
 
 - An associated type's default (`= String`) is ignored, because Swift has no default generic arguments.
 - In a `Sendable` protocol and in an actor protocol, each generic parameter is also `Sendable`, because the spy stores values of it.
-- A `where` clause on an associated type or on the protocol, and a static requirement next to an associated type, need the class form: a generic class can't keep a static spy.
+- A static requirement next to an associated type needs the class form: a generic class can't keep a static spy.
+
+A `where` clause on an associated type or on the protocol becomes the spy's `where` clause, with `Self.Item` written `Item`. An associated type a clause fixes to one type, such as `ID` in `where ID == Int`, gets no generic parameter: the spy declares `typealias ID = Int` instead, since Swift refuses a generic parameter that is the same type as another type, and the fixed type's own constraints move to what it is fixed to.
+
+```swift
+@GenerateSpies
+protocol Shop {
+    associatedtype Page: Sequence where Page.Element == Product
+    associatedtype Cursor where Cursor: Hashable & Sendable
+    associatedtype ProductID where ProductID == Int
+
+    func page(after cursor: Cursor?) async throws -> Page
+    func product(id productID: ProductID) -> Product?
+}
+```
+
+```swift
+let firstPage: [Product] = [.lamp]
+let shop = ShopSpy<[Product], String>(page: firstPage)
+let page = try await shop.page(after: nil)
+```
+
+A clause that names `Self` itself, such as `where Self: Equatable`, a constraint that ties a fixed type to a generic one, such as `associatedtype Values: Sequence<Item> where Values == [Int]`, and clauses that would fix a type the spy keeps generic, such as `Values == [Item], Values == [Int]`, need the class form: the spy can't promise a conformance it doesn't write, a `where` clause can't say `[Int]: Sequence<Item>`, and Swift refuses a generic parameter fixed to one type.
 
 ### Initializers
 

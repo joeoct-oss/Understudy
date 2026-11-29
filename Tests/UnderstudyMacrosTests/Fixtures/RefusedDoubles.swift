@@ -182,20 +182,64 @@ extension ExpansionTests {
             marker: ""
         ),
         refusedProtocol(
-            "an associated type with a where clause",
-            "protocol Repository {\n    associatedtype Item where Item: Codable",
-            "'Item' has a where clause, which a generic parameter can't keep; "
-                + "\(classForm) 'Repository' instead",
+            "an associated type's where clause that names Self",
+            "protocol Tree {\n    associatedtype Node where Node.Parent == Self",
+            "'Tree' has a where clause that names 'Self', which its spy can't keep; \(classForm) 'Tree' instead",
             line: 3,
-            column: 20
+            column: 31
         ),
         refusedProtocol(
-            "a protocol where clause next to an associated type",
-            "protocol Repository where Item: Codable {\n    associatedtype Item",
-            "'Repository' has a where clause, which the spy's generic parameters can't keep; "
+            "an associated type's constraint that names Self",
+            "protocol Tree {\n    associatedtype Node: Collection<Self>",
+            "'Tree' has a constraint that names 'Self', which its spy can't keep; \(classForm) 'Tree' instead",
+            line: 3,
+            column: 26
+        ),
+        refusedProtocol(
+            "a constraint on a fixed associated type that names a generic one",
+            "protocol Store {\n    associatedtype Item\n"
+                + "    associatedtype Values where Values == [Int], Values: Sequence<Item>",
+            "'Store' requires '[Int]: Sequence<Item>' once each associated type a where clause fixes is written "
+                + "as its type, which the spy's where clause can't say; \(classForm) 'Store' instead",
+            line: 4,
+            column: 50
+        ),
+        refusedProtocol(
+            "an inherited constraint on a fixed associated type that names a generic one",
+            "protocol Store {\n    associatedtype Item\n"
+                + "    associatedtype Values: Sequence<Item> where Values == [Int]",
+            "'Store' requires '[Int]: Sequence<Item>' once each associated type a where clause fixes is written "
+                + "as its type, which the spy's where clause can't say; \(classForm) 'Store' instead",
+            line: 4,
+            column: 28
+        ),
+        refusedProtocol(
+            "same-type requirements that fix a generic associated type through two types",
+            "protocol Grid {\n    associatedtype Item\n"
+                + "    associatedtype Values where Values == [Item], Values == [Int]",
+            "'Grid' requires '[Item] == [Int]', which with its other clauses can fix an associated type the "
+                + "spy keeps generic, and a generic parameter fixed to one type is an error; \(classForm) 'Grid' "
+                + "instead",
+            line: 4,
+            column: 51
+        ),
+        refusedProtocol(
+            "a same-type requirement on a member that a constraint with generic arguments can fix",
+            "protocol Nest {\n    associatedtype Base: Sequence<Int>\n"
+                + "    associatedtype Item where Item == Base.Element",
+            "'Nest' requires 'Item == Base.Element', which with its other clauses can fix an associated type "
+                + "the spy keeps generic, and a generic parameter fixed to one type is an error; \(classForm) "
+                + "'Nest' instead",
+            line: 4,
+            column: 31
+        ),
+        refusedProtocol(
+            "a protocol where clause on Self next to an associated type",
+            "protocol Repository where Self: Equatable {\n    associatedtype Item",
+            "'Repository' has a where clause that names 'Self', which its spy can't keep; "
                 + "\(classForm) 'Repository' instead",
             line: 2,
-            column: 21
+            column: 27
         ),
         refusedProtocol(
             "a static requirement next to an associated type",
