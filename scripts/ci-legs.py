@@ -377,23 +377,24 @@ def report(decisions, older_swift):
                 out.write("\n".join(text) + "\n")
 
 
+# The identity and settings of the self-check's own commits, so they need no git config.
+SELF_CHECK_GIT_SETTINGS = (
+    "-c",
+    "user.name=Check",
+    "-c",
+    "user.email=check@example.invalid",
+    "-c",
+    "commit.gpgsign=false",
+)
+
+
 def merge_change_counts():
     """Builds a small repository where one merge on the base changes a source file and a later
     merge undoes it, and checks that base_changes still lists the file."""
     with tempfile.TemporaryDirectory() as repo:
 
         def run_git(*args):
-            return git(
-                "-C",
-                repo,
-                "-c",
-                "user.name=Check",
-                "-c",
-                "user.email=check@example.invalid",
-                "-c",
-                "commit.gpgsign=false",
-                *args,
-            ).stdout.strip()
+            return git("-C", repo, *SELF_CHECK_GIT_SETTINGS, *args).stdout.strip()
 
         def write(path, text):
             target = pathlib.Path(repo, path)

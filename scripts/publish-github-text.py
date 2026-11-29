@@ -1003,45 +1003,48 @@ def allowed_command_cases():
     return [(f"allowed: {line}", command_errors(line), 0) for line in passing]
 
 
+# gh command lines the allowlist refuses, as (case name, line), for refused_command_cases.
+REFUSED_COMMANDS = (
+    ("not gh", "git push origin main"),
+    ("a command not listed", "gh repo delete joeoct-oss/Understudy --yes"),
+    ("another repo", "gh pr merge 12 --squash --repo someone/else"),
+    ("a body from the runner", "gh pr edit 12 --body-file /etc/passwd"),
+    ("a merge message", "gh pr merge 12 --squash --subject 'Mine'"),
+    ("a merge without squash", "gh pr merge 12 --merge"),
+    ("a merge that deletes its head", "gh pr merge 12 --squash --delete-branch"),
+    ("a close that deletes its head", "gh pr close 12 --delete-branch"),
+    ("a shell trick as the number", "gh pr ready '12; rm -rf /'"),
+    ("a missing number", "gh pr ready"),
+    ("a flag without its value", "gh pr edit 12 --add-label"),
+    ("a value for a flag that takes none", "gh pr ready 12 --undo=yes"),
+    ("a label delete that would stop to ask", "gh label delete old-label"),
+    ("a field reading a runner file", "gh workflow run ci.yml -f token=@/proc/self/environ"),
+    ("a typed field", "gh workflow run ci.yml -F count=3"),
+    ("an api path in another repo", "gh api repos/someone/else/pulls"),
+    ("an api delete of main", "gh api -X DELETE repos/{owner}/{repo}/git/refs/heads/main"),
+    ("an api delete of a release", "gh api -X DELETE repos/{owner}/{repo}/git/refs/heads/release/1.0"),
+    ("an api delete of a ruleset", "gh api -X DELETE repos/{owner}/{repo}/rulesets/42"),
+    ("an api patch", "gh api -X PATCH repos/{owner}/{repo}/issues/1 -f body=Hi"),
+    ("an api put without input", "gh api -X PUT repos/{owner}/{repo}/rulesets/42"),
+    ("an api input outside the folder", "gh api -X PUT repos/{owner}/{repo}/rulesets/42 --input /etc/hosts"),
+    ("graphql", "gh api graphql -f query={viewer{login}}"),
+    (
+        "an api field, which gh sends as a POST",
+        "gh api repos/{owner}/{repo}/merges -f base=main -f head=fix/1-work",
+    ),
+    (
+        "jq, which can read the token from the environment",
+        "gh api repos/{owner}/{repo} --jq 'env.GH_TOKEN | @base64'",
+    ),
+    ("a header", "gh api repos/{owner}/{repo} -H 'Authorization: token other'"),
+    ("an api path climbing out", "gh api repos/{owner}/{repo}/../../user"),
+    ("bad quoting", "gh pr edit 12 --title 'open"),
+)
+
+
 def refused_command_cases():
     """gh command lines the allowlist refuses."""
-    refused = (
-        ("not gh", "git push origin main"),
-        ("a command not listed", "gh repo delete joeoct-oss/Understudy --yes"),
-        ("another repo", "gh pr merge 12 --squash --repo someone/else"),
-        ("a body from the runner", "gh pr edit 12 --body-file /etc/passwd"),
-        ("a merge message", "gh pr merge 12 --squash --subject 'Mine'"),
-        ("a merge without squash", "gh pr merge 12 --merge"),
-        ("a merge that deletes its head", "gh pr merge 12 --squash --delete-branch"),
-        ("a close that deletes its head", "gh pr close 12 --delete-branch"),
-        ("a shell trick as the number", "gh pr ready '12; rm -rf /'"),
-        ("a missing number", "gh pr ready"),
-        ("a flag without its value", "gh pr edit 12 --add-label"),
-        ("a value for a flag that takes none", "gh pr ready 12 --undo=yes"),
-        ("a label delete that would stop to ask", "gh label delete old-label"),
-        ("a field reading a runner file", "gh workflow run ci.yml -f token=@/proc/self/environ"),
-        ("a typed field", "gh workflow run ci.yml -F count=3"),
-        ("an api path in another repo", "gh api repos/someone/else/pulls"),
-        ("an api delete of main", "gh api -X DELETE repos/{owner}/{repo}/git/refs/heads/main"),
-        ("an api delete of a release", "gh api -X DELETE repos/{owner}/{repo}/git/refs/heads/release/1.0"),
-        ("an api delete of a ruleset", "gh api -X DELETE repos/{owner}/{repo}/rulesets/42"),
-        ("an api patch", "gh api -X PATCH repos/{owner}/{repo}/issues/1 -f body=Hi"),
-        ("an api put without input", "gh api -X PUT repos/{owner}/{repo}/rulesets/42"),
-        ("an api input outside the folder", "gh api -X PUT repos/{owner}/{repo}/rulesets/42 --input /etc/hosts"),
-        ("graphql", "gh api graphql -f query={viewer{login}}"),
-        (
-            "an api field, which gh sends as a POST",
-            "gh api repos/{owner}/{repo}/merges -f base=main -f head=fix/1-work",
-        ),
-        (
-            "jq, which can read the token from the environment",
-            "gh api repos/{owner}/{repo} --jq 'env.GH_TOKEN | @base64'",
-        ),
-        ("a header", "gh api repos/{owner}/{repo} -H 'Authorization: token other'"),
-        ("an api path climbing out", "gh api repos/{owner}/{repo}/../../user"),
-        ("bad quoting", "gh pr edit 12 --title 'open"),
-    )
-    cases = [(f"refused: {name}", command_errors(line), 1) for name, line in refused]
+    cases = [(f"refused: {name}", command_errors(line), 1) for name, line in REFUSED_COMMANDS]
     cases.append(
         (
             "refused: an input file in a manual run",
@@ -1056,7 +1059,7 @@ def refused_command_cases():
 
 
 def gh_message_cases():
-    """gh messages, files in the folder and who may start a run."""
+    """How a gh message reads its commands."""
 
     def message_errors(text):
         try:
@@ -1080,6 +1083,23 @@ def gh_message_cases():
             message_errors("kind: gh\n---\ngh pr ready 12\ngh repo delete x --yes\n"),
             1,
         ),
+        (
+            "a gh api line with no method runs as GET",
+            []
+            if parse_command("commands.md", 1, "gh api repos/{owner}/{repo}/rulesets")[-2:] == ["--method", "GET"]
+            else ["no method added"],
+            0,
+        ),
+    ]
+
+
+# A ruleset update that reads its rules from an input file, for input_file_cases.
+RULESET_UPDATE = ["api", "-X", "PUT", "repos/{owner}/{repo}/rulesets/4", "--input", ".github/text-to-publish/rule.json"]
+
+
+def input_file_cases():
+    """Which input files the folder may hold, and which a gh message needs the commit to carry."""
+    return [
         ("a json input file passes", text_commit_errors([".github/text-to-publish/rule.json"]), 0),
         (
             "a file that is neither a message nor an input fails",
@@ -1088,31 +1108,12 @@ def gh_message_cases():
         ),
         (
             "an input file the commit doesn't carry fails",
-            input_file_errors(
-                [
-                    [
-                        "api",
-                        "-X",
-                        "PUT",
-                        "repos/{owner}/{repo}/rulesets/4",
-                        "--input",
-                        ".github/text-to-publish/rule.json",
-                    ]
-                ],
-                {".github/text-to-publish/commands.md"},
-            ),
+            input_file_errors([RULESET_UPDATE], {".github/text-to-publish/commands.md"}),
             1,
         ),
         (
             "a flag value that reads --input is not an input file",
             input_file_errors([["label", "create", "sample", "--description", "--input"]], set()),
-            0,
-        ),
-        (
-            "a gh api line with no method runs as GET",
-            []
-            if parse_command("commands.md", 1, "gh api repos/{owner}/{repo}/rulesets")[-2:] == ["--method", "GET"]
-            else ["no method added"],
             0,
         ),
         (
@@ -1166,6 +1167,7 @@ def self_check_cases():
         + allowed_command_cases()
         + refused_command_cases()
         + gh_message_cases()
+        + input_file_cases()
         + run_guard_cases()
     )
 
