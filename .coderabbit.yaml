@@ -86,6 +86,9 @@ reviews:
   # fails, and requests changes otherwise. Main's ruleset requires one approving review and
   # dismisses an approval when new commits are pushed, so a PR it hasn't reviewed at its head,
   # such as one whose review was rate limited, waits instead of merging (Yousef, 2026-11-26).
+  # The required "Reviewer approvals" check (scripts/check-reviewer-approvals.py) also holds a
+  # PR until both CodeRabbit and Gitar have approved its head commit, so neither bot's approval,
+  # nor a person's, is enough alone (Yousef, 2026-11-28).
   # The author can't approve with "@coderabbitai approve": that would meet the required review
   # with no review at all (Yousef, 2026-11-27). Another org member still could, and no key turns
   # that off; Yousef is the only member, so none can today. Revisit when someone joins the org.
