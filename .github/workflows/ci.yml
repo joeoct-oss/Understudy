@@ -1,7 +1,8 @@
 # Builds and tests the package on Linux. The release workflow calls it on every push to main and
 # publishes only when it passes there, so it is the last check before a version goes out.
-# - The checks workflow (checks.yml) calls it on pull requests to main once its fast checks and
-#   SonarQube Cloud's quality gate passed; drafts are skipped until they are ready for review. A
+# - The checks workflow (checks.yml) calls it on pull requests to main and their merge groups in
+#   main's merge queue once its fast checks and SonarQube Cloud's quality gate passed; drafts are
+#   skipped until they are ready for review. A
 #   pull request that needs none of these checks (skip-tests input, decided by scripts/ci-legs.py,
 #   the one home of the skip rules) skips every job, and the gate reports a pass.
 # - "Linux build and tests" is this workflow's one required check: it passes only when every job
@@ -16,8 +17,8 @@
 #   the path every later check waits for (Yousef, 2026-11-27).
 # - Swift 6.1, 6.2 and 6.3: every test, warnings as errors, with the committed Package.resolved.
 #   Only when the release workflow calls this one on a push to main, and on a manual run, never on
-#   a pull request: a pull request tests the lowest and the newest version, which almost always
-#   covers the ones in between, and main checks the rest before anything is published.
+#   a pull request or a merge group: those test the lowest and the newest version, which almost
+#   always covers the ones in between, and main checks the rest before anything is published.
 # - Lowest versions: Swift 6.0, the tools version in Package.swift, with the lowest swift-syntax
 #   Package.swift allows (read from Package.swift, its one home).
 # - Swift 5 language mode: the package's tests built as a Swift 5 mode project builds them
@@ -34,8 +35,9 @@
 # jobs. Every action is pinned to a full commit SHA and every image to a digest, with the version in
 # a comment; Dependabot bumps the actions, and the images are bumped by hand in the same PR. Each
 # job reads the repo and nothing else, and no checkout keeps the token. The build cache is used on
-# pull requests only, so nothing a cache holds reaches a run that gates a release. The build cache
-# workflow (cache.yml) fills it from main, so a new pull request's first run starts warm.
+# pull requests and merge groups only, so nothing a cache holds reaches a run that gates a
+# release. The build cache workflow (cache.yml) fills it from main, so a new pull request's first
+# run starts warm; a merge group branch reads only its own caches and main's.
 name: Linux checks
 
 on:
@@ -66,7 +68,7 @@ jobs:
           persist-credentials: false
 
       - name: Restore the build cache
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build
@@ -108,7 +110,7 @@ jobs:
       # Only the tool the check builds (scripts/compare-expansions.sh), which shares nothing with
       # the package's own build.
       - name: Restore the build cache
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/expansion-record
@@ -141,7 +143,7 @@ jobs:
 
       # Its own key: a sanitizer build shares nothing with the coverage job's build.
       - name: Restore the build cache
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build
@@ -152,7 +154,9 @@ jobs:
 
   swift:
     name: Tests on Swift ${{ matrix.swift }}
-    if: ${{ github.event_name != 'pull_request' && !inputs.skip-tests }}
+    if: >-
+      ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group'
+      && !inputs.skip-tests }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -298,7 +302,8 @@ jobs:
     timeout-minutes: 2
     permissions: {}
     steps:
-      # A pull request skips the middle Swift versions on purpose, so their job isn't counted there.
+      # A pull request and a merge group skip the middle Swift versions on purpose, so their job
+      # isn't counted there.
       # A change these checks don't read skips every job on purpose, so it passes.
       - name: Check that every job passed
         env:
@@ -314,7 +319,7 @@ jobs:
             echo "No file these checks read changed since they last passed, so they were skipped."
             exit 0
           fi
-          if [[ "$EVENT" == "pull_request" ]]; then
+          if [[ "$EVENT" == "pull_request" || "$EVENT" == "merge_group" ]]; then
             RESULTS="$PR_RESULTS"
           fi
           echo "Job results: $RESULTS"

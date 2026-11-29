@@ -1,12 +1,12 @@
 # Publishes a release when a merge to main brings a new version in CHANGELOG.md. This file is the
 # one home for how Understudy is released. The checks workflow (checks.yml) calls it on pull
-# requests and pushes to main once SonarQube Cloud's quality gate passed, so a failed gate
-# publishes nothing.
+# requests, merge groups in main's merge queue and pushes to main once SonarQube Cloud's quality
+# gate passed, so a failed gate publishes nothing.
 # - A release PR moves the Unreleased notes under `## X.Y.Z - YYYY-MM-DD`. Its review and merge
 #   are the approval: nothing is tagged or published by hand, and no Mac or browser is needed.
-# - On a pull request (dry run): read-only. Shows the version and notes a merge would publish in
-#   the job summary, and fails when the top version has no tag and isn't higher than the latest
-#   tag.
+# - On a pull request or a merge group (dry run): read-only. Shows the version and notes a merge
+#   would publish in the job summary, and fails when the top version has no tag and isn't higher
+#   than the latest tag.
 # - On a push to main (publish): when the top version has no tag yet, creates the tag on the
 #   pushed commit and the GitHub release with that version's notes, marked Latest. When it is
 #   already tagged, does nothing. Publishing waits for the Linux checks (ci.yml) and the Apple
@@ -22,7 +22,7 @@ on:
 permissions: {}
 
 jobs:
-  # Runs on pull requests and on main. Read-only.
+  # Runs on pull requests, in the merge queue and on main. Read-only.
   check:
     name: Release check
     runs-on: ubuntu-24.04
@@ -78,7 +78,7 @@ jobs:
     name: Apple platform checks
     needs: linux-checks
     if: github.event_name == 'push'
-    # apple.yml's iOS simulator job asks for an OIDC token to sign in to Tuist on pull requests.
+    # apple.yml's iOS simulator job asks for an OIDC token to sign in to Tuist in the merge queue.
     # On main it builds from source and never requests one.
     permissions:
       contents: read
