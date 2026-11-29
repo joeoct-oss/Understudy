@@ -113,6 +113,13 @@ private protocol Feed where Cursor: Hashable {
 
 /// Tags items: a clause on the protocol, and a constraint and a clause that name associated types
 /// as `Self.Item` and `Self.Tags.Element`.
+///
+/// Constraints:
+/// - `Self.Item: Hashable`, a clause on the protocol, which the spy must keep as its own.
+/// - `Tags: Collection<Self.Item>`, a constraint written with `Self.`, which the spy must keep as
+///   `Collection<Item>`.
+/// - `Groups.Element == Self.Tags.Element`, a clause written with `Self.` on a member of another
+///   associated type, which the spy must keep as `Tags.Element`.
 @GenerateSpies
 private protocol Catalog where Self.Item: Hashable {
     associatedtype Item
