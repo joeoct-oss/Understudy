@@ -124,8 +124,9 @@ def run():
     print(report)
     write_summary(report)
     if not passed:
-        print("::error::Gitar and CodeRabbit must both approve the head commit. "
-              "This check runs again after each review.", file=sys.stderr)
+        print("::error::Gitar and CodeRabbit must both approve the head commit. On the pull "
+              "request this check runs again after each review; in the merge queue, add the pull "
+              "request to the queue again once both have.", file=sys.stderr)
         sys.exit(1)
 
 
