@@ -51,7 +51,8 @@ permissions: {}
 # may start them in any order, so a pending run can be replaced by an older one. That's safe
 # because every run works on the branch as it is when it starts, not on its own pushed commit:
 # whichever run is last publishes the newest push and clears the branch, an older text never
-# overwrites a newer one, and a run that finds the branch already cleared does nothing. Manual
+# overwrites a newer one, and a run that finds the branch already cleared does nothing. A tip
+# another push made is taken only when that was a plain push by JoeOCT91, never a forced one. Manual
 # runs on main share one group too: start the next only after the last has begun.
 concurrency:
   group: publish-github-text-${{ github.ref }}

@@ -69,6 +69,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -770,6 +771,28 @@ def branch_tip(github, branch):
     return git("rev-parse", tip_ref, environment=github.git_environment).strip()
 
 
+def last_push(github, branch):
+    """The latest change on record for the branch: who made it, how, and where it left it."""
+    ref = urllib.parse.quote(f"refs/heads/{branch}", safe="")
+    changes = github.request("GET", f"/activity?ref={ref}&per_page=1")
+    return changes[0] if changes else None
+
+
+def last_push_problem(change, pushed_by, tip):
+    """Why the change that made the branch's tip isn't one this run may publish, or None: it
+    must be a plain push (not a forced one) by the account that started this run, to that tip."""
+    if not change:
+        return "no change to it is on record"
+    if change.get("after") != tip:
+        return "the latest change on record didn't leave it there"
+    if change.get("activity_type") != "push":
+        return f"it got there through a {change.get('activity_type')}, not a plain push"
+    login = (change.get("actor") or {}).get("login")
+    if login != pushed_by:
+        return f"{login} pushed it, not {pushed_by}"
+    return None
+
+
 def clear_pushed_branch(github, branch, text_commit, summary):
     """Takes the pushed publish branch away once the run ends, passed or failed, while it is
     still at the text commit: deleted when another branch already holds the work under the text
@@ -871,8 +894,13 @@ def run_text_commit(token, pushed_by, text_commit, branch):
         return 0
     if tip != text_commit:
         # Runs on one branch take turns but may start out of order, and a newer pending run can be
-        # replaced by an older one, so every run works on the branch as it is now: the newest
-        # push is always the one published and cleared, and an older one never overwrites it.
+        # replaced by an older one, so a run works on the branch as it is now: the newest push is
+        # the one published and cleared, and an older one never overwrites it. The push that made
+        # the tip must pass what the job's condition asks of a run's own push.
+        problem = last_push_problem(last_push(github, branch), pushed_by, tip)
+        if problem:
+            print(f"::warning::{branch} is now at {tip[:12]}, but {problem}; it isn't published or cleared.")
+            return 0
         print(f"{branch} moved on from {text_commit[:12]} to {tip[:12]}; publishing it as it is now.")
         text_commit = tip
     try:
@@ -1327,6 +1355,26 @@ def pushed_branches(directory):
     return LocalRemote(remote, scratch.work), commits
 
 
+def last_push_cases():
+    """The push that made a branch's tip: only a plain push by the same account, to that tip."""
+    tip = "b" * 40
+
+    def change(kind="push", login="JoeOCT91", after=tip):
+        return {"activity_type": kind, "actor": {"login": login}, "after": after}
+
+    def problems(record):
+        problem = last_push_problem(record, "JoeOCT91", tip)
+        return [problem] if problem else []
+
+    return [
+        ("a plain push by the same account is taken", problems(change()), 0),
+        ("a forced push is refused", problems(change(kind="force_push")), 1),
+        ("another account's push is refused", problems(change(login="someone-else")), 1),
+        ("a change that left the branch elsewhere is refused", problems(change(after="c" * 40)), 1),
+        ("no change on record is refused", problems(None), 1),
+    ]
+
+
 def clear_cases():
     """Against a local repository: a publish branch whose work another branch holds is deleted,
     one whose work is nowhere else is moved back to the work, one pushed to since is left alone,
@@ -1373,6 +1421,7 @@ def self_check_cases():
     return (
         parse_cases()
         + head_rule_cases()
+        + last_push_cases()
         + commit_cases()
         + head_cases()
         + allowed_command_cases()
