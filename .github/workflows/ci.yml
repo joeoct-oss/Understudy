@@ -266,9 +266,9 @@ jobs:
           fetch-tags: true
 
       # Builds the latest released version and this one, and compares the public declarations of
-      # the Understudy library, the one product users import. Only plain X.Y.Z tags count as
-      # releases, so a prerelease tag never becomes the baseline. The breaks a new major version
-      # makes on purpose are listed in the allowlist, when there is one.
+      # the Understudy library, the product the 1.x promise has covered since 1.0. Only plain
+      # X.Y.Z tags count as releases, so a prerelease tag never becomes the baseline. The breaks a
+      # new major version makes on purpose are listed in the allowlist, when there is one.
       - name: Compare the public API with the latest release
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"

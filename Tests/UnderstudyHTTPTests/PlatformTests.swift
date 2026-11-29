@@ -80,8 +80,23 @@ struct PlatformTests {
     }
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
-    @Test("A request is served as the code under test sent it, with nothing made canonical")
-    func requestIsServedAsSent() {
+    @Test("A request reaches its route with its URL as sent: port, path and query order")
+    func requestReachesItsRouteAsSent() async throws {
+        let server = StubServer()
+        let route = server.route(.get, "/v2/me")
+        route.willReturn(.status(204))
+        let address = "https://api.example.com:8443/v2/me?b=2&a=1"
+
+        _ = try await fetch(address, through: server.session())
+
+        #expect(route.lastCall?.url.absoluteString == address)
+    }
+
+    // Linux's loading system never asks for the canonical form, so this asks the protocol class
+    // a session of the server lists, as Apple's does.
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("The server's protocol class gives a request back unchanged as its canonical form")
+    func canonicalFormIsTheRequestUnchanged() {
         let request = URLRequest(url: testURL("HTTPS://API.example.com:443/me/?b=2&a=1"))
         let protocolClass = StubServer().configuration().protocolClasses?.first as? URLProtocol.Type
 

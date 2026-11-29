@@ -45,7 +45,7 @@ struct ConcurrencyTests {
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("Servers made and dropped one after another each answer only their own requests")
-    func slotsAreReusedAfterAServerGoesAway() async throws {
+    func serversMadeOneAfterAnotherAnswerOnlyTheirOwn() async throws {
         // `var` because each server adds whether it answered its own request.
         var ownAnswers: [Bool] = []
         for serverNumber in 0..<300 {
@@ -60,13 +60,19 @@ struct ConcurrencyTests {
     }
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
-    @Test("A request for a server that is gone fails as a host that can't be reached")
+    @Test("A request for a server that is gone fails as a host that can't be reached, even once newer servers run")
     func requestForAGoneServerFails() async {
         let session = StubServer().session()
+        // `var` because each newer server adds the error the gone server's session got.
+        var errorCodes: [URLError.Code?] = []
+        for _ in 0..<200 {
+            let newerServer = StubServer()
+            newerServer.route(.get, "/me").willReturn(.status(200))
+            errorCodes.append(await fetchError("https://api.example.com/me", through: session)?.code)
+        }
 
-        let error = await fetchError("https://api.example.com/me", through: session)
-
-        #expect(error?.code == .cannotConnectToHost)
+        let cannotConnect: [URLError.Code?] = Array(repeating: .cannotConnectToHost, count: 200)
+        #expect(errorCodes == cannotConnect)
     }
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)

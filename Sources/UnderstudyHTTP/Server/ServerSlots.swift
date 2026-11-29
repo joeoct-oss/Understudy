@@ -89,8 +89,9 @@ private func appending(_ digit: Int, to parent: any ServerSlot.Type) -> any Serv
     return appending(to: parent)
 }
 
-/// Every live server, by slot, so a protocol class finds its server. It holds them weakly, and a
-/// server gives its slot back when it goes away, so slots are reused and stay few.
+/// Every live server, by slot, so a protocol class finds its server. It holds them weakly, and
+/// each server gets a slot no server had before, so a session kept after its server goes away
+/// can never reach a later server: its requests fail as a host that can't be reached.
 ///
 /// Conformances:
 /// - `@unchecked Sendable`, so every protocol instance, on any thread, can read the one
@@ -112,11 +113,6 @@ final class ServerRegistry: @unchecked Sendable {
     /// The one registry every server and protocol class shares.
     static let shared = ServerRegistry()
 
-    /// How many slots wait, freed, before the oldest is taken again. A session kept after its
-    /// server goes away then fails as a host that can't be reached, instead of reaching a newer
-    /// server in the same slot, unless that many servers came and went since.
-    private static let quarantinedSlots = 64
-
     /// Guards every stored value below.
     private let lock = NSLock()
 
@@ -124,25 +120,19 @@ final class ServerRegistry: @unchecked Sendable {
     /// and ``releaseSlot(_:)`` change it.
     private var servers: [Int: WeakServer] = [:]
 
-    /// The slots servers gave back, oldest first, for later servers to take. `var` because
-    /// ``releaseSlot(_:)`` adds a slot and ``claimSlot()`` takes the oldest.
-    private var freeSlots: [Int] = []
-
-    /// The lowest slot no server has taken yet. `var` because each new slot moves it on.
+    /// The lowest slot no server has taken yet. `var` because ``claimSlot()`` moves it on.
     private var nextSlot = 0
 
-    /// A free slot for a new server: the oldest one given back, once more than
-    /// ``quarantinedSlots`` wait, or else a new one.
+    /// A slot no server had before, for a new server. A slot is never taken again: each costs
+    /// one small generic class for the rest of the run, and in return a session that outlives
+    /// its server can't reach another.
     func claimSlot() -> Int {
         lock.lock()
         defer {
             lock.unlock()
         }
-        guard freeSlots.count > Self.quarantinedSlots else {
-            nextSlot += 1
-            return nextSlot - 1
-        }
-        return freeSlots.removeFirst()
+        nextSlot += 1
+        return nextSlot - 1
     }
 
     /// Lists `server` in `slot`, which it claimed, so requests for that slot reach it.
@@ -154,14 +144,13 @@ final class ServerRegistry: @unchecked Sendable {
         servers[slot] = WeakServer(server: server)
     }
 
-    /// Frees `slot` for another server.
+    /// Ends `slot` once its server goes away: later requests for it fail.
     func releaseSlot(_ slot: Int) {
         lock.lock()
         defer {
             lock.unlock()
         }
         servers[slot] = nil
-        freeSlots.append(slot)
     }
 
     /// The server in `slot`, while it is alive.
