@@ -8,9 +8,10 @@
 # - Runs on a push to a publish branch, publish/<issue number>-<plain words>, whose commits change
 #   .github/text-to-publish/. The pushed commit must be Verified, authored and committed by
 #   JoeOCT91, and change only that folder. The work under it is moved onto the pull request's
-#   head branch, and the publish branch is deleted at the end of every run, passed or failed, so
-#   the text files never land and no publish branch stays. No claude/ branch is used (Yousef,
-#   2026-11-29). A forced push or a branch delete doesn't run it.
+#   head branch. At the end of every run, passed or failed, the publish branch is deleted when
+#   another branch holds that work, else moved back to it, so the text files never land and no
+#   work is lost. No claude/ branch is used (Yousef, 2026-11-29). A forced push or a branch
+#   delete doesn't run it.
 # - Or a manual run on main (workflow dispatch), with one message in "request": an issue, a
 #   comment or gh commands, never a pull request.
 # - Only JoeOCT91 can start it: the job's condition and the script both check, so a fork, a

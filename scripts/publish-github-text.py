@@ -32,11 +32,12 @@ the clean one. It is the one home for these rules:
   that head is opened, or its title and text updated.
 - The text commit is pushed to a publish branch, publish/<issue number>-<plain words>, never a
   claude/ one (Yousef, 2026-11-29: no claude/ branches at all). At the end of every run, passed
-  or failed, the pushed branch is deleted while it is still at the text commit, so publish
-  branches never stay and a failed run doesn't block the same name next time. A branch pushed
-  to since is left to that push's own run. The work itself lives on the pull request's head
-  branch; the pushing side drops the text commit from its own copy (git reset --hard HEAD~1)
-  right after the push.
+  or failed, while the pushed branch is still at the text commit: it is deleted when another
+  branch already holds the work under the text commit (the pull request's head once moved, or
+  main), else moved back to that work, so a failed run never loses work that is nowhere else.
+  Either way the same name takes the next text commit. A branch pushed to since is left to
+  that push's own run. The pushing side drops the text commit from its own copy
+  (git reset --hard HEAD~1) right after the push.
 - A "gh" message's text is gh commands, one a line. Every line is checked against COMMANDS,
   an allowlist of gh commands and flags, before anything runs, and runs with Yousef's token
   without a shell, in this repo only. Text bodies keep going through the other kinds.
@@ -733,13 +734,57 @@ def publish(github, path, message, work_commit, summary):
         print(f"::warning::{path}: {warning}")
 
 
-def delete_pushed_branch(github, branch, text_commit, summary):
-    """Deletes the pushed publish branch while it is still at the text commit, so it never stays.
-    Returns why it couldn't, or None. A branch pushed to since is left to that push's own run."""
+def work_under(github, text_commit):
+    """The commit a pushed text commit sits on: its only parent when it changes nothing but text
+    files, else the pushed commit itself, which then holds work and no text."""
+    environment = github.git_environment
+    parents = git("rev-list", "--parents", "-n", "1", text_commit, environment=environment).split()
+    if len(parents) != 2:
+        return text_commit
+    listed = git("diff-tree", "--no-commit-id", "--name-only", "-r", "-z", text_commit, environment=environment)
+    paths = [path for path in listed.split("\0") if path]
+    if paths and all(path.startswith(TEXT_FOLDER) for path in paths):
+        return parents[1]
+    return text_commit
+
+
+def branches_holding(github, commit):
+    """The repo's branches that already hold a commit, leaving out publish branches, which go
+    away themselves."""
+    prefix = "refs/remotes/publisher-holding/"
+    github.fetch(f"+refs/heads/*:{prefix}*")
+    holding = git(
+        "for-each-ref", "--format=%(refname)", "--contains", commit, prefix, environment=github.git_environment
+    ).split()
+    names = [ref[len(prefix) :] for ref in holding]
+    return [name for name in names if not name.startswith("publish/")]
+
+
+def clear_pushed_branch(github, branch, text_commit, summary):
+    """Takes the pushed publish branch away once the run ends, passed or failed, while it is
+    still at the text commit: deleted when another branch already holds the work under the text
+    commit (the pull request's head after a move, or main), else moved back to that work, so a
+    failed run never loses work that is nowhere else. Returns why it couldn't, or None. A
+    branch pushed to since is left to that push's own run."""
     if not PUBLISH_BRANCH.match(branch):
-        return f"{branch} isn't a publish branch, so it is not deleted"
+        return f"{branch} isn't a publish branch, so it is left as it is"
+    work_commit = work_under(github, text_commit)
+    holders = branches_holding(github, work_commit)
+    lease = f"--force-with-lease=refs/heads/{branch}:{text_commit}"
+    if holders:
+        refspec, done = f":refs/heads/{branch}", f"Deleted {branch}: {holders[0]} holds its work."
+    elif work_commit != text_commit:
+        refspec = f"+{work_commit}:refs/heads/{branch}"
+        done = (
+            f"Kept {branch} at the work commit {work_commit[:12]}, since no other branch "
+            "holds it. Push the work to its own branch; the next text commit can reuse "
+            "this name."
+        )
+    else:
+        summary.write(f"\nKept {branch}: no other branch holds its commit.")
+        return None
     try:
-        github.push(f"--force-with-lease=refs/heads/{branch}:{text_commit}", f":refs/heads/{branch}")
+        github.push(lease, refspec)
     except subprocess.CalledProcessError as error:
         now = github.branch_commit(branch)
         if now is None:
@@ -749,8 +794,8 @@ def delete_pushed_branch(github, branch, text_commit, summary):
             summary.write(f"\nLeft {branch} alone: it was pushed to after the text commit.")
             return None
         detail = (error.stderr or b"").decode("utf-8", "replace").strip()
-        return f"{branch} couldn't be deleted: {detail}"
-    summary.write(f"\nDeleted {branch}.")
+        return f"{branch} couldn't be cleared: {detail}"
+    summary.write(f"\n{done}")
     return None
 
 
@@ -802,7 +847,7 @@ def changed_paths(text_commit):
 
 def run_text_commit(token, pushed_by, text_commit, branch):
     """A push to a publish branch: the text commit's messages, checked whole before any is
-    published. The branch is deleted at the end, whether the run passed or failed."""
+    published. The branch is cleared at the end, whether the run passed or failed."""
     if not token:
         raise PublishError(
             "the YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN secret is missing. Yousef makes it; "
@@ -813,7 +858,7 @@ def run_text_commit(token, pushed_by, text_commit, branch):
     try:
         publish_text_commit(github, pushed_by, text_commit, branch, summary)
     finally:
-        failure = delete_pushed_branch(github, branch, text_commit, summary)
+        failure = clear_pushed_branch(github, branch, text_commit, summary)
         if failure:
             print(f"::error::{failure}", file=sys.stderr)
     return 1 if failure else 0
@@ -1185,13 +1230,18 @@ def run_guard_cases():
 
 
 class LocalRemote:
-    """Stands in for GitHub in the self-check: pushes and reads a local bare repository."""
+    """Stands in for GitHub in the self-check: a local bare repository, with git run in a
+    throwaway work repository."""
 
-    def __init__(self, remote):
+    def __init__(self, remote, work):
         self.remote = remote
+        self.git_environment = {**os.environ, "GIT_DIR": str(Path(work) / ".git")}
 
     def push(self, lease, refspec):
-        git("push", "--porcelain", lease, self.remote, refspec)
+        git("push", "--porcelain", lease, self.remote, refspec, environment=self.git_environment)
+
+    def fetch(self, *refs):
+        git("fetch", "--quiet", "--no-tags", self.remote, *refs, environment=self.git_environment)
 
     def branch_commit(self, name):
         found = git("ls-remote", self.remote, f"refs/heads/{name}").split()
@@ -1203,51 +1253,74 @@ class QuietSummary:
         pass
 
 
-def delete_cases():
-    """Against a local repository: the pushed publish branch is deleted while it is at the text
-    commit, left alone once pushed to since, and never deleted when it isn't a publish branch."""
+def clear_cases():
+    """Against a local repository: a publish branch whose work another branch holds is deleted,
+    one whose work is nowhere else is moved back to the work, one pushed to since is left alone,
+    and a branch that isn't a publish branch is never touched."""
     with tempfile.TemporaryDirectory() as directory:
         remote = str(Path(directory) / "remote.git")
         work = str(Path(directory) / "work")
         git("init", "-q", "--bare", remote)
         git("init", "-q", work)
-
         # A throwaway identity, no signing and no hooks: the machine's own settings stay out.
-        settings = ["user.name=Self check", "user.email=self-check@example.invalid", "commit.gpgsign=false"]
-        settings.append("core.hooksPath=/dev/null")
+        settings = [
+            "user.name=Self check",
+            "user.email=self-check@example.invalid",
+            "commit.gpgsign=false",
+            "core.hooksPath=/dev/null",
+        ]
         options = [word for setting in settings for word in ("-c", setting)]
 
         def in_work(*arguments):
             return git("-C", work, *options, *arguments).strip()
 
-        in_work("commit", "-q", "--allow-empty", "-m", "text")
-        text_commit = in_work("rev-parse", "HEAD")
+        def text_commit_on(start):
+            in_work("checkout", "-q", "--detach", start)
+            Path(work, TEXT_FOLDER).mkdir(parents=True, exist_ok=True)
+            Path(work, TEXT_FOLDER, "1-issue.md").write_text(f"kind: issue\ntitle: {start}\n---\n")
+            in_work("add", TEXT_FOLDER)
+            in_work("commit", "-q", "-m", "text")
+            return in_work("rev-parse", "HEAD")
+
+        in_work("commit", "-q", "--allow-empty", "-m", "held work")
+        held = in_work("rev-parse", "HEAD")
+        in_work("commit", "-q", "--allow-empty", "-m", "lone work")
+        lone = in_work("rev-parse", "HEAD")
+        on_held = text_commit_on(held)
+        on_lone = text_commit_on(lone)
         in_work(
             "push",
             "-q",
             remote,
-            "HEAD:refs/heads/publish/1-text",
-            "HEAD:refs/heads/publish/2-moved",
-            "HEAD:refs/heads/fix/3-work",
+            f"{held}:refs/heads/fix/3-work",
+            f"{on_held}:refs/heads/publish/1-held",
+            f"{on_lone}:refs/heads/publish/2-lone",
+            f"{on_held}:refs/heads/publish/4-moved",
         )
-        in_work("commit", "-q", "--allow-empty", "-m", "newer text")
-        in_work("push", "-q", remote, "HEAD:refs/heads/publish/2-moved")
-        local = LocalRemote(remote)
-        deleted = delete_pushed_branch(local, "publish/1-text", text_commit, QuietSummary())
-        moved = delete_pushed_branch(local, "publish/2-moved", text_commit, QuietSummary())
-        gone = delete_pushed_branch(local, "publish/1-text", text_commit, QuietSummary())
-        refused = delete_pushed_branch(local, "fix/3-work", text_commit, QuietSummary())
-        left = sorted(git("ls-remote", "--heads", remote).split()[1::2])
+        in_work("push", "-q", remote, f"{on_lone}:refs/heads/publish/4-moved", "--force")
+        local = LocalRemote(remote, work)
+
+        def clear(branch, text_commit):
+            failure = clear_pushed_branch(local, branch, text_commit, QuietSummary())
+            return [failure] if failure else []
+
+        held_errors = clear("publish/1-held", on_held)
+        lone_errors = clear("publish/2-lone", on_lone)
+        moved_errors = clear("publish/4-moved", on_held)
+        refused = clear("fix/3-work", held)
+        heads = git("ls-remote", "--heads", remote).split()
+        left = dict(zip(heads[1::2], heads[0::2], strict=True))
+    expected = {
+        "refs/heads/fix/3-work": held,
+        "refs/heads/publish/2-lone": lone,
+        "refs/heads/publish/4-moved": on_lone,
+    }
     return [
-        ("a publish branch at the text commit is deleted", [deleted] if deleted else [], 0),
-        ("a publish branch pushed to since is left alone", [moved] if moved else [], 0),
-        ("a publish branch already gone is fine", [gone] if gone else [], 0),
-        ("a branch that isn't a publish branch is never deleted", [refused] if refused else [], 1),
-        (
-            "only the deleted branch is gone",
-            [] if left == ["refs/heads/fix/3-work", "refs/heads/publish/2-moved"] else [left],
-            0,
-        ),
+        ("a publish branch whose work another branch holds is deleted", held_errors, 0),
+        ("a publish branch whose work is nowhere else is moved back", lone_errors, 0),
+        ("a publish branch pushed to since is left alone", moved_errors, 0),
+        ("a branch that isn't a publish branch is never touched", refused, 1),
+        ("each branch ends where it should", [] if left == expected else [left], 0),
     ]
 
 
@@ -1263,7 +1336,7 @@ def self_check_cases():
         + gh_message_cases()
         + input_file_cases()
         + run_guard_cases()
-        + delete_cases()
+        + clear_cases()
     )
 
 
