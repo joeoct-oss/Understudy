@@ -12,6 +12,7 @@
 #   runs its own cases, in a separate job that shares no runner or files with the decision, so
 #   a change to the script is still tested. A pull request that adds the script fails this
 #   check, since its base has no copy yet.
+# - Closing a pull request cancels its run still going, and the run for the close does nothing.
 # - Drafts run too: they fail until both bots have reviewed, which they do once it is ready.
 # Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkouts
 # keep no token and hold only the script, and the job may only read the pull request.
@@ -19,7 +20,7 @@ name: Reviewer approvals
 
 on:
   pull_request:
-    types: [opened, reopened, synchronize, ready_for_review]
+    types: [opened, reopened, synchronize, ready_for_review, closed]
   pull_request_review:
     types: [submitted, edited, dismissed]
 
@@ -32,6 +33,7 @@ concurrency:
 jobs:
   reviewer-approvals:
     name: Reviewer approvals
+    if: github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:
@@ -53,6 +55,7 @@ jobs:
 
   proposed-script-cases:
     name: Reviewer approvals script cases
+    if: github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:
