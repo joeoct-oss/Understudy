@@ -88,7 +88,7 @@ import Testing
 import Understudy
 import UnderstudyHTTP
 
-@Test
+@Test("A server error reaches the client as its own error")
 func mapsAServerErrorToAppError() async {
     let server = StubServer()
     server.route(.get, "/me").willReturn(.status(503))
@@ -105,7 +105,7 @@ func mapsAServerErrorToAppError() async {
 A refresh-token race reads as the flow it tests: three requests get a 401, one refresh is held while they wait, and each retries with the new token.
 
 ```swift
-@Test(.verifiesMocks)
+@Test("Three requests that get a 401 share one refresh", .verifiesMocks)
 func refreshesOnceWhenThreeRequestsGet401() async throws {
     let server = StubServer()
     let tokenStore = TokenStoreSpy()                     // the app's own TokenStore, from @GenerateSpies
@@ -143,7 +143,7 @@ For a repository that depends on a client protocol rather than on `URLSession`, 
 
 ## Documentation
 
-The documentation for both products is on the Swift Package Index, built from the DocC docs in this repository:
+The documentation for every product is on the Swift Package Index, built from the DocC docs in this repository:
 
 - **[Understudy](https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudy)**: a tutorial, *Write your first test double*; guides for scripting answers by argument, testing code that waits, checking calls across doubles, static spies in parallel tests, strict mocks, ranges of calls, and protocols that declare an `init`; articles on everything a double can stand in for and what the macros refuse; and the API reference.
 - **[UnderstudySamples](https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudysamples)**: `@Sample`, its defaults and its limits.

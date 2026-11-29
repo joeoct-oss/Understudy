@@ -117,11 +117,8 @@ struct RefreshTokenTests {
         let profileRoute = server.route(.get, "/me")
         profileRoute.willReturn(.status(200))
 
-        _ = try await fetch(
-            "https://api.example.com/me",
-            through: server.session(),
-            headers: ["Authorization": "Bearer token"]
-        )
+        let tokenHeader = ["Authorization": "Bearer token"]
+        _ = try await fetch("https://api.example.com/me", through: server.session(), headers: tokenHeader)
 
         profileRoute.expect(times: 1, where: { request in request.bearerToken == "token" })
     }

@@ -77,7 +77,8 @@ extension StubResponse {
         let statuses: [BearerTokenError: Int] = [.invalidRequest: 400, .invalidToken: 401, .insufficientScope: 403]
         let detail = description.map { text in ", error_description=\"\(text)\"" } ?? ""
         let challenge = "Bearer error=\"\(error.rawValue)\"\(detail)"
-        return Self(status: statuses[error] ?? 401, headers: ["WWW-Authenticate": challenge])
+        let headers = ["WWW-Authenticate": challenge]
+        return Self(status: statuses[error] ?? 401, headers: headers)
     }
 
     /// `body` as JSON with `status`, marked as never to be cached, as RFC 6749 asks of every

@@ -59,8 +59,9 @@ struct AuthTests {
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("Cookies and form fields read as names and decoded values")
     func cookiesAndFormFieldsRead() {
+        let cookieHeader = ["Cookie": "session=abc; theme = dark; flag"]
         let sent = request(
-            headers: ["Cookie": "session=abc; theme = dark; flag"],
+            headers: cookieHeader,
             body: "name=Ana+Lee&city=S%C3%A3o&empty"
         )
 
@@ -79,8 +80,9 @@ struct AuthTests {
     @Test("A token request reads each grant, and the client from a Basic header or the body")
     func oauthTokenRequestReadsEachGrant() {
         let refresh = request(body: "grant_type=refresh_token&refresh_token=first&scope=profile")
+        let basicHeader = ["Authorization": "Basic \(base64("app%20one:shh"))"]
         let code = request(
-            headers: ["Authorization": "Basic \(base64("app%20one:shh"))"],
+            headers: basicHeader,
             body: "grant_type=authorization_code&code=xyz&redirect_uri=app%3A%2F%2Fdone&code_verifier=verifier"
         )
         let client = request(body: "grant_type=client_credentials&client_id=app&client_secret=shh")

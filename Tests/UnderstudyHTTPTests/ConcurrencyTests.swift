@@ -144,6 +144,12 @@ struct ConcurrencyTests {
         let finishedStatuses = [204]
         #expect(finished.calls == finishedStatuses)
         #expect(await cancelled.value?.code == .cancelled)
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A delayed answer keeps its delay, and an answer has none until it is given one")
+    func delayedAnswerKeepsItsDelay() {
         #expect(StubResponse.status(204).delayed(by: .seconds(30)).delay == .seconds(30))
+        #expect(StubResponse.status(204).delay == nil)
     }
 }

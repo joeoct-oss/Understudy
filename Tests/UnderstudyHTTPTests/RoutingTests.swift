@@ -40,11 +40,12 @@ struct RoutingTests {
         let signUpRoute = server.route(.post, "/users")
         signUpRoute.willReturn(.status(201))
 
+        let keyHeader = ["X-API-Key": "secret"]
         _ = try await fetch(
             "https://api.example.com/users?invite=yes",
             through: server.session(),
             method: "post",
-            headers: ["X-API-Key": "secret"],
+            headers: keyHeader,
             body: Data(#"{"name":"Ana"}"#.utf8)
         )
 
@@ -86,15 +87,17 @@ struct RoutingTests {
         profileRoute.willReturn(.json(User(name: "Ana")), when: { request in request.bearerToken == "new" })
         let session = server.session()
 
+        let oldTokenHeader = ["Authorization": "Bearer old"]
+        let newTokenHeader = ["Authorization": "Bearer new"]
         let refused = try await fetch(
             "https://api.example.com/me",
             through: session,
-            headers: ["Authorization": "Bearer old"]
+            headers: oldTokenHeader
         )
         let accepted = try await fetch(
             "https://api.example.com/me",
             through: session,
-            headers: ["Authorization": "Bearer new"]
+            headers: newTokenHeader
         )
 
         #expect(refused.status == 401)
@@ -131,10 +134,15 @@ struct RoutingTests {
         #expect(server.route(HTTPMethod(rawValue: "get"), "/status", host: "api.example.com") === apiHostRoute)
         #expect(onAPIHost.status == 204)
         #expect(onOtherHost.status == 200)
-        #expect(HTTPMethod.put.description == "PUT")
-        let otherMethods: [HTTPMethod] = [.patch, .delete, .head, .options]
-        let methodNames = ["PATCH", "DELETE", "HEAD", "OPTIONS"]
-        #expect(otherMethods.map(\.rawValue) == methodNames)
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A method reads as its uppercased name, whatever case it was written in")
+    func methodsReadAsUppercasedNames() {
+        let methods: [HTTPMethod] = [.put, .patch, .delete, .head, .options, HTTPMethod(rawValue: "get")]
+        let methodNames = ["PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "GET"]
+        #expect(methods.map(\.rawValue) == methodNames)
+        #expect(methods.map(\.description) == methodNames)
     }
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
