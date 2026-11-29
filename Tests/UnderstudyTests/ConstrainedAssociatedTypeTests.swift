@@ -28,15 +28,17 @@ struct ConstrainedAssociatedTypeTests {
         #expect(feed.pageSpy.calls == expectedCursors)
     }
 
-    @Test("A clause written with Self.Item reaches the spy as Item")
+    @Test("A constraint or a clause written with Self.Item reaches the spy as Item")
     func selfMemberInAClauseReachesTheSpy() {
         let scriptedTags: Set = ["lamp"]
-        let catalog = CatalogSpy<String, Set<String>>(tags: scriptedTags)
+        let scriptedGroups = ["kitchen"]
+        let catalog = CatalogSpy<String, Set<String>, [String]>(tags: scriptedTags, groups: scriptedGroups)
 
         let tags = catalog.tags(for: "desk")
 
         let expectedItems = ["desk"]
         #expect(tags == scriptedTags)
+        #expect(catalog.groups() == scriptedGroups)
         #expect(catalog.tagsSpy.calls == expectedItems)
     }
 
@@ -109,20 +111,24 @@ private protocol Feed {
     func page(after cursor: Cursor?) async throws -> Page
 }
 
-/// Tags items: a clause on the protocol, and clauses that name an associated type as `Self.Item`.
+/// Tags items: a clause on the protocol, and a constraint and a clause that name associated types
+/// as `Self.Item` and `Self.Tags.Element`.
 @GenerateSpies
 private protocol Catalog where Self.Item: Hashable {
     associatedtype Item
-    associatedtype Tags: Collection where Tags.Element == Self.Item
+    associatedtype Tags: Collection<Self.Item>
+    associatedtype Groups: Collection where Groups.Element == Self.Tags.Element
 
     func tags(for item: Item) -> Tags
+    func groups() -> Groups
 }
 
-/// Records entries by id: `EntryID` is fixed to `Int`, and another clause names it.
+/// Records entries by id: `EntryID` is fixed to `Int`, and other clauses name it, one of them
+/// with nothing generic left once it is `Int`.
 @GenerateSpies
 private protocol Register: Sendable {
-    associatedtype EntryID where EntryID == Int
-    associatedtype Entry: Identifiable where Entry.ID == EntryID
+    associatedtype EntryID: Hashable where EntryID == Int
+    associatedtype Entry: Identifiable where Entry.ID == EntryID, EntryID: Equatable
 
     func entry(id: EntryID) -> Entry?
     func record(_ entry: Entry)

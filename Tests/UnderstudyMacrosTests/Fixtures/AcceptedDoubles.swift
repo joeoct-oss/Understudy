@@ -21,6 +21,44 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
+            name: "associated types with where clauses, on the protocol and on each",
+            source: """
+                @GenerateSpies
+                protocol Feed where Cursor: Hashable {
+                    associatedtype Page: Sequence where Page.Element == Post
+                    associatedtype Cursor where Cursor: Sendable
+                    func page(after cursor: Cursor?) -> Page
+                }
+                """
+        ),
+        Accepted(
+            name: "clauses and constraints that name associated types through Self",
+            source: """
+                @GenerateSpies
+                protocol Catalog where Self.Item: Hashable {
+                    associatedtype Item
+                    associatedtype Tags: Collection<Self.Item>
+                    associatedtype Groups: Collection where Groups.Element == Self.Tags.Element
+                    func tags(for item: Item) -> Tags
+                }
+                """
+        ),
+        Accepted(
+            name: "associated types a clause fixes, on either side, late or to another one",
+            source: """
+                @GenerateSpies
+                protocol Shelf: Sendable {
+                    associatedtype Item where Item == Base.Element
+                    associatedtype Base: Sequence where Base == Label, Label == [Int]
+                    associatedtype Label
+                    associatedtype Count where Int == Count, Count: Hashable
+                    associatedtype Key where Key == Int?
+                    associatedtype Box: Collection where Box.Element == Label, Box.Index == Key
+                    func box() -> Box
+                }
+                """
+        ),
+        Accepted(
             name: "a protocol that inherits two others",
             source: """
                 @GenerateSpies
