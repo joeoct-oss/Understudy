@@ -270,17 +270,16 @@ jobs:
           # this job on any upload error. The job's continue-on-error keeps the run passing.
           fail_ci_if_error: true
 
-  # One pull request's Apple checks run at a time, since they fill the 5 macOS jobs a free plan
-  # runs at once: a later one waits instead of sharing the jobs (Yousef, 2026-11-27). GitHub keeps
-  # one waiting run per group, so a third replaces the waiting one, which then needs a re-run.
-  # Main's Apple checks run from the release workflow, outside this group, and are never held.
+  # Each pull request's Apple checks are in that pull request's own group, the workflow's, so a
+  # newer push or a close cancels them and nothing else does. A shared group cancelled a waiting
+  # pull request's run as soon as a third one queued, since GitHub keeps one waiting run per group
+  # (Yousef, 2026-11-29). A run fills the 5 macOS jobs a free plan runs at once, so with several
+  # pull requests open their jobs wait in GitHub's runner queue for a free runner. Main's Apple
+  # checks run from the release workflow.
   apple:
     name: Apple platform checks
     needs: [fast, linux]
     if: github.event_name == 'pull_request'
-    concurrency:
-      group: apple-pull-requests
-      cancel-in-progress: false
     # The iOS simulator job signs in to Tuist with GitHub's OIDC token (apple.yml).
     permissions:
       contents: read
