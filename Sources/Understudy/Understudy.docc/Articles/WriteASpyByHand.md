@@ -1,0 +1,29 @@
+# Write a spy by hand
+
+Use the spies the macros use, for a double the macros don't write.
+
+## Overview
+
+The macros write calls to ``Spy``, ``ThrowingSpy`` and ``PropertySpy``. Use them yourself for anything the macros don't cover, such as a requirement they refuse:
+
+```swift
+final class SpyCatalog: Catalog {
+    let productSpy = Spy<Int, Product?>(returning: nil)
+
+    func product(id productID: Int) -> Product? {
+        productSpy(productID)
+    }
+}
+```
+
+The spy records each call and answers as a macro's would, so a test scripts and reads it the same way. See <doc:ScriptASpyAndReadItsCalls>.
+
+- ``ThrowingSpy`` does the same for functions that throw.
+- In an `async` function, call `await productSpy.respond(to: productID)`, so the test can hold the call. See <doc:TestCodeThatWaits>.
+- For a property, use the ``Recorded`` property wrapper. See <doc:DoublePropertiesAndSubscripts>.
+
+All three spies work under Swift 6 strict concurrency, in main-actor and `Sendable` doubles alike.
+
+## See Also
+
+- <doc:WhatTheMacrosRefuse>
