@@ -5,13 +5,13 @@
 # so the text and the commands travel in a commit.
 # scripts/publish-github-text.py is the one home for the file format, the gh allowlist and the
 # rules; this file only starts it.
-# - Runs on a push to a publish branch, publish/<issue number>-<plain words>, whose commits change
-#   .github/text-to-publish/. The pushed commit must be Verified, authored and committed by
-#   JoeOCT91, and change only that folder. The work under it is moved onto the pull request's
-#   head branch. At the end of every run, passed or failed, the publish branch is deleted when
-#   another branch holds that work, else moved back to it, so the text files never land and no
-#   work is lost. No claude/ branch is used (Yousef, 2026-11-29). A forced push or a branch
-#   delete doesn't run it.
+# - Runs on every push to a publish branch, publish/<issue number>-<plain words>. A pushed
+#   commit that changes .github/text-to-publish/ is a text commit: it must be Verified, authored
+#   and committed by JoeOCT91, and change only that folder. The work under it is moved onto the
+#   pull request's head branch. At the end of every run, passed or failed, the publish branch is
+#   deleted when another branch holds that work, else moved back to it, so the text files never
+#   land and no work is lost. No claude/ branch is used (Yousef, 2026-11-29). A forced push or a
+#   branch delete doesn't run it.
 # - Or a manual run on main (workflow dispatch), with one message in "request": an issue, a
 #   comment or gh commands, never a pull request.
 # - Only JoeOCT91 can start it: the job's condition and the script both check, so a fork, a
@@ -35,8 +35,9 @@ name: Publish GitHub text
 
 on:
   push:
+    # Every push to a publish branch, not only those changing the text folder, so a branch pushed
+    # to during a run gets a run of its own that clears it.
     branches: ["publish/**"]
-    paths: [".github/text-to-publish/**"]
   workflow_dispatch:
     inputs:
       request:

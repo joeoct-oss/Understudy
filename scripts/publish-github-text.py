@@ -17,8 +17,8 @@ pushes; this script then publishes the text with Yousef's own token, and the fir
 the clean one. It is the one home for these rules:
 
 - The text commit is the pushed commit. It must be Verified and change only files under
-  .github/text-to-publish/. A pushed commit that touches none of them is not a text commit, and
-  nothing happens.
+  .github/text-to-publish/. A pushed commit that touches none of them is not a text commit:
+  nothing is published, and the branch is cleared as below.
 - Each .md file there is one message: "key: value" lines, a line holding only "---", then the
   Markdown text. Files are published in name order, so 1-issue.md goes before
   2-pull-request.md. The kinds and their keys are in KINDS below.
@@ -1253,75 +1253,93 @@ class QuietSummary:
         pass
 
 
+class ScratchWork:
+    """A throwaway work repository for the self-check, with no signing and no hooks, so the
+    machine's own git settings stay out."""
+
+    SETTINGS = (
+        "user.name=Self check",
+        "user.email=self-check@example.invalid",
+        "commit.gpgsign=false",
+        "core.hooksPath=/dev/null",
+    )
+
+    def __init__(self, work):
+        self.work = work
+        git("init", "-q", work)
+
+    def run(self, *arguments):
+        options = [word for setting in self.SETTINGS for word in ("-c", setting)]
+        return git("-C", self.work, *options, *arguments).strip()
+
+    def commit(self, message):
+        self.run("commit", "-q", "--allow-empty", "-m", message)
+        return self.run("rev-parse", "HEAD")
+
+    def text_commit_on(self, start):
+        self.run("checkout", "-q", "--detach", start)
+        Path(self.work, TEXT_FOLDER).mkdir(parents=True, exist_ok=True)
+        Path(self.work, TEXT_FOLDER, "1-issue.md").write_text(f"kind: issue\ntitle: {start}\n---\n")
+        self.run("add", TEXT_FOLDER)
+        self.run("commit", "-q", "-m", "text")
+        return self.run("rev-parse", "HEAD")
+
+
+def pushed_branches(directory):
+    """A bare remote with a work branch and three publish branches: one whose work the work
+    branch holds, one whose work is nowhere else, and one pushed to after its text commit."""
+    remote = str(Path(directory) / "remote.git")
+    git("init", "-q", "--bare", remote)
+    scratch = ScratchWork(str(Path(directory) / "work"))
+    commits = {"held": scratch.commit("held work"), "lone": scratch.commit("lone work")}
+    commits["on held"] = scratch.text_commit_on(commits["held"])
+    commits["on lone"] = scratch.text_commit_on(commits["lone"])
+    scratch.run(
+        "push",
+        "-q",
+        remote,
+        f"{commits['held']}:refs/heads/fix/3-work",
+        f"{commits['on held']}:refs/heads/publish/1-held",
+        f"{commits['on lone']}:refs/heads/publish/2-lone",
+        f"{commits['on held']}:refs/heads/publish/4-moved",
+    )
+    scratch.run("push", "-q", "--force", remote, f"{commits['on lone']}:refs/heads/publish/4-moved")
+    return LocalRemote(remote, scratch.work), commits
+
+
 def clear_cases():
     """Against a local repository: a publish branch whose work another branch holds is deleted,
     one whose work is nowhere else is moved back to the work, one pushed to since is left alone,
     and a branch that isn't a publish branch is never touched."""
     with tempfile.TemporaryDirectory() as directory:
-        remote = str(Path(directory) / "remote.git")
-        work = str(Path(directory) / "work")
-        git("init", "-q", "--bare", remote)
-        git("init", "-q", work)
-        # A throwaway identity, no signing and no hooks: the machine's own settings stay out.
-        settings = [
-            "user.name=Self check",
-            "user.email=self-check@example.invalid",
-            "commit.gpgsign=false",
-            "core.hooksPath=/dev/null",
-        ]
-        options = [word for setting in settings for word in ("-c", setting)]
-
-        def in_work(*arguments):
-            return git("-C", work, *options, *arguments).strip()
-
-        def text_commit_on(start):
-            in_work("checkout", "-q", "--detach", start)
-            Path(work, TEXT_FOLDER).mkdir(parents=True, exist_ok=True)
-            Path(work, TEXT_FOLDER, "1-issue.md").write_text(f"kind: issue\ntitle: {start}\n---\n")
-            in_work("add", TEXT_FOLDER)
-            in_work("commit", "-q", "-m", "text")
-            return in_work("rev-parse", "HEAD")
-
-        in_work("commit", "-q", "--allow-empty", "-m", "held work")
-        held = in_work("rev-parse", "HEAD")
-        in_work("commit", "-q", "--allow-empty", "-m", "lone work")
-        lone = in_work("rev-parse", "HEAD")
-        on_held = text_commit_on(held)
-        on_lone = text_commit_on(lone)
-        in_work(
-            "push",
-            "-q",
-            remote,
-            f"{held}:refs/heads/fix/3-work",
-            f"{on_held}:refs/heads/publish/1-held",
-            f"{on_lone}:refs/heads/publish/2-lone",
-            f"{on_held}:refs/heads/publish/4-moved",
-        )
-        in_work("push", "-q", remote, f"{on_lone}:refs/heads/publish/4-moved", "--force")
-        local = LocalRemote(remote, work)
+        local, commits = pushed_branches(directory)
 
         def clear(branch, text_commit):
             failure = clear_pushed_branch(local, branch, text_commit, QuietSummary())
             return [failure] if failure else []
 
-        held_errors = clear("publish/1-held", on_held)
-        lone_errors = clear("publish/2-lone", on_lone)
-        moved_errors = clear("publish/4-moved", on_held)
-        refused = clear("fix/3-work", held)
-        heads = git("ls-remote", "--heads", remote).split()
+        cases = [
+            (
+                "a publish branch whose work another branch holds is deleted",
+                clear("publish/1-held", commits["on held"]),
+                0,
+            ),
+            (
+                "a publish branch whose work is nowhere else is moved back",
+                clear("publish/2-lone", commits["on lone"]),
+                0,
+            ),
+            ("a publish branch pushed to since is left alone", clear("publish/4-moved", commits["on held"]), 0),
+            ("a branch that isn't a publish branch is never touched", clear("fix/3-work", commits["held"]), 1),
+        ]
+        heads = git("ls-remote", "--heads", local.remote).split()
         left = dict(zip(heads[1::2], heads[0::2], strict=True))
     expected = {
-        "refs/heads/fix/3-work": held,
-        "refs/heads/publish/2-lone": lone,
-        "refs/heads/publish/4-moved": on_lone,
+        "refs/heads/fix/3-work": commits["held"],
+        "refs/heads/publish/2-lone": commits["lone"],
+        "refs/heads/publish/4-moved": commits["on lone"],
     }
-    return [
-        ("a publish branch whose work another branch holds is deleted", held_errors, 0),
-        ("a publish branch whose work is nowhere else is moved back", lone_errors, 0),
-        ("a publish branch pushed to since is left alone", moved_errors, 0),
-        ("a branch that isn't a publish branch is never touched", refused, 1),
-        ("each branch ends where it should", [] if left == expected else [left], 0),
-    ]
+    return [*cases, ("each branch ends where it should", [] if left == expected else [left], 0)]
 
 
 def self_check_cases():
