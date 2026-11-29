@@ -10,10 +10,11 @@ name: Pull request rules
 
 on:
   pull_request:
-    types: [opened, edited, reopened, synchronize, ready_for_review]
+    types: [opened, edited, reopened, synchronize, ready_for_review, closed]
 
 permissions: {}
 
+# Closing the pull request cancels a check still running, and the close's own run skips it.
 concurrency:
   group: pr-rules-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -21,6 +22,7 @@ concurrency:
 jobs:
   pr-rules:
     name: Pull request rules
+    if: github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:
