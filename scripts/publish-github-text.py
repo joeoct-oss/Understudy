@@ -370,12 +370,21 @@ def identity_errors(pushed_by, author_login, committer_login):
     return errors
 
 
-def input_files(words):
-    """The --input files of a checked gh api command, read from its flags, not its values."""
+def api_parts(words):
+    """A checked gh api command's (path, method, input files), read from its flags, not its
+    values; None for any other command."""
     if words[:1] != ["api"]:
-        return []
-    _, pairs = split_flags("", 0, words[1:], COMMANDS[("api",)][1])
-    return [value for name, value in pairs if name == "--input"]
+        return None
+    positionals, pairs = split_flags("", 0, words[1:], COMMANDS[("api",)][1])
+    methods = [value for name, value in pairs if name in ("-X", "--method")]
+    return (positionals[0], methods[0] if methods else "GET",
+            [value for name, value in pairs if name == "--input"])
+
+
+def input_files(words):
+    """The --input files of a checked gh api command."""
+    parts = api_parts(words)
+    return parts[2] if parts else []
 
 
 def input_file_errors(commands, published_paths):
@@ -623,11 +632,11 @@ def read_messages(text_commit):
 
 def pushed_branch_errors(messages, branch):
     """A gh message may not delete the branch the run moves back once it is done."""
-    target = f"git/refs/heads/{branch}"
-    return [f"{path} deletes {branch}, the pushed branch this run moves back"
-            for path, (kind, _, body) in messages if kind == "gh"
-            for words in body if words[:1] == ["api"] and any(word.endswith(target)
-                                                               for word in words)]
+    target = f"repos/{{owner}}/{{repo}}/git/refs/heads/{branch}"
+    deletes = [api_parts(words) for _, (kind, _, body) in messages if kind == "gh"
+               for words in body]
+    return [f"a gh message deletes {branch}, the pushed branch this run moves back"
+            for parts in deletes if parts and parts[1] == "DELETE" and parts[0] == target]
 
 
 def run_commands(github, commands, path, summary):
@@ -987,25 +996,34 @@ def gh_message_cases():
             [["api", "-X", "PUT", "repos/{owner}/{repo}/rulesets/4",
               "--input=.github/text-to-publish/rule.json"]],
             {".github/text-to-publish/rule.json"}), 0),
+    ]
+
+
+def run_guard_cases():
+    """Who may start a run, and which branch a run may not delete."""
+    def deletes(line, branch):
+        commands = [parse_command("commands.md", 1, line)]
+        return pushed_branch_errors([("commands.md", ("gh", {}, commands))], branch)
+
+    return [
         ("Yousef's own run passes", identity_errors("JoeOCT91", "JoeOCT91", "JoeOCT91"), 0),
         ("a bot's push fails", identity_errors("dependabot[bot]", "JoeOCT91", "JoeOCT91"), 1),
         ("someone else's commit fails", identity_errors("JoeOCT91", "someone", "JoeOCT91"), 1),
         ("a commit with no account fails", identity_errors("JoeOCT91", None, None), 2),
-        ("deleting the pushed branch fails", pushed_branch_errors(
-            [("commands.md", ("gh", {}, [["api", "-X", "DELETE",
-                                          "repos/{owner}/{repo}/git/refs/heads/claude/work"]]))],
-            "claude/work"), 1),
-        ("deleting another branch passes", pushed_branch_errors(
-            [("commands.md", ("gh", {}, [["api", "-X", "DELETE",
-                                          "repos/{owner}/{repo}/git/refs/heads/fix/1-old"]]))],
-            "claude/work"), 0),
+        ("deleting the pushed branch fails", deletes(
+            "gh api -X DELETE repos/{owner}/{repo}/git/refs/heads/claude/work", "claude/work"), 1),
+        ("deleting another branch passes", deletes(
+            "gh api -X DELETE repos/{owner}/{repo}/git/refs/heads/fix/1-old", "claude/work"), 0),
+        ("reading the pushed branch passes", deletes(
+            "gh api repos/{owner}/{repo}/git/refs/heads/claude/work", "claude/work"), 0),
     ]
 
 
 def self_check_cases():
     """Each case is (name, errors found, errors expected): the table the self-check runs."""
     return (parse_cases() + head_rule_cases() + commit_cases() + head_cases()
-            + allowed_command_cases() + refused_command_cases() + gh_message_cases())
+            + allowed_command_cases() + refused_command_cases() + gh_message_cases()
+            + run_guard_cases())
 
 
 def self_check():
