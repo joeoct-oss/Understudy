@@ -120,15 +120,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PULL_REQUEST_ID: ${{ github.event.pull_request.node_id }}
+          QUEUE_ENTRY: >-
+            query($id: ID!) { node(id: $id) { ... on PullRequest { mergeQueueEntry { id } } } }
+          DEQUEUE: >-
+            mutation($id: ID!) { dequeuePullRequest(input: {id: $id}) { clientMutationId } }
         run: |
-          queued=$(gh api graphql -f id="$PULL_REQUEST_ID" --jq '.data.node.mergeQueueEntry.id // ""' \
-            -f query='query($id: ID!) { node(id: $id) { ... on PullRequest { mergeQueueEntry { id } } } }')
+          queued=$(gh api graphql -f id="$PULL_REQUEST_ID" -f query="$QUEUE_ENTRY" \
+            --jq '.data.node.mergeQueueEntry.id // ""')
           if [[ -z "$queued" ]]; then
             echo "The pull request isn't in the merge queue."
             exit 0
           fi
-          gh api graphql -f id="$PULL_REQUEST_ID" --silent \
-            -f query='mutation($id: ID!) { dequeuePullRequest(input: {id: $id}) { clientMutationId } }'
+          gh api graphql -f id="$PULL_REQUEST_ID" -f query="$DEQUEUE" --silent
           echo "::warning::An approval was withdrawn, so the pull request left the merge queue."
 
   proposed-script-cases:
