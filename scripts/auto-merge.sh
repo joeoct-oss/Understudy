@@ -145,15 +145,17 @@ leave_merge_queue() {
 # or a draft added while this run was deciding must still stop the merge, and the run that the
 # change started waits behind this one, so this run undoes its own step.
 undo_if_held() {
-    local number="$1" url="$2" node_id="$3" now
-    now=$(gh api "repos/$repo/pulls/$number" \
-        --jq 'if .draft then "it became a draft"
+    local number="$1" url="$2" node_id="$3" auto_merge_on now
+    read -r auto_merge_on now < <(gh api "repos/$repo/pulls/$number" \
+        --jq '"\(.auto_merge != null) " + (if .draft then "it became a draft"
               elif any(.labels[]; .name == "hold") then "it got the hold label"
-              else "" end')
+              else "" end)')
     if [[ -n "$now" ]]; then
         reason="$now while this run was setting auto-merge"
-        gh pr merge --disable-auto "$url" || true
-        note "#$number: auto-merge off ($reason)."
+        if [[ "$auto_merge_on" == "true" ]]; then
+            gh pr merge --disable-auto "$url"
+            note "#$number: auto-merge off ($reason)."
+        fi
         leave_merge_queue "$node_id" "$number"
     fi
 }
