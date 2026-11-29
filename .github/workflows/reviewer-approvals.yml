@@ -14,6 +14,9 @@
 #   commit cancels the one still going, and runs for different head commits never cancel each
 #   other, so a late run for an older head can't cancel the current head's. Each merge group has
 #   its own group, by commit.
+# - The queue doesn't look at reviews again once it has tested an entry, so when a review leaves
+#   the pull request without both approvals while it waits in the queue, the "Leave the merge
+#   queue" job takes it out. A push takes it out by itself.
 # - The decision is made by the script as it is on the base branch, never by the pull request's
 #   copy, so a pull request can't change the rule that holds it. The pull request's copy only
 #   runs its own cases, in a separate job that shares no runner or files with the decision, so
@@ -98,6 +101,35 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
         run: python3 -I scripts/check-reviewer-approvals.py
+
+  # The queue decides once, when it tests the entry, and doesn't look at reviews again. So when a
+  # review withdraws an approval while the pull request waits in the queue, this takes it out of
+  # the queue, and it joins again once both bots approve. Its own job, so the decision above keeps
+  # a read-only token; it runs nothing from the pull request.
+  leave-the-queue:
+    name: Leave the merge queue without both approvals
+    needs: reviewer-approvals-so-far
+    if: ${{ failure() && github.event_name == 'pull_request_review' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Take the pull request out of the merge queue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST_ID: ${{ github.event.pull_request.node_id }}
+        run: |
+          queued=$(gh api graphql -f id="$PULL_REQUEST_ID" --jq '.data.node.mergeQueueEntry.id // ""' \
+            -f query='query($id: ID!) { node(id: $id) { ... on PullRequest { mergeQueueEntry { id } } } }')
+          if [[ -z "$queued" ]]; then
+            echo "The pull request isn't in the merge queue."
+            exit 0
+          fi
+          gh api graphql -f id="$PULL_REQUEST_ID" --silent \
+            -f query='mutation($id: ID!) { dequeuePullRequest(input: {id: $id}) { clientMutationId } }'
+          echo "::warning::An approval was withdrawn, so the pull request left the merge queue."
 
   proposed-script-cases:
     name: Reviewer approvals script cases
