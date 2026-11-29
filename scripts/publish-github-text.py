@@ -1279,7 +1279,7 @@ class ScratchWork:
     def text_commit_on(self, start):
         self.run("checkout", "-q", "--detach", start)
         Path(self.work, TEXT_FOLDER).mkdir(parents=True, exist_ok=True)
-        Path(self.work, TEXT_FOLDER, "1-issue.md").write_text(f"kind: issue\ntitle: {start}\n---\n")
+        Path(self.work, TEXT_FOLDER, "1-issue.md").write_text(f"kind: issue\ntitle: {start}\n---\n", encoding="utf-8")
         self.run("add", TEXT_FOLDER)
         self.run("commit", "-q", "-m", "text")
         return self.run("rev-parse", "HEAD")
