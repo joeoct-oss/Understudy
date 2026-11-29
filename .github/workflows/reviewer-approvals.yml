@@ -107,7 +107,9 @@ jobs:
   # The queue decides once, when it tests the entry, and doesn't look at reviews again. So when a
   # review withdraws an approval while the pull request waits in the queue, this takes it out of
   # the queue, and it joins again once both bots approve. Its own job, so the decision above keeps
-  # a read-only token; it runs nothing from the pull request.
+  # a read-only token; it runs nothing from the pull request. A pull request from a fork gets a
+  # read-only token here, but it never reaches the queue: it gets no secrets, so its SonarQube gate
+  # fails (scripts/sonar-scan.sh) until a maintainer pushes its branch to this repository.
   leave-the-queue:
     name: Leave the merge queue without both approvals
     needs: reviewer-approvals-so-far
