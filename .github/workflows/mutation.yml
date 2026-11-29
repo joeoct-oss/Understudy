@@ -18,7 +18,10 @@
 # restored on pull requests only and never saved, so a mutant's build never reaches another job.
 name: Mutation testing
 
+# No concurrency group: the caller's covers a called run, and one here would be named after the
+# caller (github.workflow is the caller's), so only a run by hand has none.
 on:
+  # zizmor: ignore[concurrency-limits] the caller's group covers it, as said above
   workflow_call:
   workflow_dispatch:
     inputs:

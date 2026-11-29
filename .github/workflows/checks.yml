@@ -10,11 +10,11 @@
 #   date. Every required check reports on that commit, from the merge_group event. The queue
 #   builds one group at a time, of up to 4 pull requests.
 # Pull request, about 5 minutes:
-# 1. "Fast checks", seconds long: actionlint, zizmor, ShellCheck, the size limits, the docs
-#    examples against the guide tests, the mutation script's own cases (scripts/mutate.py
-#    --self-check), lint (swift-format and SwiftLint, through scripts/lint.sh), dependency review
-#    when the package's dependencies changed (on the pull request only), and which of the later
-#    legs the change needs.
+# 1. "Fast checks", seconds long: actionlint, zizmor, Ruff for the Python, rumdl for the Markdown,
+#    ShellCheck, the size limits, the docs examples against the guide tests, the mutation
+#    script's own cases (scripts/mutate.py --self-check), lint (swift-format and SwiftLint,
+#    through scripts/lint.sh), dependency review when the package's dependencies changed (on the
+#    pull request only), and which of the later legs the change needs.
 # 2. "SonarQube Cloud quality gate": scripts/sonar-scan.sh analyzes the code with the rules in
 #    sonar-project.properties and waits for the gate (bugs, security, code quality, duplication
 #    and reviewed hotspots on new code). Then the release check (release.yml).
@@ -50,6 +50,8 @@
 #   Swift is scanned every night on main (codeql-swift.yml), so no pull request waits for it, and
 #   the Security alerts workflow posts what it finds. Gitar: its approval, held through Reviewer
 #   approvals, and changes requested on any finding of important severity or higher.
+# - Reusable workflows are called as ./.github/workflows/<file>, at the same commit. zizmor prefers
+#   GitHub's newer $/ form, which actionlint doesn't accept yet, so each call ignores that finding.
 # - The branch name check stays in its own workflow: it runs no package code and is the same file
 #   in every repo.
 # - Drafts are skipped until they are ready for review. A newer push cancels the run still going
@@ -85,8 +87,8 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      checks: read
-      pull-requests: read
+      checks: read # earlier check runs, for scripts/ci-legs.py
+      pull-requests: read # a merge group's pull request, for scripts/ci-legs.py
     outputs:
       linux: ${{ steps.changes.outputs.linux }}
       apple: ${{ steps.changes.outputs.apple }}
@@ -115,19 +117,51 @@ jobs:
           tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
           "$RUNNER_TEMP/actionlint" -color
 
-      # Checks for security mistakes: unpinned actions and images, broad permissions, script
-      # injection, kept credentials and cache poisoning. Offline, so it needs no token.
+      # The lint tools that come from PyPI, into one virtual environment: zizmor for the workflows,
+      # Ruff for the Python and rumdl for the Markdown. Each is a single wheel with no dependencies,
+      # installed only with the sha256 below, so nothing unpinned runs. An upgrade changes the
+      # version and the sha256 of its manylinux x86_64 wheel together.
+      - name: Install the lint tools
+        if: ${{ !cancelled() }}
+        env:
+          TOOLS: |
+            zizmor==1.33.1 --hash=sha256:49eb92a95347e7da58c3123e4d5b297dbb6fe8ecc328e9db68df14c08e25e151
+            ruff==0.17.5 --hash=sha256:40ca8afaac309b41a5b2e09e4e7beb1f824826b93c25697c4d74f573324fba4e
+            rumdl==0.3.4 --hash=sha256:506f3bf60a5cf7b659cfb1c97f86103b0fe671d40a8ca499114f3486a9bd6530
+        run: |
+          python3 -m venv "$RUNNER_TEMP/lint-tools"
+          printf '%s' "$TOOLS" > "$RUNNER_TEMP/lint-tools.txt"
+          "$RUNNER_TEMP/lint-tools/bin/pip" install --quiet --no-deps --require-hashes --only-binary=:all: \
+            -r "$RUNNER_TEMP/lint-tools.txt"
+          echo "$RUNNER_TEMP/lint-tools/bin" >> "$GITHUB_PATH"
+
+      # Checks the workflows and dependabot.yml for security mistakes: unpinned actions and images,
+      # broad or unexplained permissions, script injection, kept credentials, cache poisoning,
+      # secrets outside an environment and Dependabot updates without a cooldown. The auditor
+      # persona reports every finding zizmor has; each one that stays is ignored beside its line or
+      # in .github/zizmor.yml, with why it is safe. The token, read-only, is for the online audits:
+      # a pinned commit that isn't in its action's repository, an action with a known
+      # vulnerability, and a version comment that doesn't match its commit.
       - name: zizmor
         if: ${{ !cancelled() }}
         env:
-          VERSION: 1.33.1
-          SHA256: 49eb92a95347e7da58c3123e4d5b297dbb6fe8ecc328e9db68df14c08e25e151
+          GH_TOKEN: ${{ github.token }}
+        run: zizmor --persona=auditor --format=github .github
+
+      # The Python in scripts/ and Benchmarks/, by the rules in ruff.toml: lint, then format. Both
+      # run, so one run reports both.
+      - name: Ruff
+        if: ${{ !cancelled() }}
         run: |
-          python3 -m venv "$RUNNER_TEMP/zizmor"
-          echo "zizmor==$VERSION --hash=sha256:$SHA256" > "$RUNNER_TEMP/zizmor.txt"
-          "$RUNNER_TEMP/zizmor/bin/pip" install --quiet --no-deps --require-hashes \
-            -r "$RUNNER_TEMP/zizmor.txt"
-          "$RUNNER_TEMP/zizmor/bin/zizmor" --offline --format=github .github/workflows
+          status=0
+          ruff check --output-format=github . || status=1
+          ruff format --check --diff . || status=1
+          exit "$status"
+
+      # The Markdown, by the rules in .rumdl.toml.
+      - name: Markdown lint
+        if: ${{ !cancelled() }}
+        run: rumdl check --no-cache --output-format=github .
 
       # Checks the shell scripts in scripts/ with the runner's ShellCheck, the same one actionlint
       # uses for the workflows' run scripts. It follows `source`, so a script is checked with what
@@ -243,8 +277,12 @@ jobs:
       # code, so the merge queue passes this check without an analysis.
       - name: Analyze and wait for the quality gate
         if: github.event_name != 'merge_group'
+        # A repository secret, not an environment's: the analysis runs on every pull request's
+        # branch, so an environment would have to allow every branch, and Dependabot's runs read
+        # their own copy from the Dependabot secrets, which environments can't hold. The token can
+        # only run SonarQube Cloud analyses.
         env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }} # zizmor: ignore[secrets-outside-env]
         run: scripts/sonar-scan.sh
 
   linux:
@@ -253,7 +291,7 @@ jobs:
     if: github.event_name != 'push'
     permissions:
       contents: read
-    uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository] actionlint refuses $/
     with:
       skip-tests: ${{ needs.fast.outputs.linux == 'false' }}
       older-swift: ${{ github.event_name == 'merge_group' && needs.fast.outputs.older-swift != 'false' }}
@@ -275,7 +313,7 @@ jobs:
     continue-on-error: true
     permissions:
       contents: read
-      id-token: write
+      id-token: write # uploads to Codecov with GitHub's OIDC token
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -316,8 +354,8 @@ jobs:
     # The iOS simulator job signs in to Tuist with GitHub's OIDC token (apple.yml).
     permissions:
       contents: read
-      id-token: write
-    uses: ./.github/workflows/apple.yml # zizmor: ignore[self-repository]
+      id-token: write # what apple.yml asks for
+    uses: ./.github/workflows/apple.yml # zizmor: ignore[self-repository] actionlint refuses $/
     with:
       skip-tests: ${{ github.event_name == 'pull_request' || needs.fast.outputs.apple == 'false' }}
 
@@ -327,7 +365,7 @@ jobs:
     if: github.event_name == 'pull_request' && needs.fast.outputs.benchmarks != 'false'
     permissions:
       contents: read
-    uses: ./.github/workflows/benchmarks.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/benchmarks.yml # zizmor: ignore[self-repository] actionlint refuses $/
 
   mutation:
     name: Mutation testing
@@ -335,7 +373,7 @@ jobs:
     if: github.event_name == 'pull_request' && needs.fast.outputs.mutation != 'false'
     permissions:
       contents: read
-    uses: ./.github/workflows/mutation.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/mutation.yml # zizmor: ignore[self-repository] actionlint refuses $/
 
   # Two quick merges run the release check and publish one after the other, never at once, so a
   # check always sees the tags an earlier publish made. Pull requests and merge groups get their
@@ -351,7 +389,7 @@ jobs:
     # actions: read to find the merge queue's run on the pushed commit. id-token only because
     # apple.yml asks for it; on main its jobs don't use it.
     permissions:
-      actions: read
-      contents: write
-      id-token: write
-    uses: ./.github/workflows/release.yml # zizmor: ignore[self-repository]
+      actions: read # what release.yml asks for
+      contents: write # what release.yml asks for
+      id-token: write # what release.yml asks for
+    uses: ./.github/workflows/release.yml # zizmor: ignore[self-repository] actionlint refuses $/

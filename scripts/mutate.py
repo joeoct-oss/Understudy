@@ -120,7 +120,7 @@ def code_lines(text):
         code = STRING.sub(lambda match: '"' + " " * (len(match.group()) - 2) + '"', line)
         code = INLINE_COMMENT.sub(lambda match: " " * len(match.group()), code).split("//")[0]
         if "/*" in code:
-            code, in_block = code[:code.index("/*")], True
+            code, in_block = code[: code.index("/*")], True
         yield index, code
 
 
@@ -136,7 +136,7 @@ def mutants(path):
         original = lines[index]
         for pattern, replacement in SWAPS:
             for match in pattern.finditer(code):
-                mutated = original[:match.start()] + replacement + original[match.end():]
+                mutated = original[: match.start()] + replacement + original[match.end() :]
                 yield index, match.start(), f"{match.group()} -> {replacement or 'nothing'}", mutated
         if STATEMENT.match(code) and not NOT_STATEMENT.match(code) and balanced(code):
             yield index, 0, "statement removed", ""
@@ -146,8 +146,8 @@ def run(arguments, timeout):
     """Whether the command passed, failed or ran out of time. A command that runs out of time, or
     is interrupted, is stopped with every process it started, so a mutant that hangs leaves
     nothing running: `swift test` starts its test runner in a process group of its own."""
-    process = subprocess.Popen(arguments, cwd=ROOT, stdout=subprocess.DEVNULL,
-                               stderr=subprocess.DEVNULL)
+    # The arguments are this script's own: swift test and its flags.
+    process = subprocess.Popen(arguments, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603
     try:
         returncode = process.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -222,10 +222,10 @@ def processes():
             stat = read_stat(entry) if entry.name.isdigit() else None
             if stat:
                 # The name, in brackets, can hold spaces: the parent pid is 2 fields after it.
-                found.append((int(entry.name), int(stat[stat.rindex(")") + 2:].split()[1])))
+                found.append((int(entry.name), int(stat[stat.rindex(")") + 2 :].split()[1])))
         return found
     command = [shutil.which("ps") or "/bin/ps", "-A", "-o", "pid=,ppid="]
-    with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as listing:
+    with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as listing:  # noqa: S603 - fixed arguments
         output = listing.communicate()[0]
     if listing.returncode != 0:
         raise subprocess.CalledProcessError(listing.returncode, command)
@@ -328,7 +328,8 @@ def selected(paths, part):
 
 
 def git_program():
-    """git by its full path where the PATH finds it, so no file in the working folder can stand in."""
+    """git by its full path where the PATH finds it, so no file in the working folder can stand
+    in."""
     return shutil.which("git") or "git"
 
 
@@ -336,9 +337,24 @@ def changed_lines(commit):
     """The lines of Sources/ changed since `commit`, as {path from the root: line numbers}."""
     base = commit_hash(commit)
     # No context and no joined hunks, so every line a hunk holds is one that changed.
-    command = [git_program(), "-c", "core.quotePath=false", "diff", "-U0", "--inter-hunk-context=0",
-               "--find-renames", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/",
-               "--end-of-options", base, "HEAD", "--", "Sources"]
+    command = [
+        git_program(),
+        "-c",
+        "core.quotePath=false",
+        "diff",
+        "-U0",
+        "--inter-hunk-context=0",
+        "--find-renames",
+        "--no-color",
+        "--no-ext-diff",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        "--end-of-options",
+        base,
+        "HEAD",
+        "--",
+        "Sources",
+    ]
     diff = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)  # noqa: S603
     if diff.returncode != 0:
         sys.exit(f"error: can't read the changes since {commit}:\n{diff.stderr}")
@@ -352,9 +368,14 @@ def commit_hash(commit):
     if not COMMIT_NAME.fullmatch(commit):
         sys.exit(f"error: --changed-since takes a commit name, not {commit!r}")
     # Fixed arguments only: the name travels on standard input, which git reads as data.
-    lookup = subprocess.run([git_program(), "cat-file", "--batch-check=%(objectname)"],  # noqa: S603
-                            cwd=ROOT, input=f"{commit}^{{commit}}\n", capture_output=True, text=True,
-                            check=False)
+    lookup = subprocess.run(  # noqa: S603
+        [git_program(), "cat-file", "--batch-check=%(objectname)"],
+        cwd=ROOT,
+        input=f"{commit}^{{commit}}\n",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     answer = lookup.stdout.strip()
     if lookup.returncode != 0 or not COMMIT_HASH.fullmatch(answer):
         sys.exit(f"error: --changed-since takes a commit, and {commit!r} is none")
@@ -370,7 +391,7 @@ def parse_changed_lines(diff):
         if remaining > 0:
             remaining -= 1 if line.startswith(("+", "-")) else 0
         elif line.startswith("+++ "):
-            current = diff_target(line[len("+++ "):])
+            current = diff_target(line[len("+++ ") :])
         elif current is not None and (hunk := HUNK.match(line)):
             first, new_count = int(hunk.group(3)), int(hunk.group(4) or "1")
             remaining = int(hunk.group(2) or "1") + new_count
@@ -385,7 +406,7 @@ def diff_target(header):
     header = header.removesuffix("\t")
     if header.startswith('"') and header.endswith('"'):
         header = codecs.escape_decode(header[1:-1].encode("utf-8"))[0].decode("utf-8")
-    return header[len("b/"):] if header.startswith("b/") else None
+    return header[len("b/") :] if header.startswith("b/") else None
 
 
 def test_timeout(clean_seconds):
@@ -401,8 +422,7 @@ def planned(options):
     for path in selected(options.paths, options.shard):
         relative = path.relative_to(ROOT).as_posix()
         wanted = None if lines is None else lines.get(relative, set())
-        plan += [(path, relative, *mutant) for mutant in mutants(path)
-                 if wanted is None or mutant[0] + 1 in wanted]
+        plan += [(path, relative, *mutant) for mutant in mutants(path) if wanted is None or mutant[0] + 1 in wanted]
     return plan
 
 
@@ -451,8 +471,8 @@ rename to Sources/Understudy/Moved.swift
 +    second()
 +    third()
 diff --git a/Sources/Understudy/Spy Copy.swift b/Sources/Understudy/Spy Copy.swift
---- a/Sources/Understudy/Spy Copy.swift	
-+++ b/Sources/Understudy/Spy Copy.swift	
+--- a/Sources/Understudy/Spy Copy.swift\t
++++ b/Sources/Understudy/Spy Copy.swift\t
 @@ -4 +4 @@
 -    old()
 +    new()
@@ -470,8 +490,13 @@ SELF_CHECK_LINES = {
     'Sources/Understudy/Quote"d.swift': {5},
 }
 SELF_CHECK_COMMIT_NAMES = [
-    ("0123abc", True), ("origin/main", True), ("ci/117-mutate-changed-lines~2", True),
-    ("HEAD@{1}", True), ("--output=/tmp/file", False), ("-p", False), ("main..HEAD x", False),
+    ("0123abc", True),
+    ("origin/main", True),
+    ("ci/117-mutate-changed-lines~2", True),
+    ("HEAD@{1}", True),
+    ("--output=/tmp/file", False),
+    ("-p", False),
+    ("main..HEAD x", False),
 ]
 SELF_CHECK_TIMEOUTS = [(0.5, 60), (19.9, 60), (20.1, 61), (45, 135)]
 
@@ -502,8 +527,9 @@ def options_parsed():
     parser = argparse.ArgumentParser(description="Mutation testing for Understudy.")
     parser.add_argument("paths", nargs="*", help="files or folders under the package, Sources/ by default")
     parser.add_argument("--list", action="store_true", help="list the mutants without running them")
-    parser.add_argument("--timeout", type=int,
-                        help="seconds each test run may take, 3 times the clean run's by default")
+    parser.add_argument(
+        "--timeout", type=int, help="seconds each test run may take, 3 times the clean run's by default"
+    )
     parser.add_argument("--changed-since", metavar="COMMIT", help="mutate only lines changed since COMMIT")
     parser.add_argument("--shard", metavar="K/N", help="mutate only the K-th of N groups of about equal size")
     parser.add_argument("--self-check", action="store_true", help="run the script's own cases and exit")
@@ -543,7 +569,7 @@ def main():
         if (*key, lines[index].strip()) in done:
             continue
         try:
-            path.write_text("\n".join([*lines[:index], mutated, *lines[index + 1:]]), encoding="utf-8")
+            path.write_text("\n".join([*lines[:index], mutated, *lines[index + 1 :]]), encoding="utf-8")
             result = outcome(relative, timeout)
         finally:
             path.write_text(original, encoding="utf-8")

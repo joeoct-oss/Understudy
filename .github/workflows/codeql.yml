@@ -45,7 +45,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      security-events: write
+      security-events: write # uploads the scan's results
     strategy:
       fail-fast: false
       matrix:
@@ -79,7 +79,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      security-events: read
+      security-events: read # reads the alerts the scans opened
     steps:
       # bash with pipefail, so a failed lookup anywhere fails the step.
       - name: Check that no scan added an alert of high severity or higher, or an error

@@ -61,9 +61,9 @@ def normalized(text):
         lines.pop(0)
     result = []
     for line in lines:
-        line = " ".join(line.split())
-        if line and not IMPORT.match(line):
-            result.append(ACCESS.sub("", line))
+        collapsed = " ".join(line.split())
+        if collapsed and not IMPORT.match(collapsed):
+            result.append(ACCESS.sub("", collapsed))
     return result
 
 
@@ -72,7 +72,7 @@ def contains_run(haystack, needle):
     if not needle:
         return True
     width = len(needle)
-    return any(haystack[start:start + width] == needle for start in range(len(haystack) - width + 1))
+    return any(haystack[start : start + width] == needle for start in range(len(haystack) - width + 1))
 
 
 def is_part_of(earlier, last):
@@ -149,16 +149,16 @@ def problems(articles, tutorials, resources, guides):
                 errors.extend(f"{name}: no code file named {file}" for file in missing)
                 continue
             last = files[-1]
-            if normalized(resources[last])[:1] and normalized(resources[last])[0].startswith(
-                "// swift-tools-version"
-            ):
+            if normalized(resources[last])[:1] and normalized(resources[last])[0].startswith("// swift-tools-version"):
                 skipped.append(f"{last}: a package manifest")
                 continue
             if not found(resources[last]):
                 errors.append(f"{last}: this file isn't in any file under Tests/UnderstudyTests/Guides/")
-            for earlier in files[:-1]:
-                if not is_part_of(normalized(resources[earlier]), normalized(resources[last])):
-                    errors.append(f"{earlier}: this step isn't part of {last}, the section's last step")
+            errors.extend(
+                f"{earlier}: this step isn't part of {last}, the section's last step"
+                for earlier in files[:-1]
+                if not is_part_of(normalized(resources[earlier]), normalized(resources[last]))
+            )
     return errors, skipped
 
 

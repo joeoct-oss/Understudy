@@ -53,7 +53,8 @@ GITHUB_CLI = shutil.which("gh") or "gh"
 def standing(reviews, login, head_commit):
     """(approved, reason) for one reviewer. reviews is GitHub's list, oldest first."""
     deciding = [
-        review for review in reviews
+        review
+        for review in reviews
         if (review.get("user") or {}).get("login") == login
         and (review.get("user") or {}).get("type") == "Bot"
         and review.get("state") in DECIDING_STATES
@@ -118,15 +119,21 @@ def run():
     repository = os.environ["GITHUB_REPOSITORY"]
     reviews = pull_request_reviews(repository, number)
     passed, lines = verdict(reviews, head_commit(repository, number))
-    heading = ("Both review bots approved the head commit." if passed
-               else "Waiting for both review bots to approve the head commit.")
+    heading = (
+        "Both review bots approved the head commit."
+        if passed
+        else "Waiting for both review bots to approve the head commit."
+    )
     report = "\n".join([f"### Reviewer approvals: #{number}", "", heading, "", *lines])
     print(report)
     write_summary(report)
     if not passed:
-        print("::error::Gitar and CodeRabbit must both approve the head commit. On the pull "
-              "request this check runs again after each review; in the merge queue, add the pull "
-              "request to the queue again once both have.", file=sys.stderr)
+        print(
+            "::error::Gitar and CodeRabbit must both approve the head commit. On the pull "
+            "request this check runs again after each review; in the merge queue, add the pull "
+            "request to the queue again once both have.",
+            file=sys.stderr,
+        )
         sys.exit(1)
 
 
@@ -143,35 +150,57 @@ GITAR = "gitar-bot[bot]"
 
 # (reviews oldest first, expected pass, promise)
 CASES = [
-    ([review(RABBIT, "APPROVED"), review(GITAR, "APPROVED")], True,
-     "both bots approving the head commit passes"),
-    ([review(RABBIT, "APPROVED")], False,
-     "CodeRabbit's approval alone fails"),
-    ([review(GITAR, "APPROVED")], False,
-     "Gitar's approval alone fails"),
-    ([], False,
-     "no reviews fail"),
-    ([review(RABBIT, "APPROVED"), review(GITAR, "APPROVED", OLD)], False,
-     "an approval of an older commit fails"),
-    ([review(RABBIT, "APPROVED"), review(GITAR, "APPROVED"), review(GITAR, "CHANGES_REQUESTED")],
-     False, "changes requested after an approval fail"),
-    ([review(RABBIT, "CHANGES_REQUESTED"), review(RABBIT, "APPROVED"), review(GITAR, "APPROVED")],
-     True, "an approval after changes were requested passes"),
-    ([review(RABBIT, "APPROVED"), review(RABBIT, "COMMENTED"), review(GITAR, "APPROVED"),
-      review(GITAR, "COMMENTED")], True,
-     "a later comment-only review keeps the approval"),
-    ([review(RABBIT, "APPROVED"), review(GITAR, "APPROVED", OLD), review(GITAR, "DISMISSED", OLD),
-      review(GITAR, "COMMENTED")], False,
-     "a dismissed approval followed by only a comment fails"),
-    ([review(RABBIT, "APPROVED"), review(GITAR, "DISMISSED")], False,
-     "a dismissed review fails"),
-    ([review(RABBIT, "APPROVED"), review("JoeOCT91", "APPROVED", account_type="User")], False,
-     "a person's approval doesn't stand in for Gitar's"),
-    ([review(RABBIT, "APPROVED"), review(GITAR, "APPROVED", account_type="User")], False,
-     "an account that isn't a bot can't pass as one"),
-    ([review(RABBIT, "APPROVED"), {"user": None, "state": "APPROVED", "commit_id": HEAD},
-      review(GITAR, "APPROVED")], True,
-     "a review from a deleted account is skipped"),
+    ([review(RABBIT, "APPROVED"), review(GITAR, "APPROVED")], True, "both bots approving the head commit passes"),
+    ([review(RABBIT, "APPROVED")], False, "CodeRabbit's approval alone fails"),
+    ([review(GITAR, "APPROVED")], False, "Gitar's approval alone fails"),
+    ([], False, "no reviews fail"),
+    ([review(RABBIT, "APPROVED"), review(GITAR, "APPROVED", OLD)], False, "an approval of an older commit fails"),
+    (
+        [review(RABBIT, "APPROVED"), review(GITAR, "APPROVED"), review(GITAR, "CHANGES_REQUESTED")],
+        False,
+        "changes requested after an approval fail",
+    ),
+    (
+        [review(RABBIT, "CHANGES_REQUESTED"), review(RABBIT, "APPROVED"), review(GITAR, "APPROVED")],
+        True,
+        "an approval after changes were requested passes",
+    ),
+    (
+        [
+            review(RABBIT, "APPROVED"),
+            review(RABBIT, "COMMENTED"),
+            review(GITAR, "APPROVED"),
+            review(GITAR, "COMMENTED"),
+        ],
+        True,
+        "a later comment-only review keeps the approval",
+    ),
+    (
+        [
+            review(RABBIT, "APPROVED"),
+            review(GITAR, "APPROVED", OLD),
+            review(GITAR, "DISMISSED", OLD),
+            review(GITAR, "COMMENTED"),
+        ],
+        False,
+        "a dismissed approval followed by only a comment fails",
+    ),
+    ([review(RABBIT, "APPROVED"), review(GITAR, "DISMISSED")], False, "a dismissed review fails"),
+    (
+        [review(RABBIT, "APPROVED"), review("JoeOCT91", "APPROVED", account_type="User")],
+        False,
+        "a person's approval doesn't stand in for Gitar's",
+    ),
+    (
+        [review(RABBIT, "APPROVED"), review(GITAR, "APPROVED", account_type="User")],
+        False,
+        "an account that isn't a bot can't pass as one",
+    ),
+    (
+        [review(RABBIT, "APPROVED"), {"user": None, "state": "APPROVED", "commit_id": HEAD}, review(GITAR, "APPROVED")],
+        True,
+        "a review from a deleted account is skipped",
+    ),
 ]
 
 
@@ -181,13 +210,11 @@ def self_check():
         found, lines = verdict(reviews, HEAD)
         if found != expected:
             failures += 1
-            print(f"FAIL: {promise}: expected {expected}, got {found}", *lines, sep="\n  ",
-                  file=sys.stderr)
+            print(f"FAIL: {promise}: expected {expected}, got {found}", *lines, sep="\n  ", file=sys.stderr)
     lines = verdict([review(RABBIT, "APPROVED", OLD)], HEAD)[1]
     if "not the head commit" not in lines[0] or "hasn't approved" not in lines[1]:
         failures += 1
-        print("FAIL: the summary says why each reviewer is missing", *lines, sep="\n  ",
-              file=sys.stderr)
+        print("FAIL: the summary says why each reviewer is missing", *lines, sep="\n  ", file=sys.stderr)
     if failures:
         sys.exit(1)
     print(f"All {len(CASES) + 1} cases pass.")

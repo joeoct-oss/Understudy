@@ -79,15 +79,25 @@ LEG_RULES = [
     (r"[^/]+\.md|LICENSE|\.gitignore|\.coderabbit\.yaml|\.spi\.yml|codecov\.yml", set()),
     (r"sonar-project\.properties|\.gitar/.*", set()),
     # The lint config and scripts: lint runs in the fast checks on every pull request.
-    (r"\.swift-format|\.swiftlint\.yml|\.swiftlint-baseline\.json", set()),
+    (r"\.swift-format|\.swiftlint\.yml|\.swiftlint-baseline\.json|ruff\.toml|\.rumdl\.toml", set()),
     (r"scripts/(lint|lint-tools|format)\.sh", set()),
-    (r"\.github/(dependabot\.yml|pull_request_template\.md|assets/.*)", set()),
-    ((r"\.github/workflows/(branch-name|pr-rules|codeql|codeql-swift|security-alerts|stress"
-      r"|release|cache"
-      r"|delete-unused-claude-branches|publish-github-text|reviewer-approvals|auto-merge)\.yml"), set()),
-    ((r"scripts/(check-pr-rules\.py|check-structure\.py|post-security-alerts\.sh|release-notes\.sh"
-      r"|sonar-scan\.sh|check-doc-examples\.py|delete-unused-claude-branches\.py"
-      r"|publish-github-text\.py|check-reviewer-approvals\.py|auto-merge\.sh)"), set()),
+    (r"\.github/(dependabot\.yml|zizmor\.yml|pull_request_template\.md|assets/.*)", set()),
+    (
+        (
+            r"\.github/workflows/(branch-name|pr-rules|codeql|codeql-swift|security-alerts|stress"
+            r"|release|cache"
+            r"|delete-unused-claude-branches|publish-github-text|reviewer-approvals|auto-merge)\.yml"
+        ),
+        set(),
+    ),
+    (
+        (
+            r"scripts/(check-pr-rules\.py|check-structure\.py|post-security-alerts\.sh|release-notes\.sh"
+            r"|sonar-scan\.sh|check-doc-examples\.py|delete-unused-claude-branches\.py"
+            r"|publish-github-text\.py|check-reviewer-approvals\.py|auto-merge\.sh)"
+        ),
+        set(),
+    ),
     # One leg each.
     (r"\.github/workflows/ci\.yml|\.github/api-breakage-allowlist\.txt|Swift5Mode/.*", {LINUX}),
     (r"scripts/(check-coverage|check-generated-code)\.sh", {LINUX}),
@@ -144,8 +154,12 @@ def legs_for(paths):
 def git(*args, check=True):
     """Runs git with an argument list and no shell. git comes from the runner's PATH, and the
     arguments are fixed flags and commit SHAs from the event or from git itself."""
-    return subprocess.run(["git", *args], check=check, capture_output=True,  # noqa: S603, S607
-                          text=True)
+    return subprocess.run(  # noqa: S603
+        ["git", *args],  # noqa: S607
+        check=check,
+        capture_output=True,
+        text=True,
+    )
 
 
 def changed_files(old, new):
@@ -162,8 +176,7 @@ def base_changes(sha, base):
     merged with changed what a leg reads."""
     fork = git("merge-base", sha, base).stdout.strip()
     # A merge's own changes count too: by default git log lists no files for a merge.
-    out = git("log", "--no-renames", "--diff-merges=first-parent", "--format=", "--name-only",
-              f"{fork}..{base}").stdout
+    out = git("log", "--no-renames", "--diff-merges=first-parent", "--format=", "--name-only", f"{fork}..{base}").stdout
     paths = {line for line in out.splitlines() if line}
     # A release tagged on the base since the fork changes what the public API check compares
     # with, though no file changed.
@@ -193,8 +206,8 @@ def api_get(token, path):
     if not api.startswith("https://"):
         raise ValueError(f"GITHUB_API_URL isn't HTTPS: {api}")
     request = urllib.request.Request(  # noqa: S310 - the scheme is checked above
-        f"{api}{path}",
-        headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"})
+        f"{api}{path}", headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
+    )
     with urllib.request.urlopen(request, timeout=10) as response:  # noqa: S310 - checked above
         data = json.load(response)
     if not isinstance(data, dict):
@@ -228,8 +241,7 @@ def check_passed(repo, token, sha, leg, since=""):
     gate's own check run starts only after its leg's jobs, so the time that counts is when its
     check suite, the whole workflow run, was created: before the run checked out the tags its
     public API check compares with, and before it decided whether to skip."""
-    query = urllib.parse.urlencode({"check_name": CHECK_NAMES[leg], "filter": "latest",
-                                    "app_id": ACTIONS_APP_ID})
+    query = urllib.parse.urlencode({"check_name": CHECK_NAMES[leg], "filter": "latest", "app_id": ACTIONS_APP_ID})
     runs = api_get(token, f"/repos/{repo}/commits/{sha}/check-runs?{query}").get("check_runs")
     if not isinstance(runs, list) or not all(isinstance(run, dict) for run in runs):
         raise ValueError(f"The check runs for {sha[:7]} aren't a list of objects")
@@ -240,16 +252,14 @@ def check_passed(repo, token, sha, leg, since=""):
         suite = run.get("check_suite")
         if not isinstance(suite, dict) or "id" not in suite:
             raise ValueError(f"A check run on {sha[:7]} names no check suite")
-        return api_time(api_get(token, f"/repos/{repo}/check-suites/{suite['id']}")
-                        .get("created_at"))
+        return api_time(api_get(token, f"/repos/{repo}/check-suites/{suite['id']}").get("created_at"))
 
     return any_passed(runs, since, began)
 
 
-def any_passed(runs, since="", began=lambda run: ""):
+def any_passed(runs, since="", began=lambda _run: ""):
     """Whether one of the check runs passed in a workflow run that `began` at or after `since`."""
-    return any(run.get("conclusion") == "success" and (not since or began(run) >= since)
-               for run in runs)
+    return any(run.get("conclusion") == "success" and (not since or began(run) >= since) for run in runs)
 
 
 def decide(changed, earlier, passed, delta, pull_request_head=""):
@@ -264,16 +274,21 @@ def decide(changed, earlier, passed, delta, pull_request_head=""):
             decisions[leg] = (False, "nothing it reads changed in this pull request")
             continue
         decisions[leg] = (True, "files it reads changed")
-        if (leg == LINUX and pull_request_head and passed(pull_request_head, leg)
-                and leg not in legs_for(delta(pull_request_head))):
-            decisions[leg] = (False, (f"passed on the pull request's head {pull_request_head[:7]}, "
-                                      "and nothing it reads differs from it"))
+        if (
+            leg == LINUX
+            and pull_request_head
+            and passed(pull_request_head, leg)
+            and leg not in legs_for(delta(pull_request_head))
+        ):
+            decisions[leg] = (
+                False,
+                (f"passed on the pull request's head {pull_request_head[:7]}, and nothing it reads differs from it"),
+            )
             continue
         for sha in earlier:
             if passed(sha, leg):
                 if leg not in legs_for(delta(sha)):
-                    decisions[leg] = (False, (f"passed on {sha[:7]}, and nothing it reads "
-                                              "changed since"))
+                    decisions[leg] = (False, (f"passed on {sha[:7]}, and nothing it reads changed since"))
                 break
     return decisions
 
@@ -281,7 +296,7 @@ def decide(changed, earlier, passed, delta, pull_request_head=""):
 def run():
     base, head = os.environ.get("BASE_SHA", ""), os.environ.get("HEAD_SHA", "")
     if not base or not head:
-        return {leg: (True, "not a pull request") for leg in LEGS}, True
+        return dict.fromkeys(LEGS, (True, "not a pull request")), True
     repo, token = os.environ["GITHUB_REPOSITORY"], os.environ.get("GITHUB_TOKEN", "")
     changed = changed_files(base, "HEAD")
     print("Changed files:", *changed, sep="\n  ")
@@ -295,8 +310,7 @@ def run():
             return False
         if time.monotonic() > lookups["deadline"]:
             lookups["failed"] = True
-            print(f"Check-run lookups took over {LOOKUP_BUDGET} s, so the rest count as not "
-                  "passed.", file=sys.stderr)
+            print(f"Check-run lookups took over {LOOKUP_BUDGET} s, so the rest count as not passed.", file=sys.stderr)
             return False
         try:
             # A Linux pass counts only if it started after the latest release was published,
@@ -307,8 +321,10 @@ def run():
             return check_passed(repo, token, sha, leg, since)
         except (OSError, ValueError, KeyError, TypeError) as error:
             lookups["failed"] = True
-            print(f"Couldn't read {leg} on {sha[:7]}, so it and every later lookup count as not "
-                  f"passed: {error}", file=sys.stderr)
+            print(
+                f"Couldn't read {leg} on {sha[:7]}, so it and every later lookup count as not passed: {error}",
+                file=sys.stderr,
+            )
             return False
 
     def delta(sha):
@@ -326,17 +342,23 @@ def merge_group_pull_request_head(repo, token):
     if not found or not token:
         return ""
     try:
-        head = api_get(token, f"/repos/{repo}/pulls/{found.group(1)}").get("head")
-        sha = head.get("sha") if isinstance(head, dict) else None
-        if not isinstance(sha, str) or not FULL_SHA.fullmatch(sha):
-            raise ValueError(f"Pull request #{found.group(1)} names no head commit")
+        sha = pull_request_head_sha(repo, token, found.group(1))
         if git("cat-file", "-e", f"{sha}^{{commit}}", check=False).returncode != 0:
             git("fetch", "--quiet", "--no-tags", "origin", sha)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
-        print(f"Couldn't read the pull request's head, so its pass isn't reused: {error}",
-              file=sys.stderr)
+        print(f"Couldn't read the pull request's head, so its pass isn't reused: {error}", file=sys.stderr)
         return ""
     print(f"The merge group's pull request is #{found.group(1)}, head {sha[:7]}.")
+    return sha
+
+
+def pull_request_head_sha(repo, token, number):
+    """The head commit's full SHA of pull request `number`, or a ValueError when the answer names
+    none."""
+    head = api_get(token, f"/repos/{repo}/pulls/{number}").get("head")
+    sha = head.get("sha") if isinstance(head, dict) else None
+    if not isinstance(sha, str) or not FULL_SHA.fullmatch(sha):
+        raise ValueError(f"Pull request #{number} names no head commit")
     return sha
 
 
@@ -349,21 +371,30 @@ def report(decisions, older_swift):
     print(f"older-swift: {'runs' if older_swift else 'skipped'} in the merge queue")
     outputs = [f"{leg}={str(runs).lower()}" for leg, (runs, _) in decisions.items()]
     outputs.append(f"older-swift={str(older_swift).lower()}")
-    for name, text in (("GITHUB_OUTPUT", outputs),
-                       ("GITHUB_STEP_SUMMARY", lines)):
+    for name, text in (("GITHUB_OUTPUT", outputs), ("GITHUB_STEP_SUMMARY", lines)):
         if os.environ.get(name):
             with open(os.environ[name], "a", encoding="utf-8") as out:
                 out.write("\n".join(text) + "\n")
+
+
+# The identity and settings of the self-check's own commits, so they need no git config.
+SELF_CHECK_GIT_SETTINGS = (
+    "-c",
+    "user.name=Check",
+    "-c",
+    "user.email=check@example.invalid",
+    "-c",
+    "commit.gpgsign=false",
+)
 
 
 def merge_change_counts():
     """Builds a small repository where one merge on the base changes a source file and a later
     merge undoes it, and checks that base_changes still lists the file."""
     with tempfile.TemporaryDirectory() as repo:
+
         def run_git(*args):
-            return git("-C", repo, "-c", "user.name=Check",
-                       "-c", "user.email=check@example.invalid",
-                       "-c", "commit.gpgsign=false", *args).stdout.strip()
+            return git("-C", repo, *SELF_CHECK_GIT_SETTINGS, *args).stdout.strip()
 
         def write(path, text):
             target = pathlib.Path(repo, path)
@@ -404,6 +435,7 @@ CLASSIFY_CASES = [
     (["CHANGELOG.md", ".gitignore"], set()),
     (["README.md", "LICENSE", ".gitar/review/rules.md", ".coderabbit.yaml"], set()),
     ([".swiftlint.yml", ".swift-format", "scripts/lint.sh"], set()),
+    (["ruff.toml", ".rumdl.toml", ".github/zizmor.yml"], set()),
     (["docs/guide.md"], ALL),
     (["Sources/Understudy/Spy.swift"], ALL),
     (["Tests/UnderstudyTests/SpyTests.swift"], ALL),
@@ -415,8 +447,7 @@ CLASSIFY_CASES = [
     ([".github/workflows/ci.yml", "Swift5Mode/Package.swift"], {LINUX}),
     ([".github/workflows/codeql.yml", "scripts/sonar-scan.sh"], set()),
     ([".github/workflows/codeql-swift.yml"], set()),
-    ([".github/workflows/delete-unused-claude-branches.yml",
-      "scripts/delete-unused-claude-branches.py"], set()),
+    ([".github/workflows/delete-unused-claude-branches.yml", "scripts/delete-unused-claude-branches.py"], set()),
     (["Sources/Understudy/Understudy.docc/Articles/Guide.md", "scripts/build-docs.sh"], {LINUX}),
     (["Sources/Understudy/Understudy.docc/Resources/step.swift"], {LINUX}),
     (["scripts/check-doc-examples.py"], set()),
@@ -441,10 +472,13 @@ FLOW_CASES = [
     # The first push of a pull request that changes only root Markdown or config runs no leg.
     (["README.md"], [], {LINUX: False, APPLE: False, BENCHMARKS: False, MUTATION: False}),
 ]
-FLOW_PASSES = {"c1": {LINUX, APPLE}, "c2": {LINUX, APPLE}, "head": {LINUX, APPLE},
-               "moved": {LINUX, APPLE}}
-FLOW_DELTAS = {"c1": [".gitignore", "CHANGELOG.md"], "c2": ["Sources/a.swift"],
-               "head": ["CHANGELOG.md"], "moved": ["Sources/b.swift"]}
+FLOW_PASSES = {"c1": {LINUX, APPLE}, "c2": {LINUX, APPLE}, "head": {LINUX, APPLE}, "moved": {LINUX, APPLE}}
+FLOW_DELTAS = {
+    "c1": [".gitignore", "CHANGELOG.md"],
+    "c2": ["Sources/a.swift"],
+    "head": ["CHANGELOG.md"],
+    "moved": ["Sources/b.swift"],
+}
 # A merge group's changed files, earlier commits and pull request head, and which legs run.
 GROUP_CASES = [
     # The pull request's head passed Linux and only root Markdown differs: Linux is reused, and
@@ -466,16 +500,16 @@ GROUP_BRANCHES = [
 
 
 def classification_failures():
-    return [(paths, legs_for(paths), want) for paths, want in CLASSIFY_CASES
-            if legs_for(paths) != want]
+    return [(paths, legs_for(paths), want) for paths, want in CLASSIFY_CASES if legs_for(paths) != want]
 
 
 def flow_failures():
     failures = []
     cases = [(changed, earlier, "", want) for changed, earlier, want in FLOW_CASES] + GROUP_CASES
     for changed, earlier, head, want in cases:
-        got = decide(changed, earlier, lambda sha, leg: leg in FLOW_PASSES.get(sha, set()),
-                     lambda sha: FLOW_DELTAS[sha], head)
+        got = decide(
+            changed, earlier, lambda sha, leg: leg in FLOW_PASSES.get(sha, set()), lambda sha: FLOW_DELTAS[sha], head
+        )
         runs = {leg: decision[0] for leg, decision in got.items()}
         if runs != want:
             failures.append((changed, earlier, head, runs, want))
@@ -494,13 +528,22 @@ def release_failures():
     def began(run):
         return f"2026-11-27T{run['suite']}:00Z"
 
-    cases = [(runs, "", True), (runs, "2026-11-27T09:00:00Z", True),
-             (runs, "2026-11-27T11:00:00Z", False), ([{"conclusion": "failure"}], "", False)]
-    failures = [("release", since, want) for runs, since, want in cases
-                if any_passed(runs, since, began) != want]
-    for value, valid in [("2026-11-27T10:00:00Z", True), ("unavailable", False), (None, False),
-                         ("", False), ("2026-11-27 10:00:00", False),
-                         ("9999-99-99T99:99:99Z", False), ("2026-02-30T10:00:00Z", False)]:
+    cases = [
+        (runs, "", True),
+        (runs, "2026-11-27T09:00:00Z", True),
+        (runs, "2026-11-27T11:00:00Z", False),
+        ([{"conclusion": "failure"}], "", False),
+    ]
+    failures = [("release", since, want) for runs, since, want in cases if any_passed(runs, since, began) != want]
+    for value, valid in [
+        ("2026-11-27T10:00:00Z", True),
+        ("unavailable", False),
+        (None, False),
+        ("", False),
+        ("2026-11-27 10:00:00", False),
+        ("9999-99-99T99:99:99Z", False),
+        ("2026-02-30T10:00:00Z", False),
+    ]:
         try:
             api_time(value)
             ok = True
@@ -517,8 +560,7 @@ def self_check():
         failures.append(("a base merge that changes a file and a later one that undoes it",))
     for failure in failures:
         print("Self-check failed:", *failure, file=sys.stderr)
-    total = (len(CLASSIFY_CASES) + len(FLOW_CASES) + len(GROUP_CASES) + len(GROUP_BRANCHES)
-             + 4 + 7 + 1)
+    total = len(CLASSIFY_CASES) + len(FLOW_CASES) + len(GROUP_CASES) + len(GROUP_BRANCHES) + 4 + 7 + 1
     print(f"{total - len(failures)} of {total} cases passed.")
     return 1 if failures else 0
 
@@ -530,7 +572,7 @@ def main():
         decisions, older_swift = run()
     except (subprocess.CalledProcessError, OSError) as error:
         print(f"::warning::Couldn't work out the changed files, so every check runs: {error}")
-        decisions, older_swift = {leg: (True, "changed files unknown") for leg in LEGS}, True
+        decisions, older_swift = dict.fromkeys(LEGS, (True, "changed files unknown")), True
     report(decisions, older_swift)
     return 0
 

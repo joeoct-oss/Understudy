@@ -6,6 +6,9 @@
 # their own once green; a major one waits (.github/workflows/auto-merge.yml). Their titles stay
 # Dependabot's own: a grouped title can't be changed, and a commit-message prefix would only add
 # one. CodeRabbit's title check passes dependabot/ branches instead (.coderabbit.yaml).
+# A version update is offered only once the version is 7 days old, which lowers the risk of taking
+# a release that is pulled or found to be hijacked soon after it was published. Security updates
+# don't wait.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -14,6 +17,8 @@ updates:
       interval: monthly
       time: "03:00"
       timezone: Africa/Cairo
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]
@@ -24,6 +29,8 @@ updates:
       interval: monthly
       time: "03:00"
       timezone: Africa/Cairo
+    cooldown:
+      default-days: 7
     groups:
       swift-packages:
         patterns: ["*"]

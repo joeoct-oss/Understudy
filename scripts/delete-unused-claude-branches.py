@@ -78,7 +78,9 @@ def delete_if_unchanged(remote, name, commit, environment=None):
     # The arguments are this script's own, a branch name GitHub listed and its commit.
     subprocess.run(  # noqa: S603
         [GIT, "push", "--porcelain", f"--force-with-lease={ref}:{commit}", remote, f":{ref}"],
-        check=True, capture_output=True, env=environment,
+        check=True,
+        capture_output=True,
+        env=environment,
     )
 
 
@@ -119,11 +121,14 @@ class GitHub:
         if not url.startswith("https://"):
             raise ValueError(f"Refusing a URL that isn't HTTPS: {url}")
         # Checked above: only HTTPS, to GitHub's API or a Link header GitHub sent.
-        request = urllib.request.Request(url, headers={  # noqa: S310
-            "Authorization": f"Bearer {self.token}",
-            "Accept": "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2022-11-28",
-        })
+        request = urllib.request.Request(  # noqa: S310
+            url,
+            headers={
+                "Authorization": f"Bearer {self.token}",
+                "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+            },
+        )
         with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
             return json.loads(response.read()), response.headers.get("Link", "")
 
@@ -186,10 +191,11 @@ def run():
     dry_run = os.environ.get("DRY_RUN", "false") == "true"
     github = GitHub(token, repository)
     branches = github.claude_branches()
-    chosen = deletable(branches, github.open_pulls(), github.committed_at,
-                       datetime.now(UTC))
-    print(f"{len(branches)} {PREFIX} branches, {len(chosen)} that no open pull request uses and "
-          f"older than {MINIMUM_AGE_HOURS} hours.")
+    chosen = deletable(branches, github.open_pulls(), github.committed_at, datetime.now(UTC))
+    print(
+        f"{len(branches)} {PREFIX} branches, {len(chosen)} that no open pull request uses and "
+        f"older than {MINIMUM_AGE_HOURS} hours."
+    )
     summary = Summary()
     summary.write(f"{len(branches)} {PREFIX} branches, {len(chosen)} to delete.\n")
     if not chosen:
@@ -215,23 +221,35 @@ def run():
 
 NOW = datetime(2026, 11, 28, 12, 0, tzinfo=UTC)
 OLD = NOW - timedelta(days=3)
-COMMIT_TIMES = {"old1": OLD, "old2": OLD, "old3": OLD, "fresh": NOW - timedelta(hours=2),
-                "edge": NOW - MINIMUM_AGE}
+COMMIT_TIMES = {"old1": OLD, "old2": OLD, "old3": OLD, "fresh": NOW - timedelta(hours=2), "edge": NOW - MINIMUM_AGE}
 SELECTION_CASES = [
     # (branches, open pull requests, expected deletions, what it pins)
-    ({"claude/thread-one": "old1"}, [], ["claude/thread-one"],
-     "an old branch no pull request uses is deleted"),
-    ({"claude/thread-one": "old1"}, [("ci/105-cleanup", "old1")], [],
-     "a branch whose commit is an open pull request's head is kept, whatever its name"),
-    ({"claude/thread-one": "old1"}, [("claude/thread-one", "old2")], [],
-     "a branch that is an open pull request's head by name is kept"),
-    ({"claude/thread-one": "fresh"}, [], [],
-     "a branch with a commit under a day old is kept"),
-    ({"claude/thread-one": "edge"}, [], ["claude/thread-one"],
-     "a branch whose commit is exactly the minimum age is deleted"),
-    ({"claude/thread-two": "old2", "claude/thread-one": "old1", "claude/thread-three": "old3"},
-     [("fix/9-thing", "old3")], ["claude/thread-one", "claude/thread-two"],
-     "several branches: only the unused ones go, in name order"),
+    ({"claude/thread-one": "old1"}, [], ["claude/thread-one"], "an old branch no pull request uses is deleted"),
+    (
+        {"claude/thread-one": "old1"},
+        [("ci/105-cleanup", "old1")],
+        [],
+        "a branch whose commit is an open pull request's head is kept, whatever its name",
+    ),
+    (
+        {"claude/thread-one": "old1"},
+        [("claude/thread-one", "old2")],
+        [],
+        "a branch that is an open pull request's head by name is kept",
+    ),
+    ({"claude/thread-one": "fresh"}, [], [], "a branch with a commit under a day old is kept"),
+    (
+        {"claude/thread-one": "edge"},
+        [],
+        ["claude/thread-one"],
+        "a branch whose commit is exactly the minimum age is deleted",
+    ),
+    (
+        {"claude/thread-two": "old2", "claude/thread-one": "old1", "claude/thread-three": "old3"},
+        [("fix/9-thing", "old3")],
+        ["claude/thread-one", "claude/thread-two"],
+        "several branches: only the unused ones go, in name order",
+    ),
 ]
 
 
@@ -260,7 +278,10 @@ def check_delete_each():
 def git_in(directory, *arguments):
     # The arguments are this self-check's own.
     output = subprocess.run(  # noqa: S603
-        [GIT, "-C", directory, *arguments], check=True, capture_output=True, text=True,
+        [GIT, "-C", directory, *arguments],
+        check=True,
+        capture_output=True,
+        text=True,
     )
     return output.stdout.strip()
 
@@ -274,13 +295,15 @@ def check_delete_if_unchanged():
         work = str(Path(directory) / "work")
         subprocess.run([GIT, "init", "-q", "--bare", remote], check=True)  # noqa: S603
         subprocess.run([GIT, "init", "-q", work], check=True)  # noqa: S603
-        for setting in (["user.name", "Self check"], ["user.email", "self-check@example.invalid"],
-                        ["commit.gpgsign", "false"]):
+        for setting in (
+            ["user.name", "Self check"],
+            ["user.email", "self-check@example.invalid"],
+            ["commit.gpgsign", "false"],
+        ):
             git_in(work, "config", *setting)
         git_in(work, "commit", "-q", "--allow-empty", "-m", "first")
         checked = git_in(work, "rev-parse", "HEAD")
-        git_in(work, "push", "-q", remote, "HEAD:refs/heads/claude/unchanged",
-               "HEAD:refs/heads/claude/moved")
+        git_in(work, "push", "-q", remote, "HEAD:refs/heads/claude/unchanged", "HEAD:refs/heads/claude/moved")
         git_in(work, "commit", "-q", "--allow-empty", "-m", "second")
         git_in(work, "push", "-q", remote, "HEAD:refs/heads/claude/moved")
         delete_if_unchanged(remote, "claude/unchanged", checked)
@@ -291,8 +314,7 @@ def check_delete_if_unchanged():
             refused = True
         left = git_in(remote, "for-each-ref", "--format=%(refname)", "refs/heads").split()
         if left != ["refs/heads/claude/moved"]:
-            failures += fail("only a branch still at its checked commit is deleted",
-                             ["refs/heads/claude/moved"], left)
+            failures += fail("only a branch still at its checked commit is deleted", ["refs/heads/claude/moved"], left)
         if not refused:
             failures += fail("deleting a branch pushed to since is refused", True, refused)
     return failures

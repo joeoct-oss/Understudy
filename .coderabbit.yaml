@@ -413,8 +413,8 @@ reviews:
       instructions: >-
         Python 3 scripts that use only the standard library and run with python3 -I on the
         CI runner's Python. Report each broken rule as an inline should-fix finding (major
-        severity), never as a nitpick, and post every Ruff finding inline. The file starts with
-        #!/usr/bin/env python3, the file header (file name, Understudy, "Created by Yousef
+        severity), never as a nitpick. Ruff runs in CI's fast checks with ruff.toml. The file
+        starts with #!/usr/bin/env python3, the file header (file name, Understudy, "Created by Yousef
         Mohamed" and the MIT copyright line) and a module docstring that says what the script
         does, why and how to run it. Flag: a third-party import; eval, exec or pickle on any
         input; subprocess with shell=True, os.system or a command built by joining strings
@@ -454,11 +454,13 @@ reviews:
     # in the baseline as new.
     swiftlint:
       enabled: false
+    # CI's fast checks lint the Markdown with rumdl and .rumdl.toml, and the Python with Ruff and
+    # ruff.toml (.github/workflows/checks.yml); a second run here would post the same findings.
     markdownlint:
       enabled: false
     languagetool:
       enabled: false
-    # actionlint and zizmor run pinned in CI's required "Workflow lint" job; a second run here
+    # actionlint and zizmor run pinned in CI's required "Fast checks" job; a second run here
     # would post the same findings again. yamllint's default line length disagrees with the
     # workflows, and actionlint already validates them.
     actionlint:
@@ -470,10 +472,9 @@ reviews:
     # CI's actionlint checks only the scripts inside workflows, so scripts/*.sh are checked here.
     shellcheck:
       enabled: true
-    # Python scripts have no linter in CI, so Ruff runs here; the path instructions post its
-    # findings inline. ast-grep and OpenGrep stay on by default and add security rules for both.
+    # ast-grep and OpenGrep stay on by default and add security rules for the shell and Python.
     ruff:
-      enabled: true
+      enabled: false
     gitleaks:
       enabled: true
     github-checks:

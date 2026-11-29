@@ -43,7 +43,10 @@
 # Tuist. No cache on a run that gates a release.
 name: Apple platform checks
 
+# No concurrency group: the caller's covers a called run, and one here would be named after the
+# caller (github.workflow is the caller's), so only a run by hand has none.
 on:
+  # zizmor: ignore[concurrency-limits] the caller's group covers it, as said above
   workflow_call:
     inputs:
       skip-tests:
@@ -113,7 +116,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      id-token: write
+      id-token: write # signs in to Tuist with GitHub's OIDC token
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:

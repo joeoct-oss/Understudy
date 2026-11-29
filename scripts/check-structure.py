@@ -169,7 +169,7 @@ def regex_opens(text, index):
     rest = text[index:]
     if re.match(r"#+/", rest):
         return True
-    if not rest.startswith("/") or rest.startswith("//") or rest.startswith("/*"):
+    if not rest.startswith("/") or rest.startswith(("//", "/*")):
         return False
     before = text[:index].rstrip()
     return before == "" or before.endswith(("=", "(", ",", ":", "[", "return"))
@@ -224,7 +224,7 @@ def long_bodies(lines):
             continue
         # Count from the body's `{`, so a default closure's `}` earlier on the line can't cancel it.
         rest = lines[opening].code.rstrip()
-        rest = rest[rest.rfind("{") + 1:]
+        rest = rest[rest.rfind("{") + 1 :]
         depth = 1 + rest.count("{") - rest.count("}")
         end = opening
         while depth > 0 and end + 1 < len(lines):
@@ -238,7 +238,7 @@ def long_bodies(lines):
 def wide_lines(texts, lines):
     """Yields (line number, width, limit) for each line wider than its limit: a line that holds
     only a comment, of either kind, gets the comment limit."""
-    for number, (text, line) in enumerate(zip(texts, lines), start=1):
+    for number, (text, line) in enumerate(zip(texts, lines, strict=True), start=1):
         limit = COMMENT_WIDTH if line.comment_only else CODE_WIDTH
         if len(text) > limit:
             yield number, len(text), limit
@@ -262,10 +262,7 @@ def file_problems(path, folder):
         yield f"{name}: {count} lines of code, more than {limit}; split it by job"
     if folder == "Sources":
         for number, length in long_bodies(lines):
-            yield (
-                f"{name}:{number}: a body of {length} lines, more than {BODY_LIMIT}; "
-                "split it into named steps"
-            )
+            yield f"{name}:{number}: a body of {length} lines, more than {BODY_LIMIT}; split it into named steps"
     for number, width, limit in wide_lines(texts, lines):
         yield f"{name}:{number}: {width} columns, more than {limit}"
 
