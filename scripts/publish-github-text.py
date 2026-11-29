@@ -785,7 +785,8 @@ def last_push_problem(change, pushed_by, tip):
         return "no change to it is on record"
     if change.get("after") != tip:
         return "the latest change on record didn't leave it there"
-    if change.get("activity_type") != "push":
+    # A new branch is recorded as a branch creation, a fast-forward as a push; both are plain.
+    if change.get("activity_type") not in {"push", "branch_creation"}:
         return f"it got there through a {change.get('activity_type')}, not a plain push"
     login = (change.get("actor") or {}).get("login")
     if login != pushed_by:
@@ -1370,6 +1371,7 @@ def last_push_cases():
 
     return [
         ("a plain push by the same account is taken", problems(change()), 0),
+        ("a branch created by the same account is taken", problems(change(kind="branch_creation")), 0),
         ("a forced push is refused", problems(change(kind="force_push")), 1),
         ("another account's push is refused", problems(change(login="someone-else")), 1),
         ("a change that left the branch elsewhere is refused", problems(change(after="c" * 40)), 1),
