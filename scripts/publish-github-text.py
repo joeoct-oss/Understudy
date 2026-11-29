@@ -902,6 +902,8 @@ def run_text_commit(token, pushed_by, text_commit, branch):
             print(f"::warning::{branch} is now at {tip[:12]}, but {problem}; it isn't published or cleared.")
             return 0
         print(f"{branch} moved on from {text_commit[:12]} to {tip[:12]}; publishing it as it is now.")
+        # gh reads --input files from the working tree, so it must hold the commit being published.
+        git("checkout", "--quiet", "--detach", tip)
         text_commit = tip
     try:
         publish_text_commit(github, pushed_by, text_commit, branch, summary)
