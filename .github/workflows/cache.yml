@@ -1,7 +1,7 @@
 # Fills the build caches from main, so a new pull request's first run starts warm. GitHub
-# lets a pull request read the caches of its base branch, but the checks only save caches on pull
-# requests, which no other branch can read, so every new pull request started cold (Yousef,
-# 2026-11-27).
+# lets a pull request read the caches of its base branch, but the checks save caches only on pull
+# requests and merge groups, which no other branch can read, so every new pull request started
+# cold (Yousef, 2026-11-27).
 # - On every push to main, and by hand. Each Linux job first looks up its key; when main already
 #   has it, the job stops before building. A key changes with Package.swift or Package.resolved,
 #   so a build runs about once per dependency change.
