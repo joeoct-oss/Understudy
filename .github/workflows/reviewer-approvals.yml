@@ -75,6 +75,19 @@ jobs:
             exit 1
           fi
           echo "number=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+      # A fork's pull request gets a read-only token on its reviews, so "Leave the merge queue"
+      # couldn't take it out after a withdrawn approval. Such a pull request never merges from the
+      # queue: a maintainer pushes its branch to this repository, as for its secrets.
+      - name: Refuse a pull request from a fork
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST_NUMBER: ${{ steps.pull-request.outputs.number }}
+        run: |
+          fork=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PULL_REQUEST_NUMBER" --jq .head.repo.fork)
+          if [[ "$fork" != "false" ]]; then
+            echo "::error::Pull request #$PULL_REQUEST_NUMBER comes from a fork. Push its branch to this repository and queue that pull request instead."
+            exit 1
+          fi
       - name: Check the approvals with the base branch's script
         env:
           GH_TOKEN: ${{ github.token }}
@@ -108,8 +121,7 @@ jobs:
   # review withdraws an approval while the pull request waits in the queue, this takes it out of
   # the queue, and it joins again once both bots approve. Its own job, so the decision above keeps
   # a read-only token; it runs nothing from the pull request. A pull request from a fork gets a
-  # read-only token here, but it never reaches the queue: it gets no secrets, so its SonarQube gate
-  # fails (scripts/sonar-scan.sh) until a maintainer pushes its branch to this repository.
+  # read-only token here, so the required check refuses to merge one from the queue.
   leave-the-queue:
     name: Leave the merge queue without both approvals
     needs: reviewer-approvals-so-far
