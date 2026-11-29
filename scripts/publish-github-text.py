@@ -131,10 +131,11 @@ COMMANDS = {
                                       "--remove-reviewer": LOGIN_LIST, "--base": BRANCH_NAME}),
     ("pr", "ready"): ([ISSUE_NUMBER], {"--undo": None}),
     # Squash only, and never a message of its own: GitHub builds it from the signed commits.
+    # No --delete-branch here: the head could be the pushed branch this run moves back, and the
+    # repo deletes a merged head itself; a branch is deleted through gh api, which is checked.
     ("pr", "merge"): ([ISSUE_NUMBER], {"--squash": None, "--auto": None, "--disable-auto": None,
-                                       "--match-head-commit": COMMIT_SHA,
-                                       "--delete-branch": None}),
-    ("pr", "close"): ([ISSUE_NUMBER], {"--delete-branch": None}),
+                                       "--match-head-commit": COMMIT_SHA}),
+    ("pr", "close"): ([ISSUE_NUMBER], {}),
     ("pr", "reopen"): ([ISSUE_NUMBER], {}),
     ("issue", "edit"): ([ISSUE_NUMBER], LABEL_FLAGS),
     ("issue", "close"): ([ISSUE_NUMBER], {"--reason": CLOSE_REASON}),
@@ -906,7 +907,7 @@ def allowed_command_cases():
         "gh pr merge 12 --squash --auto",
         "gh pr merge 12 --squash --match-head-commit " + "a" * 40,
         "gh pr merge 12 --disable-auto",
-        "gh pr close 12 --delete-branch",
+        "gh pr close 12",
         "gh issue edit 128 --add-label ci --title 'A new title'",
         "gh issue close 128 --reason 'not planned'",
         "gh label create hold --color '#d73a4a' --description 'Keep it out of auto-merge'",
@@ -931,6 +932,8 @@ def refused_command_cases():
         ("a body from the runner", "gh pr edit 12 --body-file /etc/passwd"),
         ("a merge message", "gh pr merge 12 --squash --subject 'Mine'"),
         ("a merge without squash", "gh pr merge 12 --merge"),
+        ("a merge that deletes its head", "gh pr merge 12 --squash --delete-branch"),
+        ("a close that deletes its head", "gh pr close 12 --delete-branch"),
         ("a shell trick as the number", "gh pr ready '12; rm -rf /'"),
         ("a missing number", "gh pr ready"),
         ("a flag without its value", "gh pr edit 12 --add-label"),
