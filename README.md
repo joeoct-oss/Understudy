@@ -82,7 +82,7 @@ The macro writes the function's body and a spy named after it: `productSpy`. Bec
 
 The documentation for both products is on the Swift Package Index, built from the DocC docs in this repository:
 
-- **[Understudy](https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudy)**: a tutorial, *Write your first test double*; guides for testing code that waits, checking calls across doubles, static spies in parallel tests, strict mocks, and protocols that declare an `init`; articles on everything a double can stand in for and what the macros refuse; and the API reference.
+- **[Understudy](https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudy)**: a tutorial, *Write your first test double*; guides for scripting answers by argument, testing code that waits, checking calls across doubles, static spies in parallel tests, strict mocks, and protocols that declare an `init`; articles on everything a double can stand in for and what the macros refuse; and the API reference.
 - **[UnderstudySamples](https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudysamples)**: `@Sample`, its defaults and its limits.
 
 Those links show the latest release, 1.0.1. The tutorial, the guides, the articles and the fuller `@Sample` page are new on main and come with the next release; until then they are in the [documentation for main](https://swiftpackageindex.com/joeoct-oss/Understudy/main/documentation/understudy), which can also describe changes not yet released (see the [CHANGELOG](CHANGELOG.md)). Every example in them is compiled and run by the tests in `Tests/UnderstudyTests/Guides/`.

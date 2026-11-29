@@ -23,6 +23,10 @@ import Testing
 /// }
 /// ```
 ///
+/// The test scripts what each call gives like a ``Spy``'s, and by argument with
+/// ``willReturn(_:for:)``, ``willThrow(_:for:)``, ``willReturn(_:when:)`` and
+/// ``willThrow(_:when:)``.
+///
 /// Conformances:
 /// - `@unchecked Sendable` when `Input` and `Output` are, so a `Sendable` double can hold one;
 ///   every stored value is read and written under a lock.
@@ -76,19 +80,21 @@ public final class ThrowingSpy<Input, Output> {
         }
     }
 
-    /// Keeps `input`, then returns or throws the next answer: a queued one if any is left, else
-    /// the standing one.
+    /// Keeps `input`, then returns or throws the next answer: the newest answer by argument that
+    /// matches it, else a queued one if any is left, else the standing one.
     @discardableResult
     public func callAsFunction(_ input: Input) throws -> Output {
         try ledger.record(input).get()
     }
 
-    /// Returns `answer` from every later call, dropping any answers still queued.
+    /// Returns `answer` from every later call, dropping any answers still queued and any answers
+    /// by argument.
     public func willReturn(_ answer: Output) {
         ledger.answerEveryCall(with: .value(.success(answer)))
     }
 
-    /// Throws `error` from every later call, dropping any answers still queued.
+    /// Throws `error` from every later call, dropping any answers still queued and any answers by
+    /// argument.
     public func willThrow(_ error: any Error) {
         ledger.answerEveryCall(with: .value(.failure(error)))
     }
@@ -96,6 +102,10 @@ public final class ThrowingSpy<Input, Output> {
     /// Gives `first`, then each of `rest`, to the next calls, once each, and then goes back to the
     /// standing answer. A success is returned and a failure is thrown. Replaces any answers still
     /// queued.
+    ///
+    /// Answers by argument stay in front: a queued answer goes to the next call that no
+    /// ``willReturn(_:for:)``, ``willThrow(_:for:)``, ``willReturn(_:when:)`` or
+    /// ``willThrow(_:when:)`` answers, and a call answered by argument leaves the queue as it is.
     public func willGiveNext(
         _ first: Result<Output, any Error>,
         then rest: Result<Output, any Error>...
@@ -104,9 +114,33 @@ public final class ThrowingSpy<Input, Output> {
     }
 
     /// Answers every later call by running `answer` on the call's input, dropping any answers
-    /// still queued.
+    /// still queued and any answers by argument.
     public func willAnswer(_ answer: @escaping @Sendable (Input) throws -> Output) {
         ledger.answerEveryCall(with: Self.computed(answer))
+    }
+
+    /// Returns `answer` from every later call whose input `matches` accepts, in front of every
+    /// answer scripted before it.
+    ///
+    /// A call gets the newest answer by argument that matches it; a call none matches gets the
+    /// next queued answer, or else the standing one, as before. ``willReturn(_:)``,
+    /// ``willThrow(_:)`` and ``willAnswer(_:)`` drop it, since they answer every later call, and
+    /// ``reset()`` keeps it. `matches` runs outside the spy's lock, before the call is recorded,
+    /// so it may read the spy and sees the calls before this one. An
+    /// expectation takes its condition as `where:` instead, in
+    /// ``expect(times:where:sourceLocation:)``.
+    public func willReturn(_ answer: Output, when matches: @escaping @Sendable (Input) -> Bool) {
+        ledger.answer(.success(answer), whenCallMatches: matches)
+    }
+
+    /// Throws `error` from every later call whose input `matches` accepts, in front of every
+    /// answer scripted before it, as ``willReturn(_:when:)`` returns.
+    ///
+    /// ```swift
+    /// auth.signInSpy.willThrow(AuthError.locked, when: { credentials in credentials.isLocked })
+    /// ```
+    public func willThrow(_ error: any Error, when matches: @escaping @Sendable (Input) -> Bool) {
+        ledger.answer(.failure(error), whenCallMatches: matches)
     }
 
     /// Keeps `input`, then returns or throws the next answer, like calling the spy, for an async
@@ -117,8 +151,8 @@ public final class ThrowingSpy<Input, Output> {
     }
 
     /// Forgets every call and every expectation, so the test can check what happens next on its
-    /// own. Keeps what the test scripted: the standing answer, answers queued for the next calls,
-    /// and calls the test holds.
+    /// own. Keeps what the test scripted: the standing answer, answers by argument, answers queued
+    /// for the next calls, and calls the test holds.
     public func reset() {
         ledger.reset()
     }
@@ -181,6 +215,22 @@ extension ThrowingSpy where Input == Void {
 extension ThrowingSpy: @unchecked Sendable where Input: Sendable, Output: Sendable { }
 
 extension ThrowingSpy where Input: Equatable {
+    /// Returns `answer` from every later call with `input`, in front of every answer scripted
+    /// before it, as ``willReturn(_:when:)`` does for the inputs a condition accepts.
+    public func willReturn(_ answer: Output, for input: Input) {
+        ledger.answer(.success(answer), whenCallMatches: { recorded in recorded == input })
+    }
+
+    /// Throws `error` from every later call with `input`, in front of every answer scripted
+    /// before it, as ``willThrow(_:when:)`` does for the inputs a condition accepts.
+    ///
+    /// ```swift
+    /// auth.signInSpy.willThrow(AuthError.locked, for: .blockedUser)
+    /// ```
+    public func willThrow(_ error: any Error, for input: Input) {
+        ledger.answer(.failure(error), whenCallMatches: { recorded in recorded == input })
+    }
+
     #if canImport(Testing)
     /// Expects `times` calls with `input`. The spy becomes strict: ``verify(sourceLocation:)``,
     /// or `.verifiesMocks` when the test ends, then reports each expectation not met, at
