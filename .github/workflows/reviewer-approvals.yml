@@ -2,11 +2,16 @@
 # 2026-11-28). Main's ruleset asks for one approving review but can't name the reviewer, so a
 # count of two would take any two approvals; this required check names both bots instead.
 # scripts/check-reviewer-approvals.py holds the rules and checks itself first.
-# - Runs on each push to a pull request and after each review, so the check turns green with the
-#   second approval and red again when a review requests changes or is dismissed. Every run reads
-#   the reviews and the head commit from GitHub when it starts. A newer run for the same head
-#   commit cancels the one still going, and runs for different head commits never cancel each
-#   other, so a late run for an older head can't cancel the current head's check.
+# - Only this workflow, on the pull request's own events, reports the "Reviewer approvals" check,
+#   so each head commit has one. A review doesn't start this workflow: it starts
+#   reviewer-approvals-refresh.yml, which re-runs this workflow's run for the head commit, so the
+#   same check turns green with the second approval and red again when a review requests changes
+#   or is dismissed (planning #127). When reviews started this workflow too, each review's run was
+#   a check of its own, and the push-time failure stayed red after both bots approved.
+# - Every run, a re-run too, reads the reviews and the head commit from GitHub when it starts. A
+#   newer run for the same head commit cancels the one still going, and runs for different head
+#   commits never cancel each other, so a late run for an older head can't cancel the current
+#   head's check.
 # - The decision is made by the script as it is on the base branch, never by the pull request's
 #   copy, so a pull request can't change the rule that holds it. The pull request's copy only
 #   runs its own cases, in a separate job that shares no runner or files with the decision, so
@@ -21,8 +26,6 @@ name: Reviewer approvals
 on:
   pull_request:
     types: [opened, reopened, synchronize, ready_for_review, closed]
-  pull_request_review:
-    types: [submitted, edited, dismissed]
 
 permissions: {}
 

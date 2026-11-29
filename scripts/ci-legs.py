@@ -71,7 +71,8 @@ LEG_RULES = [
     (r"scripts/(lint|lint-tools|format)\.sh", set()),
     (r"\.github/(dependabot\.yml|pull_request_template\.md|assets/.*)", set()),
     ((r"\.github/workflows/(branch-name|pr-rules|codeql|security-alerts|stress|release|cache"
-      r"|delete-unused-claude-branches|publish-github-text|reviewer-approvals)\.yml"), set()),
+      r"|delete-unused-claude-branches|publish-github-text|reviewer-approvals"
+      r"|reviewer-approvals-refresh)\.yml"), set()),
     ((r"scripts/(check-pr-rules\.py|check-structure\.py|post-security-alerts\.sh|release-notes\.sh"
       r"|sonar-scan\.sh|check-doc-examples\.py|delete-unused-claude-branches\.py"
       r"|publish-github-text\.py|check-reviewer-approvals\.py)"), set()),
@@ -373,6 +374,7 @@ CLASSIFY_CASES = [
     (["scripts/check-doc-examples.py"], set()),
     ([".github/workflows/publish-github-text.yml", "scripts/publish-github-text.py"], set()),
     ([".github/workflows/reviewer-approvals.yml", "scripts/check-reviewer-approvals.py"], set()),
+    ([".github/workflows/reviewer-approvals-refresh.yml"], set()),
     (["scripts/mutate.py"], {MUTATION}),
     (["Benchmarks/generated-code-budget.txt"], {LINUX, BENCHMARKS}),
     (["Sources/a.md/x.swift"], ALL),

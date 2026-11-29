@@ -1,0 +1,84 @@
+# Brings the required "Reviewer approvals" check up to date after each review (planning #127).
+# reviewer-approvals.yml reports that check from the pull request's own events, one check per
+# head commit. A review here re-runs that workflow's latest run for the pull request's current
+# head commit, and the re-run reads the reviews again, so the same check turns green with the
+# second approval and red again when a review requests changes or is dismissed.
+# - This job is named "Refresh reviewer approvals", never "Reviewer approvals", so a review never
+#   adds a second check under the required name, which is what kept pull requests blocked before.
+# - The run to re-run is found by the head commit read from GitHub when this job starts, not the
+#   commit the review was of, so a review of an older commit refreshes the current check.
+# - A run still going is waited for, since GitHub can't re-run it until it ends; the re-run then
+#   reads every review up to then. Runs for one pull request queue, so two reviews close
+#   together both lead to a re-run after the last one.
+# - A closed pull request, or one with no run of the check yet, is left as it is.
+# - On a pull request from a fork, GitHub gives a review's run a read-only token, so the re-run
+#   is refused and this job fails saying so; a maintainer re-runs the check by hand there.
+# Hardening: a free GitHub-hosted Linux runner, no checkout and no code from the pull request,
+# and the job may only read the pull request and re-run this repository's workflow runs.
+name: Reviewer approvals refresh
+
+on:
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+
+permissions: {}
+
+concurrency:
+  group: reviewer-approvals-refresh-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Refresh reviewer approvals
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      actions: write
+      pull-requests: read
+    steps:
+      - name: Re-run the Reviewer approvals check for the head commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          pull_request=$(gh api "repos/$REPOSITORY/pulls/$PULL_REQUEST_NUMBER" \
+            --jq '.state + " " + .head.sha')
+          read -r state head_commit <<<"$pull_request"
+          if [ "$state" != "open" ]; then
+            echo "Pull request #$PULL_REQUEST_NUMBER is $state, so its check stays as it is."
+            exit 0
+          fi
+          runs_path="repos/$REPOSITORY/actions/workflows/reviewer-approvals.yml/runs"
+          runs_query="event=pull_request&head_sha=$head_commit&per_page=1"
+          latest_run() {
+            gh api "$runs_path?$runs_query" --jq '.workflow_runs[0] | "\(.id) \(.status)"'
+          }
+          latest=$(latest_run)
+          read -r run_id run_status <<<"$latest"
+          if [ -z "$run_id" ] || [ "$run_id" = "null" ]; then
+            echo "No Reviewer approvals run for ${head_commit:0:7} yet." \
+              "The push's own run will read this review."
+            exit 0
+          fi
+          waited_seconds=0
+          while [ "$run_status" != "completed" ]; do
+            if [ "$waited_seconds" -ge 300 ]; then
+              echo "::error::Run $run_id for ${head_commit:0:7} didn't end within 5 minutes." \
+                "Re-run it by hand."
+              exit 1
+            fi
+            echo "Run $run_id is $run_status; waiting for it to end before re-running it."
+            sleep 10
+            waited_seconds=$((waited_seconds + 10))
+            latest=$(latest_run)
+            read -r run_id run_status <<<"$latest"
+          done
+          if ! gh api --method POST "repos/$REPOSITORY/actions/runs/$run_id/rerun" >/dev/null; then
+            echo "::error::GitHub refused to re-run run $run_id (a pull request from a fork" \
+              "gets a read-only token). Re-run the Reviewer approvals check by hand."
+            exit 1
+          fi
+          echo "Re-ran Reviewer approvals run $run_id for head commit ${head_commit:0:7}." \
+            | tee -a "$GITHUB_STEP_SUMMARY"
