@@ -760,6 +760,16 @@ def branches_holding(github, commit):
     return [name for name in names if not name.startswith("publish/")]
 
 
+def branch_tip(github, branch):
+    """The commit the branch points at now, fetched so it can be read here, or None once the
+    branch is gone."""
+    if github.branch_commit(branch) is None:
+        return None
+    tip_ref = f"refs/remotes/publisher-tip/{branch}"
+    github.fetch(f"+refs/heads/{branch}:{tip_ref}")
+    return git("rev-parse", tip_ref, environment=github.git_environment).strip()
+
+
 def clear_pushed_branch(github, branch, text_commit, summary):
     """Takes the pushed publish branch away once the run ends, passed or failed, while it is
     still at the text commit: deleted when another branch already holds the work under the text
@@ -855,6 +865,16 @@ def run_text_commit(token, pushed_by, text_commit, branch):
         )
     github = GitHub(token, os.environ["GITHUB_REPOSITORY"])
     summary = Summary()
+    tip = branch_tip(github, branch)
+    if tip is None:
+        print(f"{branch} is gone: an earlier run on it already published and cleared it.")
+        return 0
+    if tip != text_commit:
+        # Runs on one branch take turns but may start out of order, and a newer pending run can be
+        # replaced by an older one, so every run works on the branch as it is now: the newest
+        # push is always the one published and cleared, and an older one never overwrites it.
+        print(f"{branch} moved on from {text_commit[:12]} to {tip[:12]}; publishing it as it is now.")
+        text_commit = tip
     try:
         publish_text_commit(github, pushed_by, text_commit, branch, summary)
     finally:
@@ -886,13 +906,6 @@ def publish_text_commit(github, pushed_by, text_commit, branch, summary):
     errors = identity_errors(pushed_by, *github.commit_accounts(text_commit))
     if errors:
         raise PublishError("; ".join(errors))
-    # Runs on one branch take turns but may start out of order, so only the newest push publishes:
-    # an older text commit must never overwrite what a newer one already posted.
-    if github.branch_commit(branch) != text_commit:
-        raise PublishError(
-            f"{branch} no longer points at {text_commit[:12]}, so a newer push replaced it and this text "
-            "isn't published; push it again if it is still needed"
-        )
     work_commit = git("rev-parse", f"{text_commit}^").strip()
     summary.write(f"### Text commit {text_commit[:12]} on {branch}\n")
     for path, message in messages:
@@ -1317,7 +1330,7 @@ def pushed_branches(directory):
 def clear_cases():
     """Against a local repository: a publish branch whose work another branch holds is deleted,
     one whose work is nowhere else is moved back to the work, one pushed to since is left alone,
-    and a branch that isn't a publish branch is never touched."""
+    and a branch that isn't a publish branch is never touched. A branch is read at its tip."""
     with tempfile.TemporaryDirectory() as directory:
         local, commits = pushed_branches(directory)
 
@@ -1325,7 +1338,13 @@ def clear_cases():
             failure = clear_pushed_branch(local, branch, text_commit, QuietSummary())
             return [failure] if failure else []
 
+        def tip_errors(branch, expected):
+            tip = branch_tip(local, branch)
+            return [] if tip == expected else [tip]
+
         cases = [
+            ("a moved publish branch is read at its tip", tip_errors("publish/4-moved", commits["on lone"]), 0),
+            ("a branch that is gone has no tip", tip_errors("publish/9-gone", None), 0),
             (
                 "a publish branch whose work another branch holds is deleted",
                 clear("publish/1-held", commits["on held"]),

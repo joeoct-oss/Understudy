@@ -47,11 +47,12 @@ on:
 
 permissions: {}
 
-# One group per branch, so runs on a branch take turns. GitHub keeps one pending run per group,
-# and a newer pending run replaces an older one, so the newest push on a branch always gets its run
-# and that run clears the branch. Only the newest push publishes: the script also refuses a text
-# commit its branch no longer points at, so an older text never overwrites a newer one. Manual
-# runs on main work the same way: start the next only after the last has begun.
+# One group per branch, so runs on a branch take turns. GitHub keeps one pending run per group and
+# may start them in any order, so a pending run can be replaced by an older one. That's safe
+# because every run works on the branch as it is when it starts, not on its own pushed commit:
+# whichever run is last publishes the newest push and clears the branch, an older text never
+# overwrites a newer one, and a run that finds the branch already cleared does nothing. Manual
+# runs on main share one group too: start the next only after the last has begun.
 concurrency:
   group: publish-github-text-${{ github.ref }}
   cancel-in-progress: false
