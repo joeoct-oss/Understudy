@@ -6,7 +6,7 @@
 #   so each head commit has one. A review doesn't start this workflow: it starts
 #   reviewer-approvals-refresh.yml, which re-runs this workflow's run for the head commit, so the
 #   same check turns green with the second approval and red again when a review requests changes
-#   or is dismissed (planning #127). When reviews started this workflow too, each review's run was
+#   or is dismissed. When reviews started this workflow too, each review's run was
 #   a check of its own, and the push-time failure stayed red after both bots approved.
 # - Every run, a re-run too, reads the reviews and the head commit from GitHub when it starts. A
 #   newer run for the same head commit cancels the one still going, and runs for different head

@@ -1,4 +1,4 @@
-# Brings the required "Reviewer approvals" check up to date after each review (planning #127).
+# Brings the required "Reviewer approvals" check up to date after each review.
 # reviewer-approvals.yml reports that check from the pull request's own events, one check per
 # head commit. A review here re-runs that workflow's latest run for the pull request's current
 # head commit, and the re-run reads the reviews again, so the same check turns green with the
