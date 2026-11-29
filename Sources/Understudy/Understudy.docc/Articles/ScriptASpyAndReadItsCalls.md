@@ -71,7 +71,7 @@ loader.loadSpy.willThrow(LoadError.offline)   // a function that throws
 loader.loadSpy.willGiveNext(.failure(LoadError.offline), then: .success("ok"))
 ```
 
-`willReturn`, `willAnswer` and `willThrow` set the standing answer and drop any answers still queued, so the `willAnswer` above answers every later call, `300` for product `3`. `willReturnNext` and `willGiveNext` queue answers for the next calls, once each, then go back to the standing answer.
+`willReturn`, `willAnswer` and `willThrow` set the standing answer and drop any answers still queued, so the `willAnswer` above answers every later call, `300` for product `3`. `willReturnNext` and `willGiveNext` replace any answers still queued with new ones for the next calls, once each, then go back to the standing answer.
 
 ### Typed throws
 
