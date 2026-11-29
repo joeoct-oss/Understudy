@@ -1,49 +1,55 @@
-# Runs every check on a push to main, and on a pull request to main and its merge group in main's
-# merge queue each leg only when the change needs it, in stages: each stage starts only when the
-# one before it passed, so a failure stops the run before it spends a SonarQube analysis, macOS
-# time or a mutation run (Yousef, 2026-11-26).
+# Runs the checks on a pull request to main, on its merge group in main's merge queue and on a push
+# to main, in stages: each stage starts only when the one before it passed, so a failure stops the
+# run before it spends a SonarQube analysis, macOS time or a mutation run (Yousef, 2026-11-26).
+# Each change is tested once where it counts (Yousef, 2026-11-29): the pull request runs only what
+# its change needs and no macOS job, the merge queue runs the full suite once, and main, which the
+# queue fast-forwards to the exact commit it tested, isn't tested again.
 # - Main merges through a merge queue (Yousef, 2026-11-29): a pull request whose checks and
 #   reviews passed joins the queue, which tests it once more on top of the latest main as a merge
 #   group commit and merges it, oldest first, so no pull request has to merge main to stay up to
 #   date. Every required check reports on that commit, from the merge_group event. The queue
-#   builds one entry at a time.
-# - The full Apple platform checks run in the merge queue, not on pull requests: a pull request's
-#   Apple leg runs only the CodeQL Swift scan, the code scanning rule's, and its gate passes. So a
-#   push spends one macOS job instead of five, and one full Apple run goes at a time, in the
-#   queue, with none cancelled while it waits.
+#   builds one group at a time, of up to 4 pull requests.
+# Pull request, about 5 minutes:
 # 1. "Fast checks", seconds long: actionlint, zizmor, ShellCheck, the size limits, the docs
 #    examples against the guide tests, the mutation script's own cases (scripts/mutate.py
 #    --self-check), lint (swift-format and SwiftLint, through scripts/lint.sh), dependency review
-#    when the package's dependencies changed, and which of the later legs the change needs.
+#    when the package's dependencies changed (on the pull request only), and which of the later
+#    legs the change needs.
 # 2. "SonarQube Cloud quality gate": scripts/sonar-scan.sh analyzes the code with the rules in
 #    sonar-project.properties and waits for the gate (bugs, security, code quality, duplication
-#    and reviewed hotspots on new code). Then the release check or publish (release.yml). In the
-#    merge queue the gate reports a pass without an analysis: it passed on the pull request, and
-#    main's push analyses the merged code.
-# 3. The Linux checks (ci.yml), on pull requests and merge groups, since on main the release
-#    workflow runs them on the pushed commit before it publishes. They measure the coverage once;
-#    the Codecov job below uploads it, on pull requests.
-# 4. Once the Linux checks passed: the Apple platform checks (apple.yml), in full in the merge
-#    queue and the Swift scan alone on a pull request, and on pull requests only the benchmarks
-#    (benchmarks.yml) and mutation testing of the changed sources (mutation.yml), which aren't
-#    required.
-# - Each leg of stages 3 and 4 runs only when the pull request needs it, by the rules in
-#   scripts/ci-legs.py, their one home (Yousef, 2026-11-27), which reads a merge group as it reads
-#   a pull request, from its base on main. A pull request that changes only Markdown at the root
-#   or config, or a merge from main that brings only those, runs stages 1 and 2 and skips the
-#   tests. A change to the DocC catalog or scripts/build-docs.sh runs the
-#   Linux checks, which build the docs. A skipped Linux or Apple leg still reports its gate as a
-#   pass, so it can merge, and the CodeQL Swift scan still runs (apple.yml), since the code
-#   scanning rule waits for a Swift result on every commit.
+#    and reviewed hotspots on new code). Then the release check (release.yml).
+# 3. The Linux checks (ci.yml) the change needs. They measure the coverage once; the Codecov job
+#    below uploads it.
+# 4. Once the Linux checks passed, the benchmarks (benchmarks.yml) and mutation testing of the
+#    changed sources (mutation.yml), which aren't required. The Apple platform checks (apple.yml)
+#    report their gate as a pass with no macOS job: they run in the merge queue.
+# Merge queue, about 8 minutes: the fast checks; SonarQube's gate passes without an analysis (it
+#    passed on the pull request, and main's push analyses the merged code); the release check; and
+#    the full Apple platform checks beside the Linux checks, not after them, since the pull
+#    request already proved Linux. The Linux checks reuse the pull request head's pass when the
+#    files they read are the same, but always run Swift 6.1, 6.2 and 6.3 when the change touches
+#    a file they read, since no pull request runs those. The coverage goes to Codecov as main's,
+#    since this commit becomes main.
+# Push to main, about 2 minutes: SonarQube's analysis of main, so pull requests are compared with
+#    it, and the release workflow, which publishes a new CHANGELOG version only after it confirmed
+#    the Linux and Apple checks passed on this same commit in the merge queue, or ran them itself
+#    for a push that skipped the queue. The Build cache workflow (cache.yml) runs beside it.
+# - Each leg runs only when the change needs it, by the rules in scripts/ci-legs.py, their one
+#   home (Yousef, 2026-11-27), which reads a merge group as it reads a pull request, from its base
+#   on main. A pull request that changes only Markdown at the root or config, or a merge from main
+#   that brings only those, runs stages 1 and 2 and skips the tests. A change to the DocC catalog
+#   or scripts/build-docs.sh runs the Linux checks, which build the docs. A skipped Linux or Apple
+#   leg still reports its gate as a pass, so it can merge.
 # - CodeRabbit, CodeQL and Gitar are apps outside this workflow, and each gates the merge itself
 #   (Yousef, 2026-11-27). CodeRabbit and Gitar must both approve the head commit, which the
 #   required "Reviewer approvals" check (reviewer-approvals.yml) decides in the merge queue
 #   (Yousef, 2026-11-28). Their own checks never report on a merge group commit, so they aren't
 #   required checks with the queue on. CodeRabbit: its approval, and every thread resolved. CodeQL:
-#   the ruleset's code scanning rule fails a PR with a new security alert of high severity or
-#   higher, or any error, from codeql.yml (workflows, Python) or the Swift scan in the oldest
-#   Xcode Apple job (apple.yml). Gitar: its approval, held through Reviewer approvals, and changes
-#   requested on any finding of important severity or higher.
+#   the required "CodeQL gate" check (codeql.yml) fails a pull request or merge group with a new
+#   alert of high severity or higher, or any error, in the workflows or the Python scripts. The
+#   Swift is scanned every night on main (codeql-swift.yml), so no pull request waits for it, and
+#   the Security alerts workflow posts what it finds. Gitar: its approval, held through Reviewer
+#   approvals, and changes requested on any finding of important severity or higher.
 # - The branch name check stays in its own workflow: it runs no package code and is the same file
 #   in every repo.
 # - Drafts are skipped until they are ready for review. A newer push cancels the run still going
@@ -80,9 +86,11 @@ jobs:
     permissions:
       contents: read
       checks: read
+      pull-requests: read
     outputs:
       linux: ${{ steps.changes.outputs.linux }}
       apple: ${{ steps.changes.outputs.apple }}
+      older-swift: ${{ steps.changes.outputs.older-swift }}
       benchmarks: ${{ steps.changes.outputs.benchmarks }}
       mutation: ${{ steps.changes.outputs.mutation }}
     steps:
@@ -168,8 +176,9 @@ jobs:
           scripts/lint.sh --swiftlint-only
 
       # Which legs the run needs. The skip rules live only in scripts/ci-legs.py's docstring. It
-      # reads earlier check runs and the latest release with the token, hence checks: read. A
-      # push to main always runs every leg.
+      # reads earlier check runs, the latest release and a merge group's pull request with the
+      # token, hence checks: read and pull-requests: read. On a push to main it names every
+      # leg, but no leg's job runs on a push.
       - name: Check the leg rules
         if: ${{ !cancelled() }}
         run: python3 -I scripts/ci-legs.py --self-check
@@ -180,6 +189,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+          MERGE_GROUP_REF: ${{ github.event.merge_group.head_ref }}
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 -I scripts/ci-legs.py
 
@@ -246,16 +256,19 @@ jobs:
     uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository]
     with:
       skip-tests: ${{ needs.fast.outputs.linux == 'false' }}
+      older-swift: ${{ github.event_name == 'merge_group' && needs.fast.outputs.older-swift != 'false' }}
 
-  # Uploads the coverage the Swift 6.4 Linux job measured, on a pull request (from the Linux
-  # checks above) and on main (from the release workflow's Linux checks), once SonarQube passed, so
-  # a draft or a run stopped early starts no upload. Codecov only reports the numbers;
-  # scripts/check-coverage.sh in that job is the gate, so this never fails a run.
+  # Uploads the coverage the Swift 6.4 Linux job measured, on a pull request and in the merge
+  # queue, once SonarQube passed, so a draft or a run stopped early starts no upload. The merge
+  # queue's upload is marked as main's, since the queue fast-forwards main to that commit; when its
+  # Linux checks reused the pull request's pass there is no report, and Codecov keeps main's last
+  # one. Codecov only reports the numbers; scripts/check-coverage.sh in that job is the gate, so
+  # this never fails a run.
   codecov:
     name: Coverage to Codecov
     needs: [fast, sonar, linux, release]
     if: >-
-      ${{ !cancelled() && github.event_name != 'merge_group' && needs.sonar.result == 'success'
+      ${{ !cancelled() && github.event_name != 'push' && needs.sonar.result == 'success'
       && needs.fast.outputs.linux != 'false' && !github.event.pull_request.head.repo.fork }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -286,23 +299,24 @@ jobs:
           version: v11.3.2
           disable_search: true
           use_oidc: true
+          # In the merge queue, main's commit to be: the same SHA, so main's graphs stay whole.
+          override_branch: ${{ github.event_name == 'merge_group' && 'main' || '' }}
           # Stops before running an uploader whose signature or checksum doesn't match, and fails
           # this job on any upload error. The job's continue-on-error keeps the run passing.
           fail_ci_if_error: true
 
   # The full Apple checks fill the 5 macOS jobs a free plan runs at once, so they run in the merge
-  # queue, which builds one entry at a time (Yousef, 2026-11-29). A pull request runs only the
-  # CodeQL Swift scan, through the skip mode, and its gate passes. Main's Apple checks run from
-  # the release workflow.
+  # queue, which builds one group at a time, beside the Linux checks (Yousef, 2026-11-29). A pull
+  # request skips every job and its gate passes. On main, the release workflow runs them only for
+  # a push that skipped the queue.
   apple:
     name: Apple platform checks
-    needs: [fast, linux]
+    needs: fast
     if: github.event_name != 'push'
     # The iOS simulator job signs in to Tuist with GitHub's OIDC token (apple.yml).
     permissions:
       contents: read
       id-token: write
-      security-events: write
     uses: ./.github/workflows/apple.yml # zizmor: ignore[self-repository]
     with:
       skip-tests: ${{ github.event_name == 'pull_request' || needs.fast.outputs.apple == 'false' }}
@@ -334,9 +348,10 @@ jobs:
         release-${{ github.event.pull_request.number
         || (github.event_name == 'merge_group' && github.sha) || 'main' }}
       cancel-in-progress: false
-    # id-token only because apple.yml asks for it; on main its jobs don't use it.
+    # actions: read to find the merge queue's run on the pushed commit. id-token only because
+    # apple.yml asks for it; on main its jobs don't use it.
     permissions:
+      actions: read
       contents: write
       id-token: write
-      security-events: write
     uses: ./.github/workflows/release.yml # zizmor: ignore[self-repository]

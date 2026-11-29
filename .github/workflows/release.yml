@@ -9,9 +9,13 @@
 #   than the latest tag.
 # - On a push to main (publish): when the top version has no tag yet, creates the tag on the
 #   pushed commit and the GitHub release with that version's notes, marked Latest. When it is
-#   already tagged, does nothing. Publishing waits for the Linux checks (ci.yml) and the Apple
-#   platform checks (apple.yml), which run again on the pushed commit: a squash merge makes a
-#   commit no PR check saw, so nothing is tagged unless both passed on exactly that commit.
+#   already tagged, does nothing. Nothing is tagged unless the Linux checks (ci.yml) and the
+#   Apple platform checks (apple.yml) passed on exactly the pushed commit. Main changes through
+#   the merge queue, which fast-forwards it to the merge group commit it tested, so their gates
+#   ("Linux build and tests", "Apple builds and tests") passed on this same SHA in a merge_group
+#   run of the checks workflow, and main runs no tests of its own (Yousef, 2026-11-29). When they
+#   didn't (a push that skipped the queue), this workflow runs both itself, in full, and
+#   publishes only when both pass.
 # Uses only actions/checkout (pinned to a commit SHA), the runner's gh and GITHUB_TOKEN, on free
 # GitHub-hosted runners. Each job gets only the permissions it uses.
 name: Release
@@ -63,35 +67,79 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           echo "Publishes $version on main, after ${latest:-no earlier tag}."
 
-  # The full Linux checks on the pushed commit, on every push to main, so main is always tested.
+  # On main, when there is a version to publish: did the gates of the Linux and Apple checks pass
+  # on this commit in a merge_group run of the checks workflow? Only a merge_group run counts: on
+  # a pull request the Apple gate passes without running the Apple checks.
+  queue:
+    name: Tested in the merge queue
+    needs: check
+    if: github.event_name == 'push' && needs.check.outputs.tagged == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      tested: ${{ steps.find.outputs.tested }}
+    steps:
+      - name: Find the merge queue's passing gates on this commit
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          runs=$(gh api "repos/$GH_REPO/actions/runs?head_sha=$GITHUB_SHA&event=merge_group&per_page=100" \
+            --jq '.workflow_runs[] | select((.path | split("@")[0]) == ".github/workflows/checks.yml") | .id')
+          passed=""
+          for run in $runs; do
+            passed+=$(gh api "repos/$GH_REPO/actions/runs/$run/jobs?filter=latest&per_page=100" \
+              --jq '.jobs[] | select(.conclusion == "success") | .name')$'\n'
+          done
+          missing=""
+          for gate in "Linux checks / Linux build and tests" "Apple platform checks / Apple builds and tests"; do
+            if ! grep --quiet --fixed-strings --line-regexp "$gate" <<< "$passed"; then
+              missing+=" \"$gate\""
+            fi
+          done
+          if [[ -z "$runs" || -n "$missing" ]]; then
+            echo "Not passed in the merge queue on $GITHUB_SHA:${missing:- no merge queue run}. Running the full checks first."
+            echo "tested=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Linux and Apple passed on $GITHUB_SHA in the merge queue."
+            echo "tested=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # The full Linux checks on the pushed commit, only when the merge queue didn't pass them on it.
   linux-checks:
     name: Linux checks
-    if: github.event_name == 'push'
+    needs: queue
+    if: github.event_name == 'push' && needs.queue.outputs.tested == 'false'
     permissions:
       contents: read
     # The documented local form: it always runs ci.yml from this same commit.
     uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository]
 
-  # The Apple platform checks on the pushed commit, on every push to main, for the same reason,
-  # once the Linux checks passed, so no macOS time goes to a commit that already fails on Linux.
+  # The Apple platform checks, for the same reason, once the Linux checks passed, so no macOS time
+  # goes to a commit that already fails on Linux.
   apple-checks:
     name: Apple platform checks
     needs: linux-checks
-    if: github.event_name == 'push'
     # apple.yml's iOS simulator job asks for an OIDC token to sign in to Tuist in the merge queue.
     # On main it builds from source and never requests one.
     permissions:
       contents: read
       id-token: write
-      security-events: write
     uses: ./.github/workflows/apple.yml # zizmor: ignore[self-repository]
 
-  # Runs only on main, only when the check found an untagged version, and only after the Linux
-  # and Apple checks passed on the same commit.
+  # Runs only on main, only when the check found an untagged version, and only once the Linux and
+  # Apple checks passed on the same commit, in the merge queue or here.
   publish:
     name: Publish
-    needs: [check, linux-checks, apple-checks]
-    if: github.event_name == 'push' && needs.check.outputs.tagged == 'false'
+    needs: [check, queue, linux-checks, apple-checks]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && needs.check.outputs.tagged == 'false'
+      && needs.queue.result == 'success'
+      && (needs.queue.outputs.tested == 'true'
+      || (needs.linux-checks.result == 'success' && needs.apple-checks.result == 'success')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

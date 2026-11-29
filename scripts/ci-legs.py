@@ -31,17 +31,25 @@ A file that no rule names reads as every leg's, so a new kind of file runs every
 given a rule. A push to main, or any failure to read the diff, runs every leg. A merge group in
 main's merge queue is read as a pull request is, its base the main commit it was built on; its
 earlier commits are the queue entries ahead of it, whose passes count as a pull request's own do.
-On a pull request the checks workflow runs only the Apple leg's Swift scan whatever this script
-decides, and the full Apple leg runs in the merge queue.
+The Linux leg of a merge group can also reuse the pass on the head of the pull request the group
+was made for (named in MERGE_GROUP_REF), when nothing the leg reads differs between that head
+and the group, on either side or on the base since the pull request forked (Yousef, 2026-11-29).
+Only the Linux leg: on a pull request the checks workflow skips the Apple leg whatever this
+script decides, and runs it in full in the merge queue, so a pull request's Apple pass proves
+nothing.
 
-A skipped Linux or Apple leg still reports its required gate, as a pass (ci.yml, apple.yml), and
-the Apple leg still runs the CodeQL Swift scan, which the code scanning rule waits for on every
-commit. The other jobs of a skipped leg don't run.
+A skipped Linux or Apple leg still reports its required gate, as a pass (ci.yml, apple.yml). The
+other jobs of a skipped leg don't run.
 
-Writes `<leg>=true|false` lines to GITHUB_OUTPUT and a table of the decisions to
-GITHUB_STEP_SUMMARY, when those are set. Python 3, nothing else.
+The Linux leg's tests on Swift 6.1, 6.2 and 6.3 run only in the merge queue, and no pull request
+runs them, so a pass reused there doesn't cover them: `older-swift` is true when the Linux leg
+reads a file the change touches, whether or not it reuses a pass.
 
-Usage: ci-legs.py                reads BASE_SHA, HEAD_SHA, GITHUB_REPOSITORY, GITHUB_TOKEN
+Writes `<leg>=true|false` and `older-swift=true|false` lines to GITHUB_OUTPUT and a table of the
+decisions to GITHUB_STEP_SUMMARY, when those are set. Python 3, nothing else.
+
+Usage: ci-legs.py                reads BASE_SHA, HEAD_SHA, GITHUB_REPOSITORY, GITHUB_TOKEN and,
+                                 for a merge group, MERGE_GROUP_REF
        ci-legs.py --self-check   runs its own cases and exits
 """
 
@@ -74,7 +82,8 @@ LEG_RULES = [
     (r"\.swift-format|\.swiftlint\.yml|\.swiftlint-baseline\.json", set()),
     (r"scripts/(lint|lint-tools|format)\.sh", set()),
     (r"\.github/(dependabot\.yml|pull_request_template\.md|assets/.*)", set()),
-    ((r"\.github/workflows/(branch-name|pr-rules|codeql|security-alerts|stress|release|cache"
+    ((r"\.github/workflows/(branch-name|pr-rules|codeql|codeql-swift|security-alerts|stress"
+      r"|release|cache"
       r"|delete-unused-claude-branches|publish-github-text|reviewer-approvals|auto-merge)\.yml"), set()),
     ((r"scripts/(check-pr-rules\.py|check-structure\.py|post-security-alerts\.sh|release-notes\.sh"
       r"|sonar-scan\.sh|check-doc-examples\.py|delete-unused-claude-branches\.py"
@@ -112,6 +121,9 @@ LOOKUP_BUDGET = 60
 ACTIONS_APP_ID = 15368
 # The form GitHub writes its timestamps in, which sorts in time order as text.
 API_TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
+# A merge group's branch names the pull request it was made for, last in the group.
+MERGE_GROUP_BRANCH = re.compile(r"(?:refs/heads/)?gh-readonly-queue/.+/pr-(\d+)-[0-9a-f]{40}")
+FULL_SHA = re.compile(r"[0-9a-f]{40}")
 
 
 def legs_reading(path):
@@ -240,10 +252,11 @@ def any_passed(runs, since="", began=lambda run: ""):
                for run in runs)
 
 
-def decide(changed, earlier, passed, delta):
+def decide(changed, earlier, passed, delta, pull_request_head=""):
     """Maps each leg to (runs, reason). `changed` is the pull request's diff from its base,
     `earlier` its earlier commits newest first, `passed(sha, leg)` whether the leg passed there,
-    and `delta(sha)` the files changed between that commit and the head."""
+    and `delta(sha)` the files changed between that commit and the head. `pull_request_head`, for
+    a merge group, is the head of its pull request, whose pass only the Linux leg reuses."""
     needed = legs_for(changed)
     decisions = {}
     for leg in LEGS:
@@ -251,6 +264,11 @@ def decide(changed, earlier, passed, delta):
             decisions[leg] = (False, "nothing it reads changed in this pull request")
             continue
         decisions[leg] = (True, "files it reads changed")
+        if (leg == LINUX and pull_request_head and passed(pull_request_head, leg)
+                and leg not in legs_for(delta(pull_request_head))):
+            decisions[leg] = (False, (f"passed on the pull request's head {pull_request_head[:7]}, "
+                                      "and nothing it reads differs from it"))
+            continue
         for sha in earlier:
             if passed(sha, leg):
                 if leg not in legs_for(delta(sha)):
@@ -263,7 +281,7 @@ def decide(changed, earlier, passed, delta):
 def run():
     base, head = os.environ.get("BASE_SHA", ""), os.environ.get("HEAD_SHA", "")
     if not base or not head:
-        return {leg: (True, "not a pull request") for leg in LEGS}
+        return {leg: (True, "not a pull request") for leg in LEGS}, True
     repo, token = os.environ["GITHUB_REPOSITORY"], os.environ.get("GITHUB_TOKEN", "")
     changed = changed_files(base, "HEAD")
     print("Changed files:", *changed, sep="\n  ")
@@ -296,16 +314,42 @@ def run():
     def delta(sha):
         return changed_files(sha, "HEAD") + base_changes(sha, base)
 
-    return decide(changed, earlier_commits(head, base), passed, delta)
+    pull_request_head = merge_group_pull_request_head(repo, token)
+    decisions = decide(changed, earlier_commits(head, base), passed, delta, pull_request_head)
+    return decisions, LINUX in legs_for(changed)
 
 
-def report(decisions):
+def merge_group_pull_request_head(repo, token):
+    """The head commit of the pull request a merge group was made for, fetched so git can diff
+    it, or "" when this isn't a merge group or the head can't be read, so nothing is reused."""
+    found = MERGE_GROUP_BRANCH.fullmatch(os.environ.get("MERGE_GROUP_REF", ""))
+    if not found or not token:
+        return ""
+    try:
+        head = api_get(token, f"/repos/{repo}/pulls/{found.group(1)}").get("head")
+        sha = head.get("sha") if isinstance(head, dict) else None
+        if not isinstance(sha, str) or not FULL_SHA.fullmatch(sha):
+            raise ValueError(f"Pull request #{found.group(1)} names no head commit")
+        if git("cat-file", "-e", f"{sha}^{{commit}}", check=False).returncode != 0:
+            git("fetch", "--quiet", "--no-tags", "origin", sha)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        print(f"Couldn't read the pull request's head, so its pass isn't reused: {error}",
+              file=sys.stderr)
+        return ""
+    print(f"The merge group's pull request is #{found.group(1)}, head {sha[:7]}.")
+    return sha
+
+
+def report(decisions, older_swift):
     lines = ["## Which checks run", "", "| Checks | Run | Why |", "| --- | --- | --- |"]
     for leg, (runs, reason) in decisions.items():
         lines.append(f"| {leg} | {'yes' if runs else 'skipped'} | {reason} |")
         print(f"{leg}: {'runs' if runs else 'skipped'}, {reason}")
-    for name, text in (("GITHUB_OUTPUT", [f"{leg}={str(r).lower()}" for leg, (r, _) in
-                                          decisions.items()]),
+    lines.append(f"\nSwift 6.1 to 6.3 in the merge queue: {'yes' if older_swift else 'skipped'}.")
+    print(f"older-swift: {'runs' if older_swift else 'skipped'} in the merge queue")
+    outputs = [f"{leg}={str(runs).lower()}" for leg, (runs, _) in decisions.items()]
+    outputs.append(f"older-swift={str(older_swift).lower()}")
+    for name, text in (("GITHUB_OUTPUT", outputs),
                        ("GITHUB_STEP_SUMMARY", lines)):
         if os.environ.get(name):
             with open(os.environ[name], "a", encoding="utf-8") as out:
@@ -370,6 +414,7 @@ CLASSIFY_CASES = [
     (["ApplePlatforms/Tuist.swift"], {APPLE}),
     ([".github/workflows/ci.yml", "Swift5Mode/Package.swift"], {LINUX}),
     ([".github/workflows/codeql.yml", "scripts/sonar-scan.sh"], set()),
+    ([".github/workflows/codeql-swift.yml"], set()),
     ([".github/workflows/delete-unused-claude-branches.yml",
       "scripts/delete-unused-claude-branches.py"], set()),
     (["Sources/Understudy/Understudy.docc/Articles/Guide.md", "scripts/build-docs.sh"], {LINUX}),
@@ -396,8 +441,28 @@ FLOW_CASES = [
     # The first push of a pull request that changes only root Markdown or config runs no leg.
     (["README.md"], [], {LINUX: False, APPLE: False, BENCHMARKS: False, MUTATION: False}),
 ]
-FLOW_PASSES = {"c1": {LINUX, APPLE}, "c2": {LINUX, APPLE}}
-FLOW_DELTAS = {"c1": [".gitignore", "CHANGELOG.md"], "c2": ["Sources/a.swift"]}
+FLOW_PASSES = {"c1": {LINUX, APPLE}, "c2": {LINUX, APPLE}, "head": {LINUX, APPLE},
+               "moved": {LINUX, APPLE}}
+FLOW_DELTAS = {"c1": [".gitignore", "CHANGELOG.md"], "c2": ["Sources/a.swift"],
+               "head": ["CHANGELOG.md"], "moved": ["Sources/b.swift"]}
+# A merge group's changed files, earlier commits and pull request head, and which legs run.
+GROUP_CASES = [
+    # The pull request's head passed Linux and only root Markdown differs: Linux is reused, and
+    # Apple runs, since a pull request's Apple pass is the skip.
+    (CODE, [], "head", {LINUX: False, APPLE: True, BENCHMARKS: True, MUTATION: True}),
+    # Code differs between the head and the group: Linux runs again.
+    (CODE, [], "moved", {LINUX: True, APPLE: True, BENCHMARKS: True, MUTATION: True}),
+    # No head could be read: nothing is reused from it.
+    (CODE, [], "", {LINUX: True, APPLE: True, BENCHMARKS: True, MUTATION: True}),
+]
+# Merge group branches and the pull request number they name, or None.
+GROUP_BRANCHES = [
+    ("refs/heads/gh-readonly-queue/main/pr-126-" + "a" * 40, "126"),
+    ("gh-readonly-queue/main/pr-7-" + "0123456789" * 4, "7"),
+    ("refs/heads/main", None),
+    ("refs/heads/gh-readonly-queue/main/pr-126-abc", None),
+    ("refs/heads/gh-readonly-queue/main/pr-x-" + "a" * 40, None),
+]
 
 
 def classification_failures():
@@ -407,12 +472,17 @@ def classification_failures():
 
 def flow_failures():
     failures = []
-    for changed, earlier, want in FLOW_CASES:
+    cases = [(changed, earlier, "", want) for changed, earlier, want in FLOW_CASES] + GROUP_CASES
+    for changed, earlier, head, want in cases:
         got = decide(changed, earlier, lambda sha, leg: leg in FLOW_PASSES.get(sha, set()),
-                     lambda sha: FLOW_DELTAS[sha])
+                     lambda sha: FLOW_DELTAS[sha], head)
         runs = {leg: decision[0] for leg, decision in got.items()}
         if runs != want:
-            failures.append((changed, earlier, runs, want))
+            failures.append((changed, earlier, head, runs, want))
+    for branch, want in GROUP_BRANCHES:
+        found = MERGE_GROUP_BRANCH.fullmatch(branch)
+        if (found.group(1) if found else None) != want:
+            failures.append(("merge group branch", branch, want))
     return failures
 
 
@@ -447,7 +517,8 @@ def self_check():
         failures.append(("a base merge that changes a file and a later one that undoes it",))
     for failure in failures:
         print("Self-check failed:", *failure, file=sys.stderr)
-    total = len(CLASSIFY_CASES) + len(FLOW_CASES) + 4 + 7 + 1
+    total = (len(CLASSIFY_CASES) + len(FLOW_CASES) + len(GROUP_CASES) + len(GROUP_BRANCHES)
+             + 4 + 7 + 1)
     print(f"{total - len(failures)} of {total} cases passed.")
     return 1 if failures else 0
 
@@ -456,11 +527,11 @@ def main():
     if sys.argv[1:] == ["--self-check"]:
         return self_check()
     try:
-        decisions = run()
+        decisions, older_swift = run()
     except (subprocess.CalledProcessError, OSError) as error:
         print(f"::warning::Couldn't work out the changed files, so every check runs: {error}")
-        decisions = {leg: (True, "changed files unknown") for leg in LEGS}
-    report(decisions)
+        decisions, older_swift = {leg: (True, "changed files unknown") for leg in LEGS}, True
+    report(decisions, older_swift)
     return 0
 
 
