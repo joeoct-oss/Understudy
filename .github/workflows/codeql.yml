@@ -18,6 +18,7 @@ name: CodeQL
 on:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, closed]
   push:
     branches: [main]
   schedule:
@@ -26,7 +27,8 @@ on:
 
 permissions: {}
 
-# A newer push to a pull request cancels the scan still running for it.
+# A newer push to a pull request cancels the scan still running for it, and so does closing it:
+# the close's own run skips the scan (Yousef, 2026-11-28).
 concurrency:
   group: codeql-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -34,6 +36,7 @@ concurrency:
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
+    if: github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
