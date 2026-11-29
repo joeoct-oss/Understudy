@@ -11,8 +11,11 @@
 #   reads every review up to then. Runs for one pull request queue, so two reviews close
 #   together both lead to a re-run after the last one.
 # - A closed pull request, or one with no run of the check yet, is left as it is.
+# - The run is this pull request's own, since another pull request can share its head commit.
 # - On a pull request from a fork, GitHub gives a review's run a read-only token, so the re-run
-#   is refused and this job fails saying so; a maintainer re-runs the check by hand there.
+#   is refused and this job fails saying so; a maintainer re-runs the check by hand there. A run
+#   more than 30 days old or re-run 50 times can't be re-run at all; closing and reopening the
+#   pull request starts a new one.
 # Hardening: a free GitHub-hosted Linux runner, no checkout and no code from the pull request,
 # and the job may only read the pull request and re-run this repository's workflow runs.
 name: Reviewer approvals refresh
@@ -51,9 +54,17 @@ jobs:
             exit 0
           fi
           runs_path="repos/$REPOSITORY/actions/workflows/reviewer-approvals.yml/runs"
-          runs_query="event=pull_request&head_sha=$head_commit&per_page=1"
+          runs_query="event=pull_request&head_sha=$head_commit&per_page=100"
+          # The newest run for this pull request, since another pull request can share the head
+          # commit. GitHub lists no pull request on a run from a fork, so a fork's pull request
+          # takes the newest run that lists none.
           latest_run() {
-            gh api "$runs_path?$runs_query" --jq '.workflow_runs[0] | "\(.id) \(.status)"'
+            gh api "$runs_path?$runs_query" | jq -r --arg number "$PULL_REQUEST_NUMBER" '
+              [.workflow_runs[] | select(any(.pull_requests[]; (.number | tostring) == $number))]
+                as $own
+              | [.workflow_runs[] | select(.pull_requests | length == 0)] as $unlisted
+              | (if ($own | length) > 0 then $own[0] else $unlisted[0] end)
+              | "\(.id) \(.status)"'
           }
           latest=$(latest_run)
           read -r run_id run_status <<<"$latest"
@@ -76,8 +87,10 @@ jobs:
             read -r run_id run_status <<<"$latest"
           done
           if ! gh api --method POST "repos/$REPOSITORY/actions/runs/$run_id/rerun" >/dev/null; then
-            echo "::error::GitHub refused to re-run run $run_id (a pull request from a fork" \
-              "gets a read-only token). Re-run the Reviewer approvals check by hand."
+            echo "::error::GitHub refused to re-run run $run_id: a pull request from a fork" \
+              "gets a read-only token, and a run can't be re-run after 30 days or 50 re-runs." \
+              "Re-run the Reviewer approvals check by hand, or, past those limits, close and" \
+              "reopen the pull request to start a new run."
             exit 1
           fi
           echo "Re-ran Reviewer approvals run $run_id for head commit ${head_commit:0:7}." \
