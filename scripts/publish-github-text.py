@@ -19,7 +19,7 @@ the clean one. It is the one home for these rules:
 - The text commit is the pushed commit. It must be Verified and change only files under
   .github/text-to-publish/. A pushed commit that touches none of them is not a text commit, and
   nothing happens.
-- Each file there is one message: "key: value" lines, a line holding only "---", then the
+- Each .md file there is one message: "key: value" lines, a line holding only "---", then the
   Markdown text. Files are published in name order, so 1-issue.md goes before
   2-pull-request.md. The kinds and their keys are in KINDS below.
 - A pull request's head branch is moved to the text commit's parent, the last work commit:
