@@ -56,7 +56,7 @@ catalog.productSpy.willReturn(.lamp, for: 1)
 
 Queued answers go, in order, to the calls no answer by argument names, and a call answered by argument leaves the queue as it is. `reset()` keeps the answers by argument, and a held call resumed with `resumeWithScriptedAnswer()` gets the one that matches it.
 
-A `when:` condition runs outside the spy's lock, before the call is recorded, so it may read the spy and sees the calls before this one. Expectations take their condition as `where:` instead. See <doc:CheckThatAMockWasUsed>.
+A `when:` condition runs outside the spy's lock, before the call is recorded, so it may read the spy. It sees the calls recorded by the time it runs, which may miss a call made at the same time on another thread. Expectations take their condition as `where:` instead. See <doc:CheckThatAMockWasUsed>.
 
 ## See Also
 

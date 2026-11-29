@@ -40,8 +40,8 @@ struct ScriptASpyAndReadItsCallsGuide {
     func doubleAnswersWhatTheTestScripts() throws {
         let pricing = SpyPricing(product: .apple)  // price answers 0
         let pricier = SpyPricing(price: 10, product: .apple)  // price answers 10
-        #expect(pricing.price(of: 1) == 0)
-        #expect(pricier.price(of: 1) == 10)
+        #expect(pricing.price(forProduct: 1) == 0)
+        #expect(pricier.price(forProduct: 1) == 10)
         let loader = SpyLoader()
 
         pricing.priceSpy.willReturn(12)  // every later call
@@ -51,7 +51,7 @@ struct ScriptASpyAndReadItsCallsGuide {
         loader.loadSpy.willThrow(LoadError.offline)  // a function that throws
         loader.loadSpy.willGiveNext(.failure(LoadError.offline), then: .success("ok"))
 
-        #expect(pricing.price(of: 3) == 300)
+        #expect(pricing.price(forProduct: 3) == 300)
         #expect(throws: LoadError.offline) { try loader.load() }
         #expect(try loader.load() == "ok")
         #expect(throws: LoadError.offline) { try loader.load() }
@@ -129,7 +129,7 @@ private final class SpyFinder: ProductFinder {
 
 /// What prices products.
 private protocol Pricing {
-    func price(of productID: Int) -> Int
+    func price(forProduct productID: Int) -> Int
     func product(id productID: Int) -> Product
 }
 
@@ -139,7 +139,7 @@ private protocol Pricing {
 /// - `Pricing`, so it stands in for the real pricing.
 @GenerateSpies
 private final class SpyPricing: Pricing {
-    @Spied func price(of productID: Int) -> Int
+    @Spied func price(forProduct productID: Int) -> Int
     @Spied func product(id productID: Int) -> Product
 }
 
