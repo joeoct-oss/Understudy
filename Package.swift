@@ -14,6 +14,7 @@ let package = Package(
     products: [
         .library(name: "Understudy", targets: ["Understudy"]),
         .library(name: "UnderstudySamples", targets: ["UnderstudySamples"]),
+        .library(name: "UnderstudyHTTP", targets: ["UnderstudyHTTP"]),
     ],
     dependencies: [
         // The macros are built on swift-syntax, from 602: 600 lacks the generic parameter
@@ -69,6 +70,10 @@ let package = Package(
                 .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
             ]
         ),
+        // A stub server per test for code that talks to `URLSession`, whose routes are spies. No
+        // macros; only this target imports networking.
+        .target(name: "UnderstudyHTTP", dependencies: ["Understudy"]),
+        .testTarget(name: "UnderstudyHTTPTests", dependencies: ["UnderstudyHTTP", "Understudy"]),
     ],
     swiftLanguageModes: [.v6]
 )

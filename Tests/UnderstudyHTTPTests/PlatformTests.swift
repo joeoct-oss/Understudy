@@ -1,0 +1,105 @@
+//
+//  PlatformTests.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import Foundation
+import Testing
+
+@testable import UnderstudyHTTP
+
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+/// Where Apple's loading system and Linux's differ: request bodies sent as streams, upload
+/// bodies, and redirects. Each test pins what a test sees on both.
+@Suite("Bodies and redirects on every platform")
+struct PlatformTests {
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A body sent as a stream is recorded in full")
+    func postBodyIsRecordedFromTheStream() async throws {
+        var request = URLRequest(url: testURL("https://api.example.com/upload"))
+        request.httpMethod = "POST"
+        request.httpBodyStream = InputStream(data: Data(repeating: 7, count: 10_000))
+
+        let recorded = RecordedRequest(request)
+
+        #expect(recorded.body == Data(repeating: 7, count: 10_000))
+        #expect(RecordedRequest(URLRequest(url: testURL("https://api.example.com/"))).body.isEmpty)
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A POST body reaches the route through a real session")
+    func postBodyReachesTheRoute() async throws {
+        let server = StubServer()
+        let route = server.route(.post, "/notes")
+        route.willReturn(.status(201))
+
+        _ = try await fetch(
+            "https://api.example.com/notes",
+            through: server.session(),
+            method: "POST",
+            body: Data("note".utf8)
+        )
+
+        #expect(route.lastCall?.body == Data("note".utf8))
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("An upload's body is recorded on Apple platforms, and is empty on Linux")
+    func uploadBodyIsRecordedOnApple() async throws {
+        let server = StubServer()
+        let route = server.route(.put, "/avatar")
+        route.willReturn(.status(204))
+        var request = URLRequest(url: testURL("https://api.example.com/avatar"))
+        request.httpMethod = "PUT"
+
+        let (_, response) = try await server.session().upload(for: request, from: Data("picture".utf8))
+
+        #expect((response as? HTTPURLResponse)?.statusCode == 204)
+        #if canImport(FoundationNetworking)
+        #expect(route.lastCall?.body.isEmpty == true)
+        #else
+        #expect(route.lastCall?.body == Data("picture".utf8))
+        #endif
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A 302 reaches the client as a plain response, on every platform")
+    func aThreeHundredIsAPlainResponse() async throws {
+        let server = StubServer()
+        let headers = ["Location": "https://api.example.com/new"]
+        server.route(.get, "/old").willReturn(.data(Data(), status: 302, headers: headers))
+
+        let reply = try await fetch("https://api.example.com/old", through: server.session())
+
+        #expect(reply.status == 302)
+        #expect(reply.headers["Location"] == "https://api.example.com/new")
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A configuration's sessions reach the server, for code that builds its own session")
+    func configurationReachesTheServer() async throws {
+        let server = StubServer()
+        server.route(.get, "/me").willReturn(.status(204))
+
+        let session = URLSession(configuration: server.configuration())
+        let reply = try await fetch("https://api.example.com/me", through: session)
+
+        #expect(reply.status == 204)
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A request is served as the code under test sent it, with nothing made canonical")
+    func requestIsServedAsSent() {
+        let request = URLRequest(url: testURL("HTTPS://API.example.com:443/me/?b=2&a=1"))
+
+        let served = StubProtocol<SlotLead>.canonicalRequest(for: request)
+
+        #expect(served == request)
+    }
+}

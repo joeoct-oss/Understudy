@@ -1,0 +1,184 @@
+//
+//  APIClient.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import Foundation
+import Understudy
+
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+/// A person, as the API sends one.
+///
+/// Conformances:
+/// - `Codable`, so the API sends it as JSON and a route answers with it.
+/// - `Equatable`, so a test compares what the client decoded.
+/// - `Sendable`, so it crosses from the session to the test.
+struct User: Codable, Equatable, Sendable {
+    /// The person's name.
+    let name: String
+}
+
+/// The app's tokens, as the app keeps them.
+///
+/// Conformances:
+/// - `Equatable`, so a test checks what was saved.
+/// - `Sendable`, so the token store's spy can keep them.
+struct Tokens: Equatable, Sendable {
+    /// The access token the API takes.
+    let access: String
+    /// The refresh token the token endpoint takes.
+    let refresh: String
+}
+
+/// Where the app keeps its tokens between launches; the tests spy on it.
+///
+/// Conformances:
+/// - `Sendable`, so the client actor can hold one.
+@GenerateSpies
+protocol TokenStore: Sendable {
+    /// Keeps new tokens.
+    func save(_ tokens: Tokens) async
+    /// Forgets the tokens, once a refresh fails.
+    func clear() async
+}
+
+/// Why a call to the API failed.
+///
+/// Conformances:
+/// - `Error`, so the client throws it.
+/// - `Equatable`, so a test checks which one came out.
+enum APIError: Error, Equatable {
+    /// The API answered 503.
+    case serviceUnavailable
+    /// The tokens were refused, even after a refresh, or the refresh failed.
+    case signedOut
+    /// Any other status.
+    case unexpectedStatus(Int)
+}
+
+/// An app's network layer, as the tests drive it: it sends the access token, and on a 401 it
+/// refreshes once, sharing one refresh between every request that got a 401 meanwhile, then
+/// tries again once.
+@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+actor APIClient {
+    /// Where the API lives.
+    private static let baseURL = URL(string: "https://api.example.com") ?? URL(fileURLWithPath: "/")
+
+    /// The session every request goes through: the test's.
+    private let session: URLSession
+
+    /// Where new tokens are saved.
+    private let tokenStore: any TokenStore
+
+    /// The tokens the client sends now. `var` because a refresh replaces them.
+    private var tokens: Tokens
+
+    /// The refresh in flight, which every request that got a 401 waits for. `var` because a
+    /// refresh starts and ends.
+    private var refreshing: Task<Tokens, any Error>?
+
+    /// Creates a client that sends `tokens` through `session`.
+    init(session: URLSession, tokens: Tokens = Tokens(access: "old", refresh: "first"), tokenStore: any TokenStore) {
+        self.session = session
+        self.tokens = tokens
+        self.tokenStore = tokenStore
+    }
+
+    /// The error a failed status gives.
+    private static func error(for status: Int) -> APIError {
+        let errors = [401: APIError.signedOut, 503: .serviceUnavailable]
+        return errors[status] ?? .unexpectedStatus(status)
+    }
+
+    /// The signed-in person, refreshing the tokens once on a 401.
+    func currentUser() async throws -> User {
+        // `var` because the first 401 uses up the one refresh.
+        var refreshed = false
+        while true {
+            let sentToken = tokens.access
+            let (body, status) = try await send(path: "/me", token: sentToken)
+            if status == 200 {
+                return try JSONDecoder().decode(User.self, from: body)
+            }
+            guard status == 401, !refreshed else {
+                throw Self.error(for: status)
+            }
+            refreshed = true
+            try await refresh(replacing: sentToken)
+        }
+    }
+
+    /// Refreshes the tokens, unless another request already did since `staleToken` was sent, or
+    /// joins the refresh in flight. A failed refresh clears the tokens and signs out.
+    private func refresh(replacing staleToken: String) async throws {
+        guard tokens.access == staleToken else {
+            return
+        }
+        if let refreshing {
+            tokens = try await refreshing.value
+            return
+        }
+        let refreshToken = tokens.refresh
+        let refresh = Task {
+            try await requestTokens(refreshToken: refreshToken)
+        }
+        refreshing = refresh
+        defer {
+            refreshing = nil
+        }
+        do {
+            tokens = try await refresh.value
+            await tokenStore.save(tokens)
+        } catch {
+            await tokenStore.clear()
+            throw APIError.signedOut
+        }
+    }
+
+    /// New tokens from the token endpoint for `refreshToken`.
+    private func requestTokens(refreshToken: String) async throws -> Tokens {
+        // `var` because the method, headers and body are set after it is made.
+        var request = URLRequest(url: Self.baseURL.appendingPathComponent("oauth/token"))
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.httpBody = Data("grant_type=refresh_token&refresh_token=\(refreshToken)".utf8)
+        let (body, response) = try await session.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            throw APIError.signedOut
+        }
+        let token = try JSONDecoder().decode(TokenAnswer.self, from: body)
+        return Tokens(access: token.accessToken, refresh: token.refreshToken ?? refreshToken)
+    }
+
+    /// The body and status of a GET of `path` with `token`.
+    private func send(path: String, token: String) async throws -> (Data, Int) {
+        // `var` because the token is set after it is made.
+        var request = URLRequest(url: Self.baseURL.appendingPathComponent(path))
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (body, response) = try await session.data(for: request)
+        return (body, (response as? HTTPURLResponse)?.statusCode ?? 0)
+    }
+}
+
+/// The token endpoint's answer, as the client reads it.
+///
+/// Conformances:
+/// - `Decodable`, so the client reads it from JSON.
+private struct TokenAnswer: Decodable {
+    /// The standard's field names.
+    enum CodingKeys: String, CodingKey {
+        case accessToken = "access_token"
+        case refreshToken = "refresh_token"
+    }
+
+    /// The new access token.
+    let accessToken: String
+    /// A new refresh token, when the server rotates it.
+    let refreshToken: String?
+}

@@ -1,0 +1,152 @@
+//
+//  ConcurrencyTests.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import Foundation
+import Testing
+import Understudy
+
+@testable import UnderstudyHTTP
+
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+/// Servers run side by side with no global state, and a test controls when an answer comes:
+/// held, delayed on a test clock, or cancelled.
+@Suite("Servers in parallel, held and delayed answers")
+struct ConcurrencyTests {
+    // How many servers answer at once in the parallel test.
+    private static let parallelServers = 200
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("Servers in parallel each get only their own requests")
+    func twoServersInParallelDoNotSeeEachOther() async throws {
+        let answered = try await withThrowingTaskGroup(of: Bool.self) { group in
+            for serverNumber in 0..<Self.parallelServers {
+                group.addTask {
+                    let server = StubServer()
+                    let route = server.route(.get, "/whoami")
+                    route.willReturn(.data(Data("\(serverNumber)".utf8)))
+                    let reply = try await fetch("https://api.example.com/whoami", through: server.session())
+                    return String(bytes: reply.body, encoding: .utf8) == "\(serverNumber)" && route.callCount == 1
+                }
+            }
+            return try await group.reduce(into: [Bool]()) { results, result in results.append(result) }
+        }
+
+        #expect(answered.count == Self.parallelServers)
+        #expect(answered.allSatisfy { isOwnAnswer in isOwnAnswer })
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("Servers made and dropped one after another each answer only their own requests")
+    func slotsAreReusedAfterAServerGoesAway() async throws {
+        // `var` because each server adds whether it answered its own request.
+        var ownAnswers: [Bool] = []
+        for serverNumber in 0..<300 {
+            let server = StubServer()
+            server.route(.get, "/whoami").willReturn(.data(Data("\(serverNumber)".utf8)))
+            let reply = try await fetch("https://api.example.com/whoami", through: server.session())
+            ownAnswers.append(String(bytes: reply.body, encoding: .utf8) == "\(serverNumber)")
+        }
+
+        #expect(ownAnswers.count == 300)
+        #expect(ownAnswers.allSatisfy { isOwnAnswer in isOwnAnswer })
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A request for a server that is gone fails as a host that can't be reached")
+    func requestForAGoneServerFails() async {
+        let request = RecordedRequest(method: .get, url: testURL("https://api.example.com/me"))
+
+        let outcome = await ServerRegistry.shared.answer(request, inSlot: -1)
+
+        #expect(throws: URLError(.cannotConnectToHost)) {
+            try outcome.get()
+        }
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A held request waits until the test resumes it, and other routes still answer")
+    func heldRequestWaitsUntilResumed() async throws {
+        let server = StubServer()
+        let session = server.session()
+        let profileRoute = server.route(.get, "/me")
+        let held = profileRoute.holdNextCall()
+        server.route(.get, "/status").willReturn(.status(204))
+        let finished = Spy<Int, Void>()
+
+        let profile = Task {
+            let reply = try await fetch("https://api.example.com/me", through: session)
+            finished(reply.status)
+        }
+        let heldRequest = await held.arrived()
+        let status = try await fetch("https://api.example.com/status", through: session).status
+        let finishedWhileHeld = finished.wasCalled
+        held.resume(returning: .status(200))
+        try await profile.value
+
+        #expect(heldRequest?.url.path == "/me")
+        #expect(status == 204)
+        #expect(!finishedWhileHeld)
+        let finishedStatuses = [200]
+        #expect(finished.calls == finishedStatuses)
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("Cancelling the session's task cancels a held answer")
+    func cancellingTheTaskCancelsTheStub() async throws {
+        let server = StubServer()
+        let profileRoute = server.route(.get, "/me")
+        let held = profileRoute.holdNextCall()
+        let session = server.session()
+
+        let profile = Task {
+            await fetchError("https://api.example.com/me", through: session)
+        }
+        _ = await held.arrived()
+        profile.cancel()
+        let error = await profile.value
+        held.resume(returning: .status(200))
+
+        #expect(error?.code == .cancelled)
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A delayed answer comes only once the test clock reaches it, and cancelling stops it")
+    func delayRunsOnTheTestClock() async throws {
+        let clock = TestClock()
+        let server = StubServer(clock: clock)
+        let route = server.route(.get, "/slow")
+        route.willReturn(.status(204).delayed(by: .seconds(30)))
+        let session = server.session()
+        let finished = Spy<Int, Void>()
+
+        let slow = Task {
+            finished(try await fetch("https://api.example.com/slow", through: session).status)
+        }
+        _ = await route.nextCall(within: 5)
+        await clock.advance(by: .seconds(29))
+        let finishedEarly = finished.wasCalled
+        await clock.advance(by: .seconds(1))
+        try await slow.value
+
+        let cancelled = Task {
+            await fetchError("https://api.example.com/slow", through: session)
+        }
+        _ = await route.nextCall(within: 5)
+        await clock.advance()
+        cancelled.cancel()
+
+        #expect(!finishedEarly)
+        let finishedStatuses = [204]
+        #expect(finished.calls == finishedStatuses)
+        #expect(await cancelled.value?.code == .cancelled)
+        #expect(StubResponse.status(204).delayed(by: .seconds(30)).delay == .seconds(30))
+    }
+}

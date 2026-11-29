@@ -1,0 +1,139 @@
+//
+//  RefreshTokenTests.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import Foundation
+import Testing
+import Understudy
+import UnderstudyHTTP
+
+// `.verifiesMocks` needs Swift 6.1, as the trait does.
+#if compiler(>=6.1)
+
+/// A whole network layer under test: requests that race one refresh, a failed refresh, a retry
+/// limit and a server error, each checked through the routes and a spy of the app's token store.
+@Suite("Testing a refresh-token flow end to end")
+struct RefreshTokenTests {
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("Three requests that get a 401 share one refresh, then retry with the new token", .verifiesMocks)
+    func refreshTokenRace() async throws {
+        let server = StubServer()
+        let tokenStore = TokenStoreSpy()
+        let apiClient = APIClient(session: server.session(), tokenStore: tokenStore)
+
+        let profileRoute = server.route(.get, "/me")
+        profileRoute.willReturn(.unauthorized(.invalidToken), when: { request in request.bearerToken == "old" })
+        profileRoute.willReturn(.json(User(name: "Ana")), when: { request in request.bearerToken == "new" })
+        let tokenRoute = server.route(.post, "/oauth/token")
+        let heldRefresh = tokenRoute.holdNextCall()
+
+        async let firstProfile = apiClient.currentUser()
+        async let secondProfile = apiClient.currentUser()
+        async let thirdProfile = apiClient.currentUser()
+
+        let refreshRequest = await heldRefresh.arrived()
+        for _ in 1...3 {
+            _ = await profileRoute.nextCall(within: 5)
+        }
+        heldRefresh.resume(returning: .oauthToken(access: "new", refresh: "second", expiresIn: 3_600))
+        let users = try await [firstProfile, secondProfile, thirdProfile]
+
+        #expect(refreshRequest?.oauthTokenRequest?.grant == .refreshToken("first"))
+        #expect(users == Array(repeating: User(name: "Ana"), count: 3))
+        tokenRoute.expect(times: 1)
+        profileRoute.expect(times: 3, where: { request in request.bearerToken == "old" })
+        profileRoute.expect(times: 3, where: { request in request.bearerToken == "new" })
+        tokenStore.saveSpy.expect(Tokens(access: "new", refresh: "second"))
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A refresh the server refuses fails every request that waited on it, and clears the tokens")
+    func failedRefreshFailsEveryWaitingRequest() async throws {
+        let server = StubServer()
+        let tokenStore = TokenStoreSpy()
+        let apiClient = APIClient(session: server.session(), tokenStore: tokenStore)
+        let profileRoute = server.route(.get, "/me")
+        profileRoute.willReturn(.unauthorized(.invalidToken))
+        let tokenRoute = server.route(.post, "/oauth/token")
+        let heldRefresh = tokenRoute.holdNextCall()
+
+        async let firstProfile = outcome { try await apiClient.currentUser() }
+        async let secondProfile = outcome { try await apiClient.currentUser() }
+
+        _ = await heldRefresh.arrived()
+        for _ in 1...2 {
+            _ = await profileRoute.nextCall(within: 5)
+        }
+        heldRefresh.resume(returning: .oauthError(.invalidGrant))
+        let failures = await [firstProfile, secondProfile]
+
+        let signedOut: [APIError?] = [.signedOut, .signedOut]
+        #expect(failures == signedOut)
+        #expect(tokenRoute.callCount == 1)
+        #expect(tokenStore.clearSpy.callCount == 1)
+        #expect(!tokenStore.saveSpy.wasCalled)
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A retry that gets a 401 again stops, after two requests")
+    func retryThatGets401AgainStops() async throws {
+        let server = StubServer()
+        let apiClient = APIClient(session: server.session(), tokenStore: TokenStoreSpy())
+        let profileRoute = server.route(.get, "/me")
+        profileRoute.willReturn(.status(401))
+        server.route(.post, "/oauth/token").willReturn(.oauthToken(access: "new"))
+
+        let failure = await outcome { try await apiClient.currentUser() }
+
+        #expect(failure == .signedOut)
+        profileRoute.expect(times: 2)
+        #expect(profileRoute.verify().isEmpty)
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A server error reaches the client as its own error")
+    func mapsAServerErrorToAppError() async {
+        let server = StubServer()
+        server.route(.get, "/me").willReturn(.status(503))
+        let apiClient = APIClient(session: server.session(), tokenStore: TokenStoreSpy())
+
+        await #expect(throws: APIError.serviceUnavailable) {
+            try await apiClient.currentUser()
+        }
+        server.route(.get, "/me").willReturn(.status(418))
+        await #expect(throws: APIError.unexpectedStatus(418)) {
+            try await apiClient.currentUser()
+        }
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A route's expectation is checked by .verifiesMocks", .verifiesMocks)
+    func verifiesMocksChecksRoutes() async throws {
+        let server = StubServer()
+        let profileRoute = server.route(.get, "/me")
+        profileRoute.willReturn(.status(200))
+
+        _ = try await fetch(
+            "https://api.example.com/me",
+            through: server.session(),
+            headers: ["Authorization": "Bearer token"]
+        )
+
+        profileRoute.expect(times: 1, where: { request in request.bearerToken == "token" })
+    }
+
+    /// The `APIError` `body` fails with, or `nil` when it succeeds.
+    private func outcome(_ body: () async throws -> User) async -> APIError? {
+        do {
+            _ = try await body()
+            return nil
+        } catch {
+            return error as? APIError
+        }
+    }
+}
+#endif

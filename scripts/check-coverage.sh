@@ -9,11 +9,11 @@
 
 # Runs the tests with code coverage and fails on any line of the package's sources that no test ran.
 # The spies are measured in the runtime's tests, and each set of macros in its own macro tests,
-# which run them in process. `UnderstudySamples` holds only macro declarations, so it has no lines
-# to measure. `Plugin.swift` is left out: it is the compiler plugin's entry point, which only the
-# compiler starts. Extra arguments go to `swift test`. With COVERAGE_LCOV set to a path, it also
-# writes the measured lines there as one LCOV file, each set of sources from its own tests, for a
-# coverage report such as Codecov's.
+# which run them in process, and the network stubs in their own tests. `UnderstudySamples` holds
+# only macro declarations, so it has no lines to measure. `Plugin.swift` is left out: it is the
+# compiler plugin's entry point, which only the compiler starts. Extra arguments go to `swift test`.
+# With COVERAGE_LCOV set to a path, it also writes the measured lines there as one LCOV file, each
+# set of sources from its own tests, for a coverage report such as Codecov's.
 #
 # Usage: [COVERAGE_LCOV=path] scripts/check-coverage.sh [swift test arguments]
 
@@ -82,7 +82,7 @@ bundle_for() {
 }
 
 for pair in "UnderstudyTests Sources/Understudy/" "UnderstudyMacrosTests Sources/UnderstudyMacros/" \
-    "UnderstudySamplesMacrosTests Sources/UnderstudySamplesMacros/"; do
+    "UnderstudySamplesMacrosTests Sources/UnderstudySamplesMacros/" "UnderstudyHTTPTests Sources/UnderstudyHTTP/"; do
     read -r name sources <<<"$pair"
     bundle=$(bundle_for "$name")
     missed=$(uncovered "$bundle" "$PWD/$sources")
