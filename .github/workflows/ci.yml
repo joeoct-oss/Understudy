@@ -1,10 +1,12 @@
-# Builds and tests the package on Linux. The release workflow calls it on every push to main and
-# publishes only when it passes there, so it is the last check before a version goes out.
+# Builds and tests the package on Linux.
 # - The checks workflow (checks.yml) calls it on pull requests to main and their merge groups in
 #   main's merge queue once its fast checks and SonarQube Cloud's quality gate passed; drafts are
-#   skipped until they are ready for review. A
-#   pull request that needs none of these checks (skip-tests input, decided by scripts/ci-legs.py,
-#   the one home of the skip rules) skips every job, and the gate reports a pass.
+#   skipped until they are ready for review. A pull request or merge group that needs none of
+#   these checks, or whose checks already passed on the same files (skip-tests input, decided by
+#   scripts/ci-legs.py, the one home of the skip rules), skips them, and the gate reports a pass.
+# - The release workflow (release.yml) calls it on a push to main only when the merge queue didn't
+#   already pass it on that commit, before it publishes: the queue merges the exact commit it
+#   tested, so main isn't tested again (Yousef, 2026-11-29).
 # - "Linux build and tests" is this workflow's one required check: it passes only when every job
 #   below passed.
 # - Swift 6.4: warnings as errors and every line of Sources/ covered (scripts/check-coverage.sh),
@@ -16,9 +18,10 @@
 #   coverage job, since it builds a tool of its own and was the longest step after the tests on
 #   the path every later check waits for (Yousef, 2026-11-27).
 # - Swift 6.1, 6.2 and 6.3: every test, warnings as errors, with the committed Package.resolved.
-#   Only when the release workflow calls this one on a push to main, and on a manual run, never on
-#   a pull request or a merge group: those test the lowest and the newest version, which almost
-#   always covers the ones in between, and main checks the rest before anything is published.
+#   In the merge queue (older-swift input), from the release workflow and on a manual run, never
+#   on a pull request: it tests the lowest and the newest version, which almost always covers the
+#   ones in between, and the queue tests the rest before the merge (Yousef, 2026-11-29). They run
+#   in the queue even when the other jobs reuse a pass, since no pull request ran them.
 # - Lowest versions: Swift 6.0, the tools version in Package.swift, with the lowest swift-syntax
 #   Package.swift allows (read from Package.swift, its one home).
 # - Swift 5 language mode: the package's tests built as a Swift 5 mode project builds them
@@ -47,6 +50,10 @@ on:
         description: Nothing these checks read changed since they passed, so every job is skipped
         type: boolean
         default: false
+      older-swift:
+        description: Run the tests on Swift 6.1, 6.2 and 6.3, even when skip-tests is set
+        type: boolean
+        default: true
   workflow_dispatch:
 
 permissions: {}
@@ -155,8 +162,8 @@ jobs:
   swift:
     name: Tests on Swift ${{ matrix.swift }}
     if: >-
-      ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group'
-      && !inputs.skip-tests }}
+      ${{ github.event_name == 'workflow_dispatch'
+      || (github.event_name != 'pull_request' && inputs.older-swift) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -302,25 +309,29 @@ jobs:
     timeout-minutes: 2
     permissions: {}
     steps:
-      # A pull request and a merge group skip the middle Swift versions on purpose, so their job
-      # isn't counted there.
-      # A change these checks don't read skips every job on purpose, so it passes.
+      # A change these checks don't read, or one whose checks passed on the same files, skips
+      # them on purpose, and a pull request or a merge group that doesn't ask for them skips the
+      # middle Swift versions, so a skipped job isn't counted there.
       - name: Check that every job passed
         env:
-          EVENT: ${{ github.event_name }}
           SKIP_TESTS: ${{ inputs.skip-tests }}
-          RESULTS: ${{ join(needs.*.result, ' ') }}
-          PR_RESULTS: >-
+          OLDER_SWIFT: >-
+            ${{ github.event_name == 'workflow_dispatch'
+            || (github.event_name != 'pull_request' && inputs.older-swift) }}
+          OLDER_RESULT: ${{ needs.swift.result }}
+          TEST_RESULTS: >-
             ${{ needs.coverage.result }} ${{ needs.budget.result }} ${{ needs.tsan.result }}
             ${{ needs.lowest.result }}
             ${{ needs.swift5.result }} ${{ needs.api.result }} ${{ needs.docs.result }}
         run: |
+          RESULTS=""
           if [[ "$SKIP_TESTS" == "true" ]]; then
             echo "No file these checks read changed since they last passed, so they were skipped."
-            exit 0
+          else
+            RESULTS="$TEST_RESULTS"
           fi
-          if [[ "$EVENT" == "pull_request" || "$EVENT" == "merge_group" ]]; then
-            RESULTS="$PR_RESULTS"
+          if [[ "$OLDER_SWIFT" == "true" ]]; then
+            RESULTS="$RESULTS $OLDER_RESULT"
           fi
           echo "Job results: $RESULTS"
           for result in $RESULTS; do
