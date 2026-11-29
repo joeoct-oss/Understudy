@@ -355,14 +355,17 @@ reviews:
         action pinned to a tag or branch; a checkout without persist-credentials: false; a
         self-hosted runner; a secret passed to a step that doesn't need it. Flag a change that
         drops the Swift 6.0 (lowest versions) or Swift 6.4 job from pull requests, drops Swift
-        6.1 to 6.3 from the run on main and before a release, drops a job from the Apple
-        platform checks or stops a release waiting for them, renames a job that is a required
-        check (SonarQube Cloud quality gate, Linux checks / Linux build and tests, Branch name,
-        Release / Release check, Fast checks, Apple platform checks / Apple builds and tests,
-        Pull request rules, Reviewer approvals), or breaks the stage order in
-        checks.yml: Fast checks, then the SonarQube Cloud quality gate, then the Linux checks,
-        then the Apple checks, benchmarks and mutation testing, so a later stage never starts
-        before an earlier one passed. Flag a new pinned commit of
+        6.1 to 6.3 from the merge queue or from the Linux checks a release runs itself, drops a
+        job from the Apple platform checks or lets a release publish without them passing on
+        its commit (in the merge queue, or in the release workflow's own run), renames a job
+        that is a required check (SonarQube Cloud quality gate, Linux checks / Linux build and
+        tests, Branch name, Release / Release check, Fast checks, Apple platform checks / Apple
+        builds and tests, Pull request rules, Reviewer approvals, CodeQL gate), or breaks the
+        stage order in checks.yml: Fast checks, then the SonarQube Cloud quality gate, then the
+        Linux checks, then benchmarks and mutation testing, so a later stage never starts
+        before an earlier one passed. The Apple checks start after the fast checks, beside the
+        Linux checks, since they run only in the merge queue, after the pull request proved
+        Linux (Yousef, 2026-11-29). Flag a new pinned commit of
         codecov/codecov-action: the org's Actions policy allows exactly one commit, so the PR
         must say the allow list was updated too. Don't repeat actionlint's syntax and
         expression-type findings: CI runs it.

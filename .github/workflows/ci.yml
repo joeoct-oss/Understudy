@@ -47,7 +47,9 @@ on:
   workflow_call:
     inputs:
       skip-tests:
-        description: Nothing these checks read changed since they passed, so every job is skipped
+        description: >-
+          Nothing these checks read changed since they passed, so every job is skipped but the
+          Swift 6.1 to 6.3 tests, which older-swift decides
         type: boolean
         default: false
       older-swift:

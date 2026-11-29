@@ -81,11 +81,13 @@ jobs:
     permissions:
       security-events: read
     steps:
+      # bash with pipefail, so a failed lookup anywhere fails the step.
       - name: Check that no scan added an alert of high severity or higher, or an error
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           SCANS: ${{ needs.analyze.result }}
+        shell: bash
         run: |
           if [[ "$SCANS" != "success" ]]; then
             echo "::error::A CodeQL scan didn't pass: $SCANS."
@@ -98,12 +100,15 @@ jobs:
             gh api --paginate --jq "$blocking" \
               "repos/$GH_REPO/code-scanning/alerts?ref=$1&state=open&tool_name=CodeQL&per_page=100"
           }
-          on_main=$(list refs/heads/main | cut -d " " -f 1)
-          new_alerts=$(list "$GITHUB_REF" | while read -r number rule link; do
-            if ! grep --quiet --line-regexp "$number" <<< "$on_main"; then
-              echo "$rule $link"
+          # Each list on its own, so a failed lookup fails the step instead of reading as none.
+          on_main=$(list refs/heads/main)
+          on_ref=$(list "$GITHUB_REF")
+          new_alerts=""
+          while read -r number rule link; do
+            if [[ -n "$number" ]] && ! grep --quiet "^$number " <<< "$on_main"; then
+              new_alerts+="$rule $link"$'\n'
             fi
-          done)
+          done <<< "$on_ref"
           if [[ -n "$new_alerts" ]]; then
             echo "::error::New CodeQL alerts of high severity or higher, or errors:"
             echo "$new_alerts"
