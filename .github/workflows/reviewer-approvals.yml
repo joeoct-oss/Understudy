@@ -25,7 +25,9 @@
 # - Closing a pull request cancels its run still going, and the run for the close does nothing.
 # - Drafts run too: "so far" fails until both bots have reviewed, which they do once it is ready.
 # Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkouts
-# keep no token and hold only the script, and the job may only read the pull request.
+# keep no token and hold only the script, and the decision jobs may only read the pull request.
+# Only "Leave the merge queue" may write (contents and pull requests), which taking a pull request
+# out of the queue needs; it checks out and runs nothing from the pull request.
 name: Reviewer approvals
 
 on:
