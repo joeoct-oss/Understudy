@@ -5,11 +5,13 @@
 # so the text and the commands travel in a commit.
 # scripts/publish-github-text.py is the one home for the file format, the gh allowlist and the
 # rules; this file only starts it.
-# - Runs on a push to a claude/ branch whose commits change .github/text-to-publish/. The pushed
-#   commit must be Verified, authored and committed by JoeOCT91, and change only that folder.
-#   The work under it is moved onto the pull request's head branch, then the pushed branch is
-#   moved back to the work, so the text files never land. A forced push, such as that move
-#   back, doesn't run it.
+# - Runs on every push to a publish branch, publish/<issue number>-<plain words>. A pushed
+#   commit that changes .github/text-to-publish/ is a text commit: it must be Verified, authored
+#   and committed by JoeOCT91, and change only that folder. The work under it is moved onto the
+#   pull request's head branch. At the end of every run, passed or failed, the publish branch is
+#   deleted when another branch holds that work, else moved back to it, so the text files never
+#   land and no work is lost. No claude/ branch is used (Yousef, 2026-11-29). A forced push or a
+#   branch delete doesn't run it.
 # - Or a manual run on main (workflow dispatch), with one message in "request": an issue, a
 #   comment or gh commands, never a pull request.
 # - Only JoeOCT91 can start it: the job's condition and the script both check, so a fork, a
@@ -24,7 +26,7 @@
 #   made on 2026-11-29 and expiring on 2027-11-30. Administration could also change repo settings,
 #   so only the allowlisted ruleset calls may reach it.
 # - The secret lives in the "github-text-publisher" environment (Settings > Environments), which
-#   only main and claude/** branches may use, so a workflow added on any other branch never gets
+#   only main and publish/** branches may use, so a workflow added on any other branch never gets
 #   it. The job uses the environment with deployment: false, so no deployment is recorded.
 # The same file is in every repo.
 # Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkout
@@ -33,8 +35,9 @@ name: Publish GitHub text
 
 on:
   push:
-    branches: ["claude/**"]
-    paths: [".github/text-to-publish/**"]
+    # Every push to a publish branch, not only those changing the text folder, so a branch pushed
+    # to during a run gets a run of its own that clears it.
+    branches: ["publish/**"]
   workflow_dispatch:
     inputs:
       request:
@@ -44,10 +47,6 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: publish-github-text-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   post:
     name: Publish GitHub text
@@ -56,6 +55,18 @@ jobs:
         (github.event_name == 'push' && github.actor == 'JoeOCT91'
           && github.event.deleted == false && github.event.forced == false)
         || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    # One group per branch, so runs on a branch take turns. It is set on the job, not the workflow,
+    # so a run whose job is skipped (a forced push, a branch delete, another account) never joins
+    # the group and can't replace an eligible pending run. GitHub keeps one pending job per group
+    # and may start them in any order, so a pending job can still be replaced by an older eligible
+    # one. That's safe because every run works on the branch as it is when it starts, not on its
+    # own pushed commit: whichever run is last publishes the newest push and clears the branch, an
+    # older text never overwrites a newer one, and a run that finds the branch already cleared does
+    # nothing. A tip another push made is taken only when that was a plain push by JoeOCT91. Manual
+    # runs on main share one group too: start the next only after the last has begun.
+    concurrency:
+      group: publish-github-text-${{ github.ref }}
+      cancel-in-progress: false
     environment:
       name: github-text-publisher
       deployment: false
