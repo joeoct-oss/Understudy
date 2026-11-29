@@ -2,28 +2,29 @@
 # are free for a public repo. The Linux checks (ci.yml) can't see Apple's availability rules or an
 # error only Xcode's compiler makes, and the code the macros write compiles in users' Apple test
 # targets, so these jobs check it there.
-# - The checks workflow (checks.yml) calls it on pull requests to main once the Linux checks
-#   passed, so no macOS time goes to a change that already fails on Linux; drafts are skipped until
-#   they are ready for review. A pull request that needs none of these checks (skip-tests input,
-#   decided by scripts/ci-legs.py, the one home of the skip rules) skips every job and test but
-#   the CodeQL scan in the oldest Xcode job, and the gate reports a pass. The release workflow
-#   (release.yml) calls it on every push to main, after the Linux checks, and publishes only when
-#   it passes there.
+# - The checks workflow (checks.yml) calls it on pull requests to main and their merge groups in
+#   main's merge queue once the Linux checks passed, so no macOS time goes to a change that
+#   already fails on Linux; drafts are skipped until they are ready for review. Every job runs in
+#   the merge queue. A pull request, and a merge group that needs none of these checks (decided by
+#   scripts/ci-legs.py, the one home of the skip rules), passes the skip-tests input: every job
+#   and test is skipped but the CodeQL scan in the oldest Xcode job, and the gate reports a pass.
+#   The release workflow (release.yml) calls it on every push to main, after the Linux checks, and
+#   publishes only when it passes there.
 # - "Apple builds and tests" is its one gate: it passes only when every job below passed.
 # - Newest Xcode: every test on macOS, warnings as errors, with the committed Package.resolved.
 # - iOS simulator: the package's tests (ApplePlatforms/Package.swift) run on an iOS simulator from
 #   the runner with the newest Xcode, so the behaviour is proved on iOS and not only the build. Its
 #   own job beside the macOS one, since the two builds in one job, one after the other, were the
-#   longest job of the run (Yousef, 2026-11-27). On a pull request it runs through Tuist
+#   longest job of the run (Yousef, 2026-11-27). In the merge queue it runs through Tuist
 #   (tuist.dev/joeoct91/understudy, set up in ApplePlatforms/Tuist.swift): Tuist generates an
 #   Xcode project from ApplePlatforms/Package.swift and `tuist test` runs it. Selective testing
 #   skips a test target whose inputs already passed, and the module cache gives swift-syntax and
 #   the macros prebuilt, from the binaries the Build cache workflow (cache.yml) makes on main. A
 #   full run, every target from its sources, when the change touches a file the hashes can't see:
 #   this workflow, the checks workflow, ApplePlatforms/Tuist.swift or scripts/install-tuist.sh.
-#   Tuist signs in with GitHub's OIDC token, so no secret; a pull request from a fork gets no
-#   token and runs the plain build. On main, the plain xcodebuild from source, so nothing a cache
-#   holds reaches a run that gates a release. Tuist's caches don't exist for `swift test`, so the
+#   Tuist signs in with GitHub's OIDC token, so no secret; a run with no token runs the plain
+#   build. On main, the plain xcodebuild from source, so nothing a cache holds reaches a run that
+#   gates a release. Tuist's caches don't exist for `swift test`, so the
 #   other jobs stay plain.
 # - Oldest Xcode: Xcode 16.0, the first with Swift 6.0, the tools version in Package.swift, and
 #   the lowest swift-syntax Package.swift allows, as the Linux lowest versions job does.
@@ -36,7 +37,8 @@
 #   SwiftPM's prebuilt swift-syntax nor building it before CodeQL starts avoided (PR #97). The main
 #   ruleset's code scanning rule reads the result, so a pull request with a new Swift security alert
 #   of high severity or higher, or a CodeQL error, can't merge. That rule waits for a Swift result
-#   on every pull request, so the scan runs when the tests are skipped too.
+#   on every pull request, so the scan runs when the tests are skipped too, and on every merge
+#   group.
 #   codeql.yml scans the workflows and the Python scripts.
 # - Lowest platform versions: the package's tests (ApplePlatforms/Package.swift) built for iOS 13,
 #   tvOS 13, watchOS 6 and visionOS 1 with Xcode 16.4, so an API newer than a platform's floor
@@ -155,15 +157,17 @@ jobs:
         with:
           persist-credentials: false
 
-      # Tuist on a pull request that can get an OIDC token, and a full Tuist run when the change
-      # touches a file the hashes can't see. Fetching the base needs no token: the repo is public.
+      # Tuist on a pull request or merge group that can get an OIDC token, and a full Tuist run
+      # when the change touches a file the hashes can't see. Fetching the base needs no token: the
+      # repo is public.
       - name: Choose how to build
         id: mode
         env:
           EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
-          if [[ "$EVENT" != "pull_request" || -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]]; then
+          if [[ ( "$EVENT" != "pull_request" && "$EVENT" != "merge_group" ) \
+            || -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]]; then
             echo "Plain xcodebuild from source."
             echo "tuist=false" >> "$GITHUB_OUTPUT"
             exit 0

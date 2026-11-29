@@ -7,7 +7,8 @@
 # - Actions and Python need no build, so they run on Linux with build-mode none, on every pull
 #   request to main (drafts too, so the gate has results by the time one is ready), on pushes to
 #   main, and on Mondays at 6:00 AM Cairo time for queries added since the last push (cron
-#   reads UTC, so 04:00 UTC; 7:00 AM in Cairo during Egypt's summer time).
+#   reads UTC, so 04:00 UTC; 7:00 AM in Cairo during Egypt's summer time). It also scans each
+#   merge group in main's merge queue, so the code scanning rule has a result on that commit.
 # - The Swift in Sources/ is scanned in the oldest Xcode job of the Apple platform checks, since
 #   CodeQL reads Swift only on macOS and that job already has a macOS runner (Yousef, 2026-11-27).
 #   apple.yml says when it runs.
@@ -21,6 +22,8 @@ on:
     types: [opened, synchronize, reopened, closed]
   push:
     branches: [main]
+  merge_group:
+    types: [checks_requested]
   schedule:
     - cron: "0 4 * * 1"
   workflow_dispatch:
