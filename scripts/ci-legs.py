@@ -28,7 +28,11 @@ A leg is skipped in two cases:
   the result is the leg's check run on that commit, made by GitHub Actions and read with the
   run's GITHUB_TOKEN.
 A file that no rule names reads as every leg's, so a new kind of file runs everything until it is
-given a rule. A push to main, or any failure to read the diff, runs every leg.
+given a rule. A push to main, or any failure to read the diff, runs every leg. A merge group in
+main's merge queue is read as a pull request is, its base the main commit it was built on; its
+earlier commits are the queue entries ahead of it, whose passes count as a pull request's own do.
+On a pull request the checks workflow runs only the Apple leg's Swift scan whatever this script
+decides, and the full Apple leg runs in the merge queue.
 
 A skipped Linux or Apple leg still reports its required gate, as a pass (ci.yml, apple.yml), and
 the Apple leg still runs the CodeQL Swift scan, which the code scanning rule waits for on every
