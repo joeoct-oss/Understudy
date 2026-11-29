@@ -80,12 +80,12 @@ struct PlatformTests {
     }
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
-    @Test("A request reaches its route with its URL as sent: port, path and query order")
+    @Test("A request reaches its route with its URL as sent: host case, default port, path and query order")
     func requestReachesItsRouteAsSent() async throws {
         let server = StubServer()
         let route = server.route(.get, "/v2/me")
         route.willReturn(.status(204))
-        let address = "https://api.example.com:8443/v2/me?b=2&a=1"
+        let address = "https://API.example.com:443/v2/me?b=2&a=1"
 
         _ = try await fetch(address, through: server.session())
 
