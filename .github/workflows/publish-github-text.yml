@@ -20,9 +20,10 @@
 #   request.
 # - UNDERSTUDY_TEXT_PUBLISHER_TOKEN holds "Understudy GitHub text publisher", a fine-grained
 #   personal access token of Yousef's: owner joeoct-oss, the Understudy repos only, Contents,
-#   Issues, Pull requests and Workflows set to read and write, expiring on 2027-11-28. It lives
-#   in Settings > Secrets and variables > Actions. A gh command needing more (re-running a run
-#   needs Actions, a ruleset needs Administration) fails with GitHub's refusal.
+#   Issues, Pull requests and Workflows set to read and write, expiring on 2027-11-28; Actions
+#   (re-runs, manual workflow runs) and Administration (rulesets) added, read and write, on
+#   2026-11-29. It lives in Settings > Secrets and variables > Actions. Administration could also
+#   change repo settings, so only the allowlisted ruleset calls may reach it.
 # The same file is in every repo.
 # Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkout
 # keeps no token, and the job's own token can only read; the secret does the writing.
