@@ -77,7 +77,7 @@ LEG_RULES = [
     # Read by no leg: root Markdown, review tool config, and workflows and scripts no leg calls on
     # a pull request (the fast checks and SonarQube run on every pull request anyway).
     (r"[^/]+\.md|LICENSE|\.gitignore|\.coderabbit\.yaml|\.spi\.yml|codecov\.yml", set()),
-    (r"sonar-project\.properties|\.gitar/.*", set()),
+    (r"sonar-project\.properties|\.gitar/.*|\.coderabbit/.*", set()),
     # The lint config and scripts: lint runs in the fast checks on every pull request.
     (r"\.swift-format|\.swiftlint\.yml|\.swiftlint-baseline\.json|ruff\.toml|\.rumdl\.toml", set()),
     (r"scripts/(lint|lint-tools|format)\.sh", set()),
@@ -434,6 +434,7 @@ def merge_change_counts():
 CLASSIFY_CASES = [
     (["CHANGELOG.md", ".gitignore"], set()),
     (["README.md", "LICENSE", ".gitar/review/rules.md", ".coderabbit.yaml"], set()),
+    ([".coderabbit/instructions/swift-style.md", ".coderabbit/pre-merge-checks/pr-title.md"], set()),
     ([".swiftlint.yml", ".swift-format", "scripts/lint.sh"], set()),
     (["ruff.toml", ".rumdl.toml", ".github/zizmor.yml"], set()),
     (["docs/guide.md"], ALL),
