@@ -86,11 +86,6 @@ final class Ledger<Input, Output> {
         standingAnswer = answer
     }
 
-    /// "1 call" or "n calls".
-    private static func times(_ count: Int) -> String {
-        count == 1 ? "1 call" : "\(count) calls"
-    }
-
     /// Runs `body` while holding the lock.
     ///
     /// Not `NSLock.withLock`, which Apple platforms have only from iOS 17 and macOS 14.
@@ -267,6 +262,12 @@ final class Ledger<Input, Output> {
         MockRegistry.current.get()?.register(self)
     }
 
+    /// Expects `count` calls that `matches` accepts, set at `site`, named "a matching input" in a
+    /// report: the `where:` form of each spy's `expect`.
+    func expect(_ count: CallCount, where matches: @escaping (Input) -> Bool, site: ExpectationSite?) {
+        expect(Expectation(matches: matches, count: count, description: "a matching input", site: site))
+    }
+
     /// Makes the spy strict with no expectations, so any call is unexpected, and lists the spy
     /// with `.verifiesMocks` when the test runs with it.
     func expectNoCalls() {
@@ -308,12 +309,10 @@ final class Ledger<Input, Output> {
         }
         let missed = expected.enumerated().compactMap { index, expectation -> VerificationProblem? in
             let count = calls.filter(expectation.matches).count
-            guard count != expectation.times else {
+            guard !expectation.count.isMet(by: count) else {
                 return nil
             }
-            let message =
-                "expected \(Self.times(expectation.times)) with \(expectation.description), "
-                + "got \(Self.times(count))"
+            let message = expectation.count.problem(got: count, with: expectation.description)
             return VerificationProblem(id: .unmet(index, calls: count), message: message, site: expectation.site)
         }
         let unexpected = calls.enumerated().filter { _, input in
@@ -323,6 +322,17 @@ final class Ledger<Input, Output> {
             return VerificationProblem(id: .unexpected(index), message: message, site: nil)
         }
         return missed + unexpected
+    }
+}
+
+// Constraint: `Input: Equatable`, because the expectation matches a call by equality.
+extension Ledger where Input: Equatable {
+    /// Expects `count` calls with `input`, set at `site`, named by `input` in a report: the input
+    /// form of each spy's `expect`.
+    func expect(_ count: CallCount, of input: Input, site: ExpectationSite?) {
+        let description = String(describing: input)
+        let matches: (Input) -> Bool = { recorded in recorded == input }
+        expect(Expectation(matches: matches, count: count, description: description, site: site))
     }
 }
 

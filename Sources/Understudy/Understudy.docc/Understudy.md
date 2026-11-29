@@ -23,6 +23,7 @@ The test clock is here too: ``TestClock`` moves only when your test moves it. `@
 - <doc:CheckCallsAcrossDoubles>
 - <doc:GiveEachTestItsOwnStaticSpies>
 - <doc:CheckThatAMockWasUsed>
+- <doc:ExpectARangeOfCalls>
 - <doc:DoubleAProtocolThatDeclaresAnInitializer>
 
 ### Writing doubles
