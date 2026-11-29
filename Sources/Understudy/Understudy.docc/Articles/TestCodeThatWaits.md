@@ -71,8 +71,29 @@ func greetsAfterTheDelay() async throws {
 }
 ```
 
-The time limit turns a sleep the clock never wakes into a failure instead of a stalled run, and `async let` keeps the sleeping work inside the test, so the limit can cancel it.
+The time limit turns a sleep the clock never wakes into a failure instead of a stalled run, and `async let` keeps the sleeping work inside the test, so the limit can cancel it. Cancelling a test doesn't cancel an unstructured `Task`, so a test that waits on one still stalls: start the sleeping work as child work of the test.
 
-## Where the rules live
+### How the test clock moves
 
-- [Async calls](https://github.com/joeoct-oss/Understudy#async-calls) and [Test clock](https://github.com/joeoct-oss/Understudy#test-clock) in the README: what `advance` promises, and the clock's limits.
+- `now` starts at zero, and the clock never goes back: `advance(to:)` with an instant in the past moves nothing.
+- `advance(by:)` and `advance(to:)` wake each sleep the window reaches, in deadline order, with `now` set to each sleep's deadline as it wakes. A sleep that starts during the advance, inside the window, wakes in the same call. `advance()` lets ready work run without moving time, and `run()` moves on until nothing waits.
+- A sleep until a deadline already reached returns at once, and a cancelled sleep throws `CancellationError`, as the system clocks do.
+
+What `advance` promises:
+
+- A woken task reads `now` as the deadline it woke at, until it sleeps again or the next advance ends, so its next sleep counts from when it woke.
+- After each wake, `advance` lets other tasks run until the woken code sleeps on the clock again, even when it hops across actors and the main actor, and wakes that sleep in the same call. It waits up to 10 ms of real time for this. Before the first wake it lets work run for 10 ms too, and for up to 100 ms while nothing sleeps on the clock, so a task just started reaches its first sleep.
+- Woken code that takes longer, such as code waiting on real network or disk work, may still be running when `advance` returns, because Swift has no public way to know when every task has reached its next suspension. It never misses its deadlines, though: a sleep it starts later, inside the window the clock has passed, returns at once.
+- A sleep from a task the clock never woke, started after `advance` returns, counts from the clock's time then.
+
+The clock's limits:
+
+- **It needs macOS 13, iOS 16, tvOS 16 or watchOS 9**, where Swift's `Clock` arrived. The rest of the package keeps its older floor.
+- **It only helps code that takes a clock.** Code that calls `Task.sleep(for:)` directly still waits for real; change it to `clock.sleep(for:)` with the clock as a parameter.
+- **Another package's `TestClock`.** A widely used clocks package has a type with the same name. A test target that imports both writes `Understudy.TestClock`.
+
+## See Also
+
+- ``HeldCall``
+- ``TestClock``
+- <doc:WriteASpyByHand>

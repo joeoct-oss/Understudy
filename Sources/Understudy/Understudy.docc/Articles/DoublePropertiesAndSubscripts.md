@@ -1,0 +1,88 @@
+# Double properties and subscripts
+
+Record the gets and sets of a property or a subscript, and choose what a get answers.
+
+## Overview
+
+A property or a subscript in your protocol gets a spy too. Each get is recorded and answers what the test scripted, and each set is recorded. A property's set also changes what later gets answer, as a real property would; a subscript's gets and sets go to separate spies, so a set leaves the gets' answer as it was.
+
+### Properties
+
+Mark a `var` with ``SpiedProperty()`` and give it a type. Give it a first value too, or pass one when the double is made. Without either, it starts as `nil`, `""`, `0`, `false` or empty, as a function's answer does, and any other type has to be passed:
+
+```swift
+@GenerateSpies
+final class SpySession: Session {
+    // `var` because the code under test signs a different user in.
+    @SpiedProperty var user: String
+    // `var` because the code under test sets the token after signing in.
+    @SpiedProperty var token: String?
+    // `var` because the code under test changes the theme.
+    @SpiedProperty var theme: String = "light"   // starts as "light"; the init doesn't ask
+}
+```
+
+```swift
+let session = SpySession(user: "ana")
+session.token = "abc"
+
+let expectedTokens = ["abc"]
+#expect(session.tokenSpy.sets == expectedTokens)
+#expect(session.userSpy.getCount == 0)   // how many times `user` was read
+session.userSpy.willReturn("bo")
+```
+
+``SpiedProperty()`` works in a class, a `Sendable` class and an actor.
+
+### Properties in a double written by hand
+
+For a double written by hand, with no macro, use the ``Recorded`` property wrapper. `$user` is its spy:
+
+```swift
+// `var` because the code under test signs a different user in.
+@Recorded var user = "ana"
+```
+
+```swift
+session.user = "bo"
+
+let expectedUsers = ["bo"]
+#expect(session.$user.sets == expectedUsers)
+```
+
+``Recorded`` can't go in an actor, where reading `$user` would need `await`, or in a `Sendable` class, which can't hold the wrapper's `var` storage. The macro offers a fix-it to ``SpiedProperty()`` there.
+
+### Subscripts
+
+Swift needs a body for a subscript in a class, so mark its `get`, and its `set` if it has one, with ``Spied()`` and give each an empty body:
+
+```swift
+@GenerateSpies
+final class SpyList: ItemList {
+    subscript(index: Int) -> Item {
+        @Spied get { }
+        @Spied set { }
+    }
+}
+```
+
+```swift
+let list = SpyList(subscript: .apple)
+list.subscriptSpy.willReturn(.pear)
+list[2] = .plum
+
+let expectedGets = [0]   // the index of every get
+let expectedSets = [2]
+#expect(list[0] == .pear)
+#expect(list.subscriptSpy.calls == expectedGets)
+#expect(list.subscriptSetSpy.calls.map(\.index) == expectedSets)
+```
+
+Gets go to `subscriptSpy` and sets to `subscriptSetSpy`, which keeps the index and the `newValue`. A get-only subscript has only `subscriptSpy`. Several indices are kept as a labelled tuple, and overloads add the index names, such as `subscriptRowColumnSpy` for `subscript(row:column:)`.
+
+``Spied()`` on a `get` or `set` needs Swift 6.4 or later. With an older Swift, use a double next to your protocol, whose subscript requirements are written the same way on every Swift version. See <doc:GenerateADoubleNextToYourProtocol>.
+
+## See Also
+
+- <doc:ScriptASpyAndReadItsCalls>
+- ``PropertySpy``
