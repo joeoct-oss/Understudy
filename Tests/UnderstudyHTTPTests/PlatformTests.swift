@@ -91,17 +91,4 @@ struct PlatformTests {
 
         #expect(route.lastCall?.url.absoluteString == address)
     }
-
-    // Linux's loading system never asks for the canonical form, so this asks the protocol class
-    // a session of the server lists, as Apple's does.
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
-    @Test("The server's protocol class gives a request back unchanged as its canonical form")
-    func canonicalFormIsTheRequestUnchanged() {
-        let request = URLRequest(url: testURL("HTTPS://API.example.com:443/me/?b=2&a=1"))
-        let protocolClass = StubServer().configuration().protocolClasses?.first as? URLProtocol.Type
-
-        let served = protocolClass?.canonicalRequest(for: request)
-
-        #expect(served == request)
-    }
 }

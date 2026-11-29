@@ -37,7 +37,9 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
     }
 
     /// The request as it came, since the server matches it as the code under test sent it.
-    override static func canonicalRequest(for request: URLRequest) -> URLRequest {
+    /// Only Apple's loading system asks for it; "A request reaches its route with its URL as
+    /// sent" in `PlatformTests` checks it there.
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest {  // Covered on Apple platforms only
         request
     }
 
