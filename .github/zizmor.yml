@@ -4,17 +4,6 @@
 # An ignore beside the line is preferred, since it moves with the line; this file holds the ones
 # for files that are the same in every repo, which a comment for this repo's zizmor would change.
 rules:
-  # UNDERSTUDY_TEXT_PUBLISHER_TOKEN, Yousef's own token, is a repository secret, not an
-  # environment's. Every push to this repo comes from Yousef or his cloud work and every change
-  # merges only after review, and the workflows that read it run main's file (auto-merge.yml, on
-  # pull_request_target) or a commit he pushed and signed (publish-github-text.yml). An environment
-  # that only main and claude/ branches may use would also keep it from a workflow added on any
-  # other branch; moving it there needs Yousef to enter the token again.
-  secrets-outside-env:
-    ignore:
-      - auto-merge.yml
-      - publish-github-text.yml
-
   # A seconds-long check of the branch name: a run that a newer push makes stale costs nothing
   # and reports on its own commit only.
   concurrency-limits:
