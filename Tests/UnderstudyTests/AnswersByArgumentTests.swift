@@ -161,15 +161,47 @@ struct AnswersByArgumentTests {
         let throwingTask = Task {
             try await throwing.respond(to: 7)
         }
-        _ = await held.arrived()
-        _ = await heldThrowing.arrived()
+        let heldInput = await held.arrived()
+        let heldThrowingInput = await heldThrowing.arrived()
         held.resumeWithScriptedAnswer()
         heldThrowing.resumeWithScriptedAnswer()
 
+        #expect(heldInput == 7)
+        #expect(heldThrowingInput == 7)
         #expect(await task.value == "matched")
         await #expect(throws: LookupError.locked) {
             try await throwingTask.value
         }
+    }
+
+    @Test("A call that isn't async leaves the hold for the next async call, with answers by argument too")
+    func callThatIsNotAsyncLeavesTheHold() async throws {
+        let spy = Spy<Int, String>(returning: "standing")
+        let throwing = ThrowingSpy<Int, String>(returning: "standing")
+        spy.willReturn("matched", for: 7)
+        throwing.willReturn("matched", for: 7)
+        let held = spy.holdNextCall()
+        let heldThrowing = throwing.holdNextCall()
+
+        let answer = spy(7)
+        let throwingAnswer = try throwing(7)
+        let task = Task {
+            await spy.respond(to: 8)
+        }
+        let throwingTask = Task {
+            try await throwing.respond(to: 8)
+        }
+        let heldInput = await held.arrived()
+        let heldThrowingInput = await heldThrowing.arrived()
+        held.resumeWithScriptedAnswer()
+        heldThrowing.resumeWithScriptedAnswer()
+
+        #expect(answer == "matched")
+        #expect(throwingAnswer == "matched")
+        #expect(heldInput == 8)
+        #expect(heldThrowingInput == 8)
+        #expect(await task.value == "standing")
+        #expect(try await throwingTask.value == "standing")
     }
 
     @Test("A call answered by argument still reaches the spy's watchers")
