@@ -1,16 +1,17 @@
 # Moves an issue to In Progress on the Understudy roadmap board when a branch named for it is
 # created here (Yousef, 2026-11-30), so work with no pull request yet still shows as started.
-# Branches are named <type>/<issue number>-<description>, and the number is an issue in the
-# planning repo, where the board's rules live. That repo's "Move board Status" workflow does the
-# work; this one only starts it on its main branch for the new branch's name, and that run decides
-# whether the name points at an issue.
+# Branches are named <type>/<issue number>-<description>, and the board's rules and its token
+# live in the repo the ROADMAP_STATUS_REPOSITORY variable names, in its "Move board Status"
+# workflow. This one only starts that workflow on its main branch with the new branch's name, and
+# that run decides whether the name points at an issue.
 # - YOUSEF_ROADMAP_STATUS_TRIGGER_TOKEN holds a fine-grained personal access token of Yousef's:
-#   owner joeoct-oss, the planning repo only, Actions read and write. It can start that repo's
-#   workflows and nothing else here or there; the board token stays in the planning repo.
+#   owner joeoct-oss, only the repo the variable names, Actions read and write. It can start that
+#   repo's workflows and nothing else; the token that writes the board never comes here.
 # - A create event runs this file as it is on the new branch, so the secret can't sit in an
 #   environment limited to main. Only people who can push here create branches, and a pull
 #   request from a fork creates none here.
-# - publish/ and dependabot/ branches are skipped: neither is named for an issue.
+# - publish/ and dependabot/ branches are skipped: neither is named for an issue. So is every
+#   branch while the variable is unset.
 # Hardening: a free GitHub-hosted Linux runner, nothing checked out, and the job's own token gets
 # no permissions; the branch name reaches the command through env only.
 name: Move board Status
@@ -24,7 +25,7 @@ jobs:
   forward:
     name: Pass the new branch to the board
     if: >-
-      github.event.ref_type == 'branch'
+      github.event.ref_type == 'branch' && vars.ROADMAP_STATUS_REPOSITORY != ''
       && !startsWith(github.event.ref, 'publish/') && !startsWith(github.event.ref, 'dependabot/')
     concurrency:
       group: move-board-status-${{ github.event.ref }}
@@ -33,9 +34,9 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Start the planning repo's Move board Status for the branch
+      - name: Start Move board Status for the branch
         env:
           GH_TOKEN: ${{ secrets.YOUSEF_ROADMAP_STATUS_TRIGGER_TOKEN }} # zizmor: ignore[secrets-outside-env]
-          GH_REPO: joeoct-oss/Understudy-planning
+          GH_REPO: ${{ vars.ROADMAP_STATUS_REPOSITORY }}
           BRANCH_NAME: ${{ github.event.ref }}
         run: gh workflow run move-board-status.yml --ref main -f branch="$BRANCH_NAME"
