@@ -1,0 +1,52 @@
+# Gives each pull request the type label its title's purpose names (Yousef, 2026-11-30), so the
+# roadmap board and the label lists filter by type: "[Fix] Stop the clock hop" gets `fix`, and a
+# retitled pull request moves to its new type. scripts/set-pr-type-label.sh does the work, and
+# scripts/check-pr-rules.py holds the purposes and their labels.
+# - It runs on pull_request_target, so the file and scripts come from main, never from the pull
+#   request, and nothing from the pull request is checked out or run: the title reaches the
+#   scripts through env only. A pull request from a fork gets no label from it, the same as
+#   Auto-merge leaves forks alone; a maintainer labels one by hand.
+# - The job's own token adds and takes off the label. A label it sets starts no workflow, so
+#   Auto-merge doesn't run again for it.
+# It is not a required check: the required Pull request rules check fails a title without a known
+# purpose.
+name: Pull request type label
+
+on:
+  # zizmor: ignore[dangerous-triggers] nothing from the pull request is checked out or run
+  pull_request_target:
+    types: [opened, reopened, edited]
+
+permissions: {}
+
+jobs:
+  label:
+    name: Pull request type label
+    # Only this repository's own pull requests. An edit of the description alone leaves the
+    # title, and so the label, as it was.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository
+      && (github.event.action != 'edited' || github.event.changes.title != null)
+    # On the job, not the workflow, so a run whose job is skipped (an edit of the description
+    # alone) never joins the group and can't cancel or replace a run that sets the label.
+    concurrency:
+      group: pr-type-label-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: write # adds and takes off the type label
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Set the type label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
+        run: scripts/set-pr-type-label.sh

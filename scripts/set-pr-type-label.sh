@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+#
+#  set-pr-type-label.sh
+#  Understudy
+#
+#  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+#  Copyright © 2026 Yousef Mohamed. MIT License.
+#
+
+# Gives a pull request the type label its title's purpose names, such as `fix` for
+# "[Fix] Stop the clock hop", and takes off any other type label, so a retitled pull request
+# moves to its new type (Yousef, 2026-11-30). Every other label, `breaking` and `hold` included,
+# is left as it is. A title with no known purpose changes no label: the Pull request rules check
+# fails it instead. The title is read from the pull request as it is now, not from the event that
+# started the run, so whichever run ends last leaves the label of the current title.
+# scripts/check-pr-rules.py holds the purposes and their labels. The Pull request type label
+# workflow runs it from the repository's root.
+#
+# Usage: GH_TOKEN=<token> REPOSITORY=<owner>/<repo> PULL_REQUEST_NUMBER=<number> \
+#        scripts/set-pr-type-label.sh
+
+set -euo pipefail
+
+repository="${REPOSITORY:?REPOSITORY is the owner/repo of the pull request}"
+pull_request="${PULL_REQUEST_NUMBER:?PULL_REQUEST_NUMBER is the pull request to label}"
+
+PR_TITLE=$(gh api "repos/$repository/pulls/$pull_request" --jq '.title')
+export PR_TITLE
+wanted=$(python3 -I scripts/check-pr-rules.py --type-label)
+if [[ -z "$wanted" ]]; then
+    echo "The title names no known purpose, so the labels stay as they are."
+    exit 0
+fi
+type_labels=$(python3 -I scripts/check-pr-rules.py --type-labels)
+current=$(gh api --paginate "repos/$repository/issues/$pull_request/labels" --jq '.[].name')
+
+# The new label goes on first, so a run stopped part way never leaves the pull request with no
+# type label.
+if grep -qxF -- "$wanted" <<< "$current"; then
+    echo "It already has $wanted."
+else
+    gh api -X POST "repos/$repository/issues/$pull_request/labels" -f "labels[]=$wanted" > /dev/null
+    echo "Added $wanted."
+fi
+
+while IFS= read -r label; do
+    if [[ -n "$label" && "$label" != "$wanted" ]] && grep -qxF -- "$label" <<< "$type_labels"; then
+        gh api -X DELETE "repos/$repository/issues/$pull_request/labels/$label" > /dev/null
+        echo "Took off $label, which the title no longer names."
+    fi
+done <<< "$current"

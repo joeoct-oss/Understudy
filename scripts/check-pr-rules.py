@@ -26,16 +26,25 @@ The rules (Yousef, 2026-11-26), each as one check:
   credit comment. Nothing is exempt, so the credit lines a tool puts at the top of a body fail
   too (Yousef, 2026-11-28: text posted from the cloud is cleaned after, and this check is the
   net that holds the merge until it is).
+- Title: the title starts with its purpose in brackets and one space, such as "[Fix] Stop the
+  clock hop" (Yousef, 2026-11-30), using the purpose words of the project's thread titles. Each
+  purpose maps to the type label of the same name in lowercase, which the Pull request type
+  label workflow sets from the title (scripts/set-pr-type-label.sh), so this file is the one home
+  of the purposes and their labels.
 - No text to publish: nothing under .github/text-to-publish/ changes. Those files carry the text
   scripts/publish-github-text.py publishes, and that script never moves them onto a pull
   request's branch, so one there was pushed by hand and must be taken out before the merge.
 
-Pull requests Dependabot opened from its own dependabot/ branch carry no template and pass.
+Pull requests Dependabot opened from its own dependabot/ branch carry no template and pass; their
+grouped titles can't be changed either.
 CodeRabbit's pre-merge checks of the same names explain a failure in words; this script decides.
 
 Usage: check-pr-rules.py             reads PR_TITLE, PR_BODY, PR_AUTHOR, HEAD_REF, BASE_SHA,
                                      HEAD_SHA
        check-pr-rules.py --self-check  runs its own cases and exits
+       check-pr-rules.py --type-label  prints the type label PR_TITLE's purpose names, or
+                                       nothing when it names no known purpose
+       check-pr-rules.py --type-labels prints every type label, one per line
 """
 
 import os
@@ -97,6 +106,23 @@ CLOSING = re.compile(r"^\s*(closes|fixes|resolves)\b", re.IGNORECASE)
 PART_OF = re.compile(r"^\s*part of\b", re.IGNORECASE)
 # A reference is "#n" or "owner/repo#n"; counting the "#n" part is enough.
 REFERENCE = re.compile(r"#\d+")
+# Each purpose a title may start with, and the type label it maps to.
+PURPOSE_LABELS = {
+    "Feature": "feature",
+    "Fix": "fix",
+    "Docs": "docs",
+    "Test": "test",
+    "Refactor": "refactor",
+    "CI": "ci",
+    "Chore": "chore",
+    "Setup": "setup",
+    "Planning": "planning",
+    "Analysis": "analysis",
+    "Release": "release",
+}
+# A bracketed word, one space, then the title's own text.
+TITLE_PREFIX = re.compile(r"^\[([^\]]*)\] \S")
+TITLE_EXAMPLE = "[Fix] Stop the clock hop"
 
 
 def strip_comments(text):
@@ -259,6 +285,32 @@ def attribution_errors(title, body, commit_messages, added, added_numbers=None):
     return sorted(set(errors))
 
 
+def title_purpose(title: str) -> str | None:
+    """Returns the purpose a title starts with, such as "Fix" for "[Fix] Stop the clock hop",
+    or None when it starts with no known purpose."""
+    match = TITLE_PREFIX.match(title)
+    if match and match.group(1) in PURPOSE_LABELS:
+        return match.group(1)
+    return None
+
+
+def title_errors(title: str) -> list[str]:
+    """Returns why the title doesn't start with a known purpose, or nothing when it does."""
+    if title_purpose(title):
+        return []
+    purposes = ", ".join(PURPOSE_LABELS)
+    match = TITLE_PREFIX.match(title)
+    if match:
+        return [f'"[{match.group(1)}]" isn\'t a purpose; the purposes are {purposes}']
+    return [f'the title doesn\'t start with "[Purpose] ", such as "{TITLE_EXAMPLE}"; the purposes are {purposes}']
+
+
+def type_label(title: str) -> str:
+    """Returns the type label the title's purpose names, or "" when it names no known one."""
+    purpose = title_purpose(title)
+    return PURPOSE_LABELS[purpose] if purpose else ""
+
+
 def unpublished_text_errors(changed):
     """The changed files under the text folder, which never merge."""
     return [
@@ -346,6 +398,7 @@ def run():
         "No attribution or private refs": attribution_errors(
             os.environ.get("PR_TITLE", ""), body, messages, added, numbers
         ),
+        "Title starts with its purpose": title_errors(os.environ.get("PR_TITLE", "")),
         "No text to publish": unpublished_text_errors(changed),
     }
     failed = False
@@ -815,6 +868,24 @@ def unpublished_text_cases():
     ]
 
 
+def title_cases():
+    """A title starts with a known purpose in brackets and one space, and names its label."""
+    return [
+        ("a title with a purpose passes", title_errors(TITLE_EXAMPLE), 0),
+        ("every purpose passes", [purpose for purpose in PURPOSE_LABELS if title_errors(f"[{purpose}] Work")], 0),
+        ("a title without a purpose fails", title_errors("Stop the clock hop"), 1),
+        ("an empty title fails", title_errors(""), 1),
+        ("an unknown purpose fails", title_errors("[Bugfix] Stop the clock hop"), 1),
+        ("a purpose in another case fails", title_errors("[fix] Stop the clock hop"), 1),
+        ("a purpose with no space after it fails", title_errors("[Fix]Stop the clock hop"), 1),
+        ("a purpose with two spaces after it fails", title_errors("[Fix]  Stop the clock hop"), 1),
+        ("a purpose with no text after it fails", title_errors("[Fix] "), 1),
+        ("a purpose later in the title fails", title_errors("Stop the clock hop [Fix]"), 1),
+        ("a purpose names its label", [] if type_label("[CI] Run the checks") == "ci" else ["ci"], 0),
+        ("an unknown purpose names no label", [] if type_label("[Bugfix] Stop it") == "" else ["none"], 0),
+    ]
+
+
 def self_check_cases():
     """Each case is (name, errors found, errors expected): the table the self-check runs."""
     return (
@@ -830,6 +901,7 @@ def self_check_cases():
         + private_reference_cases()
         + patch_cases()
         + unpublished_text_cases()
+        + title_cases()
     )
 
 
@@ -849,8 +921,23 @@ def self_check():
     return 0
 
 
+def print_type_labels(only_the_title: bool) -> int:
+    """Prints the type label PR_TITLE names, or with only_the_title False every type label."""
+    if only_the_title:
+        print(type_label(os.environ.get("PR_TITLE", "")))
+    else:
+        print("\n".join(PURPOSE_LABELS.values()))
+    return 0
+
+
 def main():
-    return self_check() if "--self-check" in sys.argv else run()
+    if "--self-check" in sys.argv:
+        return self_check()
+    if "--type-label" in sys.argv:
+        return print_type_labels(only_the_title=True)
+    if "--type-labels" in sys.argv:
+        return print_type_labels(only_the_title=False)
+    return run()
 
 
 if __name__ == "__main__":
