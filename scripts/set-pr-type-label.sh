@@ -11,17 +11,21 @@
 # "[Fix] Stop the clock hop", and takes off any other type label, so a retitled pull request
 # moves to its new type (Yousef, 2026-11-30). Every other label, `breaking` and `hold` included,
 # is left as it is. A title with no known purpose changes no label: the Pull request rules check
-# fails it instead. scripts/check-pr-rules.py holds the purposes and their labels. The Pull
-# request type label workflow runs it from the repository's root.
+# fails it instead. The title is read from the pull request as it is now, not from the event that
+# started the run, so whichever run ends last leaves the label of the current title.
+# scripts/check-pr-rules.py holds the purposes and their labels. The Pull request type label
+# workflow runs it from the repository's root.
 #
 # Usage: GH_TOKEN=<token> REPOSITORY=<owner>/<repo> PULL_REQUEST_NUMBER=<number> \
-#        PR_TITLE=<title> scripts/set-pr-type-label.sh
+#        scripts/set-pr-type-label.sh
 
 set -euo pipefail
 
 repository="${REPOSITORY:?REPOSITORY is the owner/repo of the pull request}"
 pull_request="${PULL_REQUEST_NUMBER:?PULL_REQUEST_NUMBER is the pull request to label}"
 
+PR_TITLE=$(gh api "repos/$repository/pulls/$pull_request" --jq '.title')
+export PR_TITLE
 wanted=$(python3 -I scripts/check-pr-rules.py --type-label)
 if [[ -z "$wanted" ]]; then
     echo "The title names no known purpose, so the labels stay as they are."
