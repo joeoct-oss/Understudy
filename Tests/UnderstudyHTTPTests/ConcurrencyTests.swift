@@ -122,6 +122,35 @@ struct ConcurrencyTests {
     }
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("Cancelling a held request lets its server go away, and resuming the hold later changes nothing")
+    func cancellingAHeldRequestLetsTheServerGo() async {
+        // `var` because the test lets the server go, by setting it to `nil`, once the request is
+        // held.
+        var server: StubServer? = StubServer()
+        let watch = ServerWatch()
+        watch.server = server
+        let held = server?.route(.get, "/me").holdNextCall()
+        let session = server?.session() ?? URLSession(configuration: .ephemeral)
+
+        let profile = Task {
+            await fetchError("https://api.example.com/me", through: session)
+        }
+        _ = await held?.arrived()
+        server = nil
+        profile.cancel()
+        let error = await profile.value
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while watch.server != nil, ContinuousClock.now < deadline {
+            await Task.yield()
+        }
+        let serverWentAway = watch.server == nil
+        held?.resume(returning: .status(200))
+
+        #expect(error?.code == .cancelled)
+        #expect(serverWentAway)
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A task resumed twice is answered once, by the call it first made")
     func taskResumedTwiceIsAnsweredOnce() async {
         let server = StubServer()
@@ -186,4 +215,16 @@ struct ConcurrencyTests {
         #expect(StubResponse.status(204).delayed(by: .seconds(30)).delay == .seconds(30))
         #expect(StubResponse.status(204).delay == nil)
     }
+}
+
+/// Sees whether a server is still alive, without keeping it alive.
+///
+/// Conformances:
+/// - `@unchecked Sendable`, so a test can read it while the server's requests run: only the
+///   test's own task writes it, once, before any request is sent.
+@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+private final class ServerWatch: @unchecked Sendable {
+    /// The server, until it goes away. `weak var` because it must not keep the server alive, and
+    /// the server sets it to `nil` when it goes away.
+    weak var server: StubServer?
 }

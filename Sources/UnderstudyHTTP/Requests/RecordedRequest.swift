@@ -41,14 +41,18 @@ public struct RecordedRequest: Sendable, CustomStringConvertible {
     /// `URLSession.upload(for:from:)` never reaches the stub, so it records as empty there.
     public let body: Data
 
-    /// The method and URL, such as `GET https://api.example.com/me?page=…`. Only the names of
-    /// query items are shown, and no user or password, since a report reaches everyone who reads
-    /// the test results and a query can carry a credential.
+    /// The method and the URL's shape, such as `GET https://api.example.com/…/…?page=…` for
+    /// `/users/42?page=2`. Each part of the path is shown as `…`, only the names of query items
+    /// are shown, and no user or password, since a report reaches everyone who reads the test
+    /// results and a path or a query can carry a credential. ``url`` keeps the whole URL.
     public var description: String {
         let names = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.map(\.name) ?? []
         let query = names.isEmpty ? "" : "?" + names.map { name in "\(name)=…" }.joined(separator: "&")
         let port = url.port.map { number in ":\(number)" } ?? ""
-        return "\(method) \(url.scheme ?? "")://\(url.host ?? "")\(port)\(url.path)\(query)"
+        let path = url.path.split(separator: "/", omittingEmptySubsequences: false)
+            .map { part in part.isEmpty ? "" : "…" }
+            .joined(separator: "/")
+        return "\(method) \(url.scheme ?? "")://\(url.host ?? "")\(port)\(path)\(query)"
     }
 
     /// Creates a recorded request, for a test that checks its own `when:` condition.

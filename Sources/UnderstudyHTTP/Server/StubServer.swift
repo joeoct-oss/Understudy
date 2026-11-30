@@ -34,14 +34,13 @@ import FoundationNetworking
 /// A request no route matches, and a request a route has no answer for, fail the request with a
 /// `URLError` and fail the test: at ``verify()``, or when the server goes away at the end of the
 /// test. Keep the server for as long as the test sends requests to it. A report names a request
-/// by its method and URL, with only the names of its query items, so a credential in a query
-/// never reaches the test results. The path is shown in full, since it says which route the
-/// request missed: a test that puts a credential in a path, such as a reset token, should use a
-/// placeholder value there, as it would in any test output.
+/// by its method, scheme, host and port, with each part of its path shown as `…` and only the
+/// names of its query items, so a credential in a path or a query never reaches the test
+/// results. The route a request had no answer from is named by the path the test gave it.
 ///
-/// A request a route holds with `holdNextCall()` stays held until the test resumes the hold, even
-/// when the code under test cancels the request, and the held call keeps the server alive. Resume
-/// every hold before the test ends, so the server goes away and reports what it found.
+/// When the code under test cancels a request a route holds with `holdNextCall()`, the request
+/// fails as cancelled at once and no longer keeps the server alive. The hold is still the
+/// test's: resuming it later changes nothing for the cancelled request.
 ///
 /// Conformances:
 /// - `@unchecked Sendable`, so the tasks that answer requests can reach it from any thread: every
@@ -156,7 +155,7 @@ public final class StubServer: @unchecked Sendable {
             return .failure(URLError(.unsupportedURL))
         }
         do {
-            let response = try await matched.route.respond(to: request)
+            let response = try await routeAnswer(of: matched.route, to: request)
             if let delay = response.delay {
                 try await clock.sleep(for: delay)
             }
@@ -218,6 +217,73 @@ struct RouteKey: Hashable, Sendable, CustomStringConvertible {
     /// The route in words, such as "GET /me".
     var description: String {
         "\(method) \(host ?? "")\(path)"
+    }
+}
+
+/// `route`'s answer to `request`, or `CancellationError` as soon as the task that asks is
+/// cancelled. The route answers in a task of its own that holds only the route, so a call the
+/// test holds, which waits until the test resumes it, never keeps the server alive once its
+/// request is cancelled.
+@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+private func routeAnswer(of route: StubServer.Route, to request: RecordedRequest) async throws -> StubResponse {
+    let outcome = RouteOutcome()
+    Task {
+        do {
+            outcome.finish(.success(try await route.respond(to: request)))
+        } catch {
+            outcome.finish(.failure(error))
+        }
+    }
+    return try await withTaskCancellationHandler {
+        try await outcome.value()
+    } onCancel: {
+        outcome.finish(.failure(CancellationError()))
+    }
+}
+
+/// A route's answer, given once: the first of the answer and the cancellation of the task that
+/// waits for it.
+///
+/// Conformances:
+/// - `@unchecked Sendable`, so the route's task and the waiting task can both reach it: every
+///   stored value is read and written under `lock`.
+private final class RouteOutcome: @unchecked Sendable {
+    /// Guards every stored value below.
+    private let lock = NSLock()
+
+    /// The answer, once given. `var` because ``finish(_:)`` sets it once.
+    private var result: Result<StubResponse, any Error>?
+
+    /// The task waiting in ``value()``, until the answer is given. `var` because ``value()`` sets
+    /// it and ``finish(_:)`` takes it.
+    private var waiting: CheckedContinuation<Result<StubResponse, any Error>, Never>?
+
+    /// Gives `answer`, unless an answer was already given.
+    func finish(_ answer: Result<StubResponse, any Error>) {
+        lock.lock()
+        guard result == nil else {
+            lock.unlock()
+            return
+        }
+        result = answer
+        let continuation = waiting
+        waiting = nil
+        lock.unlock()
+        continuation?.resume(returning: answer)
+    }
+
+    /// The answer, once given.
+    func value() async throws -> StubResponse {
+        try await withCheckedContinuation { continuation in
+            lock.lock()
+            guard let result else {
+                waiting = continuation
+                lock.unlock()
+                return
+            }
+            lock.unlock()
+            continuation.resume(returning: result)
+        }.get()
     }
 }
 
