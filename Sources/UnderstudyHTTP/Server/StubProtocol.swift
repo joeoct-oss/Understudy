@@ -59,13 +59,19 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
         let attemptGate = DeliveryGate()
         // The gate and the task are stored under the lock before the task can give a callback,
         // so a stop at any point after this reaches both.
+        // An attempt this one replaces with no stop between, as a repeated resume makes on
+        // Linux, is closed and cancelled, so only the latest attempt answers.
         lock.lock()
+        let replacedGate = gate
+        let replacedTask = answering
         gate = attemptGate
         answering = Task {
             let outcome = await ServerRegistry.shared.answer(recorded, inSlot: slot)
             deliver(outcome, for: recorded.url, through: loading.loading, gate: attemptGate)
         }
         lock.unlock()
+        replacedGate?.close()
+        replacedTask?.cancel()
     }
 
     /// Closes this attempt's gate and cancels the task that answers it, so a held or delayed answer
