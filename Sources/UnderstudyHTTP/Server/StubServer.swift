@@ -173,8 +173,11 @@ public final class StubServer: @unchecked Sendable {
     private func matchingRoute(
         for request: RecordedRequest
     ) -> (key: RouteKey, entry: (route: Route, site: SourceLocation))? {
-        let onHost = RouteKey(method: request.method, path: request.url.path, host: request.url.host)
-        let anyHost = RouteKey(method: request.method, path: request.url.path, host: nil)
+        // `URLComponents` keeps a trailing slash, which `URL.path` drops, so `/users/` and
+        // `/users` stay different paths.
+        let path = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.path ?? request.url.path
+        let onHost = RouteKey(method: request.method, path: path, host: request.url.host)
+        let anyHost = RouteKey(method: request.method, path: path, host: nil)
         lock.lock()
         defer {
             lock.unlock()

@@ -137,6 +137,39 @@ struct RoutingTests {
     }
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A path with a trailing slash is a route of its own")
+    func trailingSlashIsItsOwnRoute() async throws {
+        let server = StubServer()
+        server.route(.get, "/users").willReturn(.status(200))
+        server.route(.get, "/users/").willReturn(.status(201))
+        let session = server.session()
+
+        let plain = try await fetch("https://api.example.com/users", through: session)
+        let slashed = try await fetch("https://api.example.com/users/", through: session)
+
+        #expect(plain.status == 200)
+        #expect(slashed.status == 201)
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A body stream that fails to read fails the request before any route sees it")
+    func failingBodyStreamFailsTheRequest() async {
+        let server = StubServer()
+        let uploadRoute = server.route(.post, "/upload")
+        uploadRoute.willReturn(.status(204))
+        let missingFile = FileManager.default.temporaryDirectory.appendingPathComponent("no-such-body-\(UUID())")
+        // `var` because the method and body stream are set after it is made.
+        var request = URLRequest(url: testURL("https://api.example.com/upload"))
+        request.httpMethod = "POST"
+        request.httpBodyStream = InputStream(url: missingFile)
+
+        await #expect(throws: (any Error).self) {
+            _ = try await server.session().data(for: request)
+        }
+        #expect(uploadRoute.callCount == 0)
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A method reads as its uppercased name, whatever case it was written in")
     func methodsReadAsUppercasedNames() {
         let methods: [HTTPMethod] = [.put, .patch, .delete, .head, .options, HTTPMethod(rawValue: "get")]

@@ -52,9 +52,11 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
     }
 
     /// Records the request in its canonical form and starts the task that answers it, unless an
-    /// attempt is already under way.
+    /// attempt is already under way. A body that can't be read fails the request without reaching
+    /// the server.
     override func startLoading() {
-        let recorded = RecordedRequest(Self.canonicalRequest(for: request))
+        let canonical = Self.canonicalRequest(for: request)
+        let reading = Result { try RecordedRequest(canonical) }
         let slot = Slot.key - 1
         let loading = LoadingRequest(loading: self)
         let attemptGate = DeliveryGate()
@@ -72,8 +74,8 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
         }
         gate = attemptGate
         answering = Task {
-            let outcome = await ServerRegistry.shared.answer(recorded, inSlot: slot)
-            deliver(outcome, for: recorded.url, through: loading.loading, gate: attemptGate)
+            let outcome = await answer(reading, inSlot: slot)
+            deliver(outcome, for: canonical.url, through: loading.loading, gate: attemptGate)
         }
     }
 
@@ -138,12 +140,27 @@ private struct LoadingRequest: @unchecked Sendable {
     let loading: URLProtocol
 }
 
+/// The answer of the server in `slot` for the request `reading` recorded, or the error that
+/// reading its body failed with.
+@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+private func answer(
+    _ reading: Result<RecordedRequest, any Error>,
+    inSlot slot: Int
+) async -> Result<StubResponse, any Error> {
+    switch reading {
+    case .success(let recorded):
+        await ServerRegistry.shared.answer(recorded, inSlot: slot)
+    case .failure(let error):
+        .failure(error)
+    }
+}
+
 /// Gives `loading`'s session `outcome`: the response and its body, or the error, each callback
 /// through `gate`, so none runs once the attempt is stopped, even from inside an earlier one.
 @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 private func deliver(
     _ outcome: Result<StubResponse, any Error>,
-    for url: URL,
+    for url: URL?,
     through loading: URLProtocol,
     gate: DeliveryGate
 ) {
@@ -151,7 +168,9 @@ private func deliver(
         let response = try outcome.get()
         let status = response.status
         let headers = response.headers
-        if let reply = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers) {
+        if let url,
+            let reply = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)
+        {
             gate.send {
                 loading.client?.urlProtocol(loading, didReceive: reply, cacheStoragePolicy: .notAllowed)
             }

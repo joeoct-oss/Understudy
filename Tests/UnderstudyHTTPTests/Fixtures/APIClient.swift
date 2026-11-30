@@ -70,6 +70,10 @@ actor APIClient {
     /// Where the API lives.
     private static let baseURL = URL(string: "https://api.example.com") ?? URL(fileURLWithPath: "/")
 
+    /// The characters a form value keeps as they are: letters, digits and `-._~`. Every other
+    /// character, such as `+`, `&`, `=` or `%`, is percent-encoded, so the value reads back whole.
+    private static let formValueCharacters = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
+
     /// The session every request goes through: the test's.
     private let session: URLSession
 
@@ -128,7 +132,16 @@ actor APIClient {
             return
         }
         if let refreshing {
-            tokens = try await refreshing.value
+            let joined: Tokens
+            do {
+                joined = try await refreshing.value
+            } catch {
+                throw APIError.signedOut
+            }
+            // A later refresh may have finished while this one waited, so newer tokens stay.
+            if tokens.access == staleToken {
+                tokens = joined
+            }
             return
         }
         let refreshToken = tokens.refresh
@@ -155,7 +168,8 @@ actor APIClient {
         var request = URLRequest(url: Self.baseURL.appendingPathComponent("oauth/token"))
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        request.httpBody = Data("grant_type=refresh_token&refresh_token=\(refreshToken)".utf8)
+        let formValue = refreshToken.addingPercentEncoding(withAllowedCharacters: Self.formValueCharacters) ?? ""
+        request.httpBody = Data("grant_type=refresh_token&refresh_token=\(formValue)".utf8)
         let (body, response) = try await session.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
             throw APIError.signedOut

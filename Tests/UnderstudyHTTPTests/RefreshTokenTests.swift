@@ -79,6 +79,51 @@ struct RefreshTokenTests {
     }
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A refresh whose answer doesn't decode signs out every request that waited on it")
+    func undecodableRefreshSignsOutEveryWaitingRequest() async throws {
+        let server = StubServer()
+        let apiClient = APIClient(session: server.session(), tokenStore: TokenStoreSpy())
+        let profileRoute = server.route(.get, "/me")
+        profileRoute.willReturn(.unauthorized(.invalidToken))
+        let heldRefresh = server.route(.post, "/oauth/token").holdNextCall()
+
+        async let firstProfile = outcome { try await apiClient.currentUser() }
+        async let secondProfile = outcome { try await apiClient.currentUser() }
+
+        _ = await heldRefresh.arrived()
+        for _ in 1...2 {
+            _ = await profileRoute.nextCall(within: 5)
+        }
+        heldRefresh.resume(returning: .status(200))
+        let failures = await [firstProfile, secondProfile]
+
+        let signedOut: [APIError?] = [.signedOut, .signedOut]
+        #expect(failures == signedOut)
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A refresh token with form characters reaches the token endpoint whole")
+    func refreshTokenWithFormCharactersArrivesWhole() async throws {
+        let server = StubServer()
+        let formToken = "r+1&scope=admin%2F="
+        let apiClient = APIClient(
+            session: server.session(),
+            tokens: Tokens(access: "old", refresh: formToken),
+            tokenStore: TokenStoreSpy()
+        )
+        let profileRoute = server.route(.get, "/me")
+        profileRoute.willReturn(.unauthorized(.invalidToken), when: { request in request.bearerToken == "old" })
+        profileRoute.willReturn(.json(User(name: "Ana")), when: { request in request.bearerToken == "new" })
+        let tokenRoute = server.route(.post, "/oauth/token")
+        tokenRoute.willReturn(.oauthToken(access: "new"))
+
+        _ = try await apiClient.currentUser()
+
+        let sent = try #require(tokenRoute.calls.first?.oauthTokenRequest)
+        #expect(sent == OAuthTokenRequest(grant: .refreshToken(formToken)))
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A retry that gets a 401 again stops, after two requests")
     func retryThatGets401AgainStops() async throws {
         let server = StubServer()

@@ -64,19 +64,21 @@ public struct RecordedRequest: Sendable, CustomStringConvertible {
     }
 
     /// Records `request` as the stub received it, reading its body from its stream when it has no
-    /// `httpBody`.
-    init(_ request: URLRequest) {
+    /// `httpBody`. Throws `URLError(.requestBodyStreamExhausted)` when the stream fails, so a route
+    /// never sees part of a body.
+    init(_ request: URLRequest) throws {
         let noHeaders: [String: String] = [:]
         self.init(
             method: HTTPMethod(rawValue: request.httpMethod ?? "GET"),
             url: request.url ?? URL(fileURLWithPath: "/"),
             headers: request.allHTTPHeaderFields ?? noHeaders,
-            body: request.httpBody ?? request.httpBodyStream.map(Self.readAll) ?? Data()
+            body: try request.httpBody ?? request.httpBodyStream.map(Self.readAll) ?? Data()
         )
     }
 
-    /// Every byte `stream` holds, read from its start.
-    private static func readAll(_ stream: InputStream) -> Data {
+    /// Every byte `stream` holds, read from its start. Throws when a read fails, since `-1` means
+    /// a failure and only `0` means the end of the stream.
+    private static func readAll(_ stream: InputStream) throws -> Data {
         stream.open()
         defer {
             stream.close()
@@ -90,6 +92,9 @@ public struct RecordedRequest: Sendable, CustomStringConvertible {
         while readCount > 0 {
             bytes.append(contentsOf: buffer[..<readCount])
             readCount = stream.read(&buffer, maxLength: buffer.count)
+        }
+        guard readCount == 0 else {
+            throw URLError(.requestBodyStreamExhausted)
         }
         return bytes
     }
