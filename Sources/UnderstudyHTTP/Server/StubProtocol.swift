@@ -20,9 +20,9 @@ import FoundationNetworking
 /// The answer is worked out in a task, so a test can hold the request, and ``stopLoading()``
 /// cancels that task, so cancelling the session's task cancels the stub. Each loading attempt has
 /// its own ``DeliveryGate``, which every callback to the session passes and ``stopLoading()``
-/// closes: once ``stopLoading()`` returns, that attempt gives the session no callback, and a
-/// later ``startLoading()`` on the same instance, as a resumed task makes on Linux, answers
-/// through a new gate.
+/// closes: once ``stopLoading()`` returns, that attempt gives the session no callback. A
+/// ``startLoading()`` while an attempt is under way, as a task resumed twice makes on Linux,
+/// keeps that attempt, so the request is recorded and answered once.
 ///
 /// Not `Sendable`: the loading system makes and calls it. The task it starts reaches it only as a
 /// plain `URLProtocol`, to give back the answer, so the task captures no slot type.
@@ -51,7 +51,8 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
         request
     }
 
-    /// Records the request in its canonical form and starts the task that answers it.
+    /// Records the request in its canonical form and starts the task that answers it, unless an
+    /// attempt is already under way.
     override func startLoading() {
         let recorded = RecordedRequest(Self.canonicalRequest(for: request))
         let slot = Slot.key - 1
@@ -60,19 +61,20 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
         // The gate and the task are stored under the lock. The task may start a callback before
         // the lock is released, but a stop, even one from inside that callback, waits on the lock,
         // so it always finds both.
-        // An attempt this one replaces with no stop between, as a repeated resume makes on
-        // Linux, is closed and cancelled, so only the latest attempt answers.
+        // A start with no stop since the last one, as a repeated resume makes on Linux, keeps the
+        // attempt under way, so the request is recorded and answered once.
         lock.lock()
-        let replacedGate = gate
-        let replacedTask = answering
+        defer {
+            lock.unlock()
+        }
+        guard gate == nil else {
+            return
+        }
         gate = attemptGate
         answering = Task {
             let outcome = await ServerRegistry.shared.answer(recorded, inSlot: slot)
             deliver(outcome, for: recorded.url, through: loading.loading, gate: attemptGate)
         }
-        lock.unlock()
-        replacedGate?.close()
-        replacedTask?.cancel()
     }
 
     /// Closes this attempt's gate and cancels the task that answers it, so a held or delayed answer

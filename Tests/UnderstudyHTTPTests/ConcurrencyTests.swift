@@ -122,14 +122,13 @@ struct ConcurrencyTests {
     }
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
-    @Test("A task resumed twice finishes once, with an answer the test scripted")
-    func taskResumedTwiceFinishesOnce() async {
+    @Test("A task resumed twice is answered once, by the call it first made")
+    func taskResumedTwiceIsAnsweredOnce() async {
         let server = StubServer()
         let profileRoute = server.route(.get, "/me")
         profileRoute.willReturn(.status(201))
         let held = profileRoute.holdNextCall()
         let session = server.session()
-        let scripted: Set<Int> = [200, 201]
 
         await confirmation("The task finishes once", expectedCount: 1) { finishedOnce in
             let status = await withCheckedContinuation { continuation in
@@ -144,8 +143,9 @@ struct ConcurrencyTests {
                     held.resume(returning: .status(200))
                 }
             }
-            #expect(scripted.contains(status))
+            #expect(status == 200)
         }
+        #expect(profileRoute.callCount == 1)
     }
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
