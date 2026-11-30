@@ -1,4 +1,7 @@
 <!--
+Title: "[Purpose] What changes", such as "[Fix] Stop the clock hop". The purpose is one of
+Feature, Fix, Docs, Test, Refactor, CI, Chore, Setup, Planning, Analysis or Release, and sets the
+type label.
 Fill in every section. The required "Pull request rules" check holds the merge while a section
 is missing, or while "What changed and why", "Merge method" or "Tests" still holds only this
 template's text. Write "not needed, because ..." instead of deleting a section or a line. The

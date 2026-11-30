@@ -4,6 +4,10 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ## Unreleased
 
+### Changed
+
+- For contributors: every pull request title starts with its purpose in square brackets, such as `[Fix] Stop the clock hop`, using one of Feature, Fix, Docs, Test, Refactor, CI, Chore, Setup, Planning, Analysis or Release. The required **Pull request rules** check fails a title without one, and Dependabot's own pull requests stay exempt. A new **Pull request type label** workflow gives the pull request the matching type label, such as `fix`, and moves it when the title changes; `breaking` stays a label you add yourself. [`scripts/check-pr-rules.py`](scripts/check-pr-rules.py) holds the purposes and their labels. Nothing in the package changes.
+
 ## 1.2.0 - 2026-11-30
 
 A new product, `UnderstudyHTTP`, for testing the code that talks to `URLSession` itself, such as a network layer and its refresh-token logic, against a stub server per test whose routes are spies, with no network and no global state. `Understudy` and `UnderstudySamples` don't change, so no test needs to change.

@@ -87,7 +87,7 @@ LEG_RULES = [
             r"\.github/workflows/(branch-name|pr-rules|codeql|codeql-swift|security-alerts|stress"
             r"|release|cache"
             r"|delete-unused-claude-branches|publish-github-text|reviewer-approvals"
-            r"|auto-merge|auto-merge-after-approvals)\.yml"
+            r"|auto-merge|auto-merge-after-approvals|pr-type-label)\.yml"
         ),
         set(),
     ),
@@ -95,7 +95,7 @@ LEG_RULES = [
         (
             r"scripts/(check-pr-rules\.py|check-structure\.py|post-security-alerts\.sh|release-notes\.sh"
             r"|sonar-scan\.sh|check-doc-examples\.py|delete-unused-claude-branches\.py"
-            r"|publish-github-text\.py|check-reviewer-approvals\.py|auto-merge\.sh)"
+            r"|publish-github-text\.py|check-reviewer-approvals\.py|auto-merge\.sh|set-pr-type-label\.sh)"
         ),
         set(),
     ),
@@ -457,6 +457,7 @@ CLASSIFY_CASES = [
     ([".github/workflows/reviewer-approvals.yml", "scripts/check-reviewer-approvals.py"], set()),
     ([".github/workflows/auto-merge.yml", "scripts/auto-merge.sh"], set()),
     ([".github/workflows/auto-merge-after-approvals.yml"], set()),
+    ([".github/workflows/pr-type-label.yml", "scripts/set-pr-type-label.sh"], set()),
     (["scripts/mutate.py"], {MUTATION}),
     (["Benchmarks/generated-code-budget.txt"], {LINUX, BENCHMARKS}),
     (["Sources/a.md/x.swift"], ALL),
