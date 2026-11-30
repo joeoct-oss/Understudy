@@ -18,19 +18,22 @@ import FoundationNetworking
 /// that server.
 ///
 /// The answer is worked out in a task, so a test can hold the request, and ``stopLoading()``
-/// cancels that task, so cancelling the session's task cancels the stub. Giving the answer and
-/// stopping go through one ``DeliveryGate``, so once ``stopLoading()`` returns the session gets no
-/// callback for the request.
+/// cancels that task, so cancelling the session's task cancels the stub. Each loading attempt has
+/// its own ``DeliveryGate``, which every callback to the session passes and ``stopLoading()``
+/// closes: once ``stopLoading()`` returns, that attempt gives the session no callback, and a
+/// later ``startLoading()`` on the same instance, as a resumed task makes on Linux, answers
+/// through a new gate.
 ///
 /// Not `Sendable`: the loading system makes and calls it. The task it starts reaches it only as a
 /// plain `URLProtocol`, to give back the answer, so the task captures no slot type.
 @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 final class StubProtocol<Slot: ServerSlot>: URLProtocol {
-    /// Guards ``answering``.
+    /// Guards ``answering`` and ``gate``.
     private let lock = NSLock()
 
-    /// What the task gives the answer through, and what ``stopLoading()`` closes.
-    private let gate = DeliveryGate()
+    /// The gate of the loading attempt under way, until ``stopLoading()`` closes it. `var`
+    /// because each ``startLoading()`` sets a new one and ``stopLoading()`` takes it.
+    private var gate: DeliveryGate?
 
     /// The task that works out the answer, until ``stopLoading()`` cancels it. `var` because
     /// ``startLoading()`` sets it and ``stopLoading()`` takes it.
@@ -53,32 +56,33 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
         let recorded = RecordedRequest(Self.canonicalRequest(for: request))
         let slot = Slot.key - 1
         let loading = LoadingRequest(loading: self)
-        let gate = gate
+        let attemptGate = DeliveryGate()
         let task = Task {
             let outcome = await ServerRegistry.shared.answer(recorded, inSlot: slot)
-            gate.deliver {
-                deliver(outcome, for: recorded.url, through: loading.loading)
-            }
+            deliver(outcome, for: recorded.url, through: loading.loading, gate: attemptGate)
         }
         lock.lock()
         answering = task
+        gate = attemptGate
         lock.unlock()
     }
 
-    /// Closes the gate and cancels the task that answers the request, so a held or delayed answer
-    /// is never given, and an answer being given finishes before this returns.
+    /// Closes this attempt's gate and cancels the task that answers it, so a held or delayed answer
+    /// is never given, and a callback under way finishes before this returns.
     override func stopLoading() {
-        gate.close()
         lock.lock()
         let task = answering
+        let attemptGate = gate
         answering = nil
+        gate = nil
         lock.unlock()
+        attemptGate?.close()
         task?.cancel()
     }
 }
 
-/// Makes giving a request's answer and stopping the request one step each: an answer is given in
-/// full or not at all, and never once the request is stopped.
+/// Makes each callback to the session and stopping a loading attempt one step each: no callback
+/// runs once the attempt is stopped, and stopping waits for a callback under way.
 ///
 /// Conformances:
 /// - `@unchecked Sendable`, so the task that answers the request can take it: ``closed`` is read
@@ -88,12 +92,12 @@ private final class DeliveryGate: @unchecked Sendable {
     /// callback the answer gives, on the same thread.
     private let lock = NSRecursiveLock()
 
-    /// Whether the request was stopped. `var` because ``close()`` sets it.
+    /// Whether the attempt was stopped. `var` because ``close()`` sets it.
     private var closed = false
 
-    /// Runs `delivery`, unless the request was stopped, and keeps it from being stopped until
-    /// `delivery` returns.
-    func deliver(_ delivery: () -> Void) {
+    /// Runs `callback`, unless the attempt was stopped, and keeps it from being stopped until
+    /// `callback` returns.
+    func send(_ callback: () -> Void) {
         lock.lock()
         defer {
             lock.unlock()
@@ -101,10 +105,10 @@ private final class DeliveryGate: @unchecked Sendable {
         guard !closed else {
             return
         }
-        delivery()
+        callback()
     }
 
-    /// Stops the request, once any answer being given is given.
+    /// Stops the attempt, once a callback under way returns.
     func close() {
         lock.lock()
         closed = true
@@ -124,19 +128,33 @@ private struct LoadingRequest: @unchecked Sendable {
     let loading: URLProtocol
 }
 
-/// Gives `loading`'s session `outcome`: the response and its body, or the error.
+/// Gives `loading`'s session `outcome`: the response and its body, or the error, each callback
+/// through `gate`, so none runs once the attempt is stopped, even from inside an earlier one.
 @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
-private func deliver(_ outcome: Result<StubResponse, any Error>, for url: URL, through loading: URLProtocol) {
+private func deliver(
+    _ outcome: Result<StubResponse, any Error>,
+    for url: URL,
+    through loading: URLProtocol,
+    gate: DeliveryGate
+) {
     do {
         let response = try outcome.get()
         let status = response.status
         let headers = response.headers
         if let reply = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers) {
-            loading.client?.urlProtocol(loading, didReceive: reply, cacheStoragePolicy: .notAllowed)
+            gate.send {
+                loading.client?.urlProtocol(loading, didReceive: reply, cacheStoragePolicy: .notAllowed)
+            }
         }
-        loading.client?.urlProtocol(loading, didLoad: response.body)
-        loading.client?.urlProtocolDidFinishLoading(loading)
+        gate.send {
+            loading.client?.urlProtocol(loading, didLoad: response.body)
+        }
+        gate.send {
+            loading.client?.urlProtocolDidFinishLoading(loading)
+        }
     } catch {
-        loading.client?.urlProtocol(loading, didFailWithError: error)
+        gate.send {
+            loading.client?.urlProtocol(loading, didFailWithError: error)
+        }
     }
 }
