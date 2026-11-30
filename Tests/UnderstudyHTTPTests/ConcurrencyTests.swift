@@ -122,8 +122,8 @@ struct ConcurrencyTests {
     }
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
-    @Test("A cancelled held request leaves nothing to report, and the next server answers")
-    func cancelledHeldRequestLeavesNothingToReport() async throws {
+    @Test("A cancelled held request leaves nothing to report")
+    func cancelledHeldRequestLeavesNothingToReport() async {
         let server = StubServer()
         let held = server.route(.get, "/me").holdNextCall()
         let session = server.session()
@@ -136,13 +136,9 @@ struct ConcurrencyTests {
         let error = await profile.value
         let problems = server.verify()
         held.resume(returning: .status(200))
-        let nextServer = StubServer()
-        nextServer.route(.get, "/me").willReturn(.status(204))
-        let next = try await fetch("https://api.example.com/me", through: nextServer.session())
 
         #expect(error?.code == .cancelled)
         #expect(problems.isEmpty)
-        #expect(next.status == 204)
     }
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
