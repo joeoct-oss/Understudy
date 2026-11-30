@@ -122,7 +122,7 @@ struct ConcurrencyTests {
     }
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
-    @Test("Cancelling a held request lets its server go away, and resuming the hold later changes nothing")
+    @Test("Cancelling a held request lets its server go away")
     func cancellingAHeldRequestLetsTheServerGo() async {
         // `var` because the test lets the server go, by setting it to `nil`, once the request is
         // held.
