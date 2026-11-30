@@ -144,7 +144,7 @@ actor APIClient {
             } catch {
                 throw APIError.signedOut
             }
-            install(joined, replacing: staleTokens)
+            install(joined, replacing: staleTokens, from: refreshing.task)
             return
         }
         let refresh = Task {
@@ -155,28 +155,32 @@ actor APIClient {
         do {
             refreshed = try await refresh.value
         } catch {
-            if refreshing?.replacing == staleTokens {
+            if refreshing?.task == refresh {
                 refreshing = nil
             }
             isSignedOut = true
             await writeToStore { tokenStore in await tokenStore.clear() }
             throw APIError.signedOut
         }
-        install(refreshed, replacing: staleTokens)
+        install(refreshed, replacing: staleTokens, from: refresh)
         // A newer refresh may have finished first, and its tokens are the ones to keep.
         if tokens == refreshed {
             await writeToStore { tokenStore in await tokenStore.save(refreshed) }
         }
     }
 
-    /// Puts `refreshed` in place of `staleTokens` and ends the refresh that replaced them, with
-    /// no suspension between, whichever waiting request resumes first. Tokens a later refresh put
-    /// in, and a later refresh, stay.
-    private func install(_ refreshed: Tokens, replacing staleTokens: Tokens) {
+    /// Puts `refreshed` in place of `staleTokens` and ends `finished`, the refresh that gave it,
+    /// with no suspension between, whichever waiting request resumes first. Tokens a later
+    /// refresh put in, and any other refresh, even one for the same pair, stay.
+    private func install(
+        _ refreshed: Tokens,
+        replacing staleTokens: Tokens,
+        from finished: Task<Tokens, any Error>
+    ) {
         if tokens == staleTokens {
             tokens = refreshed
         }
-        if refreshing?.replacing == staleTokens {
+        if refreshing?.task == finished {
             refreshing = nil
         }
     }
