@@ -83,9 +83,10 @@ actor APIClient {
     /// The tokens the client sends now. `var` because a refresh replaces them.
     private var tokens: Tokens
 
-    /// The refresh in flight and the access token it replaces. Only a request that sent that
-    /// token waits for it. `var` because a refresh starts and ends.
-    private var refreshing: (replacing: String, task: Task<Tokens, any Error>)?
+    /// The refresh in flight and the tokens it replaces. Only a request that sent those tokens'
+    /// access token while they were current waits for it. `var` because a refresh starts and
+    /// ends.
+    private var refreshing: (replacing: Tokens, task: Task<Tokens, any Error>)?
 
     /// Whether a refresh failed, so a request whose 401 comes after it signs out too, instead
     /// of starting another refresh. `var` because a failed refresh sets it.
@@ -131,47 +132,48 @@ actor APIClient {
         guard tokens.access == staleToken else {
             return
         }
-        if let refreshing, refreshing.replacing == staleToken {
+        // The whole pair, so two refreshes that hand out the same access token stay apart.
+        let staleTokens = tokens
+        if let refreshing, refreshing.replacing == staleTokens {
             let joined: Tokens
             do {
                 joined = try await refreshing.task.value
             } catch {
                 throw APIError.signedOut
             }
-            install(joined, replacing: staleToken)
+            install(joined, replacing: staleTokens)
             return
         }
-        let refreshToken = tokens.refresh
         let refresh = Task {
-            try await requestTokens(refreshToken: refreshToken)
+            try await requestTokens(refreshToken: staleTokens.refresh)
         }
-        refreshing = (replacing: staleToken, task: refresh)
+        refreshing = (replacing: staleTokens, task: refresh)
         let refreshed: Tokens
         do {
             refreshed = try await refresh.value
         } catch {
-            if refreshing?.replacing == staleToken {
+            if refreshing?.replacing == staleTokens {
                 refreshing = nil
             }
             isSignedOut = true
             await tokenStore.clear()
             throw APIError.signedOut
         }
-        install(refreshed, replacing: staleToken)
+        install(refreshed, replacing: staleTokens)
         // A newer refresh may have finished first, and its tokens are the ones to keep.
         if tokens == refreshed {
             await tokenStore.save(refreshed)
         }
     }
 
-    /// Puts `refreshed` in place of `staleToken` and ends the refresh that replaced it, with no
-    /// suspension between, whichever waiting request resumes first. Tokens newer than
-    /// `staleToken`, and a newer refresh, stay.
-    private func install(_ refreshed: Tokens, replacing staleToken: String) {
-        if tokens.access == staleToken {
+    /// Puts `refreshed` in place of `staleTokens` and ends the refresh that replaced them, with
+    /// no suspension between, whichever waiting request resumes first. Tokens a later refresh put
+    /// in, and a later refresh, stay.
+    private func install(_ refreshed: Tokens, replacing staleTokens: Tokens) {
+        if tokens == staleTokens {
             tokens = refreshed
         }
-        if refreshing?.replacing == staleToken {
+        if refreshing?.replacing == staleTokens {
             refreshing = nil
         }
     }
