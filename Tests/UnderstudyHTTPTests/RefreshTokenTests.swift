@@ -51,6 +51,34 @@ struct RefreshTokenTests {
     }
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A 401 for the new token while it is being saved starts a refresh of its own")
+    func refusedNewTokenDuringSaveRefreshesAgain() async throws {
+        let server = StubServer()
+        let tokenStore = TokenStoreSpy()
+        let apiClient = APIClient(session: server.session(), tokenStore: tokenStore)
+        let profileRoute = server.route(.get, "/me")
+        profileRoute.willReturn(.unauthorized(.invalidToken), when: { request in request.bearerToken != "newest" })
+        profileRoute.willReturn(.json(User(name: "Ana")), when: { request in request.bearerToken == "newest" })
+        let tokenRoute = server.route(.post, "/oauth/token")
+        tokenRoute.willGiveNext(
+            .success(.oauthToken(access: "new", refresh: "second", expiresIn: 3_600)),
+            then: .success(.oauthToken(access: "newest", refresh: "third", expiresIn: 3_600))
+        )
+        let heldSave = tokenStore.saveSpy.holdNextCall()
+
+        async let firstProfile = outcome { try await apiClient.currentUser() }
+        _ = await heldSave.arrived(within: 5)
+        let secondFailure = await outcome { try await apiClient.currentUser() }
+        heldSave.resume(returning: ())
+        let firstFailure = await firstProfile
+
+        #expect(secondFailure == nil)
+        #expect(firstFailure == nil)
+        #expect(tokenRoute.callCount == 2)
+        #expect(tokenRoute.calls.last?.oauthTokenRequest?.grant == .refreshToken("second"))
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A refresh the server refuses fails every request that waited on it, and clears the tokens")
     func failedRefreshFailsEveryWaitingRequest() async throws {
         let server = StubServer()

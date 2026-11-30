@@ -83,8 +83,9 @@ actor APIClient {
     /// The tokens the client sends now. `var` because a refresh replaces them.
     private var tokens: Tokens
 
-    /// The refresh in flight, which every request that got a 401 waits for. `var` because a
-    /// refresh starts and ends.
+    /// The refresh in flight, which every request that got a 401 for the current access token
+    /// waits for. It is set only while `tokens` still holds the token it replaces. `var` because
+    /// a refresh starts and ends.
     private var refreshing: Task<Tokens, any Error>?
 
     /// Whether a refresh failed, so a request whose 401 comes after it signs out too, instead
@@ -149,17 +150,20 @@ actor APIClient {
             try await requestTokens(refreshToken: refreshToken)
         }
         refreshing = refresh
-        defer {
-            refreshing = nil
-        }
+        // The new tokens go in and the finished refresh comes out with no suspension between,
+        // so a request that sends the new token never joins the refresh that replaced the old one.
+        let refreshed: Tokens
         do {
-            tokens = try await refresh.value
-            await tokenStore.save(tokens)
+            refreshed = try await refresh.value
         } catch {
+            refreshing = nil
             isSignedOut = true
             await tokenStore.clear()
             throw APIError.signedOut
         }
+        tokens = refreshed
+        refreshing = nil
+        await tokenStore.save(refreshed)
     }
 
     /// New tokens from the token endpoint for `refreshToken`.
