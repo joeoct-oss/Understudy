@@ -56,7 +56,7 @@ struct RoutingTests {
         #expect(recorded.header("X-Missing") == nil)
         #expect(recorded.decodedBody(as: User.self) == User(name: "Ana"))
         #expect(recorded.decodedBody(as: [String: Int].self) == nil)
-        #expect(recorded.description == "POST https://api.example.com/users?invite=yes")
+        #expect(recorded.description == "POST https://api.example.com/users?invite=…")
     }
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
@@ -161,6 +161,25 @@ struct RoutingTests {
             let problems = ["GET https://api.example.com/missing matched no route. \(routes)"]
             #expect(server.verify() == problems)
             #expect(server.verify().isEmpty)
+        } matching: { issue in
+            issue.sourceLocation == serverSite
+        }
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A report names a request's query items but never their values")
+    func reportLeavesOutQueryValues() async {
+        let serverSite = #_sourceLocation
+        await withKnownIssue {
+            let server = StubServer(sourceLocation: serverSite)
+            let address = "https://api.example.com:8443/missing?page=2&token=secret"
+
+            let error = await fetchError(address, through: server.session())
+
+            #expect(error?.code == .unsupportedURL)
+            let reported = "GET https://api.example.com:8443/missing?page=…&token=…"
+            let problems = ["\(reported) matched no route. The server has no routes."]
+            #expect(server.verify() == problems)
         } matching: { issue in
             issue.sourceLocation == serverSite
         }

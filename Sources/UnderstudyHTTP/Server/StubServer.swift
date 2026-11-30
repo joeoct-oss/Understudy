@@ -33,7 +33,13 @@ import FoundationNetworking
 ///
 /// A request no route matches, and a request a route has no answer for, fail the request with a
 /// `URLError` and fail the test: at ``verify()``, or when the server goes away at the end of the
-/// test. Keep the server for as long as the test sends requests to it.
+/// test. Keep the server for as long as the test sends requests to it. A report names a request
+/// by its method and URL, with only the names of its query items, so a credential in a query
+/// never reaches the test results.
+///
+/// A request a route holds with `holdNextCall()` stays held until the test resumes the hold, even
+/// when the code under test cancels the request, and the held call keeps the server alive. Resume
+/// every hold before the test ends, so the server goes away and reports what it found.
 ///
 /// Conformances:
 /// - `@unchecked Sendable`, so the tasks that answer requests can reach it from any thread: every

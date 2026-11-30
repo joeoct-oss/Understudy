@@ -41,9 +41,14 @@ public struct RecordedRequest: Sendable, CustomStringConvertible {
     /// `URLSession.upload(for:from:)` never reaches the stub, so it records as empty there.
     public let body: Data
 
-    /// The method and URL, such as `GET https://api.example.com/me`.
+    /// The method and URL, such as `GET https://api.example.com/me?page=…`. Only the names of
+    /// query items are shown, and no user or password, since a report reaches everyone who reads
+    /// the test results and a query can carry a credential.
     public var description: String {
-        "\(method) \(url.absoluteString)"
+        let names = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.map(\.name) ?? []
+        let query = names.isEmpty ? "" : "?" + names.map { name in "\(name)=…" }.joined(separator: "&")
+        let port = url.port.map { number in ":\(number)" } ?? ""
+        return "\(method) \(url.scheme ?? "")://\(url.host ?? "")\(port)\(url.path)\(query)"
     }
 
     /// Creates a recorded request, for a test that checks its own `when:` condition.
