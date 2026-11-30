@@ -18,7 +18,9 @@ import FoundationNetworking
 /// that server.
 ///
 /// The answer is worked out in a task, so a test can hold the request, and ``stopLoading()``
-/// cancels that task, so cancelling the session's task cancels the stub.
+/// cancels that task, so cancelling the session's task cancels the stub. Giving the answer and
+/// stopping go through one ``DeliveryGate``, so once ``stopLoading()`` returns the session gets no
+/// callback for the request.
 ///
 /// Not `Sendable`: the loading system makes and calls it. The task it starts reaches it only as a
 /// plain `URLProtocol`, to give back the answer, so the task captures no slot type.
@@ -26,6 +28,9 @@ import FoundationNetworking
 final class StubProtocol<Slot: ServerSlot>: URLProtocol {
     /// Guards ``answering``.
     private let lock = NSLock()
+
+    /// What the task gives the answer through, and what ``stopLoading()`` closes.
+    private let gate = DeliveryGate()
 
     /// The task that works out the answer, until ``stopLoading()`` cancels it. `var` because
     /// ``startLoading()`` sets it and ``stopLoading()`` takes it.
@@ -48,25 +53,62 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
         let recorded = RecordedRequest(Self.canonicalRequest(for: request))
         let slot = Slot.key - 1
         let loading = LoadingRequest(loading: self)
+        let gate = gate
         let task = Task {
             let outcome = await ServerRegistry.shared.answer(recorded, inSlot: slot)
-            guard !Task.isCancelled else {
-                return
+            gate.deliver {
+                deliver(outcome, for: recorded.url, through: loading.loading)
             }
-            deliver(outcome, for: recorded.url, through: loading.loading)
         }
         lock.lock()
         answering = task
         lock.unlock()
     }
 
-    /// Cancels the task that answers the request, so a held or delayed answer is never given.
+    /// Closes the gate and cancels the task that answers the request, so a held or delayed answer
+    /// is never given, and an answer being given finishes before this returns.
     override func stopLoading() {
+        gate.close()
         lock.lock()
         let task = answering
         answering = nil
         lock.unlock()
         task?.cancel()
+    }
+}
+
+/// Makes giving a request's answer and stopping the request one step each: an answer is given in
+/// full or not at all, and never once the request is stopped.
+///
+/// Conformances:
+/// - `@unchecked Sendable`, so the task that answers the request can take it: ``closed`` is read
+///   and written only under `lock`.
+private final class DeliveryGate: @unchecked Sendable {
+    /// Guards ``closed``. Recursive, since the loading system may stop the request from inside a
+    /// callback the answer gives, on the same thread.
+    private let lock = NSRecursiveLock()
+
+    /// Whether the request was stopped. `var` because ``close()`` sets it.
+    private var closed = false
+
+    /// Runs `delivery`, unless the request was stopped, and keeps it from being stopped until
+    /// `delivery` returns.
+    func deliver(_ delivery: () -> Void) {
+        lock.lock()
+        defer {
+            lock.unlock()
+        }
+        guard !closed else {
+            return
+        }
+        delivery()
+    }
+
+    /// Stops the request, once any answer being given is given.
+    func close() {
+        lock.lock()
+        closed = true
+        lock.unlock()
     }
 }
 
