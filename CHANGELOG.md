@@ -4,6 +4,10 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ## Unreleased
 
+## 1.1.0 - 2026-11-30
+
+Answers by argument, call-count ranges, and spies for protocols with constrained associated types and with `init` requirements, with guides for them in the DocC catalog. Every change to the package's API is an addition under the 1.x promise, so no 1.0 test needs to change; the two **Breaking** lines below are about generated code only, and a test that built before still builds. Before the release, the full mutation run over `Sources/` and 100 runs of the whole suite under the thread sanitizer ran on the release candidate, and Waypoint's Linux tests passed against it.
+
 ### Added
 
 - Call-count ranges: `expect(_:times:)` and `expect(times:where:)` on `Spy` and `ThrowingSpy` also take a range, such as `1...` for at least once, `1...5` for between one and five, or `...1` for at most once; every range type works. `verify()` reports a count outside the range with the range in words, at its own line, and `.verifiesMocks` at the `expect` line, such as "expected at least 1 call with opened, got 0 calls". A call a range accepts is expected, so a strict spy doesn't report it, and `times: 0...` allows calls without asking for any. A range with no count in it, such as `5..<5`, is reported as "expected a range of calls with no count in it", never a crash. An integer, or no `times:`, still asks for an exact count, with the same reports as before. A guide, *Expect a range of calls*, shows them.
