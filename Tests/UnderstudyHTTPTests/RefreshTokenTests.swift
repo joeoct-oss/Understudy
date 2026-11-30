@@ -51,7 +51,7 @@ struct RefreshTokenTests {
     }
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
-    @Test("A 401 for the new token while it is being saved starts a refresh of its own")
+    @Test("A 401 for the new token while it is being saved starts a refresh of its own, saved after the first")
     func refusedNewTokenDuringSaveRefreshesAgain() async throws {
         let server = StubServer()
         let tokenStore = TokenStoreSpy()
@@ -68,14 +68,21 @@ struct RefreshTokenTests {
 
         async let firstProfile = outcome { try await apiClient.currentUser() }
         _ = await heldSave.arrived(within: 5)
-        let secondFailure = await outcome { try await apiClient.currentUser() }
+        _ = await tokenStore.saveSpy.nextCall(within: 5)
+        async let secondProfile = outcome { try await apiClient.currentUser() }
+        for _ in 1...2 {
+            _ = await tokenRoute.nextCall(within: 5)
+        }
+        let saveWhileHeld = await tokenStore.saveSpy.nextCall(within: 0.5)
         heldSave.resume(returning: ())
-        let firstFailure = await firstProfile
+        let failures = await [firstProfile, secondProfile]
 
-        #expect(secondFailure == nil)
-        #expect(firstFailure == nil)
-        #expect(tokenRoute.callCount == 2)
+        let noFailures: [APIError?] = [nil, nil]
+        #expect(failures == noFailures)
+        #expect(saveWhileHeld == nil)
         #expect(tokenRoute.calls.last?.oauthTokenRequest?.grant == .refreshToken("second"))
+        let savedInOrder = [Tokens(access: "new", refresh: "second"), Tokens(access: "newest", refresh: "third")]
+        #expect(tokenStore.saveSpy.calls == savedInOrder)
     }
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)

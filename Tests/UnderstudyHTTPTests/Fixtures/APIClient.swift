@@ -88,6 +88,10 @@ actor APIClient {
     /// ends.
     private var refreshing: (replacing: Tokens, task: Task<Tokens, any Error>)?
 
+    /// The last write to the token store, which the next write waits for, so writes finish in
+    /// the order they were made. `var` because each write replaces it.
+    private var lastStoreWrite: Task<Void, Never>?
+
     /// Whether a refresh failed, so a request whose 401 comes after it signs out too, instead
     /// of starting another refresh. `var` because a failed refresh sets it.
     private var isSignedOut = false
@@ -110,8 +114,9 @@ actor APIClient {
         // `var` because the first 401 uses up the one refresh.
         var refreshed = false
         while true {
-            let sentToken = tokens.access
-            let (body, status) = try await send(path: "/me", token: sentToken)
+            // The whole pair, so two refreshes that hand out the same access token stay apart.
+            let sentTokens = tokens
+            let (body, status) = try await send(path: "/me", token: sentTokens.access)
             if status == 200 {
                 return try JSONDecoder().decode(User.self, from: body)
             }
@@ -119,21 +124,19 @@ actor APIClient {
                 throw Self.error(for: status)
             }
             refreshed = true
-            try await refresh(replacing: sentToken)
+            try await refresh(replacing: sentTokens)
         }
     }
 
-    /// Refreshes the tokens, unless another request already did since `staleToken` was sent, or
+    /// Refreshes the tokens, unless another request already did since `staleTokens` were sent, or
     /// joins the refresh in flight. A failed refresh clears the tokens and signs out.
-    private func refresh(replacing staleToken: String) async throws {
+    private func refresh(replacing staleTokens: Tokens) async throws {
         guard !isSignedOut else {
             throw APIError.signedOut
         }
-        guard tokens.access == staleToken else {
+        guard tokens == staleTokens else {
             return
         }
-        // The whole pair, so two refreshes that hand out the same access token stay apart.
-        let staleTokens = tokens
         if let refreshing, refreshing.replacing == staleTokens {
             let joined: Tokens
             do {
@@ -156,13 +159,13 @@ actor APIClient {
                 refreshing = nil
             }
             isSignedOut = true
-            await tokenStore.clear()
+            await writeToStore { tokenStore in await tokenStore.clear() }
             throw APIError.signedOut
         }
         install(refreshed, replacing: staleTokens)
         // A newer refresh may have finished first, and its tokens are the ones to keep.
         if tokens == refreshed {
-            await tokenStore.save(refreshed)
+            await writeToStore { tokenStore in await tokenStore.save(refreshed) }
         }
     }
 
@@ -176,6 +179,19 @@ actor APIClient {
         if refreshing?.replacing == staleTokens {
             refreshing = nil
         }
+    }
+
+    /// Runs `write` on the token store once every earlier write has finished. The order is set
+    /// before any suspension, so a slow older write never lands after a newer one.
+    private func writeToStore(_ write: @escaping @Sendable (any TokenStore) async -> Void) async {
+        let earlierWrite = lastStoreWrite
+        let store = tokenStore
+        let thisWrite = Task {
+            await earlierWrite?.value
+            await write(store)
+        }
+        lastStoreWrite = thisWrite
+        await thisWrite.value
     }
 
     /// New tokens from the token endpoint for `refreshToken`.
