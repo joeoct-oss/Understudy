@@ -11,11 +11,12 @@
 
 These stand-ins are called *test doubles*, as a stunt double stands in for an actor: a test uses one in place of a real dependency, such as a network client, a database or a clock, so the test decides what it answers and can check how it was called.
 
-It has three tools, in two products:
+It has four tools, in three products:
 
 - **Spies** (`Understudy`): `@GenerateSpies` writes a test double for your protocol. Each function and property gets a spy that records its calls and gives scripted answers.
 - **Test clock** (`Understudy`): `TestClock` moves only when your test moves it, so code that waits can be tested without real time passing.
 - **Sample values** (`UnderstudySamples`): `@Sample` writes `sample(...)` for a struct, so a test gets a complete value in one call.
+- **Network stubs** (`UnderstudyHTTP`): `StubServer` gives a test a real `URLSession` that talks to scripted routes, with no network. Each route is a spy, so a network layer and its refresh-token logic are tested with the same answers, held calls and expectations.
 
 ## Install
 
@@ -78,12 +79,75 @@ The macro writes the function's body and a spy named after it: `productSpy`. Bec
 
 [The documentation](#documentation) shows the rest: scripted answers, properties, async calls, strict mocks, the test clock and more.
 
+## Network
+
+To test the code that talks to `URLSession` itself, add `UnderstudyHTTP` to your test target, next to `Understudy`. It needs iOS 16, macOS 13, tvOS 16 or watchOS 9 at run time, like `TestClock`, and runs on Linux. Your network layer takes a `URLSession` (or a `URLSessionConfiguration`) instead of using `URLSession.shared`, and the test gives it the server's:
+
+```swift
+import Testing
+import Understudy
+import UnderstudyHTTP
+
+@Test("A server error reaches the client as its own error")
+func mapsAServerErrorToAppError() async {
+    let server = StubServer()
+    server.route(.get, "/me").willReturn(.status(503))
+    let apiClient = APIClient(session: server.session())
+
+    await #expect(throws: APIError.serviceUnavailable) {
+        try await apiClient.currentUser()
+    }
+}
+```
+
+`server.route(.get, "/me")` is a `ThrowingSpy<RecordedRequest, StubResponse>`, so every spy feature works on it: `willReturn`, `willGiveNext`, `willThrow(URLError(.notConnectedToInternet))`, answers by condition with `willReturn(_:when:)`, `holdNextCall()`, `nextCall(within:)`, `calls`, `expect` and `.verifiesMocks`. A route matches a method, an exact path and, optionally, a host; anything finer, such as a header or a query item, is a `when:` condition. Each server's sessions reach only that server, so tests run in parallel with no `.serialized`. A request no route matches, or one a route has no answer for, fails with a `URLError` and fails the test at the line that made the server or the route. A report names the request by its method, scheme, host and port, with each part of the path shown as `…` and only the names of its query items, so no credential in a path or a query reaches the test results; `url` on the recorded request keeps the whole URL. A held request the code under test cancels fails as cancelled at once, and doesn't keep the server alive.
+
+A refresh-token race reads as the flow it tests: three requests get a 401, one refresh is held while they wait, and each retries with the new token.
+
+```swift
+@Test("Three requests that get a 401 share one refresh", .verifiesMocks)
+func refreshesOnceWhenThreeRequestsGet401() async throws {
+    let server = StubServer()
+    let tokenStore = TokenStoreSpy()                     // the app's own TokenStore, from @GenerateSpies
+    let apiClient = APIClient(session: server.session(), tokenStore: tokenStore)
+
+    let profileRoute = server.route(.get, "/me")
+    profileRoute.willReturn(.unauthorized(.invalidToken), when: { request in request.bearerToken == "old" })
+    profileRoute.willReturn(.json(User(name: "Ana")), when: { request in request.bearerToken == "new" })
+    let tokenRoute = server.route(.post, "/oauth/token")
+    let heldRefresh = tokenRoute.holdNextCall()
+
+    async let firstProfile = apiClient.currentUser()
+    async let secondProfile = apiClient.currentUser()
+    async let thirdProfile = apiClient.currentUser()
+
+    let refreshRequest = await heldRefresh.arrived()     // the refresh is in flight
+    for _ in 1...3 {                                     // the three 401s are in
+        _ = await profileRoute.nextCall(within: 1)
+    }
+    heldRefresh.resume(returning: .oauthToken(access: "new", refresh: "second", expiresIn: 3600))
+
+    _ = try await [firstProfile, secondProfile, thirdProfile]
+    #expect(refreshRequest?.oauthTokenRequest?.grant == .refreshToken("first"))
+    tokenRoute.expect(times: 1)
+    profileRoute.expect(times: 3, where: { request in request.bearerToken == "new" })
+    tokenStore.saveSpy.expect(Tokens(access: "new", refresh: "second"))
+}
+```
+
+The auth helpers follow the standards, so a test reads the intent, not the wire format. A `RecordedRequest` gives `authorization` (`.bearer`, `.basic(user:password:)` or `.other`, in any case), `bearerToken`, `basicCredentials`, `header(_:)` in any case, `cookies`, `formBody`, `decodedBody(as:)`, and `oauthTokenRequest`, which reads a token endpoint call's grant (refresh token, authorization code with its PKCE verifier, client credentials or password), scope and client, from a Basic header or the body. A `StubResponse` answers with `.status(_:)`, `.json(_:)`, `.data(_:)`, `.oauthToken(access:refresh:expiresIn:scope:)`, `.oauthError(.invalidGrant)` and `.unauthorized(.invalidToken)`, with the status codes and headers RFC 6749 and RFC 6750 give them, and `.delayed(by:)` waits on the server's clock: `StubServer(clock: TestClock())` tests retry delays and timeouts without waiting. `TestJWT.unsigned(expiresAt:claims:)` gives an unsigned token for code that reads `exp` to refresh early; it lives in this test product, so it never ships in an app.
+
+What differs by platform: on Linux, the body of `URLSession.upload(for:from:)` never reaches the stub, so it records as empty there, and headers set in `httpAdditionalHeaders` aren't recorded; on Apple platforms both are. Every 3xx is served as a plain response on both, never followed as a redirect.
+
+For a repository that depends on a client protocol rather than on `URLSession`, spy on that protocol with `@GenerateSpies` instead. A generic `send<Response: Decodable>(_:)` is recorded the same way as any generic function; see *Double generic functions and actors* in the documentation.
+
 ## Documentation
 
-The documentation for both products is on the Swift Package Index, built from the DocC docs in this repository:
+The documentation for every product is on the Swift Package Index, built from the DocC docs in this repository:
 
 - **[Understudy](https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudy)**: a tutorial, *Write your first test double*; guides for scripting answers by argument, testing code that waits, checking calls across doubles, static spies in parallel tests, strict mocks, ranges of calls, and protocols that declare an `init`; articles on everything a double can stand in for and what the macros refuse; and the API reference.
 - **[UnderstudySamples](https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudysamples)**: `@Sample`, its defaults and its limits.
+- **UnderstudyHTTP**: the stub server, routes and auth helpers, in the [Network](#network) section above and in the API reference of each type.
 
 Those links show the latest release, 1.0.1. The tutorial, the guides, the articles and the fuller `@Sample` page are new on main and come with the next release; until then they are in the [documentation for main](https://swiftpackageindex.com/joeoct-oss/Understudy/main/documentation/understudy), which can also describe changes not yet released (see the [CHANGELOG](CHANGELOG.md)). Every example in them is compiled and run by the tests in `Tests/UnderstudyTests/Guides/`.
 

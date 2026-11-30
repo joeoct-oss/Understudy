@@ -1,0 +1,270 @@
+//
+//  RoutingTests.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import Foundation
+import Testing
+import Understudy
+import UnderstudyHTTP
+
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+/// A route is a spy behind a real session: it answers what the test scripts and records what
+/// the code under test sent.
+@Suite("Routes answer and record requests")
+struct RoutingTests {
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A route answers a request through a real session with its status, headers and body")
+    func routeAnswersARequestThroughARealSession() async throws {
+        let server = StubServer()
+        let headers = ["X-Request-Count": "1"]
+        server.route(.get, "/me").willReturn(.data(Data("hello".utf8), status: 201, headers: headers))
+
+        let reply = try await fetch("https://api.example.com/me", through: server.session())
+
+        #expect(reply.status == 201)
+        #expect(String(bytes: reply.body, encoding: .utf8) == "hello")
+        #expect(reply.headers["X-Request-Count"] == "1")
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A request is recorded with its method, URL, headers and body")
+    func requestIsRecordedWithItsBody() async throws {
+        let server = StubServer()
+        let signUpRoute = server.route(.post, "/users")
+        signUpRoute.willReturn(.status(201))
+
+        let keyHeader = ["X-API-Key": "secret"]
+        _ = try await fetch(
+            "https://api.example.com/users?invite=yes",
+            through: server.session(),
+            method: "post",
+            headers: keyHeader,
+            body: Data(#"{"name":"Ana"}"#.utf8)
+        )
+
+        let recorded = try #require(signUpRoute.lastCall)
+        #expect(recorded.method == .post)
+        #expect(recorded.url.absoluteString == "https://api.example.com/users?invite=yes")
+        #expect(recorded.header("x-api-key") == "secret")
+        #expect(recorded.header("X-Missing") == nil)
+        #expect(recorded.decodedBody(as: User.self) == User(name: "Ana"))
+        #expect(recorded.decodedBody(as: [String: Int].self) == nil)
+        #expect(recorded.description == "POST https://api.example.com/…?invite=…")
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("Queued answers come in order, then the standing answer")
+    func queuedAnswersComeInOrder() async throws {
+        let server = StubServer()
+        let profileRoute = server.route(.get, "/me")
+        profileRoute.willReturn(.status(200))
+        profileRoute.willGiveNext(.success(.status(401)), then: .success(.status(202)))
+        let session = server.session()
+
+        // `var` because each request adds its status.
+        var statuses: [Int] = []
+        for _ in 1...3 {
+            statuses.append(try await fetch("https://api.example.com/me", through: session).status)
+        }
+
+        let expectedStatuses = [401, 202, 200]
+        #expect(statuses == expectedStatuses)
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("An answer by condition picks a request by its headers")
+    func answerByConditionPicksOnHeaders() async throws {
+        let server = StubServer()
+        let profileRoute = server.route(.get, "/me")
+        profileRoute.willReturn(.status(401), when: { request in request.bearerToken == "old" })
+        profileRoute.willReturn(.json(User(name: "Ana")), when: { request in request.bearerToken == "new" })
+        let session = server.session()
+
+        let oldTokenHeader = ["Authorization": "Bearer old"]
+        let newTokenHeader = ["Authorization": "Bearer new"]
+        let refused = try await fetch(
+            "https://api.example.com/me",
+            through: session,
+            headers: oldTokenHeader
+        )
+        let accepted = try await fetch(
+            "https://api.example.com/me",
+            through: session,
+            headers: newTokenHeader
+        )
+
+        #expect(refused.status == 401)
+        #expect(accepted.status == 200)
+        #expect(try JSONDecoder().decode(User.self, from: accepted.body) == User(name: "Ana"))
+        #expect(accepted.headers["Content-Type"] == "application/json")
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A thrown error reaches the session as that URLError")
+    func thrownErrorReachesTheSessionAsURLError() async {
+        let server = StubServer()
+        server.route(.get, "/me").willThrow(URLError(.notConnectedToInternet))
+
+        let error = await fetchError("https://api.example.com/me", through: server.session())
+
+        #expect(error?.code == .notConnectedToInternet)
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("Asking again for a route gives the same spy, and a host's route is matched first")
+    func routesAreFoundByMethodPathAndHost() async throws {
+        let server = StubServer()
+        let anyHostRoute = server.route(.get, "/status")
+        let apiHostRoute = server.route(.get, "/status", host: "api.example.com")
+        anyHostRoute.willReturn(.status(200))
+        apiHostRoute.willReturn(.status(204))
+        let session = server.session()
+
+        let onAPIHost = try await fetch("https://api.example.com/status", through: session)
+        let onOtherHost = try await fetch("https://cdn.example.com/status", through: session)
+
+        #expect(server.route(.get, "/status") === anyHostRoute)
+        #expect(server.route(HTTPMethod(rawValue: "get"), "/status", host: "api.example.com") === apiHostRoute)
+        #expect(onAPIHost.status == 204)
+        #expect(onOtherHost.status == 200)
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A path with a trailing slash is a route of its own")
+    func trailingSlashIsItsOwnRoute() async throws {
+        let server = StubServer()
+        server.route(.get, "/users").willReturn(.status(200))
+        server.route(.get, "/users/").willReturn(.status(201))
+        let session = server.session()
+
+        let plain = try await fetch("https://api.example.com/users", through: session)
+        let slashed = try await fetch("https://api.example.com/users/", through: session)
+
+        #expect(plain.status == 200)
+        #expect(slashed.status == 201)
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A body stream that fails to read fails the request before any route sees it")
+    func failingBodyStreamFailsTheRequest() async {
+        let server = StubServer()
+        let uploadRoute = server.route(.post, "/upload")
+        uploadRoute.willReturn(.status(204))
+        let missingFile = FileManager.default.temporaryDirectory.appendingPathComponent("no-such-body-\(UUID())")
+        // `var` because the method and body stream are set after it is made.
+        var request = URLRequest(url: testURL("https://api.example.com/upload"))
+        request.httpMethod = "POST"
+        request.httpBodyStream = InputStream(url: missingFile)
+
+        await #expect(throws: (any Error).self) {
+            _ = try await server.session().data(for: request)
+        }
+        #expect(uploadRoute.callCount == 0)
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A method reads as its uppercased name, whatever case it was written in")
+    func methodsReadAsUppercasedNames() {
+        let methods: [HTTPMethod] = [.put, .patch, .delete, .head, .options, HTTPMethod(rawValue: "get")]
+        let methodNames = ["PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "GET"]
+        #expect(methods.map(\.rawValue) == methodNames)
+        #expect(methods.map(\.description) == methodNames)
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A request no route matches fails with a URLError and fails the test at the server's line")
+    func unmatchedRequestFailsTheTestAndTheRequest() async {
+        let serverSite = #_sourceLocation
+        await withKnownIssue {
+            let server = StubServer(sourceLocation: serverSite)
+            server.route(.get, "/me").willReturn(.status(200))
+            server.route(.post, "/oauth/token", host: "auth.example.com").willReturn(.status(200))
+
+            let error = await fetchError("https://api.example.com/missing", through: server.session())
+
+            #expect(error?.code == .unsupportedURL)
+            let routes = "Routes: GET /me, POST auth.example.com/oauth/token."
+            let problems = ["GET https://api.example.com/… matched no route. \(routes)"]
+            #expect(server.verify() == problems)
+            #expect(server.verify().isEmpty)
+        } matching: { issue in
+            issue.sourceLocation == serverSite
+        }
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A report never shows a request's path or query values, only the path's shape and the query's names")
+    func reportLeavesOutPathAndQueryValues() async {
+        let serverSite = #_sourceLocation
+        await withKnownIssue {
+            let server = StubServer(sourceLocation: serverSite)
+            let address = "https://api.example.com:8443/reset/secret-token?page=2&token=secret"
+
+            let error = await fetchError(address, through: server.session())
+
+            #expect(error?.code == .unsupportedURL)
+            let reported = "GET https://api.example.com:8443/…/…?page=…&token=…"
+            let problems = ["\(reported) matched no route. The server has no routes."]
+            #expect(server.verify() == problems)
+        } matching: { issue in
+            issue.sourceLocation == serverSite
+        }
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A server that goes away reports what it found at the end of the test")
+    func serverReportsWhenItGoesAway() async {
+        let serverSite = #_sourceLocation
+        let problems = ["GET https://api.example.com/… matched no route. The server has no routes."]
+        await withKnownIssue {
+            let server = StubServer(sourceLocation: serverSite)
+            let error = await fetchError("https://api.example.com/missing", through: server.session())
+            #expect(error?.code == .unsupportedURL)
+        } matching: { issue in
+            issue.sourceLocation == serverSite && issue.comments.map(\.rawValue) == problems
+        }
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A route with no answer scripted fails the request and the test at the route's line")
+    func routeWithNoAnswerFailsTheTestAndTheRequest() async {
+        let routeSite = #_sourceLocation
+        await withKnownIssue {
+            let server = StubServer()
+            let profileRoute = server.route(.get, "/me", sourceLocation: routeSite)
+            profileRoute.willReturn(.status(200), when: { request in request.bearerToken == "token" })
+
+            let error = await fetchError("https://api.example.com/me", through: server.session())
+
+            #expect(error?.code == .resourceUnavailable)
+            let problems = ["GET /me has no answer for GET https://api.example.com/…"]
+            #expect(server.verify() == problems)
+        } matching: { issue in
+            issue.sourceLocation == routeSite
+        }
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("A route's unmet expectation fails the test where it is verified")
+    func unmetRouteExpectationFailsAtItsLine() async throws {
+        let server = StubServer()
+        let profileRoute = server.route(.get, "/me")
+        profileRoute.willReturn(.status(200))
+        _ = try await fetch("https://api.example.com/me", through: server.session())
+
+        let verifySite = #_sourceLocation
+        withKnownIssue {
+            profileRoute.expect(times: 2)
+            profileRoute.verify(sourceLocation: verifySite)
+        } matching: { issue in
+            issue.sourceLocation == verifySite
+        }
+    }
+}

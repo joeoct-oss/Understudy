@@ -25,8 +25,9 @@ graphs="$output/symbol-graphs"
 swift package dump-symbol-graph --minimum-access-level public
 rm -rf -- "${output:?}"
 mkdir -p "$graphs"
-# Only the Understudy module's graphs: the others belong to the macros, the samples product and
-# swift-syntax, which this catalog doesn't document.
+# Only the Understudy module's graphs: the others belong to the macros, the samples and HTTP
+# products and swift-syntax, which this catalog doesn't document. The Swift Package Index builds
+# UnderstudyHTTP's docs on its own (.spi.yml).
 found=0
 for graph in .build/*/symbolgraph/Understudy.symbols.json .build/*/symbolgraph/Understudy@*.symbols.json; do
     if [[ -f "$graph" ]]; then

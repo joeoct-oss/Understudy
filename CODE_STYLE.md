@@ -28,6 +28,9 @@ Each file holds one job, named after it, in the folder for its part of the packa
 | `Sources/UnderstudyMacros/Writing/` | The code the macros write: storage, forwarding, generated names and the global actors it keeps |
 | `Sources/UnderstudyMacros/Diagnostics/` | Errors and fix-its |
 | `Sources/UnderstudySamples/`, `Sources/UnderstudySamplesMacros/` | `@Sample` and its macro, one file per type with no folders while they stay this small |
+| `Sources/UnderstudyHTTP/Server/` | `StubServer`, its protocol class and the slots that give each server its own |
+| `Sources/UnderstudyHTTP/Requests/`, `Sources/UnderstudyHTTP/Responses/` | `RecordedRequest`, its methods, cookies and form fields, and `StubResponse` |
+| `Sources/UnderstudyHTTP/Auth/` | The auth helpers: `Authorization`, OAuth 2 token requests and answers, and `TestJWT` |
 | `Tests/*/` | One file per feature, with shared doubles and tables under `Fixtures/` |
 | `Tools/ExpansionRecord/` | The tool that records, counts and times what the macros write, for `scripts/compare-expansions.sh` |
 | `Benchmarks/` | A package of its own: one file per area of the runtime benchmarks, and the build benchmark's generator, for `scripts/benchmark.sh`; and `generated-code-budget.txt`, the amount of code the macros write, which `scripts/check-generated-code.sh` enforces |
@@ -36,7 +39,7 @@ A file in `Sources/` has at most 250 lines of code, one in `Tests/` or `Benchmar
 
 ## Swift only
 
-Everything is Swift: the runtime imports Foundation and nothing else, and the macros are built on swift-syntax, the package's one dependency, so it builds on Linux and every Apple platform. No Objective-C runtime tricks.
+Everything is Swift: the runtime imports Foundation and nothing else, `UnderstudyHTTP` adds only FoundationNetworking on Linux and Swift Testing, and the macros are built on swift-syntax, the package's one dependency, so it builds on Linux and every Apple platform. No Objective-C runtime tricks.
 
 ## Macros write what a person would
 

@@ -24,6 +24,13 @@ let package = Package(
             name: "UnderstudySamplesTests",
             dependencies: [.product(name: "UnderstudySamples", package: "Understudy")]
         ),
+        .testTarget(
+            name: "UnderstudyHTTPTests",
+            dependencies: [
+                .product(name: "UnderstudyHTTP", package: "Understudy"),
+                .product(name: "Understudy", package: "Understudy"),
+            ]
+        ),
     ],
     swiftLanguageModes: [.v6]
 )

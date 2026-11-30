@@ -98,6 +98,7 @@ FEATURE_TESTS = [
     ("Sources/UnderstudyMacros/", ["--filter", "UnderstudyMacrosTests"]),
     ("Sources/UnderstudySamplesMacros/", ["--filter", "UnderstudySamplesMacrosTests"]),
     ("Sources/UnderstudySamples/", ["--filter", "UnderstudySamplesTests"]),
+    ("Sources/UnderstudyHTTP/", ["--filter", "UnderstudyHTTPTests"]),
 ]
 
 
@@ -276,7 +277,9 @@ def outcome(relative, timeout):
     built = run(BUILD, BUILD_TIMEOUT)
     if built != "pass":
         return "killed" if built == "timeout" else "not built"
-    feature = next(tests for prefix, tests in FEATURE_TESTS if relative.startswith(prefix))
+    feature = next((tests for prefix, tests in FEATURE_TESTS if relative.startswith(prefix)), None)
+    if feature is None:
+        sys.exit(f"error: FEATURE_TESTS names no tests for {relative}; add its folder there")
     if run(["swift", "test", "--skip-build", *feature], timeout) != "pass":
         return "killed"
     return "killed" if run(["swift", "test", "--skip-build"], timeout) != "pass" else "survived"
