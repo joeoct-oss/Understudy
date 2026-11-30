@@ -123,32 +123,29 @@ struct ConcurrencyTests {
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A task resumed twice finishes once, with an answer the test scripted")
-    func taskResumedTwiceFinishesOnce() async throws {
+    func taskResumedTwiceFinishesOnce() async {
         let server = StubServer()
         let profileRoute = server.route(.get, "/me")
         profileRoute.willReturn(.status(201))
         let held = profileRoute.holdNextCall()
         let session = server.session()
-        let finished = Spy<Int, Void>()
-
-        let status = await withCheckedContinuation { continuation in
-            let task = session.dataTask(with: testURL("https://api.example.com/me")) { _, response, _ in
-                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-                finished(code)
-                continuation.resume(returning: code)
-            }
-            task.resume()
-            Task {
-                _ = await held.arrived()
-                task.resume()
-                held.resume(returning: .status(200))
-            }
-        }
-        try await Task.sleep(for: .milliseconds(200))
-
         let scripted: Set<Int> = [200, 201]
-        #expect(scripted.contains(status))
-        #expect(finished.calls.count == 1)
+
+        await confirmation("The task finishes once", expectedCount: 1) { finishedOnce in
+            let status = await withCheckedContinuation { continuation in
+                let task = session.dataTask(with: testURL("https://api.example.com/me")) { _, response, _ in
+                    finishedOnce()
+                    continuation.resume(returning: (response as? HTTPURLResponse)?.statusCode ?? 0)
+                }
+                task.resume()
+                Task {
+                    _ = await held.arrived()
+                    task.resume()
+                    held.resume(returning: .status(200))
+                }
+            }
+            #expect(scripted.contains(status))
+        }
     }
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
