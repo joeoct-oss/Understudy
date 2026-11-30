@@ -57,13 +57,14 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
         let slot = Slot.key - 1
         let loading = LoadingRequest(loading: self)
         let attemptGate = DeliveryGate()
-        let task = Task {
+        // The gate and the task are stored under the lock before the task can give a callback,
+        // so a stop at any point after this reaches both.
+        lock.lock()
+        gate = attemptGate
+        answering = Task {
             let outcome = await ServerRegistry.shared.answer(recorded, inSlot: slot)
             deliver(outcome, for: recorded.url, through: loading.loading, gate: attemptGate)
         }
-        lock.lock()
-        answering = task
-        gate = attemptGate
         lock.unlock()
     }
 
