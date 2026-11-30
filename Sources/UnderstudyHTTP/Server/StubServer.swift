@@ -35,7 +35,9 @@ import FoundationNetworking
 /// `URLError` and fail the test: at ``verify()``, or when the server goes away at the end of the
 /// test. Keep the server for as long as the test sends requests to it. A report names a request
 /// by its method and URL, with only the names of its query items, so a credential in a query
-/// never reaches the test results.
+/// never reaches the test results. The path is shown in full, since it says which route the
+/// request missed: a test that puts a credential in a path, such as a reset token, should use a
+/// placeholder value there, as it would in any test output.
 ///
 /// A request a route holds with `holdNextCall()` stays held until the test resumes the hold, even
 /// when the code under test cancels the request, and the held call keeps the server alive. Resume

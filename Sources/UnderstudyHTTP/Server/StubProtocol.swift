@@ -57,8 +57,9 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
         let slot = Slot.key - 1
         let loading = LoadingRequest(loading: self)
         let attemptGate = DeliveryGate()
-        // The gate and the task are stored under the lock before the task can give a callback,
-        // so a stop at any point after this reaches both.
+        // The gate and the task are stored under the lock. The task may start a callback before
+        // the lock is released, but a stop, even one from inside that callback, waits on the lock,
+        // so it always finds both.
         // An attempt this one replaces with no stop between, as a repeated resume makes on
         // Linux, is closed and cancelled, so only the latest attempt answers.
         lock.lock()
