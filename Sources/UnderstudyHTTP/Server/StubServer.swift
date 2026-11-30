@@ -250,6 +250,7 @@ private func routeAnswer(of route: StubServer.Route, to request: RecordedRequest
 /// Conformances:
 /// - `@unchecked Sendable`, so the route's task and the waiting task can both reach it: every
 ///   stored value is read and written under `lock`.
+@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 private final class RouteOutcome: @unchecked Sendable {
     /// Guards every stored value below.
     private let lock = NSLock()
