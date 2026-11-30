@@ -4,7 +4,8 @@
 # scripts/check-pr-rules.py holds the purposes and their labels.
 # - It runs on pull_request_target, so the file and scripts come from main, never from the pull
 #   request, and nothing from the pull request is checked out or run: the title reaches the
-#   scripts through env only. That also lets it label a pull request from a fork.
+#   scripts through env only. A pull request from a fork gets no label from it, the same as
+#   Auto-merge leaves forks alone; a maintainer labels one by hand.
 # - The job's own token adds and takes off the label. A label it sets starts no workflow, so
 #   Auto-merge doesn't run again for it.
 # It is not a required check: the required Pull request rules check fails a title without a known
@@ -25,8 +26,11 @@ concurrency:
 jobs:
   label:
     name: Pull request type label
-    # An edit of the description alone leaves the title, and so the label, as it was.
-    if: github.event.action != 'edited' || github.event.changes.title != null
+    # Only this repository's own pull requests. An edit of the description alone leaves the
+    # title, and so the label, as it was.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository
+      && (github.event.action != 'edited' || github.event.changes.title != null)
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:
