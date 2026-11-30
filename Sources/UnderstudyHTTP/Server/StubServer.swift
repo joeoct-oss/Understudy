@@ -264,29 +264,32 @@ private final class RouteOutcome: @unchecked Sendable {
     /// Gives `answer`, unless an answer was already given.
     func finish(_ answer: Result<StubResponse, any Error>) {
         lock.lock()
-        guard result == nil else {
-            lock.unlock()
-            return
-        }
-        result = answer
-        let continuation = waiting
-        waiting = nil
+        result = result ?? answer
         lock.unlock()
-        continuation?.resume(returning: answer)
+        resumeWhenReady()
     }
 
     /// The answer, once given.
     func value() async throws -> StubResponse {
         try await withCheckedContinuation { continuation in
             lock.lock()
-            guard let result else {
-                waiting = continuation
-                lock.unlock()
-                return
-            }
+            waiting = continuation
             lock.unlock()
-            continuation.resume(returning: result)
+            resumeWhenReady()
         }.get()
+    }
+
+    /// Resumes the waiting task with the answer once both are here, whichever came first. The
+    /// task is taken under `lock`, so it is resumed once.
+    private func resumeWhenReady() {
+        lock.lock()
+        let answer = result
+        let continuation = answer == nil ? nil : waiting
+        waiting = answer == nil ? waiting : nil
+        lock.unlock()
+        if let answer {
+            continuation?.resume(returning: answer)
+        }
     }
 }
 
