@@ -219,13 +219,17 @@ struct RefreshTokenTests {
         #expect(messages == unmet)
     }
 
-    // The `APIError` `body` fails with, or `nil` when it succeeds.
+    // The `APIError` `body` fails with, or `nil` when it succeeds. Any other error fails the
+    // test here, so it never reads as a success.
     private func outcome(_ body: () async throws -> User) async -> APIError? {
         do {
             _ = try await body()
             return nil
+        } catch let apiError as APIError {
+            return apiError
         } catch {
-            return error as? APIError
+            Issue.record(error, "Expected an APIError or a success")
+            return nil
         }
     }
 }
