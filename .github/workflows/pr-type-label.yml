@@ -19,10 +19,6 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: pr-type-label-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
-
 jobs:
   label:
     name: Pull request type label
@@ -31,6 +27,11 @@ jobs:
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository
       && (github.event.action != 'edited' || github.event.changes.title != null)
+    # On the job, not the workflow, so a run whose job is skipped (an edit of the description
+    # alone) never joins the group and can't cancel or replace a run that sets the label.
+    concurrency:
+      group: pr-type-label-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:

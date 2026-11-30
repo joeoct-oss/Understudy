@@ -28,7 +28,16 @@ if [[ -z "$wanted" ]]; then
     exit 0
 fi
 type_labels=$(python3 -I scripts/check-pr-rules.py --type-labels)
-current=$(gh api "repos/$repository/issues/$pull_request/labels" --jq '.[].name')
+current=$(gh api --paginate "repos/$repository/issues/$pull_request/labels" --jq '.[].name')
+
+# The new label goes on first, so a run stopped part way never leaves the pull request with no
+# type label.
+if grep -qxF -- "$wanted" <<< "$current"; then
+    echo "It already has $wanted."
+else
+    gh api -X POST "repos/$repository/issues/$pull_request/labels" -f "labels[]=$wanted" > /dev/null
+    echo "Added $wanted."
+fi
 
 while IFS= read -r label; do
     if [[ -n "$label" && "$label" != "$wanted" ]] && grep -qxF -- "$label" <<< "$type_labels"; then
@@ -36,10 +45,3 @@ while IFS= read -r label; do
         echo "Took off $label, which the title no longer names."
     fi
 done <<< "$current"
-
-if grep -qxF -- "$wanted" <<< "$current"; then
-    echo "It already has $wanted."
-else
-    gh api -X POST "repos/$repository/issues/$pull_request/labels" -f "labels[]=$wanted" > /dev/null
-    echo "Added $wanted."
-fi
