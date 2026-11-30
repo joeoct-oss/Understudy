@@ -77,7 +77,7 @@ LEG_RULES = [
     # Read by no leg: root Markdown, review tool config, and workflows and scripts no leg calls on
     # a pull request (the fast checks and SonarQube run on every pull request anyway).
     (r"[^/]+\.md|LICENSE|\.gitignore|\.coderabbit\.yaml|\.spi\.yml|codecov\.yml", set()),
-    (r"sonar-project\.properties|\.gitar/.*", set()),
+    (r"sonar-project\.properties|\.gitar/.*|\.coderabbit/.*", set()),
     # The lint config and scripts: lint runs in the fast checks on every pull request.
     (r"\.swift-format|\.swiftlint\.yml|\.swiftlint-baseline\.json|ruff\.toml|\.rumdl\.toml", set()),
     (r"scripts/(lint|lint-tools|format)\.sh", set()),
@@ -86,7 +86,8 @@ LEG_RULES = [
         (
             r"\.github/workflows/(branch-name|pr-rules|codeql|codeql-swift|security-alerts|stress"
             r"|release|cache"
-            r"|delete-unused-claude-branches|publish-github-text|reviewer-approvals|auto-merge)\.yml"
+            r"|delete-unused-claude-branches|publish-github-text|reviewer-approvals"
+            r"|auto-merge|auto-merge-after-approvals)\.yml"
         ),
         set(),
     ),
@@ -434,6 +435,7 @@ def merge_change_counts():
 CLASSIFY_CASES = [
     (["CHANGELOG.md", ".gitignore"], set()),
     (["README.md", "LICENSE", ".gitar/review/rules.md", ".coderabbit.yaml"], set()),
+    ([".coderabbit/instructions/swift-style.md", ".coderabbit/pre-merge-checks/pr-title.md"], set()),
     ([".swiftlint.yml", ".swift-format", "scripts/lint.sh"], set()),
     (["ruff.toml", ".rumdl.toml", ".github/zizmor.yml"], set()),
     (["docs/guide.md"], ALL),
@@ -454,6 +456,7 @@ CLASSIFY_CASES = [
     ([".github/workflows/publish-github-text.yml", "scripts/publish-github-text.py"], set()),
     ([".github/workflows/reviewer-approvals.yml", "scripts/check-reviewer-approvals.py"], set()),
     ([".github/workflows/auto-merge.yml", "scripts/auto-merge.sh"], set()),
+    ([".github/workflows/auto-merge-after-approvals.yml"], set()),
     (["scripts/mutate.py"], {MUTATION}),
     (["Benchmarks/generated-code-budget.txt"], {LINUX, BENCHMARKS}),
     (["Sources/a.md/x.swift"], ALL),

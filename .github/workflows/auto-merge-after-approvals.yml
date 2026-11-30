@@ -1,0 +1,91 @@
+# Puts a pull request back on auto-merge once both review bots have approved its head commit
+# (Yousef, 2026-11-30). Auto-merge can let a pull request join main's merge queue before Gitar
+# and CodeRabbit have both approved; the queue's required "Reviewer approvals" check then fails,
+# the queue drops it, and that turns auto-merge off. A later approval started nothing, so the
+# pull request waited for someone to queue it by hand.
+# - It waits for all the reviews, not each one: it starts when a Reviewer approvals run that a
+#   review started has finished, and its job runs only when that run passed, which "Reviewer
+#   approvals so far" does only once both bots approved the head commit. Any other review, a
+#   comment or a run that failed is a skipped job, which takes no runner.
+# - scripts/auto-merge.sh, run with AFTER_APPROVALS=true, still decides: it reads the pull request
+#   as it is now and decides as Auto-merge does: on for the pull requests Auto-merge covers, off
+#   for the rest, such as one with a "hold" label. scripts/check-reviewer-approvals.py checks both
+#   approvals once more first, in case a push or a review came in since; without both, the script
+#   still turns auto-merge off for a pull request that doesn't qualify, but turns nothing on.
+# - It runs on workflow_run, so the file and scripts come from main, never from the pull request,
+#   and nothing from the pull request is checked out or run. That is also why its run is on main
+#   and may use the "github-text-publisher" environment, whose secret
+#   YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN sets auto-merge (see auto-merge.yml for why it isn't
+#   the workflow's own token).
+# - Its job shares the Auto-merge workflow's concurrency group, so it never runs beside an
+#   Auto-merge run for the same pull request. The group keeps only its newest waiting run, so this
+#   job can take the place of an Auto-merge run, which is why it turns auto-merge off too. The
+#   group is on the job, not the workflow, so a run whose job is skipped never joins it.
+# - Only pull requests into main: the script leaves any other base branch alone.
+# - Only pull requests from a branch of this repo: the run that a fork's review started names no
+#   pull request, and the job checks the head repository too.
+# Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkout
+# keeps no token and holds only the two scripts, and the job's own token can only read; the
+# secret does the writing.
+name: Auto-merge after approvals
+
+on:
+  # zizmor: ignore[dangerous-triggers] nothing from the pull request is checked out or run
+  workflow_run:
+    workflows: [Reviewer approvals]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  set:
+    name: Set auto-merge after both approvals
+    if: >-
+      github.event.workflow_run.event == 'pull_request_review'
+      && github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && github.event.workflow_run.pull_requests[0].number
+    concurrency:
+      group: auto-merge-${{ github.event.workflow_run.pull_requests[0].number }}
+      cancel-in-progress: false
+    environment:
+      name: github-text-publisher
+      deployment: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # reads the pull request and its reviews; the secret does the writing
+    steps:
+      - name: Check out main's scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/auto-merge.sh
+            scripts/check-reviewer-approvals.py
+          sparse-checkout-cone-mode: false
+
+      # Without both approvals the next step still runs, to turn off a pull request that no
+      # longer qualifies, so a failed check here is a "false", not a failed step.
+      - name: Check both approvals again
+        id: approvals
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+        run: |
+          if python3 -I scripts/check-reviewer-approvals.py; then
+            echo "both=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "both=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set auto-merge
+        env:
+          GH_TOKEN: ${{ secrets.YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN }}
+          PULL_REQUEST_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          EVENT_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          AFTER_APPROVALS: "true"
+          BOTH_APPROVED: ${{ steps.approvals.outputs.both }}
+        run: scripts/auto-merge.sh
