@@ -10,6 +10,9 @@ The shared shell rules come from the organization's code guidelines. Report each
 inline should-fix finding (major severity), and post every ShellCheck finding of warning or error
 level inline.
 
+Layout is shfmt's, set in `.editorconfig`; don't raise it. Skip the rules that `shell.md` tags
+`tool:`.
+
 Understudy's own rules:
 
 - Scripts run on Linux CI, and the ones a contributor runs also run on a Mac, so they use no
