@@ -7,10 +7,11 @@
 #  Copyright © 2026 Yousef Mohamed. MIT License.
 #
 
-"""Decides which legs of the checks workflow (checks.yml) a pull request's run needs, so a change
-runs only the checks that read the files it touched (Yousef, 2026-11-27). The legs are the Linux
-checks, the Apple platform checks, the benchmarks and mutation testing. LEG_RULES below, their one
-home, says which files each leg reads.
+"""Decides which legs of the checks workflow (checks.yml) a pull request's run needs.
+
+A change then runs only the checks that read the files it touched (Yousef, 2026-11-27). The legs are
+the Linux checks, the Apple platform checks, the benchmarks and mutation testing. LEG_RULES below,
+their one home, says which files each leg reads.
 
 A leg is skipped in two cases:
 - Nothing it reads changed in the pull request: every file in the diff from the base is one no
@@ -79,7 +80,7 @@ LEG_RULES = [
     (r"[^/]+\.md|LICENSE|\.gitignore|\.coderabbit\.yaml|\.spi\.yml|codecov\.yml", set()),
     (r"\.gitar/.*|\.coderabbit/.*", set()),
     # The lint config and scripts: lint runs in the fast checks on every pull request.
-    (r"\.swift-format|\.swiftlint\.yml|\.swiftlint-baseline\.json|ruff\.toml|\.rumdl\.toml", set()),
+    (r"\.swift-format|\.swiftlint\.yml|\.swiftlint-baseline\.json|ruff\.toml|pyrightconfig\.json|\.rumdl\.toml", set()),
     (r"scripts/(lint|lint-tools|format)\.sh", set()),
     (r"\.github/(dependabot\.yml|zizmor\.yml|pull_request_template\.md|assets/.*)", set()),
     (
@@ -138,6 +139,7 @@ FULL_SHA = re.compile(r"[0-9a-f]{40}")
 
 
 def legs_reading(path):
+    """The legs that read the path."""
     for pattern, legs in COMPILED_RULES:
         if pattern.fullmatch(path):
             return legs
@@ -153,10 +155,13 @@ def legs_for(paths):
 
 
 def git(*args, check=True):
-    """Runs git with an argument list and no shell. git comes from the runner's PATH, and the
-    arguments are fixed flags and commit SHAs from the event or from git itself."""
-    return subprocess.run(  # noqa: S603
-        ["git", *args],  # noqa: S607
+    """Runs git with an argument list and no shell.
+
+    git comes from the runner's PATH, and the arguments are fixed flags and commit SHAs from the
+    event or from git itself.
+    """
+    return subprocess.run(
+        ["git", *args],
         check=check,
         capture_output=True,
         text=True,
@@ -164,17 +169,22 @@ def git(*args, check=True):
 
 
 def changed_files(old, new):
-    """The paths that differ between two commits. A rename counts as a deletion and an addition,
-    so moving a file out of a leg's reach still runs that leg."""
+    """The paths that differ between two commits.
+
+    A rename counts as a deletion and an addition, so moving a file out of a leg's reach still runs
+    that leg.
+    """
     out = git("diff", "--no-renames", "--name-only", old, new).stdout
     return [line for line in out.splitlines() if line]
 
 
 def base_changes(sha, base):
-    """Every path a commit on the base touched since the commit forked from it. A run checks out
-    the commit merged with the base of its time, which this can't see, so every base change since
-    the fork counts, even one undone later: a pass is reused only when no base it could have been
-    merged with changed what a leg reads."""
+    """Every path a commit on the base touched since the commit forked from it.
+
+    A run checks out the commit merged with the base of its time, which this can't see, so every
+    base change since the fork counts, even one undone later: a pass is reused only when no base it
+    could have been merged with changed what a leg reads.
+    """
     fork = git("merge-base", sha, base).stdout.strip()
     # A merge's own changes count too: by default git log lists no files for a merge.
     out = git("log", "--no-renames", "--diff-merges=first-parent", "--format=", "--name-only", f"{fork}..{base}").stdout
@@ -188,8 +198,10 @@ def base_changes(sha, base):
 
 
 def earlier_commits(head, base):
-    """The pull request's own earlier commits, newest first, following first parents from the
-    head and stopping at the first one main already has."""
+    """The pull request's own earlier commits, newest first.
+
+    They follow first parents from the head and stop at the first one main already has.
+    """
     out = git("rev-list", "--first-parent", f"--max-count={MAX_COMMITS + 1}", head).stdout
     commits = []
     for sha in out.split()[1:]:
@@ -201,8 +213,10 @@ def earlier_commits(head, base):
 
 
 def api_get(token, path):
-    """GETs a path of the GitHub API as JSON. The API's address must be HTTPS, so no other scheme
-    reaches urlopen."""
+    """GETs a path of the GitHub API as JSON.
+
+    The API's address must be HTTPS, so no other scheme reaches urlopen.
+    """
     api = os.environ.get("GITHUB_API_URL", "https://api.github.com")
     if not api.startswith("https://"):
         raise ValueError(f"GITHUB_API_URL isn't HTTPS: {api}")
@@ -229,7 +243,9 @@ def latest_release(repo, token):
 
 def api_time(value):
     """An API timestamp, checked to be one so that comparing them as text orders them in time.
-    Anything else raises ValueError, which counts as a failed lookup, so the leg runs."""
+
+    Anything else raises ValueError, which counts as a failed lookup, so the leg runs.
+    """
     if not isinstance(value, str) or not API_TIME.fullmatch(value):
         raise ValueError(f"{value!r} isn't a GitHub API timestamp")
     datetime.datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")  # noqa: DTZ007 - checks the date only
@@ -237,11 +253,13 @@ def api_time(value):
 
 
 def check_passed(repo, token, sha, leg, since=""):
-    """Whether the leg's latest check run on the commit, made by GitHub Actions, passed in a
-    workflow run that began at or after `since` (an API timestamp; these compare as text). The
-    gate's own check run starts only after its leg's jobs, so the time that counts is when its
-    check suite, the whole workflow run, was created: before the run checked out the tags its
-    public API check compares with, and before it decided whether to skip."""
+    """Whether the leg's latest check run on the commit passed in a run begun at or after `since`.
+
+    The check run must be made by GitHub Actions, and `since` is an API timestamp (these compare as
+    text). The gate's own check run starts only after its leg's jobs, so the time that counts is
+    when its check suite, the whole workflow run, was created: before the run checked out the tags
+    its public API check compares with, and before it decided whether to skip.
+    """
     query = urllib.parse.urlencode({"check_name": CHECK_NAMES[leg], "filter": "latest", "app_id": ACTIONS_APP_ID})
     runs = api_get(token, f"/repos/{repo}/commits/{sha}/check-runs?{query}").get("check_runs")
     if not isinstance(runs, list) or not all(isinstance(run, dict) for run in runs):
@@ -264,10 +282,13 @@ def any_passed(runs, since="", began=lambda _run: ""):
 
 
 def decide(changed, earlier, passed, delta, pull_request_head=""):
-    """Maps each leg to (runs, reason). `changed` is the pull request's diff from its base,
-    `earlier` its earlier commits newest first, `passed(sha, leg)` whether the leg passed there,
-    and `delta(sha)` the files changed between that commit and the head. `pull_request_head`, for
-    a merge group, is the head of its pull request, whose pass only the Linux leg reuses."""
+    """Maps each leg to (runs, reason).
+
+    `changed` is the pull request's diff from its base, `earlier` its earlier commits newest first,
+    `passed(sha, leg)` whether the leg passed there, and `delta(sha)` the files changed between that
+    commit and the head. `pull_request_head`, for a merge group, is the head of its pull request,
+    whose pass only the Linux leg reuses.
+    """
     needed = legs_for(changed)
     decisions = {}
     for leg in LEGS:
@@ -295,6 +316,7 @@ def decide(changed, earlier, passed, delta, pull_request_head=""):
 
 
 def run():
+    """Each leg's decision for the pull request in the environment, and whether older Swift runs."""
     base, head = os.environ.get("BASE_SHA", ""), os.environ.get("HEAD_SHA", "")
     if not base or not head:
         return dict.fromkeys(LEGS, (True, "not a pull request")), True
@@ -337,8 +359,11 @@ def run():
 
 
 def merge_group_pull_request_head(repo, token):
-    """The head commit of the pull request a merge group was made for, fetched so git can diff
-    it, or "" when this isn't a merge group or the head can't be read, so nothing is reused."""
+    """The head commit of the pull request a merge group was made for.
+
+    It is fetched so git can diff it. It is "" when this isn't a merge group or the head can't be
+    read, so nothing is reused.
+    """
     found = MERGE_GROUP_BRANCH.fullmatch(os.environ.get("MERGE_GROUP_REF", ""))
     if not found or not token:
         return ""
@@ -354,8 +379,10 @@ def merge_group_pull_request_head(repo, token):
 
 
 def pull_request_head_sha(repo, token, number):
-    """The head commit's full SHA of pull request `number`, or a ValueError when the answer names
-    none."""
+    """The head commit's full SHA of pull request `number`.
+
+    Raises ValueError when the answer names none.
+    """
     head = api_get(token, f"/repos/{repo}/pulls/{number}").get("head")
     sha = head.get("sha") if isinstance(head, dict) else None
     if not isinstance(sha, str) or not FULL_SHA.fullmatch(sha):
@@ -364,6 +391,7 @@ def pull_request_head_sha(repo, token, number):
 
 
 def report(decisions, older_swift):
+    """Prints the decisions, writes them to the run summary and sets the step's outputs."""
     lines = ["## Which checks run", "", "| Checks | Run | Why |", "| --- | --- | --- |"]
     for leg, (runs, reason) in decisions.items():
         lines.append(f"| {leg} | {'yes' if runs else 'skipped'} | {reason} |")
@@ -390,8 +418,11 @@ SELF_CHECK_GIT_SETTINGS = (
 
 
 def merge_change_counts():
-    """Builds a small repository where one merge on the base changes a source file and a later
-    merge undoes it, and checks that base_changes still lists the file."""
+    """Checks that base_changes still lists a file that a later base merge undid.
+
+    It builds a small repository where one merge on the base changes a source file and a later merge
+    undoes it.
+    """
     with tempfile.TemporaryDirectory() as repo:
 
         def run_git(*args):
@@ -423,7 +454,7 @@ def merge_change_counts():
             run_git("add", ".")
             run_git("commit", "-qm", f"merge {step}")
         base = run_git("rev-parse", "main")
-        here = os.getcwd()
+        here = pathlib.Path.cwd()
         os.chdir(repo)  # base_changes runs git in the working directory.
         try:
             return "Sources/a.swift" in base_changes(sha, base)
@@ -437,7 +468,7 @@ CLASSIFY_CASES = [
     (["README.md", "LICENSE", ".gitar/review/rules.md", ".coderabbit.yaml"], set()),
     ([".coderabbit/instructions/swift-style.md", ".coderabbit/pre-merge-checks/pr-title.md"], set()),
     ([".swiftlint.yml", ".swift-format", "scripts/lint.sh"], set()),
-    (["ruff.toml", ".rumdl.toml", ".github/zizmor.yml"], set()),
+    (["ruff.toml", "pyrightconfig.json", ".rumdl.toml", ".github/zizmor.yml"], set()),
     (["docs/guide.md"], ALL),
     (["Sources/Understudy/Spy.swift"], ALL),
     (["Tests/UnderstudyTests/SpyTests.swift"], ALL),
@@ -504,10 +535,12 @@ GROUP_BRANCHES = [
 
 
 def classification_failures():
+    """The classification cases that give the wrong legs."""
     return [(paths, legs_for(paths), want) for paths, want in CLASSIFY_CASES if legs_for(paths) != want]
 
 
 def flow_failures():
+    """The decision cases that give the wrong decision."""
     failures = []
     cases = [(changed, earlier, "", want) for changed, earlier, want in FLOW_CASES] + GROUP_CASES
     for changed, earlier, head, want in cases:
@@ -525,8 +558,10 @@ def flow_failures():
 
 
 def release_failures():
-    """A pass from a workflow run that began before the latest release doesn't count for the
-    Linux leg, even when its gate's check run started after the release."""
+    """A pass from a run begun before the latest release doesn't count for the Linux leg.
+
+    That holds even when its gate's check run started after the release.
+    """
     runs = [{"conclusion": "success", "started_at": "2026-11-27T12:00:00Z", "suite": "10:00"}]
 
     def began(run):
@@ -559,7 +594,9 @@ def release_failures():
 
 
 def self_check():
-    failures = classification_failures() + flow_failures() + release_failures()
+    """Runs the script's own cases; returns the exit status."""
+    # Each failure is a tuple of whatever describes it, printed as it is.
+    failures: list[tuple[object, ...]] = [*classification_failures(), *flow_failures(), *release_failures()]
     if not merge_change_counts():
         failures.append(("a base merge that changes a file and a later one that undoes it",))
     for failure in failures:
@@ -570,6 +607,7 @@ def self_check():
 
 
 def main():
+    """Decides the legs, or runs the self-check; returns the exit status."""
     if sys.argv[1:] == ["--self-check"]:
         return self_check()
     try:
