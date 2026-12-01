@@ -6,7 +6,8 @@
 # hours of the scan. codeql.yml scans the Python scripts on every pull request.
 # - Every day at 3:00 AM Cairo time (cron reads UTC, so 01:00 UTC; 4:00 AM in Cairo during Egypt's
 #   summer time). A night when main didn't change since the last scan that passed is skipped, so
-#   a change to the shared rules reaches this scan once main moves, or by a run by hand on main.
+#   a change to the shared rules reaches this scan once main moves, or by a run by hand on main,
+#   which always scans.
 # - By hand from the Actions tab on any branch, for a pull request that touches risky code: a run
 #   on another branch always scans, and its results go to that branch.
 # - Xcode 16.0, the first with Swift 6.0, the tools version in Package.swift, and inside the
@@ -54,9 +55,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           REF: ${{ github.ref }}
+          EVENT: ${{ github.event_name }}
         run: |
-          if [[ "$REF" != "refs/heads/main" ]]; then
-            echo "A run on $REF always scans."
+          if [[ "$REF" != "refs/heads/main" || "$EVENT" != "schedule" ]]; then
+            echo "A $EVENT run on $REF always scans."
             echo "scan=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
