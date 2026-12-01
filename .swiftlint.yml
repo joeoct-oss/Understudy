@@ -1,17 +1,28 @@
-# SwiftLint for Understudy: it enforces Waypoint's CODE_STYLE.md, the one home for the rules of
-# both packages, wherever a Swift file can show a rule is broken. swift-format (.swift-format) owns layout. scripts/lint.sh
-# runs both, and scripts/format.sh fixes what they can fix.
+# SwiftLint for Understudy. It enforces the organization's shared Swift style rules, the one home
+# of the style, wherever a Swift file can show a rule is broken; each rule there names its owner,
+# and the comments below name the heading and rule each setting enforces. swift-format
+# (.swift-format) owns layout. scripts/lint.sh runs both, and scripts/format.sh fixes what they
+# can fix.
 # - SwiftLint's default rules are on, except the ones turned off below, each with its reason, and
-#   so are the opt-in rules CODE_STYLE.md names. Turning off another rule needs a reason in its
+#   so are the opt-in rules the shared rules name. Turning off another rule needs a reason in its
 #   pull request.
 # - Every warning is an error. The findings that were in the code when this file landed are in
 #   .swiftlint-baseline.json, which only shrinks.
-# - The custom rules are regexes over one file at a time. What they can't see, CODE_STYLE.md
-#   leaves to review.
+# - The custom rules are regexes over one file at a time. What they can't see, the shared rules
+#   leave to review.
 # - The version is pinned in scripts/lint-tools.sh: an upgrade that changes the rules is its own PR.
-# - Waypoint's .swiftlint.yml holds the same rules, except the naming rule (`identifier_name`
-#   and `no_shorthand_argument`), as CODE_STYLE.md lists, and the size limits below, until
-#   Waypoint adopts them; a rule change updates both.
+# - Waypoint's .swiftlint.yml holds the same rules, except these, until Waypoint adopts them; a
+#   rule change updates both:
+#   - the naming rule (`identifier_name` and `no_shorthand_argument`);
+#   - the size limits (`file_length`, `function_body_length`, `type_body_length`);
+#   - `no_global_var`, which is new;
+#   - `case_body_is_call`, which also takes a `throw` or a lone value;
+#   - `no_static_stored_var`, which also catches modifiers after `static`;
+#   - `stored_var_needs_reason`, which also exempts the SwiftUI wrappers `StateObject`,
+#     `ObservedObject`, `EnvironmentObject`, `AppStorage`, `SceneStorage`, `GestureState`,
+#     `FocusedValue`, `ScaledMetric` and `Query`;
+#   - `cyclomatic_complexity`, which ignores case statements;
+#   - `multiline_parameters_brackets`, which is on.
 
 strict: true
 
@@ -33,10 +44,15 @@ excluded:
   - Tools/ExpansionRecord/.build
 
 opt_in_rules:
-  # The opt-in rules CODE_STYLE.md names. SwiftLint's default rules are on as well.
+  # The opt-in rules the shared rules name. SwiftLint's default rules are on as well.
+  # Comments: "Public API documents every member".
   - missing_docs
+  # Layout: "Members come in this order".
   - type_contents_order
+  # Layout: "A parameter list or call that doesn't fit puts each item on its own line, with `)`
+  # alone on the last line". swift-format already writes both brackets that way.
   - multiline_parameters
+  - multiline_parameters_brackets
   - multiline_arguments
   - multiline_arguments_brackets
 
@@ -49,14 +65,17 @@ disabled_rules:
   # such as `.sheet(isPresented:onDismiss:) { }` and `push(onFinish:) { }`.
   - multiple_closures_with_trailing_closure
 
+# The shared rules, Layout: "Comment lines end by column 100, code lines by 120. A URL may run
+# long." comment_line_length below checks the comments.
 line_length:
   warning: 120
   ignores_urls: true
   ignores_comments: true
 
-# The package's size limits, and this file is their one home; CODE_STYLE.md, "Where code goes",
-# links here. Counted in lines of code: blank lines and comment-only lines count toward neither a
-# file nor a body.
+# The shared rules, Files and names: "A file, type body or function body past the size limits in
+# `.swiftlint.yml` is split by job". This file is the package's size limits' one home;
+# CODE_STYLE.md, "Where code goes", links here. Counted in lines of code: blank lines and
+# comment-only lines count toward neither a file nor a body.
 # Tests/.swiftlint.yml and Benchmarks/.swiftlint.yml raise them for their folders, so SwiftLint
 # runs with no `--config`, which would make it skip those nested files.
 file_length:
@@ -67,7 +86,14 @@ function_body_length:
 type_body_length:
   warning: 250
 
-# Waypoint's CODE_STYLE.md: "A type reads like a story, in this order".
+# The shared rules, Layout: "A switch case's body goes on the line below its label", with every
+# case listed and no `default:`. An exhaustive `switch` of more than 10 cases would fail the
+# default complexity of 10, so case statements don't count.
+cyclomatic_complexity:
+  ignores_case_statements: true
+
+# The shared rules, Layout: "Members come in this order". Stored before computed properties and
+# the call order within a group are review's.
 type_contents_order:
   order:
     - case
@@ -84,24 +110,27 @@ type_contents_order:
 redundant_discardable_let:
   ignore_swiftui_view_bodies: true
 
-# The naming rule: no name of one or two characters, closure parameters and loop variables
-# included. `id` is exempt, since `Identifiable` and other protocols dictate it. SwiftLint's
-# default is the same; it is written out here so a default change can't loosen it.
+# The shared rules, Files and names: "Every name says what it holds or does", with no name of one
+# or two characters, closure parameters and loop variables included. `id` is exempt, since
+# `Identifiable` dictates it ("A name a protocol or outside API dictates ... is exempt").
+# SwiftLint's default is the same; it is written out here so a default change can't loosen it.
 identifier_name:
   min_length: 3
   excluded:
     - '^id$'
 
-# Public members of a type that conforms to a protocol need a doc comment too.
+# The shared rules, Comments: "Public API documents every member", including the public members
+# of a type that conforms to a protocol.
 missing_docs:
   excludes_inherited_types: false
 
-# Waypoint's CODE_STYLE.md: "A wrapped call puts each argument on its own line".
+# The shared rules, Layout: "A parameter list or call that doesn't fit puts each item on its own
+# line".
 multiline_arguments:
   first_argument_location: next_line
 
 custom_rules:
-  # Waypoint's CODE_STYLE.md: "Empty braces have one space inside".
+  # The shared rules, Layout: "Empty braces have one space inside".
   empty_braces_spaced:
     name: 'empty_braces_spaced'
     regex: '\{\}'
@@ -109,7 +138,8 @@ custom_rules:
     message: 'Write empty braces as `{ }` with one space.'
     severity: error
 
-  # Waypoint's CODE_STYLE.md: "No one-line type bodies".
+  # The shared rules, Layout: "A type or extension with members ... puts each member on its own
+  # line".
   no_single_line_type_body:
     name: 'no_single_line_type_body'
     regex: '^[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|indirect|nonisolated)[ \t]+)*(?:enum|struct|class|actor|protocol|extension)\b(?=[^{\n]*\{[ \t]*[^ \t}\n][^\n]*\}[ \t]*(?://[^\n]*)?$)'
@@ -117,7 +147,7 @@ custom_rules:
     message: 'Put each member of this type on its own line.'
     severity: error
 
-  # Waypoint's CODE_STYLE.md: "No one-line type bodies".
+  # The shared rules, Layout: "A type or extension ... lists one enum case per line".
   one_case_per_line:
     name: 'one_case_per_line'
     regex: '^[ \t]*(?:indirect[ \t]+)?case[ \t]+(?!let\b|var\b|\.)[A-Za-z_`][\w`]*(?:\([^)\n]*\))?(?:[ \t]*=[ \t]*[^,\n]+)?[ \t]*,'
@@ -125,7 +155,7 @@ custom_rules:
     message: 'Declare one enum case per line.'
     severity: error
 
-  # Waypoint's CODE_STYLE.md: "Every body goes on its own lines".
+  # The shared rules, Layout: "Every body ... goes on its own lines".
   no_single_line_function_body:
     name: 'no_single_line_function_body'
     regex: '^[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|mutating|nonmutating|convenience|required|nonisolated|lazy|weak|unowned|dynamic)(?:\(set\))?[ \t]+)*(?:func|init[?!]?|deinit|subscript|var)\b[^{\n]*\{(?![ \t]*(?:get\b|set\b|nonmutating\b|\}))[^\n]*\}[ \t]*(?://[^\n]*)?$'
@@ -133,7 +163,7 @@ custom_rules:
     message: 'Put this body on its own lines.'
     severity: error
 
-  # Waypoint's CODE_STYLE.md: "Every body goes on its own lines".
+  # The shared rules, Layout: "Every body ... goes on its own lines".
   no_single_line_statement_body:
     name: 'no_single_line_statement_body'
     regex: '^[ \t]*(?:\}[ \t]*)?(?:if|guard|for|while|else|repeat|do|catch|defer|switch)\b[^\n]*\{(?![ \t]*\})[^\n]*\}[ \t]*(?://[^\n]*)?$'
@@ -141,7 +171,7 @@ custom_rules:
     message: 'Put this body on its own lines.'
     severity: error
 
-  # Waypoint's CODE_STYLE.md: "A blank line between member groups".
+  # The shared rules, Layout: "A blank line separates member groups".
   blank_line_before_member_with_body:
     name: 'blank_line_before_member_with_body'
     regex: '^(?![ \t]*(?://|/\*|\*|#|```)|[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]*)+$)[ \t]*(?=[^ \t\n])(?:[^/\n]|/(?!/))*?(?<![{ \t])[ \t]*(?://[^\n]*)?\n(?=(?:[ \t]*(?://|/\*|\*)[^\n]*\n|[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]*)+\n)*[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy|weak|unowned)(?:\(set\))?[ \t]+)*(?:(?:func[ \t]|init[?!]?[(<]|deinit\b|subscript[(<]|(?:struct|enum|actor|extension|protocol)[ \t]+\w|class[ \t]+[A-Z])[^\n]*|var[ \t][^=\n]*)\{[ \t]*(?://[^\n]*)?$)'
@@ -149,7 +179,7 @@ custom_rules:
     message: 'Add a blank line before this member.'
     severity: error
 
-  # Waypoint's CODE_STYLE.md: "A blank line between member groups".
+  # The shared rules, Layout: "A blank line separates member groups".
   blank_line_between_member_groups:
     name: 'blank_line_between_member_groups'
     regex: '(?:^(?![ \t]*(?://|/\*|\*|#|```)|[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]*)+$)[ \t]*(?=[^ \t\n])[^\n]*\}[ \t]*(?://[^\n]*)?\n|^(?![ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy|weak|unowned)(?:\(set\))?[ \t]+)*(?:func[ \t]))[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy|weak|unowned)(?:\(set\))?[ \t]+)*(?:let|var|case|associatedtype|typealias|func|init|deinit|subscript|struct|enum|class|actor|protocol|extension)\b(?:[^/\n]|/(?!/))*?(?<![{ \t])[ \t]*(?://[^\n]*)?\n)(?=(?:[ \t]*(?://|/\*|\*)[^\n]*\n|[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]*)+\n)*[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy|weak|unowned)(?:\(set\))?[ \t]+)*(?:func[ \t]))|(?:^(?![ \t]*(?://|/\*|\*|#|```)|[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]*)+$)[ \t]*(?=[^ \t\n])[^\n]*\}[ \t]*(?://[^\n]*)?\n|^(?![ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy|weak|unowned)(?:\(set\))?[ \t]+)*(?:init[?!]?[(<]|deinit\b))[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy|weak|unowned)(?:\(set\))?[ \t]+)*(?:let|var|case|associatedtype|typealias|func|init|deinit|subscript|struct|enum|class|actor|protocol|extension)\b(?:[^/\n]|/(?!/))*?(?<![{ \t])[ \t]*(?://[^\n]*)?\n)(?=(?:[ \t]*(?://|/\*|\*)[^\n]*\n|[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]*)+\n)*[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy|weak|unowned)(?:\(set\))?[ \t]+)*(?:init[?!]?[(<]|deinit\b))|(?:^(?![ \t]*(?://|/\*|\*|#|```)|[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]*)+$)[ \t]*(?=[^ \t\n])[^\n]*\}[ \t]*(?://[^\n]*)?\n|^(?![ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy|weak|unowned)(?:\(set\))?[ \t]+)*(?:subscript[(<]))[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy|weak|unowned)(?:\(set\))?[ \t]+)*(?:let|var|case|associatedtype|typealias|func|init|deinit|subscript|struct|enum|class|actor|protocol|extension)\b(?:[^/\n]|/(?!/))*?(?<![{ \t])[ \t]*(?://[^\n]*)?\n)(?=(?:[ \t]*(?://|/\*|\*)[^\n]*\n|[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]*)+\n)*[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy|weak|unowned)(?:\(set\))?[ \t]+)*(?:subscript[(<]))|(?:^(?![ \t]*(?://|/\*|\*|#|```)|[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]*)+$)[ \t]*(?=[^ \t\n])[^\n]*\}[ \t]*(?://[^\n]*)?\n|^(?![ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy|weak|unowned)(?:\(set\))?[ \t]+)*(?:(?!)))[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy|weak|unowned)(?:\(set\))?[ \t]+)*(?:let|var|case|associatedtype|typealias|func|init|deinit|subscript|struct|enum|class|actor|protocol|extension)\b(?:[^/\n]|/(?!/))*?(?<![{ \t])[ \t]*(?://[^\n]*)?\n)(?=(?:[ \t]*(?://|/\*|\*)[^\n]*\n|[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]*)+\n)*[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy|weak|unowned)(?:\(set\))?[ \t]+)*(?:(?:struct|enum|actor|extension|protocol)[ \t]+\w|class[ \t]+[A-Z]))'
@@ -157,15 +187,16 @@ custom_rules:
     message: 'Add a blank line between these member groups.'
     severity: error
 
-  # Waypoint's CODE_STYLE.md: "Comments wrap at 100 columns".
+  # The shared rules, Layout: "Comment lines end by column 100".
   comment_line_length:
     name: 'comment_line_length'
-    regex: '^(?![^\n]*https?://)(?!// expected-error: )(?=[^\n]{101})[ \t]*//'
+    regex: '^(?![^\n]*https?://)(?=[^\n]{101})[ \t]*//'
     match_kinds: [comment, doccomment]
     message: 'Wrap this comment at 100 columns.'
     severity: error
 
-  # Waypoint's CODE_STYLE.md: "No collection literal inside a call's arguments".
+  # The shared rules, Expressions: "No array, dictionary or set literal ... inside a call's
+  # arguments".
   no_literal_in_argument:
     name: 'no_literal_in_argument'
     regex: '^(?![ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|static|class|override|final|nonisolated|convenience|required|mutating|indirect)[ \t]+)*(?:func|init|subscript|case|enum)\b)[^\n]*(?:[\w)\]?!>]\((?:[^()\[\n]*,)?[ \t]*(?:\w+[ \t]*:[ \t]*)?|(?:==|!=)[ \t]*)\[(?!(?:any[ \t]+)?[A-Z]\w*(?:\.[A-Z]\w*)*(?:<[^>\n]*>)?\??(?:[ \t]*:[ \t]*[A-Z]\w*(?:\.[A-Z]\w*)*(?:<[^>\n]*>)?\??)?\])'
@@ -174,7 +205,7 @@ custom_rules:
     message: 'Name this collection with a `let` first, then pass the name.'
     severity: error
 
-  # Waypoint's CODE_STYLE.md: "A switch case's body goes on its own line".
+  # The shared rules, Layout: "A switch case's body goes on the line below its label".
   case_body_on_own_line:
     name: 'case_body_on_own_line'
     regex: '^[ \t]*(?:case[ \t]+(?=[.("''0-9_\[-]|let\b|var\b|is\b)(?:[^:(\n]|\([^()\n]*(?:\([^()\n]*\)[^()\n]*)*\))*|default[ \t]*):[ \t]*[^ \t\n/][^\n]*$'
@@ -182,7 +213,7 @@ custom_rules:
     message: 'Put the body of this case on its own line.'
     severity: error
 
-  # Waypoint's CODE_STYLE.md: "A switch case's body is one call to a named function".
+  # The shared rules, Layout: "A switch case's body ... is one line".
   case_body_one_line:
     name: 'case_body_one_line'
     regex: '^[ \t]*(?:case[ \t]+(?=[.("''0-9_\[-]|let\b|var\b|is\b)[^\n]*|default[ \t]*):[ \t]*(?://[^\n]*)?\n[ \t]*\S[^\n]*\n[ \t]*(?!case\b|default\b|@unknown\b|\}|$)\S'
@@ -190,39 +221,57 @@ custom_rules:
     message: 'Move this case''s work into a function and call it.'
     severity: error
 
-  # Waypoint's CODE_STYLE.md: "A switch case's body is one call to a named function".
+  # The shared rules, Layout: "A switch case's body ... is one line: a call to a named function, a
+  # `return`, `throw`, `break` or `continue`, or the case's value in a `switch` expression".
+  # `fallthrough` passes too, and a lone value is a name, a string or a number.
   case_body_is_call:
     name: 'case_body_is_call'
-    regex: '^[ \t]*(?:case[ \t]+(?=[.("''0-9_\[-]|let\b|var\b|is\b)[^\n]*|default[ \t]*):[ \t]*(?://[^\n]*)?\n[ \t]*(?!(?:(?:try|await)[ \t]+)*[\w.?]+\([^\n]*\)[ \t]*(?://[^\n]*)?$)(?!(?:break|return|fallthrough|continue)\b)\S'
+    regex: '^[ \t]*(?:case[ \t]+(?=[.("''0-9_\[-]|let\b|var\b|is\b)[^\n]*|default[ \t]*):[ \t]*(?://[^\n]*)?\n[ \t]*(?!(?:(?:try|await)[ \t]+)*[\w.?]+\([^\n]*\)[ \t]*(?://[^\n]*)?$)(?!(?:break|return|fallthrough|continue|throw)\b)(?!(?:\.?[A-Za-z_][\w.]*|"[^\n]*"|-?[0-9][\w.]*)[ \t]*(?://[^\n]*)?$)\S'
     excluded_match_kinds: [comment, doccomment, string]
-    message: 'A case body is one call to a named function.'
+    message: 'A case body is one call to a named function, a return, a throw or the case''s value.'
     severity: error
 
-  # Waypoint's CODE_STYLE.md: "`let` by default".
+  # The shared rules, Values: "`let` by default. Every remaining stored or local `var` has a comment
+  # above it that starts "`var` because"", except a SwiftUI or navigation property wrapper that
+  # needs a `var`: SwiftUI's own, and Waypoint's navigation wrappers.
+  # SwiftLint drops a match that covers any comment or string, so the match is the declaration
+  # up to the name, and the rest is looked at around it: the reason may sit in the 9 comment lines
+  # above, wrapped after "`var`" too, and a comment or string later on the line hides nothing. The
+  # other `var` rules below end at the name for the same reason.
   stored_var_needs_reason:
     name: 'stored_var_needs_reason'
-    regex: '^(?![ \t]*//)[^\n]*\n(?:[ \t]*//(?![^\n]*`var` because)[^\n]*\n)*[ \t]*(?!@(?:State|Binding|Bindable|Environment|FocusState|Namespace|UIApplicationDelegateAdaptor|NSApplicationDelegateAdaptor|StackNavigation|FlowNavigation|DismissFlow|FinishFlow|TabSelection|RouteHint)\b)(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|nonisolated|weak|unowned|lazy)(?:\(set\))?[ \t]+)*var[ \t]+\w+(?:[ \t]*:[^{=\n]*)?(?:[ \t]*=[^{\n]*)?[ \t]*(?://[^\n]*)?$'
+    regex: '^(?<!`var`(?:[ \t]|[ \t]{0,8}\n[ \t]{0,40}///?[ \t]{0,8})because[^\n]{0,200}\n(?:[ \t]{0,40}//[^\n]{0,200}\n){0,8})[ \t]*(?!@(?:State|StateObject|ObservedObject|EnvironmentObject|Binding|Bindable|Environment|FocusState|FocusedValue|AppStorage|SceneStorage|GestureState|ScaledMetric|Query|Namespace|UIApplicationDelegateAdaptor|NSApplicationDelegateAdaptor|StackNavigation|FlowNavigation|DismissFlow|FinishFlow|TabSelection|RouteHint)\b)(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|nonisolated|weak|unowned|lazy)(?:\(set\))?[ \t]+)*var[ \t]+\w+(?=(?:[ \t]*:[^{=\n]*)?(?:[ \t]*=[^{\n]*)?[ \t]*(?://[^\n]*)?$)'
     excluded_match_kinds: [comment, doccomment, string]
     message: 'Say why this is a `var` in a comment above it that starts "`var` because".'
     severity: error
 
-  # Waypoint's CODE_STYLE.md: "`let` by default".
+  # The shared rules, Values: "A public stored `var` has a `private(set)` setter".
   no_public_stored_var:
     name: 'no_public_stored_var'
-    regex: '^[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:public|open)(?:[ \t]+(?:internal|package)\(set\))?[ \t]+(?:(?:static|class|final|override|nonisolated)[ \t]+)*var[ \t]+\w+(?:[ \t]*:[^{=\n]*)?(?:[ \t]*=[^{\n]*)?[ \t]*(?://[^\n]*)?$'
+    regex: '^[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:public|open)(?:[ \t]+(?:internal|package)\(set\))?[ \t]+(?:(?:static|class|final|override|nonisolated)[ \t]+)*var[ \t]+\w+(?=(?:[ \t]*:[^{=\n]*)?(?:[ \t]*=[^{\n]*)?[ \t]*(?://[^\n]*)?$)'
     excluded_match_kinds: [comment, doccomment, string]
-    message: 'Make this a `let`, or a computed `{ get }` property with a guarded set function.'
+    message: 'Give this `var` a `private(set)` setter, or make it a `let` or a computed property.'
     severity: error
 
-  # Waypoint's CODE_STYLE.md: "`let` by default".
+  # The shared rules, Values: "No stored static or global `var`", with any modifiers before or
+  # after `static`, such as `static nonisolated(unsafe) var`.
   no_static_stored_var:
     name: 'no_static_stored_var'
-    regex: '^[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|nonisolated(?:\(unsafe\))?)[ \t]+)*(?:static|class)[ \t]+var[ \t]+\w+(?:[ \t]*:[^{=\n]*)?(?:[ \t]*=[^{\n]*)?[ \t]*(?://[^\n]*)?$'
+    regex: '^[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|override|nonisolated)(?:\((?:set|unsafe)\))?[ \t]+)*(?:static|class)[ \t]+(?:(?:public|internal|private|fileprivate|package|open|final|override|nonisolated)(?:\((?:set|unsafe)\))?[ \t]+)*var[ \t]+\w+(?=(?:[ \t]*:[^{=\n]*)?(?:[ \t]*=[^{\n]*)?[ \t]*(?://[^\n]*)?$)'
     excluded_match_kinds: [comment, doccomment, string]
     message: 'Use `static let`, or a computed `static var`.'
     severity: error
 
-  # Waypoint's CODE_STYLE.md: "`let` by default".
+  # The shared rules, Values: "No stored static or global `var`". A global is a declaration at the
+  # start of a line, since swift-format indents every member.
+  no_global_var:
+    name: 'no_global_var'
+    regex: '^(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|nonisolated)(?:\((?:set|unsafe)\))?[ \t]+)*var[ \t]+\w+(?=(?:[ \t]*:[^{=\n]*)?(?:[ \t]*=[^{\n]*)?[ \t]*(?://[^\n]*)?$)'
+    excluded_match_kinds: [comment, doccomment, string]
+    message: 'Keep this state in a type that owns it, held by a `static let`, not a global `var`.'
+    severity: error
+
+  # The shared rules, Values: "No `lazy var`".
   no_lazy_var:
     name: 'no_lazy_var'
     regex: '\blazy[ \t]+var\b'
@@ -230,7 +279,7 @@ custom_rules:
     message: 'Set this in `init` instead of `lazy var`.'
     severity: error
 
-  # Waypoint's CODE_STYLE.md: "`let` by default".
+  # The shared rules, Values: "Value types have only `let` fields and no `mutating` functions".
   no_mutating_func:
     name: 'no_mutating_func'
     regex: '\bmutating[ \t]+func\b'
@@ -238,8 +287,9 @@ custom_rules:
     message: 'Return a new value from a non-mutating function instead.'
     severity: error
 
-  # The naming rule: no `$0`. SwiftLint's `shorthand_argument` rule allows `$0` on the line that
-  # opens the closure, so this regex catches every one, in string interpolation too.
+  # The shared rules, Files and names: "No `$0` or other shorthand closure argument". SwiftLint's
+  # `shorthand_argument` rule allows `$0` on the line that opens the closure, so this regex catches
+  # every one, in string interpolation too.
   no_shorthand_argument:
     name: 'no_shorthand_argument'
     regex: '\$[0-9]+'

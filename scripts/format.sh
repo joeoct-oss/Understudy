@@ -6,12 +6,13 @@
 #  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
 #  Copyright © 2026 Yousef Mohamed. MIT License.
 #
-# Fixes what the lint tools can fix, before a commit: `swift format` rewrites the layout, then
-# every `{}` it wrote in code goes back to `{ }` (CODE_STYLE.md, "Empty braces have one space
-# inside"), at the places SwiftLint's `empty_braces_spaced` rule reports, so strings and comments
-# are never touched. Then `swiftlint lint --fix` applies SwiftLint's own fixes. Last, shfmt
-# rewrites the shell scripts to the layout in .editorconfig, with no layout flag so that it
-# reads that file. Run scripts/lint.sh afterwards for what is left to fix by hand.
+# Fixes what the lint tools can fix, before a commit, by the organization's shared Swift style
+# rules: `swift format` rewrites the layout (.swift-format), then every `{}` it wrote in code goes
+# back to `{ }` (the shared rules, Layout: "Empty braces have one space inside"), at the places
+# SwiftLint's `empty_braces_spaced` rule reports, so strings and comments are never touched.
+# Then `swiftlint lint --fix` applies SwiftLint's own fixes. Last, shfmt rewrites the shell
+# scripts to the layout in .editorconfig, with no layout flag so that it reads that file. Run
+# scripts/lint.sh afterwards for what is left to fix by hand.
 #
 # Usage: scripts/format.sh
 

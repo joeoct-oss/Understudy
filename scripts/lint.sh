@@ -6,11 +6,14 @@
 #  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
 #  Copyright © 2026 Yousef Mohamed. MIT License.
 #
-# Checks every Swift file against Waypoint's CODE_STYLE.md with the two tools that enforce it: swift-format
-# (.swift-format) for layout, and SwiftLint (.swiftlint.yml) for the house rules. Any finding of
-# either tool fails, with one exception: swift-format always writes empty braces as `{}`, and
-# CODE_STYLE.md asks for `{ }`, so its "remove 1 space" finding at the space inside `{ }` is
-# dropped. SwiftLint's `empty_braces_spaced` rule catches `{}` instead.
+# Checks every Swift file against the organization's shared Swift style rules with the two tools
+# that enforce them, as each rule's owner tag says: swift-format (.swift-format) for layout, and
+# SwiftLint (.swiftlint.yml) for the rest, with comments there naming the rule each setting
+# enforces. .swift-format is JSON and can't hold comments, so this header stands for it. Any
+# finding of either tool fails, with one exception: swift-format always writes empty braces as
+# `{}`, and the shared rules ask for `{ }` (Layout, "Empty braces have one space inside"), so its
+# "remove 1 space" finding at the space inside `{ }` is dropped. SwiftLint's `empty_braces_spaced`
+# rule catches `{}` instead.
 # The shell scripts in scripts/ are checked by shfmt against the layout in .editorconfig; any
 # change it would make fails, with the diff. shfmt gets no layout flag, so that it reads that file.
 # Runs in the cloud while working, and in CI's fast checks. scripts/format.sh fixes what the
@@ -104,7 +107,7 @@ if [[ "$part" == all || "$part" == shfmt ]]; then
 fi
 
 if [[ "$failed" -ne 0 ]]; then
-    echo "error: lint failed. scripts/format.sh fixes the layout findings; Waypoint's CODE_STYLE.md explains the rest." >&2
+    echo "error: lint failed. scripts/format.sh fixes the layout findings; .swiftlint.yml names each rule." >&2
     exit 1
 fi
 echo "==> Lint passed"
