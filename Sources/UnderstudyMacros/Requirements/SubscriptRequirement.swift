@@ -7,6 +7,7 @@
 //
 
 import SwiftSyntax
+import SwiftSyntaxBuilder
 
 /// One subscript a double stands in for, read from its declaration: a subscript of a class whose
 /// `get`, and maybe `set`, are marked `@Spied` with empty bodies, or a subscript requirement of a

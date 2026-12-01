@@ -7,6 +7,7 @@
 //
 
 import SwiftSyntax
+import SwiftSyntaxBuilder
 
 /// An `init` a protocol declares. Its spy is static, since the code under test calls it before
 /// any double exists, and keeps the arguments each call was given; the spy class's initializer

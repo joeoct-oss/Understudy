@@ -8,6 +8,7 @@
 
 import SwiftDiagnostics
 import SwiftSyntax
+import SwiftSyntaxBuilder
 import SwiftSyntaxMacros
 
 /// `@GenerateSpies`: on a class, adds a spy and a private forwarder for each `@Spied`

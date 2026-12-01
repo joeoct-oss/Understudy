@@ -8,6 +8,7 @@
 
 import Foundation
 import Testing
+import Understudy
 import UnderstudyHTTP
 
 #if canImport(FoundationNetworking)

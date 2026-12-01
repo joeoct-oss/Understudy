@@ -41,6 +41,7 @@ var macroDependencies: [Target.Dependency] {
     [
         .product(name: "SwiftDiagnostics", package: "swift-syntax"),
         .product(name: "SwiftSyntax", package: "swift-syntax"),
+        .product(name: "SwiftSyntaxBuilder", package: "swift-syntax"),
         .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
     ]
 }
@@ -48,6 +49,14 @@ var macroDependencies: [Target.Dependency] {
 /// Checks the compiler makes on every target, as in the package's own Package.swift, so a file
 /// that builds there builds here too.
 /// - `ExistentialAny`: an existential is written `any Protocol`.
+/// - `MemberImportVisibility`, from Swift 6.1: a file imports the module whose members it uses,
+///   instead of seeing them through another file's import.
 var compilerChecks: [SwiftSetting] {
-    [.enableUpcomingFeature("ExistentialAny")]
+    // `var` because Swift 6.1 and later add a feature below.
+    var settings: [SwiftSetting] = [.enableUpcomingFeature("ExistentialAny")]
+    // Swift 6.0 doesn't know the feature, and Swift 6.0 must still build the package.
+    #if compiler(>=6.1)
+    settings.append(.enableUpcomingFeature("MemberImportVisibility"))
+    #endif
+    return settings
 }

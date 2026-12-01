@@ -29,7 +29,17 @@ let package = Package(
 /// leaves off: the code the macros write must stay clean for a Swift 5 mode project that turns it
 /// on.
 /// - `ExistentialAny`: an existential is written `any Protocol`.
+/// - `MemberImportVisibility`, from Swift 6.1: a file imports the module whose members it uses,
+///   instead of seeing them through another file's import.
 /// - `StrictConcurrency`: complete concurrency checking, as Swift 6 mode has.
 var compilerChecks: [SwiftSetting] {
-    [.enableUpcomingFeature("ExistentialAny"), .enableUpcomingFeature("StrictConcurrency")]
+    // `var` because Swift 6.1 and later add a feature below.
+    var settings: [SwiftSetting] = [
+        .enableUpcomingFeature("ExistentialAny"), .enableUpcomingFeature("StrictConcurrency"),
+    ]
+    // Swift 6.0 doesn't know the feature, and Swift 6.0 must still build the package.
+    #if compiler(>=6.1)
+    settings.append(.enableUpcomingFeature("MemberImportVisibility"))
+    #endif
+    return settings
 }

@@ -7,6 +7,7 @@
 //
 
 import SwiftSyntax
+import SwiftSyntaxBuilder
 
 /// An answer the double's initializer takes: the spy it fills, the type it takes, and the obvious
 /// value it defaults to, if the type has one.
