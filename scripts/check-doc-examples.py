@@ -7,8 +7,9 @@
 #  Copyright © 2026 Yousef Mohamed. MIT License.
 #
 
-"""Fails when an example in the DocC catalog isn't one the tests compile, so the guides can't
-drift from the API. The rules live here, their one home:
+"""Fails when an example in the DocC catalog isn't one the tests compile.
+
+The guides then can't drift from the API. The rules live here, their one home:
 
 - every ```swift block in an article (Sources/Understudy/Understudy.docc/**/*.md) must appear,
   line by line and in order with nothing between its lines, in a file under
@@ -51,9 +52,11 @@ ACCESS = re.compile(r"^(private|fileprivate) ")
 
 
 def normalized(text):
-    """The lines of `text` as they are compared: the opening header comment left out, each line
-    stripped with runs of spaces collapsed, blank lines skipped, and a leading `private ` or
-    `fileprivate ` taken off."""
+    """The lines of `text` as they are compared.
+
+    The opening header comment is left out, each line is stripped with runs of spaces collapsed,
+    blank lines are skipped, and a leading `private ` or `fileprivate ` is taken off.
+    """
     lines = text.splitlines()
     while lines and (lines[0].strip().startswith("//") or not lines[0].strip()):
         if lines[0].strip().startswith("// swift-tools-version"):
@@ -125,9 +128,11 @@ def tutorial_files(text):
 
 
 def problems(articles, tutorials, resources, guides):
-    """What is wrong, and what was left out on purpose. `articles` and `tutorials` map a name to
-    its text, `resources` a code file's name to its text, and `guides` a test file's name to its
-    text."""
+    """What is wrong, and what was left out on purpose.
+
+    `articles` and `tutorials` map a name to its text, `resources` a code file's name to its text,
+    and `guides` a test file's name to its text.
+    """
     errors = []
     skipped = []
     tests = {name: normalized(text) for name, text in guides.items()}
@@ -144,22 +149,33 @@ def problems(articles, tutorials, resources, guides):
                 errors.append(f"{where}: this example isn't in any file under Tests/UnderstudyTests/Guides/")
     for name, text in sorted(tutorials.items()):
         for files in tutorial_files(text):
-            missing = [file for file in files if file not in resources]
-            if missing:
-                errors.extend(f"{name}: no code file named {file}" for file in missing)
-                continue
-            last = files[-1]
-            if normalized(resources[last])[:1] and normalized(resources[last])[0].startswith("// swift-tools-version"):
-                skipped.append(f"{last}: a package manifest")
-                continue
-            if not found(resources[last]):
-                errors.append(f"{last}: this file isn't in any file under Tests/UnderstudyTests/Guides/")
-            errors.extend(
-                f"{earlier}: this step isn't part of {last}, the section's last step"
-                for earlier in files[:-1]
-                if not is_part_of(normalized(resources[earlier]), normalized(resources[last]))
-            )
+            section_errors, section_skipped = section_problems(name, files, resources, found)
+            errors += section_errors
+            skipped += section_skipped
     return errors, skipped
+
+
+def section_problems(name, files, resources, found):
+    """What is wrong with one tutorial section's code files, and what was left out on purpose.
+
+    `files` are the section's files of one name in order, and `found(code)` says whether a guide
+    test holds the code.
+    """
+    missing = [file for file in files if file not in resources]
+    if missing:
+        return [f"{name}: no code file named {file}" for file in missing], []
+    last = files[-1]
+    if normalized(resources[last])[:1] and normalized(resources[last])[0].startswith("// swift-tools-version"):
+        return [], [f"{last}: a package manifest"]
+    errors = []
+    if not found(resources[last]):
+        errors.append(f"{last}: this file isn't in any file under Tests/UnderstudyTests/Guides/")
+    errors.extend(
+        f"{earlier}: this step isn't part of {last}, the section's last step"
+        for earlier in files[:-1]
+        if not is_part_of(normalized(resources[earlier]), normalized(resources[last]))
+    )
+    return errors, []
 
 
 def read_tree():
@@ -211,8 +227,10 @@ def self_check_fixtures():
 
 
 def self_check_cases():
-    """The script's own cases, as (name, what `problems` gave, what it should give): what passes,
-    and each kind of drift it must catch."""
+    """The script's own cases, as (name, what `problems` gave, what it should give).
+
+    They cover what passes, and each kind of drift the script must catch.
+    """
     fixture = self_check_fixtures()
 
     def article_problems(article, guides=None):
@@ -270,10 +288,13 @@ def self_check():
 
 
 def main():
+    """Checks the catalog's examples, or runs the self-check; returns the exit status."""
     if sys.argv[1:] == ["--self-check"]:
         return self_check()
     if sys.argv[1:]:
-        print(__doc__.split("Usage:")[1].strip(), file=sys.stderr)
+        # The docstring is gone under `python -OO`, so the usage line has a fallback.
+        usage = __doc__.split("Usage:")[1].strip() if __doc__ else "check-doc-examples.py [--self-check]"
+        print(usage, file=sys.stderr)
         return 2
     errors, skipped = problems(*read_tree())
     for line in skipped:

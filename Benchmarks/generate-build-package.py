@@ -7,7 +7,9 @@
 #  Copyright © 2026 Yousef Mohamed. MIT License.
 #
 
-"""Writes the package that scripts/benchmark.sh builds to time a project's test target build:
+"""Writes the package that scripts/benchmark.sh builds to time a test target's build.
+
+The package holds:
 
 - Tests/ManyDoubles: 100 files, each one protocol with 10 requirements of the kinds a test double
   most often has, and `@GenerateSpies` on it;

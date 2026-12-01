@@ -59,7 +59,10 @@ if [[ "$part" != swiftlint ]]; then
             if [[ -f "$path" && "$line" =~ ^[0-9]+$ && "$column" =~ ^[0-9]+$ && "$column" -ge 2 ]]; then
                 text="$(sed -n "${line}p" "$path")"
                 # swift-format counts columns in bytes, so slice bytes too.
-                snippet="$(LC_ALL=C; printf '%s' "${text:column-2:3}")"
+                snippet="$(
+                    LC_ALL=C
+                    printf '%s' "${text:column-2:3}"
+                )"
                 if [[ "$snippet" == "{ }" ]]; then
                     continue
                 fi
@@ -72,7 +75,7 @@ if [[ "$part" != swiftlint ]]; then
     if [[ -n "$remaining" ]]; then
         echo "$remaining" >&2
         failed=1
-fi
+    fi
 
 fi
 

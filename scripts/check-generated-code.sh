@@ -24,7 +24,7 @@ counts=$(scripts/compare-expansions.sh --count)
 
 case "${1:-}" in
     --update)
-        printf '%s\n' "$counts" >"$budget"
+        printf '%s\n' "$counts" > "$budget"
         echo "Updated $budget:"
         cat "$budget"
         exit 0

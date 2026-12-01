@@ -1,7 +1,8 @@
 # Ruff's rules for the Python in scripts/ and Benchmarks/, checked by the fast checks
 # (.github/workflows/checks.yml) with `ruff check` and `ruff format --check`, the version pinned
 # there. Code fits in 120 columns and comments and docstrings in 100, as CODE_STYLE.md asks of the
-# Swift. Run `ruff format` and `ruff check --fix` to apply them.
+# Swift. Run `ruff format` and `ruff check --fix` to apply them. Ruff owns the shared Python rules
+# tagged for it, so reviewers leave those to it. pyright checks the types, by pyrightconfig.json.
 line-length = 120
 # The Python on the ubuntu-24.04 runners.
 target-version = "py312"
@@ -13,8 +14,12 @@ select = [
     "B",     # likely bugs (flake8-bugbear)
     "BLE",   # blind `except Exception`
     "C4",    # comprehensions
+    "C90",   # complexity (mccabe), at most 10 per function
+    "D",     # docstrings (pydocstyle), Google convention
     "DTZ",   # datetimes without a time zone
     "E",     # pycodestyle errors
+    "ERA",   # commented-out code
+    "EXE",   # shebang and executable bit
     "F",     # Pyflakes
     "FURB",  # refurb
     "G",     # logging format
@@ -25,6 +30,7 @@ select = [
     "PGH",   # blanket `noqa` and `type: ignore`
     "PIE",   # flake8-pie
     "PL",    # Pylint
+    "PTH",   # pathlib, not os.path
     "RET",   # returns
     "RUF",   # Ruff's own
     "S",     # security (flake8-bandit)
@@ -42,7 +48,23 @@ ignore = [
     "EM101", "EM102", "TRY003",
     # Self-check cases compare with the counts they expect; a name for each number adds nothing.
     "PLR2004",
+    # A plain `open()` is allowed; the rest of the pathlib rules stay on.
+    "PTH123",
+    # A class's docstring describes its `__init__`.
+    "D107",
+    # The shared Python rules ask for an Args section only where the arguments aren't obvious,
+    # which is left to review.
+    "D417",
+    # The shared Python rules allow `subprocess` with a list of arguments, and every such call
+    # starts a process. `shell=True` (S602) stays on.
+    "S603", "S607",
 ]
+
+[lint.mccabe]
+max-complexity = 10
+
+[lint.pydocstyle]
+convention = "google"
 
 [lint.pycodestyle]
 max-doc-length = 100

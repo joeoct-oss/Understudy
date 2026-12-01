@@ -73,8 +73,8 @@ generic_types+=",openssh_private_key,password,pgp_private_key,postgres_connectio
 secret_lines=$({
     GH_TOKEN="$SECRET_SCANNING_TOKEN" gh api --paginate \
         "repos/$repo/secret-scanning/alerts?per_page=100" --jq '.[] | @json' &&
-    GH_TOKEN="$SECRET_SCANNING_TOKEN" gh api --paginate \
-        "repos/$repo/secret-scanning/alerts?per_page=100&secret_type=$generic_types" --jq '.[] | @json'
+        GH_TOKEN="$SECRET_SCANNING_TOKEN" gh api --paginate \
+            "repos/$repo/secret-scanning/alerts?per_page=100&secret_type=$generic_types" --jq '.[] | @json'
 } | awk '!seen[$0]++' |
     jq -r --arg since "$since" --arg until "$until" '
         def esc: gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;");

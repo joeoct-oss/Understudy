@@ -27,8 +27,8 @@ echo "==> swift format format"
 swift format format --in-place --recursive --parallel "${LINT_PATHS[@]}"
 
 echo "==> {} to { }"
-"$SWIFTLINT" lint --quiet --lenient --reporter json --only-rule empty_braces_spaced \
-    | python3 -I -c '
+"$SWIFTLINT" lint --quiet --lenient --reporter json --only-rule empty_braces_spaced |
+    python3 -I -c '
 import json, sys
 places = {}
 for finding in json.load(sys.stdin):
