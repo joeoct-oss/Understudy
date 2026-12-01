@@ -125,9 +125,9 @@ reviews:
     # CI's actionlint checks only the scripts inside workflows, so scripts/*.sh are checked here.
     shellcheck:
       enabled: true
-    # GitHub secret scanning owns committed secrets here (engineering-standards
-    # .claude/rules/tool-ownership.md): provider tokens, with push protection, and generic
-    # patterns such as private keys and connection strings, turned on 2026-12-01 (planning #208).
+    # GitHub secret scanning owns committed secrets here, so gitleaks would raise them twice:
+    # provider tokens, with push protection, and generic patterns such as private keys and
+    # connection strings, turned on 2026-12-01.
     gitleaks:
       enabled: false
     github-checks:
