@@ -563,11 +563,12 @@ class GitHub:
             with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
                 text = response.read()
         except urllib.error.HTTPError as error:
-            detail = error.read().decode("utf-8", "replace")[:500]
-            refusal = f"GitHub refused {method} {path}: {error.code} {detail}"
+            # A 404 is told apart before the body is read, so a body that fails to arrive
+            # can't turn a missing branch into a refusal.
             if error.code == 404:
-                raise NotFoundError(refusal) from error
-            raise PublishError(refusal) from error
+                raise NotFoundError(f"GitHub found nothing at {method} {path}: 404") from error
+            detail = error.read().decode("utf-8", "replace")[:500]
+            raise PublishError(f"GitHub refused {method} {path}: {error.code} {detail}") from error
         return json.loads(text) if text else {}
 
     def request_if_present(self, method: str, path: str) -> Any:  # noqa: ANN401 - as `request`
