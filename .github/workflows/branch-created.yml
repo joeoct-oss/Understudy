@@ -1,0 +1,31 @@
+# Marks that a branch was created here, so main's "Move board Status" workflow can pick the
+# branch up through workflow_run (Yousef, 2026-11-30: an issue shows as started on the roadmap
+# board once a branch is named for it, before any pull request).
+# A create event runs this file as it is on the new branch, so it holds no token permission and
+# no secret, and does nothing but finish: main's copy of "Move board Status" reads the branch
+# from this run and decides what to do with it.
+# publish/, dependabot/ and merge queue branches are skipped here: none is named for an issue.
+name: Branch created
+
+on:
+  create:
+
+permissions: {}
+
+jobs:
+  note:
+    name: Note the new branch
+    if: >-
+      github.event.ref_type == 'branch'
+      && !startsWith(github.event.ref, 'publish/') && !startsWith(github.event.ref, 'dependabot/')
+      && !startsWith(github.event.ref, 'gh-readonly-queue/')
+    concurrency:
+      group: branch-created-${{ github.event.ref }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Note the new branch
+        env:
+          BRANCH_NAME: ${{ github.event.ref }}
+        run: echo "Branch $BRANCH_NAME was created; main's Move board Status picks it up."
