@@ -128,6 +128,7 @@ struct Product: Equatable {
     let name: String
     let price: Decimal
     let tags: [String]
+    // `var` because `@Sample` treats a `var` with a default as a kind of its own.
     var stock: Int = 5
     @SampleDefault("EGP") let currency: String
     let seller: Seller

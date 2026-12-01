@@ -17,10 +17,13 @@
 #   - the size limits (`file_length`, `function_body_length`, `type_body_length`);
 #   - `no_global_var`, which is new;
 #   - `case_body_is_call`, which also takes a `throw` or a lone value;
-#   - `no_static_stored_var`, which also catches modifiers after `static`;
+#   - `no_static_stored_var`, which also catches modifiers after `static`, and exempts this
+#     package's `@SpiedProperty` and `@Recorded`;
 #   - `stored_var_needs_reason`, which also exempts the SwiftUI wrappers `StateObject`,
 #     `ObservedObject`, `EnvironmentObject`, `AppStorage`, `SceneStorage`, `GestureState`,
-#     `FocusedValue`, `ScaledMetric` and `Query`;
+#     `FocusedValue`, `ScaledMetric` and `Query`, and this package's `@SpiedProperty` and
+#     `@Recorded`;
+#   - the `var` rules, which see a `var` beside a comment, a string or a closure;
 #   - `cyclomatic_complexity`, which ignores case statements;
 #   - `multiline_parameters_brackets`, which is on.
 
@@ -223,24 +226,26 @@ custom_rules:
 
   # The shared rules, Layout: "A switch case's body ... is one line: a call to a named function, a
   # `return`, `throw`, `break` or `continue`, or the case's value in a `switch` expression".
-  # `fallthrough` passes too, and a lone value is a name, a string or a number.
+  # `fallthrough` passes too, and a lone value is a name, a string or a number, an exponent such
+  # as `1e-3` included.
   case_body_is_call:
     name: 'case_body_is_call'
-    regex: '^[ \t]*(?:case[ \t]+(?=[.("''0-9_\[-]|let\b|var\b|is\b)[^\n]*|default[ \t]*):[ \t]*(?://[^\n]*)?\n[ \t]*(?!(?:(?:try|await)[ \t]+)*[\w.?]+\([^\n]*\)[ \t]*(?://[^\n]*)?$)(?!(?:break|return|fallthrough|continue|throw)\b)(?!(?:\.?[A-Za-z_][\w.]*|"[^\n]*"|-?[0-9][\w.]*)[ \t]*(?://[^\n]*)?$)\S'
+    regex: '^[ \t]*(?:case[ \t]+(?=[.("''0-9_\[-]|let\b|var\b|is\b)[^\n]*|default[ \t]*):[ \t]*(?://[^\n]*)?\n[ \t]*(?!(?:(?:try|await)[ \t]+)*[\w.?]+\([^\n]*\)[ \t]*(?://[^\n]*)?$)(?!(?:break|return|fallthrough|continue|throw)\b)(?!(?:\.?[A-Za-z_][\w.]*|"[^\n]*"|-?[0-9](?:[\w.]|(?<=[eEpP])[+-])*)[ \t]*(?://[^\n]*)?$)\S'
     excluded_match_kinds: [comment, doccomment, string]
     message: 'A case body is one call to a named function, a return, a throw or the case''s value.'
     severity: error
 
   # The shared rules, Values: "`let` by default. Every remaining stored or local `var` has a comment
-  # above it that starts "`var` because"", except a SwiftUI or navigation property wrapper that
-  # needs a `var`: SwiftUI's own, and Waypoint's navigation wrappers.
+  # above it that starts "`var` because"", except a property wrapper or macro that needs a `var`:
+  # SwiftUI's own, Waypoint's navigation wrappers, and this package's `@SpiedProperty` and
+  # `@Recorded`, which turn the `var` into accessors.
   # SwiftLint drops a match that covers any comment or string, so the match is the declaration
   # up to the name, and the rest is looked at around it: the reason may sit in the 9 comment lines
   # above, wrapped after "`var`" too, and a comment or string later on the line hides nothing. The
   # other `var` rules below end at the name for the same reason.
   stored_var_needs_reason:
     name: 'stored_var_needs_reason'
-    regex: '^(?<!`var`(?:[ \t]|[ \t]{0,8}\n[ \t]{0,40}///?[ \t]{0,8})because[^\n]{0,200}\n(?:[ \t]{0,40}//[^\n]{0,200}\n){0,8})[ \t]*(?!@(?:State|StateObject|ObservedObject|EnvironmentObject|Binding|Bindable|Environment|FocusState|FocusedValue|AppStorage|SceneStorage|GestureState|ScaledMetric|Query|Namespace|UIApplicationDelegateAdaptor|NSApplicationDelegateAdaptor|StackNavigation|FlowNavigation|DismissFlow|FinishFlow|TabSelection|RouteHint)\b)(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|nonisolated|weak|unowned|lazy)(?:\(set\))?[ \t]+)*var[ \t]+\w+(?=(?:[ \t]*:[^{=\n]*)?(?:[ \t]*=[^{\n]*)?[ \t]*(?://[^\n]*)?$)'
+    regex: '^(?<!`var`(?:[ \t]|[ \t]{0,8}\n[ \t]{0,40}///?[ \t]{0,8})because[^\n]{0,200}\n(?:[ \t]{0,40}//[^\n]{0,200}\n){0,8})[ \t]*(?!@(?:State|StateObject|ObservedObject|EnvironmentObject|Binding|Bindable|Environment|FocusState|FocusedValue|AppStorage|SceneStorage|GestureState|ScaledMetric|Query|Namespace|SpiedProperty|Recorded|UIApplicationDelegateAdaptor|NSApplicationDelegateAdaptor|StackNavigation|FlowNavigation|DismissFlow|FinishFlow|TabSelection|RouteHint)\b)(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|nonisolated|weak|unowned|lazy)(?:\((?:set|unsafe)\))?[ \t]+)*var[ \t]+\w+(?=(?:[ \t]*:[^{=\n]*)?(?:[ \t]*=[^\n]*)?[ \t]*(?://[^\n]*)?$)'
     excluded_match_kinds: [comment, doccomment, string]
     message: 'Say why this is a `var` in a comment above it that starts "`var` because".'
     severity: error
@@ -248,16 +253,17 @@ custom_rules:
   # The shared rules, Values: "A public stored `var` has a `private(set)` setter".
   no_public_stored_var:
     name: 'no_public_stored_var'
-    regex: '^[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:public|open)(?:[ \t]+(?:internal|package)\(set\))?[ \t]+(?:(?:static|class|final|override|nonisolated)[ \t]+)*var[ \t]+\w+(?=(?:[ \t]*:[^{=\n]*)?(?:[ \t]*=[^{\n]*)?[ \t]*(?://[^\n]*)?$)'
+    regex: '^[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:public|open)(?:[ \t]+(?:internal|package)\(set\))?[ \t]+(?:(?:static|class|final|override|nonisolated)[ \t]+)*var[ \t]+\w+(?=(?:[ \t]*:[^{=\n]*)?(?:[ \t]*=[^\n]*)?[ \t]*(?://[^\n]*)?$)'
     excluded_match_kinds: [comment, doccomment, string]
     message: 'Give this `var` a `private(set)` setter, or make it a `let` or a computed property.'
     severity: error
 
   # The shared rules, Values: "No stored static or global `var`", with any modifiers before or
-  # after `static`, such as `static nonisolated(unsafe) var`.
+  # after `static`, such as `static nonisolated(unsafe) var`. `@SpiedProperty` and `@Recorded`
+  # are exempt: they turn the `var` into accessors, so nothing is stored.
   no_static_stored_var:
     name: 'no_static_stored_var'
-    regex: '^[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|override|nonisolated)(?:\((?:set|unsafe)\))?[ \t]+)*(?:static|class)[ \t]+(?:(?:public|internal|private|fileprivate|package|open|final|override|nonisolated)(?:\((?:set|unsafe)\))?[ \t]+)*var[ \t]+\w+(?=(?:[ \t]*:[^{=\n]*)?(?:[ \t]*=[^{\n]*)?[ \t]*(?://[^\n]*)?$)'
+    regex: '^[ \t]*(?!@(?:SpiedProperty|Recorded)\b)(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|override|nonisolated)(?:\((?:set|unsafe)\))?[ \t]+)*(?:static|class)[ \t]+(?:(?:public|internal|private|fileprivate|package|open|final|override|nonisolated)(?:\((?:set|unsafe)\))?[ \t]+)*var[ \t]+\w+(?=(?:[ \t]*:[^{=\n]*)?(?:[ \t]*=[^\n]*)?[ \t]*(?://[^\n]*)?$)'
     excluded_match_kinds: [comment, doccomment, string]
     message: 'Use `static let`, or a computed `static var`.'
     severity: error
@@ -266,7 +272,7 @@ custom_rules:
   # start of a line, since swift-format indents every member.
   no_global_var:
     name: 'no_global_var'
-    regex: '^(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|nonisolated)(?:\((?:set|unsafe)\))?[ \t]+)*var[ \t]+\w+(?=(?:[ \t]*:[^{=\n]*)?(?:[ \t]*=[^{\n]*)?[ \t]*(?://[^\n]*)?$)'
+    regex: '^(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|nonisolated)(?:\((?:set|unsafe)\))?[ \t]+)*var[ \t]+\w+(?=(?:[ \t]*:[^{=\n]*)?(?:[ \t]*=[^\n]*)?[ \t]*(?://[^\n]*)?$)'
     excluded_match_kinds: [comment, doccomment, string]
     message: 'Keep this state in a type that owns it, held by a `static let`, not a global `var`.'
     severity: error

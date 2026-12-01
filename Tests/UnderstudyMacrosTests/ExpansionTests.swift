@@ -308,6 +308,7 @@ struct ExpansionTests {
         )
         let fixIts = context.diagnostics.flatMap(\.fixIts)
         let fixIt = try #require(fixIts.first)
+        // `var` because each fix-it change below edits the source in place.
         var source = Array(double.source.utf8)
         for case .replace(let old, let new) in fixIt.changes {
             let start = context.location(for: old.position, anchoredAt: old, fileName: "test.swift").offset
