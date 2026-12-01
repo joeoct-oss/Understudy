@@ -7,6 +7,11 @@
 # - A create event runs this file as it is on the new branch, so the "forward" job there holds
 #   no secret: with the workflow's own token (actions: write here) it starts this workflow on
 #   main for the branch. Only main's copy, in the "pass-on" job, reads the trigger token.
+#   actions: write covers every workflow here, not only this one, but GitHub has no narrower
+#   permission that can start a workflow, and the job checks nothing out and runs one command.
+# - "pass-on" can also be started by hand, so it repeats the publish/ and dependabot/ skip and
+#   checks with the workflow's own token that the branch really is in this repo before it passes
+#   the name on. The roadmap repo checks the name again before it moves anything.
 # - UNDERSTUDY_ROADMAP_BOARD_STATUS_TRIGGER_TOKEN holds a fine-grained personal access token with
 #   no expiry: owner joeoct-oss, only the repo the variable names, Actions read and write. In
 #   that repo, Actions write can start, cancel, re-run and delete workflow runs, enable and
@@ -59,6 +64,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
       && vars.ROADMAP_STATUS_REPOSITORY != ''
+      && !startsWith(inputs.branch, 'publish/') && !startsWith(inputs.branch, 'dependabot/')
     concurrency:
       group: move-board-status-pass-on-${{ inputs.branch }}
       cancel-in-progress: false
@@ -67,8 +73,17 @@ jobs:
       deployment: false
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions: {}
+    permissions:
+      contents: read # checks the branch is here
     steps:
+      - name: Check the branch is in this repo
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH_NAME: ${{ inputs.branch }}
+        run: |
+          branch_path=$(jq -rn --arg name "$BRANCH_NAME" '$name | @uri | gsub("%2F"; "/")')
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch_path" --jq .ref
+
       - name: Start Move board Status for the branch
         env:
           GH_TOKEN: ${{ secrets.UNDERSTUDY_ROADMAP_BOARD_STATUS_TRIGGER_TOKEN }}
