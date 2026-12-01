@@ -17,4 +17,3 @@ Understudy's own rules:
 - Scripts use only the standard library and run with `python3 -I` on the CI runner's Python.
 - The file header names the file, Understudy, "Created by Yousef Mohamed" and the MIT copyright
   line.
-- Flag a change that weakens the size limits in `scripts/check-structure.py`.

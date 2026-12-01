@@ -83,6 +83,7 @@ LEG_RULES = [
     (r"\.gitar/.*|\.coderabbit/.*", set()),
     # The lint config and scripts: lint runs in the fast checks on every pull request.
     (r"\.swift-format|\.swiftlint\.yml|\.swiftlint-baseline\.json|ruff\.toml|pyrightconfig\.json|\.rumdl\.toml", set()),
+    (r"(Tests|Benchmarks)/\.swiftlint\.yml", set()),
     (r"scripts/(lint|lint-tools|format)\.sh", set()),
     (r"\.github/(dependabot\.yml|zizmor\.yml|pull_request_template\.md|assets/.*)", set()),
     (
@@ -96,7 +97,7 @@ LEG_RULES = [
     ),
     (
         (
-            r"scripts/(check-pr-rules\.py|check-structure\.py|post-security-alerts\.sh|release-notes\.sh"
+            r"scripts/(check-pr-rules\.py|post-security-alerts\.sh|release-notes\.sh"
             r"|sonar-scan\.sh|check-doc-examples\.py|delete-unused-claude-branches\.py"
             r"|publish-github-text\.py|check-reviewer-approvals\.py|auto-merge\.sh|set-pr-type-label\.sh)"
         ),
@@ -478,6 +479,7 @@ CLASSIFY_CASES = [
     (["README.md", "LICENSE", ".gitar/review/rules.md", ".coderabbit.yaml"], set()),
     ([".coderabbit/instructions/swift-style.md", ".coderabbit/pre-merge-checks/pr-title.md"], set()),
     ([".swiftlint.yml", ".swift-format", "scripts/lint.sh"], set()),
+    (["Tests/.swiftlint.yml", "Benchmarks/.swiftlint.yml"], set()),
     (["ruff.toml", "pyrightconfig.json", ".rumdl.toml", ".github/zizmor.yml"], set()),
     (["docs/guide.md"], ALL),
     (["Sources/Understudy/Spy.swift"], ALL),

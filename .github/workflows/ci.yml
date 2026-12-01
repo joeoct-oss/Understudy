@@ -34,7 +34,8 @@
 # - Docs build: the DocC catalog (Sources/Understudy/Understudy.docc) and the API docs, with
 #   warnings as errors (scripts/build-docs.sh). The fast checks compare the catalog's examples
 #   with the guide tests (scripts/check-doc-examples.py), which the coverage job runs.
-# - Workflow lint and the size limits run in the checks workflow's fast checks, before this one.
+# - Workflow lint and the size limits (SwiftLint) run in the checks workflow's fast checks, before
+#   this one.
 # Hardening: free GitHub-hosted Linux runners only; the Apple checks (apple.yml) have the macOS
 # jobs. Every action is pinned to a full commit SHA and every image to a digest, with the version in
 # a comment; Dependabot bumps the actions, and the images are bumped by hand in the same PR. Each
