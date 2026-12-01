@@ -47,7 +47,7 @@ runs them, so a pass reused there doesn't cover them: `older-swift` is true when
 reads a file the change touches, whether or not it reuses a pass.
 
 Writes `<leg>=true|false` and `older-swift=true|false` lines to GITHUB_OUTPUT and a table of the
-decisions to GITHUB_STEP_SUMMARY, when those are set. Python 3, nothing else.
+decisions to GITHUB_STEP_SUMMARY, when those are set. Python 3.12, nothing else.
 
 Usage: ci-legs.py                reads BASE_SHA, HEAD_SHA, GITHUB_REPOSITORY, GITHUB_TOKEN and,
                                  for a merge group, MERGE_GROUP_REF
@@ -66,6 +66,8 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
+from typing import Any
 
 LINUX, APPLE, BENCHMARKS, MUTATION = "linux", "apple", "benchmarks", "mutation"
 LEGS = (LINUX, APPLE, BENCHMARKS, MUTATION)
@@ -138,7 +140,7 @@ MERGE_GROUP_BRANCH = re.compile(r"(?:refs/heads/)?gh-readonly-queue/.+/pr-(\d+)-
 FULL_SHA = re.compile(r"[0-9a-f]{40}")
 
 
-def legs_reading(path):
+def legs_reading(path: str) -> frozenset[str]:
     """The legs that read the path."""
     for pattern, legs in COMPILED_RULES:
         if pattern.fullmatch(path):
@@ -146,7 +148,7 @@ def legs_reading(path):
     return ALL
 
 
-def legs_for(paths):
+def legs_for(paths: list[str]) -> set[str]:
     """The legs that read at least one of the paths."""
     needed = set()
     for path in paths:
@@ -154,7 +156,7 @@ def legs_for(paths):
     return needed
 
 
-def git(*args, check=True):
+def git(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     """Runs git with an argument list and no shell.
 
     git comes from the runner's PATH, and the arguments are fixed flags and commit SHAs from the
@@ -168,7 +170,7 @@ def git(*args, check=True):
     )
 
 
-def changed_files(old, new):
+def changed_files(old: str, new: str) -> list[str]:
     """The paths that differ between two commits.
 
     A rename counts as a deletion and an addition, so moving a file out of a leg's reach still runs
@@ -178,7 +180,7 @@ def changed_files(old, new):
     return [line for line in out.splitlines() if line]
 
 
-def base_changes(sha, base):
+def base_changes(sha: str, base: str) -> list[str]:
     """Every path a commit on the base touched since the commit forked from it.
 
     A run checks out the commit merged with the base of its time, which this can't see, so every
@@ -197,7 +199,7 @@ def base_changes(sha, base):
     return sorted(paths)
 
 
-def earlier_commits(head, base):
+def earlier_commits(head: str, base: str) -> list[str]:
     """The pull request's own earlier commits, newest first.
 
     They follow first parents from the head and stop at the first one main already has.
@@ -212,7 +214,7 @@ def earlier_commits(head, base):
     return commits
 
 
-def api_get(token, path):
+def api_get(token: str, path: str) -> dict[str, Any]:
     """GETs a path of the GitHub API as JSON.
 
     The API's address must be HTTPS, so no other scheme reaches urlopen.
@@ -231,7 +233,7 @@ def api_get(token, path):
     return data
 
 
-def latest_release(repo, token):
+def latest_release(repo: str, token: str) -> str:
     """When the latest release was published, as the API writes it ("" with no release yet)."""
     try:
         return api_time(api_get(token, f"/repos/{repo}/releases/latest").get("published_at"))
@@ -241,7 +243,7 @@ def latest_release(repo, token):
         raise
 
 
-def api_time(value):
+def api_time(value: object) -> str:
     """An API timestamp, checked to be one so that comparing them as text orders them in time.
 
     Anything else raises ValueError, which counts as a failed lookup, so the leg runs.
@@ -252,7 +254,7 @@ def api_time(value):
     return value
 
 
-def check_passed(repo, token, sha, leg, since=""):
+def check_passed(repo: str, token: str, sha: str, leg: str, since: str = "") -> bool:
     """Whether the leg's latest check run on the commit passed in a run begun at or after `since`.
 
     The check run must be made by GitHub Actions, and `since` is an API timestamp (these compare as
@@ -267,7 +269,7 @@ def check_passed(repo, token, sha, leg, since=""):
     if not since:
         return any_passed(runs)
 
-    def began(run):
+    def began(run: dict[str, Any]) -> str:
         suite = run.get("check_suite")
         if not isinstance(suite, dict) or "id" not in suite:
             raise ValueError(f"A check run on {sha[:7]} names no check suite")
@@ -276,12 +278,20 @@ def check_passed(repo, token, sha, leg, since=""):
     return any_passed(runs, since, began)
 
 
-def any_passed(runs, since="", began=lambda _run: ""):
+def any_passed(
+    runs: list[dict[str, Any]], since: str = "", began: Callable[[dict[str, Any]], str] = lambda _run: ""
+) -> bool:
     """Whether one of the check runs passed in a workflow run that `began` at or after `since`."""
     return any(run.get("conclusion") == "success" and (not since or began(run) >= since) for run in runs)
 
 
-def decide(changed, earlier, passed, delta, pull_request_head=""):
+def decide(
+    changed: list[str],
+    earlier: list[str],
+    passed: Callable[[str, str], bool],
+    delta: Callable[[str], list[str]],
+    pull_request_head: str = "",
+) -> dict[str, tuple[bool, str]]:
     """Maps each leg to (runs, reason).
 
     `changed` is the pull request's diff from its base, `earlier` its earlier commits newest first,
@@ -315,7 +325,7 @@ def decide(changed, earlier, passed, delta, pull_request_head=""):
     return decisions
 
 
-def run():
+def run() -> tuple[dict[str, tuple[bool, str]], bool]:
     """Each leg's decision for the pull request in the environment, and whether older Swift runs."""
     base, head = os.environ.get("BASE_SHA", ""), os.environ.get("HEAD_SHA", "")
     if not base or not head:
@@ -328,7 +338,7 @@ def run():
     # broken API can't hold the job past its timeout: every leg not yet shown to have passed runs.
     lookups = {"failed": False, "deadline": time.monotonic() + LOOKUP_BUDGET, "release": None}
 
-    def passed(sha, leg):
+    def passed(sha: str, leg: str) -> bool:
         if lookups["failed"] or not token:
             return False
         if time.monotonic() > lookups["deadline"]:
@@ -350,7 +360,7 @@ def run():
             )
             return False
 
-    def delta(sha):
+    def delta(sha: str) -> list[str]:
         return changed_files(sha, "HEAD") + base_changes(sha, base)
 
     pull_request_head = merge_group_pull_request_head(repo, token)
@@ -358,7 +368,7 @@ def run():
     return decisions, LINUX in legs_for(changed)
 
 
-def merge_group_pull_request_head(repo, token):
+def merge_group_pull_request_head(repo: str, token: str) -> str:
     """The head commit of the pull request a merge group was made for.
 
     It is fetched so git can diff it. It is "" when this isn't a merge group or the head can't be
@@ -378,7 +388,7 @@ def merge_group_pull_request_head(repo, token):
     return sha
 
 
-def pull_request_head_sha(repo, token, number):
+def pull_request_head_sha(repo: str, token: str, number: str) -> str:
     """The head commit's full SHA of pull request `number`.
 
     Raises ValueError when the answer names none.
@@ -390,7 +400,7 @@ def pull_request_head_sha(repo, token, number):
     return sha
 
 
-def report(decisions, older_swift):
+def report(decisions: dict[str, tuple[bool, str]], older_swift: bool) -> None:
     """Prints the decisions, writes them to the run summary and sets the step's outputs."""
     lines = ["## Which checks run", "", "| Checks | Run | Why |", "| --- | --- | --- |"]
     for leg, (runs, reason) in decisions.items():
@@ -417,7 +427,7 @@ SELF_CHECK_GIT_SETTINGS = (
 )
 
 
-def merge_change_counts():
+def merge_change_counts() -> bool:
     """Checks that base_changes still lists a file that a later base merge undid.
 
     It builds a small repository where one merge on the base changes a source file and a later merge
@@ -425,10 +435,10 @@ def merge_change_counts():
     """
     with tempfile.TemporaryDirectory() as repo:
 
-        def run_git(*args):
+        def run_git(*args: str) -> str:
             return git("-C", repo, *SELF_CHECK_GIT_SETTINGS, *args).stdout.strip()
 
-        def write(path, text):
+        def write(path: str, text: str) -> None:
             target = pathlib.Path(repo, path)
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(text, encoding="utf-8")
@@ -534,12 +544,12 @@ GROUP_BRANCHES = [
 ]
 
 
-def classification_failures():
+def classification_failures() -> list[tuple[list[str], set[str], set[str]]]:
     """The classification cases that give the wrong legs."""
     return [(paths, legs_for(paths), want) for paths, want in CLASSIFY_CASES if legs_for(paths) != want]
 
 
-def flow_failures():
+def flow_failures() -> list[tuple[object, ...]]:
     """The decision cases that give the wrong decision."""
     failures = []
     cases = [(changed, earlier, "", want) for changed, earlier, want in FLOW_CASES] + GROUP_CASES
@@ -557,14 +567,14 @@ def flow_failures():
     return failures
 
 
-def release_failures():
+def release_failures() -> list[tuple[object, ...]]:
     """A pass from a run begun before the latest release doesn't count for the Linux leg.
 
     That holds even when its gate's check run started after the release.
     """
     runs = [{"conclusion": "success", "started_at": "2026-11-27T12:00:00Z", "suite": "10:00"}]
 
-    def began(run):
+    def began(run: dict[str, Any]) -> str:
         return f"2026-11-27T{run['suite']}:00Z"
 
     cases = [
@@ -573,7 +583,9 @@ def release_failures():
         (runs, "2026-11-27T11:00:00Z", False),
         ([{"conclusion": "failure"}], "", False),
     ]
-    failures = [("release", since, want) for runs, since, want in cases if any_passed(runs, since, began) != want]
+    failures: list[tuple[object, ...]] = [
+        ("release", since, want) for runs, since, want in cases if any_passed(runs, since, began) != want
+    ]
     for value, valid in [
         ("2026-11-27T10:00:00Z", True),
         ("unavailable", False),
@@ -593,7 +605,7 @@ def release_failures():
     return failures
 
 
-def self_check():
+def self_check() -> int:
     """Runs the script's own cases; returns the exit status."""
     # Each failure is a tuple of whatever describes it, printed as it is.
     failures: list[tuple[object, ...]] = [*classification_failures(), *flow_failures(), *release_failures()]
@@ -606,15 +618,17 @@ def self_check():
     return 1 if failures else 0
 
 
-def main():
+def main() -> int:
     """Decides the legs, or runs the self-check; returns the exit status."""
     if sys.argv[1:] == ["--self-check"]:
         return self_check()
+    decisions: dict[str, tuple[bool, str]]
     try:
         decisions, older_swift = run()
     except (subprocess.CalledProcessError, OSError) as error:
         print(f"::warning::Couldn't work out the changed files, so every check runs: {error}")
-        decisions, older_swift = dict.fromkeys(LEGS, (True, "changed files unknown")), True
+        decisions = dict.fromkeys(LEGS, (True, "changed files unknown"))
+        older_swift = True
     report(decisions, older_swift)
     return 0
 

@@ -28,7 +28,7 @@ The guides then can't drift from the API. The rules live here, their one home:
   `<!-- not compiled: <why> -->`, and a tutorial file that opens with `// swift-tools-version` is
   a manifest. Each one is listed in the output with its reason.
 
-Python 3, nothing else.
+Python 3.12, nothing else.
 
 Usage: scripts/check-doc-examples.py              checks the catalog against the tests
        scripts/check-doc-examples.py --self-check runs its own cases and exits
@@ -36,7 +36,9 @@ Usage: scripts/check-doc-examples.py              checks the catalog against the
 
 import re
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "Sources/Understudy/Understudy.docc"
@@ -51,7 +53,7 @@ CODE = re.compile(r'@Code\s*\(\s*name:\s*"([^"]+)"\s*,\s*file:\s*"([^"]+)"\s*\)'
 ACCESS = re.compile(r"^(private|fileprivate) ")
 
 
-def normalized(text):
+def normalized(text: str) -> list[str]:
     """The lines of `text` as they are compared.
 
     The opening header comment is left out, each line is stripped with runs of spaces collapsed,
@@ -70,7 +72,7 @@ def normalized(text):
     return result
 
 
-def contains_run(haystack, needle):
+def contains_run(haystack: list[str], needle: list[str]) -> bool:
     """Whether `needle` appears in `haystack` as one unbroken run."""
     if not needle:
         return True
@@ -78,7 +80,7 @@ def contains_run(haystack, needle):
     return any(haystack[start : start + width] == needle for start in range(len(haystack) - width + 1))
 
 
-def is_part_of(earlier, last):
+def is_part_of(earlier: list[str], last: list[str]) -> bool:
     """Whether every line of `earlier` is in `last`, in the same order."""
     position = 0
     for line in earlier:
@@ -90,13 +92,13 @@ def is_part_of(earlier, last):
     return True
 
 
-def closes(line, width):
+def closes(line: str, width: int) -> bool:
     """Whether `line` is a fence that closes a block opened with `width` backticks."""
     fence = FENCE.match(line)
     return fence is not None and len(fence.group(1)) >= width
 
 
-def article_blocks(name, text):
+def article_blocks(name: str, text: str) -> list[tuple[str, str, str | None]]:
     """Each swift block of an article: (where, code, reason it isn't compiled or None)."""
     blocks = []
     lines = text.splitlines()
@@ -118,7 +120,7 @@ def article_blocks(name, text):
     return blocks
 
 
-def tutorial_files(text):
+def tutorial_files(text: str) -> list[list[str]]:
     """The code files of a tutorial, grouped by section and name, in step order."""
     groups = {}
     for number, section in enumerate(SECTION.split(text)):
@@ -127,7 +129,9 @@ def tutorial_files(text):
     return list(groups.values())
 
 
-def problems(articles, tutorials, resources, guides):
+def problems(
+    articles: dict[str, str], tutorials: dict[str, str], resources: dict[str, str], guides: dict[str, str]
+) -> tuple[list[str], list[str]]:
     """What is wrong, and what was left out on purpose.
 
     `articles` and `tutorials` map a name to its text, `resources` a code file's name to its text,
@@ -137,7 +141,7 @@ def problems(articles, tutorials, resources, guides):
     skipped = []
     tests = {name: normalized(text) for name, text in guides.items()}
 
-    def found(code):
+    def found(code: str) -> bool:
         wanted = normalized(code)
         return any(contains_run(lines, wanted) for lines in tests.values())
 
@@ -155,7 +159,9 @@ def problems(articles, tutorials, resources, guides):
     return errors, skipped
 
 
-def section_problems(name, files, resources, found):
+def section_problems(
+    name: str, files: list[str], resources: dict[str, str], found: Callable[[str], bool]
+) -> tuple[list[str], list[str]]:
     """What is wrong with one tutorial section's code files, and what was left out on purpose.
 
     `files` are the section's files of one name in order, and `found(code)` says whether a guide
@@ -178,13 +184,13 @@ def section_problems(name, files, resources, found):
     return errors, []
 
 
-def read_tree():
+def read_tree() -> tuple[dict[str, str], dict[str, str], dict[str, str], dict[str, str]]:
     """The catalog's articles, tutorials and code files, and the guide tests, from the repo."""
 
-    def texts(folder, pattern, key):
+    def texts(folder: Path, pattern: str, key: Callable[[Path], str]) -> dict[str, str]:
         return {key(path): path.read_text(encoding="utf-8") for path in sorted(folder.rglob(pattern))}
 
-    def relative(path):
+    def relative(path: Path) -> str:
         return str(path.relative_to(ROOT))
 
     articles = texts(CATALOG, "*.md", relative)
@@ -194,7 +200,7 @@ def read_tree():
     return articles, tutorials, resources, guides
 
 
-def self_check_fixtures():
+def self_check_fixtures() -> dict[str, Any]:
     """The texts the self-check cases run `problems` on, by name."""
     marker = "<!-- not compiled: a package manifest -->\n"
     manifest = "# A\n\n" + marker + "```swift\nlet package = Package()\n```\n"
@@ -226,17 +232,17 @@ def self_check_fixtures():
     }
 
 
-def self_check_cases():
+def self_check_cases() -> list[tuple[str, object, object]]:
     """The script's own cases, as (name, what `problems` gave, what it should give).
 
     They cover what passes, and each kind of drift the script must catch.
     """
     fixture = self_check_fixtures()
 
-    def article_problems(article, guides=None):
+    def article_problems(article: str, guides: dict[str, str] | None = None) -> tuple[list[str], list[str]]:
         return problems({"a.md": article}, {}, {}, fixture["test"] if guides is None else guides)
 
-    def tutorial_problems(steps, guides):
+    def tutorial_problems(steps: dict[str, str], guides: dict[str, str]) -> list[str]:
         return problems({}, {"t": fixture["tutorial"]}, steps, guides)[0]
 
     return [
@@ -275,7 +281,7 @@ def self_check_cases():
     ]
 
 
-def self_check():
+def self_check() -> int:
     """Runs the script's own cases and says which failed."""
     cases = self_check_cases()
     failed = [name for name, actual, expected in cases if actual != expected]
@@ -287,7 +293,7 @@ def self_check():
     return 0
 
 
-def main():
+def main() -> int:
     """Checks the catalog's examples, or runs the self-check; returns the exit status."""
     if sys.argv[1:] == ["--self-check"]:
         return self_check()
