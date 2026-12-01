@@ -14,6 +14,11 @@
 #   commit cancels the one still going, and runs for different head commits never cancel each
 #   other, so a late run for an older head can't cancel the current head's. Each merge group has
 #   its own group, by commit.
+# - "So far" stays pending until both bots have finished reviewing the head commit, and only then
+#   passes or fails (Yousef, 2026-12-01): its run waits, with --wait, until each bot's own check
+#   run on that commit has completed. Failing sooner said a bot hadn't approved while it was still
+#   reviewing, and Gitar's CI analysis posted a "CI failed" comment that was wrong by the time it
+#   was read. A push ends the wait for the commit it replaced, since its own run decides.
 # - The queue doesn't look at reviews again once it has tested an entry, so when a review leaves
 #   the pull request without both approvals while it waits in the queue, the "Leave the merge
 #   queue" job takes it out. A push takes it out by itself.
@@ -23,7 +28,8 @@
 #   a change to the script is still tested. A pull request that adds the script fails this
 #   check, since its base has no copy yet.
 # - Closing a pull request cancels its run still going, and the run for the close does nothing.
-# - Drafts run too: "so far" fails until both bots have reviewed, which they do once it is ready.
+# - Drafts run too, and "so far" decides at once, failing until both bots have reviewed, which
+#   they do once it is ready.
 # Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkouts
 # keep no token and hold only the script, and the decision jobs may only read the pull request.
 # Only "Leave the merge queue" may write (contents and pull requests), which taking a pull request
@@ -99,8 +105,10 @@ jobs:
     name: Reviewer approvals so far
     if: github.event_name != 'merge_group' && github.event.action != 'closed'
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    # The script waits up to 30 minutes for the bots, then decides.
+    timeout-minutes: 35
     permissions:
+      checks: read # reads the bots' own check runs, to wait until both finished reviewing
       contents: read
       pull-requests: read # reads the reviews
     steps:
@@ -111,11 +119,11 @@ jobs:
           persist-credentials: false
           sparse-checkout: scripts/check-reviewer-approvals.py
           sparse-checkout-cone-mode: false
-      - name: Check the approvals with the base branch's script
+      - name: Wait for both bots, then check the approvals with the base branch's script
         env:
           GH_TOKEN: ${{ github.token }}
           PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
-        run: python3 -I scripts/check-reviewer-approvals.py
+        run: python3 -I scripts/check-reviewer-approvals.py --wait
 
   # The queue decides once, when it tests the entry, and doesn't look at reviews again. So when a
   # review withdraws an approval while the pull request waits in the queue, this takes it out of
