@@ -38,6 +38,7 @@ The rules (Yousef, 2026-11-26), each as one check:
 Pull requests Dependabot opened from its own dependabot/ branch carry no template and pass; their
 grouped titles can't be changed either.
 CodeRabbit's pre-merge checks of the same names explain a failure in words; this script decides.
+It needs Python 3.12 and git.
 
 Usage: check-pr-rules.py             reads PR_TITLE, PR_BODY, PR_AUTHOR, HEAD_REF, BASE_SHA,
                                      HEAD_SHA
