@@ -50,7 +50,8 @@ the clean one. It is the one home for these rules:
   line in the same commit. Nothing else may be in the folder.
 - The run summary links each published item as it goes.
 
-The same file is in every repo. It needs Python 3, git and the GitHub CLI (gh).
+The same file is in every repo that publishes this way: a change lands in Understudy first and
+is copied to the others. It needs Python 3, git and the GitHub CLI (gh).
 
 Usage: publish-github-text.py               reads YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN,
                                             GITHUB_REPOSITORY, PUSHED_BY (who started the run),

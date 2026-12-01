@@ -105,8 +105,8 @@ reviews:
         mode: "off"
 
   tools:
-    # CI's fast checks run SwiftLint (scripts/lint.sh), rumdl, Ruff, actionlint and zizmor
-    # (.github/workflows/checks.yml); a second run here would post the same findings again.
+    # CI's fast checks run SwiftLint (scripts/lint.sh), rumdl, Ruff, pyright, actionlint and
+    # zizmor (.github/workflows/checks.yml); a second run here would post the same findings again.
     # yamllint's default line length disagrees with the workflows, which actionlint validates.
     swiftlint:
       enabled: false
