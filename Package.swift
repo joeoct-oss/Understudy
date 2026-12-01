@@ -28,6 +28,7 @@ let package = Package(
             dependencies: [
                 .product(name: "SwiftDiagnostics", package: "swift-syntax"),
                 .product(name: "SwiftSyntax", package: "swift-syntax"),
+                .product(name: "SwiftSyntaxBuilder", package: "swift-syntax"),
                 .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
                 .product(name: "SwiftCompilerPlugin", package: "swift-syntax"),
             ],
@@ -54,6 +55,7 @@ let package = Package(
             dependencies: [
                 .product(name: "SwiftDiagnostics", package: "swift-syntax"),
                 .product(name: "SwiftSyntax", package: "swift-syntax"),
+                .product(name: "SwiftSyntaxBuilder", package: "swift-syntax"),
                 .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
                 .product(name: "SwiftCompilerPlugin", package: "swift-syntax"),
             ],
@@ -89,6 +91,14 @@ let package = Package(
 /// Checks the compiler makes on every target, the tests included. The code the macros write
 /// compiles inside the test targets, so a check on them is a check on that code too.
 /// - `ExistentialAny`: an existential is written `any Protocol`.
+/// - `MemberImportVisibility`, from Swift 6.1: a file imports the module whose members it uses,
+///   instead of seeing them through another file's import.
 var compilerChecks: [SwiftSetting] {
-    [.enableUpcomingFeature("ExistentialAny")]
+    // `var` because Swift 6.1 and later add a feature below.
+    var settings: [SwiftSetting] = [.enableUpcomingFeature("ExistentialAny")]
+    // Swift 6.0 doesn't know the feature, and Swift 6.0 must still build the package.
+    #if compiler(>=6.1)
+    settings.append(.enableUpcomingFeature("MemberImportVisibility"))
+    #endif
+    return settings
 }

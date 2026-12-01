@@ -7,6 +7,7 @@
 //
 
 import SwiftSyntax
+import SwiftSyntaxBuilder
 
 /// What a protocol's associated types become in its spy: a generic parameter for each, with its
 /// inherited constraints, a `where` clause with the protocol's and the associated types' `where`

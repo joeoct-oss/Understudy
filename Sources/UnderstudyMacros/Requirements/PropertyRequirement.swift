@@ -8,6 +8,7 @@
 
 import SwiftDiagnostics
 import SwiftSyntax
+import SwiftSyntaxBuilder
 
 /// One property requirement a double stands in for, read from its declaration: a
 /// `@SpiedProperty var` with a type and nothing else on a class, or a `var` requirement of a

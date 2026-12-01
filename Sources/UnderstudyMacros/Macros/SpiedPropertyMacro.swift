@@ -7,6 +7,7 @@
 //
 
 import SwiftSyntax
+import SwiftSyntaxBuilder
 import SwiftSyntaxMacros
 
 /// `@SpiedProperty`: writes the getter and setter of a `var` declared with a type, and maybe a

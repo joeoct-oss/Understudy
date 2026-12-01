@@ -7,6 +7,7 @@
 //
 
 import SwiftSyntax
+import SwiftSyntaxBuilder
 
 /// The code that lets a child protocol's spy answer this protocol's requirements through this
 /// protocol's spy.
