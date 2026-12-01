@@ -82,7 +82,13 @@ jobs:
           BRANCH_NAME: ${{ inputs.branch }}
         run: |
           branch_path=$(jq -rn --arg name "$BRANCH_NAME" '$name | @uri | gsub("%2F"; "/")')
-          gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch_path" --jq .ref
+          found_ref=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch_path" --jq .ref)
+          # The API resolves dot segments (a/../main finds main), so the answer must name the
+          # same branch that was asked for.
+          if [ "$found_ref" != "refs/heads/$BRANCH_NAME" ]; then
+            echo "::error::The branch name passed in isn't a branch here, so nothing is passed on."
+            exit 1
+          fi
 
       - name: Start Move board Status for the branch
         env:
