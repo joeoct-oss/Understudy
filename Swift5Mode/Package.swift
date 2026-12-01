@@ -10,11 +10,26 @@ let package = Package(
     name: "Swift5Mode",
     dependencies: [.package(name: "Understudy", path: "..")],
     targets: [
-        .testTarget(name: "UnderstudyTests", dependencies: [.product(name: "Understudy", package: "Understudy")]),
+        .testTarget(
+            name: "UnderstudyTests",
+            dependencies: [.product(name: "Understudy", package: "Understudy")],
+            swiftSettings: compilerChecks
+        ),
         .testTarget(
             name: "UnderstudySamplesTests",
-            dependencies: [.product(name: "UnderstudySamples", package: "Understudy")]
+            dependencies: [.product(name: "UnderstudySamples", package: "Understudy")],
+            swiftSettings: compilerChecks
         ),
     ],
     swiftLanguageModes: [.v5]
 )
+
+/// Checks the compiler makes on every target, as in the package's own Package.swift, so a file
+/// that builds there builds here too, plus complete concurrency checking, which Swift 5 mode
+/// leaves off: the code the macros write must stay clean for a Swift 5 mode project that turns it
+/// on.
+/// - `ExistentialAny`: an existential is written `any Protocol`.
+/// - `StrictConcurrency`: complete concurrency checking, as Swift 6 mode has.
+var compilerChecks: [SwiftSetting] {
+    [.enableUpcomingFeature("ExistentialAny"), .enableUpcomingFeature("StrictConcurrency")]
+}

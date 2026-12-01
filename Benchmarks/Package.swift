@@ -25,8 +25,16 @@ let package = Package(
             name: "Benchmarks",
             dependencies: [
                 .product(name: "Understudy", package: "Understudy")
-            ]
+            ],
+            swiftSettings: compilerChecks
         )
     ],
     swiftLanguageModes: [.v6]
 )
+
+/// Checks the compiler makes on every target, as in the package's own Package.swift, so a file
+/// that builds there builds here too.
+/// - `ExistentialAny`: an existential is written `any Protocol`.
+var compilerChecks: [SwiftSetting] {
+    [.enableUpcomingFeature("ExistentialAny")]
+}
