@@ -53,7 +53,7 @@ DECIDING_STATES = {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}
 GITHUB_CLI = shutil.which("gh") or "gh"
 
 
-def standing(reviews, login, head_commit):
+def standing(reviews: list[dict[str, Any]], login: str, head_commit: str) -> tuple[bool, str]:
     """(approved, reason) for one reviewer. reviews is GitHub's list, oldest first."""
     deciding = [
         review
@@ -76,7 +76,7 @@ def standing(reviews, login, head_commit):
     return True, f"approved the head commit {head_commit[:7]}"
 
 
-def verdict(reviews, head_commit):
+def verdict(reviews: list[dict[str, Any]], head_commit: str) -> tuple[bool, list[str]]:
     """(passed, lines): whether every required reviewer approved, and one line for each."""
     lines = []
     passed = True
@@ -111,17 +111,17 @@ def github_list(path: str) -> list[dict[str, Any]]:
     return [item for page in pages for item in page]
 
 
-def head_commit(repository, number):
+def head_commit(repository: str, number: str) -> str:
     """The SHA of the pull request's head commit."""
     return github_object(f"repos/{repository}/pulls/{number}")["head"]["sha"]
 
 
-def pull_request_reviews(repository, number):
+def pull_request_reviews(repository: str, number: str) -> list[dict[str, Any]]:
     """Every review of the pull request, oldest first."""
     return github_list(f"repos/{repository}/pulls/{number}/reviews?per_page=100")
 
 
-def write_summary(text):
+def write_summary(text: str) -> None:
     """Adds a line to the run summary, when the run has one."""
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if path:
@@ -129,7 +129,7 @@ def write_summary(text):
             summary.write(text + "\n")
 
 
-def run():
+def run() -> None:
     """Checks the reviews of the pull request the environment names, and exits with the verdict."""
     number = os.environ["PULL_REQUEST_NUMBER"]
     if not number.isdigit():
@@ -160,7 +160,7 @@ HEAD = "a" * 40
 OLD = "b" * 40
 
 
-def review(login, state, commit=HEAD, account_type="Bot"):
+def review(login: str, state: str, commit: str = HEAD, account_type: str = "Bot") -> dict[str, Any]:
     """A review as the API returns it, with only the fields the verdict reads."""
     return {"user": {"login": login, "type": account_type}, "state": state, "commit_id": commit}
 
@@ -224,7 +224,7 @@ CASES = [
 ]
 
 
-def self_check():
+def self_check() -> None:
     """Runs the script's own cases, and exits with a failure when one fails."""
     failures = 0
     for reviews, expected, promise in CASES:
@@ -241,7 +241,7 @@ def self_check():
     print(f"All {len(CASES) + 1} cases pass.")
 
 
-def main():
+def main() -> None:
     """Checks the pull request, or runs the self-check."""
     if sys.argv[1:] == ["--self-check"]:
         self_check()
