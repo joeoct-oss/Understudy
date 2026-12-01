@@ -4,40 +4,74 @@
 # live in the repo the ROADMAP_STATUS_REPOSITORY variable names, in its "Move board Status"
 # workflow. This one only starts that workflow on its main branch with the new branch's name, and
 # that run decides whether the name points at an issue.
+# - A create event runs this file as it is on the new branch, so the "forward" job there holds
+#   no secret: with the workflow's own token (actions: write here) it starts this workflow on
+#   main for the branch. Only main's copy, in the "pass-on" job, reads the trigger token.
 # - UNDERSTUDY_ROADMAP_BOARD_STATUS_TRIGGER_TOKEN holds a fine-grained personal access token with
-#   no expiry: owner joeoct-oss, only the repo the variable names, Actions read and write. It can
-#   start that repo's workflows and nothing else; the token that writes the board never comes
-#   here. Secret names say the project and the use (Yousef, 2026-12-01).
-# - A create event runs this file as it is on the new branch, so the secret can't sit in an
-#   environment limited to main. Only people who can push here create branches, and a pull
-#   request from a fork creates none here.
+#   no expiry: owner joeoct-oss, only the repo the variable names, Actions read and write. In
+#   that repo, Actions write can start, cancel, re-run and delete workflow runs, enable and
+#   disable workflows, and delete artifacts and caches; it can't read or change code, issues or
+#   the board. So the secret lives in the "roadmap-board-status-trigger" environment (Settings >
+#   Environments), which only main may use: a workflow changed on any other branch never gets
+#   it. The job uses the environment with deployment: false, so no deployment is recorded.
+#   Secret names say the project and the use (Yousef, 2026-12-01).
 # - publish/ and dependabot/ branches are skipped: neither is named for an issue. So is every
 #   branch while the variable is unset.
-# Hardening: a free GitHub-hosted Linux runner, nothing checked out, and the job's own token gets
-# no permissions; the branch name reaches the command through env only.
+# Hardening: a free GitHub-hosted Linux runner, nothing checked out, each job gets only the
+# permissions it uses, and the branch name reaches each command through env only.
 name: Move board Status
 
 on:
   create:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: A created branch's name
+        type: string
+        required: true
 
 permissions: {}
 
 jobs:
   forward:
-    name: Pass the new branch to the board
+    name: Pass the new branch to main's copy
     if: >-
-      github.event.ref_type == 'branch' && vars.ROADMAP_STATUS_REPOSITORY != ''
+      github.event_name == 'create' && github.event.ref_type == 'branch'
+      && vars.ROADMAP_STATUS_REPOSITORY != ''
       && !startsWith(github.event.ref, 'publish/') && !startsWith(github.event.ref, 'dependabot/')
     concurrency:
-      group: move-board-status-${{ github.event.ref }}
+      group: move-board-status-forward-${{ github.event.ref }}
       cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write # starts this workflow on main
+    steps:
+      - name: Start this workflow on main for the branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH_NAME: ${{ github.event.ref }}
+        run: gh workflow run move-board-status.yml --ref main -f branch="$BRANCH_NAME"
+
+  pass-on:
+    name: Pass the new branch to the board
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+      && vars.ROADMAP_STATUS_REPOSITORY != ''
+    concurrency:
+      group: move-board-status-pass-on-${{ inputs.branch }}
+      cancel-in-progress: false
+    environment:
+      name: roadmap-board-status-trigger
+      deployment: false
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
     steps:
       - name: Start Move board Status for the branch
         env:
-          GH_TOKEN: ${{ secrets.UNDERSTUDY_ROADMAP_BOARD_STATUS_TRIGGER_TOKEN }} # zizmor: ignore[secrets-outside-env]
+          GH_TOKEN: ${{ secrets.UNDERSTUDY_ROADMAP_BOARD_STATUS_TRIGGER_TOKEN }}
           GH_REPO: ${{ vars.ROADMAP_STATUS_REPOSITORY }}
-          BRANCH_NAME: ${{ github.event.ref }}
+          BRANCH_NAME: ${{ inputs.branch }}
         run: gh workflow run move-board-status.yml --ref main -f branch="$BRANCH_NAME"
