@@ -38,6 +38,7 @@ The rules (Yousef, 2026-11-26), each as one check:
 Pull requests Dependabot opened from its own dependabot/ branch carry no template and pass; their
 grouped titles can't be changed either.
 CodeRabbit's pre-merge checks of the same names explain a failure in words; this script decides.
+It needs Python 3.12 and git.
 
 Usage: check-pr-rules.py             reads PR_TITLE, PR_BODY, PR_AUTHOR, HEAD_REF, BASE_SHA,
                                      HEAD_SHA
@@ -52,6 +53,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Mapping, Sequence
 
 TEMPLATE = ".github/pull_request_template.md"
 CHANGELOG = "CHANGELOG.md"
@@ -125,11 +127,12 @@ TITLE_PREFIX = re.compile(r"^\[([^\]]*)\] \S")
 TITLE_EXAMPLE = "[Fix] Stop the clock hop"
 
 
-def strip_comments(text):
+def strip_comments(text: str) -> str:
+    """The text with its HTML comments removed."""
     return re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
 
 
-def sections(markdown):
+def sections(markdown: str) -> dict[str, list[str]]:
     """Maps each "## " heading to the lines under it, HTML comments removed."""
     found = {}
     current = None
@@ -142,16 +145,19 @@ def sections(markdown):
     return found
 
 
-def normalized(line):
+def normalized(line: str) -> str:
+    """A line as the template compares it: trimmed, with any checkbox unticked."""
     return re.sub(r"^\s*- \[[ xX]\]", "- [ ]", line).strip()
 
 
-def author_lines(body_lines, template_lines):
+def author_lines(body_lines: list[str], template_lines: list[str]) -> list[str]:
+    """The lines of a section that the author wrote, not ones copied from the template."""
     template = {normalized(line) for line in template_lines}
     return [line for line in body_lines if line.strip() and normalized(line) not in template]
 
 
-def template_errors(body, template):
+def template_errors(body: str, template: str) -> list[str]:
+    """What the body is missing from the pull request template."""
     body_sections = sections(body)
     template_sections = sections(template)
     errors = [f'the "## {name}" section is missing' for name in SECTIONS if name not in body_sections]
@@ -169,7 +175,8 @@ def template_errors(body, template):
     return errors
 
 
-def issue_errors(body):
+def issue_errors(body: str) -> list[str]:
+    """What is wrong with the lines that close an issue or name the issue a change is part of."""
     errors = []
     lines = strip_comments(body).splitlines()
     closing = [line for line in lines if CLOSING.match(line) and REFERENCE.search(line)]
@@ -184,12 +191,13 @@ def issue_errors(body):
     return errors
 
 
-def heading_above(lines, number):
+def heading_above(lines: list[str], number: int) -> int | None:
     """The line number of the nearest "## " heading at or above a line, or None."""
     return next((n for n in range(number, 0, -1) if lines[n - 1].startswith("## ")), None)
 
 
-def added_changelog_errors(changelog, added_lines):
+def added_changelog_errors(changelog: str, added_lines: list[int]) -> list[str]:
+    """What is wrong with the lines a pull request adds to the changelog."""
     lines = changelog.split("\n")
     new_headings = {number for number in added_lines if VERSION_HEADING.match(lines[number - 1])}
     headings = [heading_above(lines, number) for number in added_lines if lines[number - 1].strip()]
@@ -209,7 +217,9 @@ def added_changelog_errors(changelog, added_lines):
     return errors
 
 
-def changelog_errors(changelog, added_lines, changed_files, body, template):
+def changelog_errors(
+    changelog: str, added_lines: list[int], changed_files: list[str], body: str, template: str
+) -> list[str]:
     """added_lines are the 1-based numbers of the lines the PR adds to the changelog."""
     if added_lines:
         return added_changelog_errors(changelog, added_lines)
@@ -224,13 +234,16 @@ def changelog_errors(changelog, added_lines, changed_files, body, template):
     return []
 
 
-def credits_a_tool(line):
+def credits_a_tool(line: str) -> bool:
+    """Whether the line credits an AI or a tool."""
     return any(pattern.search(line) for pattern in ATTRIBUTION)
 
 
-def credit_errors(where, text):
-    """Each line of the text that credits a tool, or, when the credit is wrapped over several
-    lines (as in a Markdown paragraph), the wrapped part."""
+def credit_errors(where: str, text: str) -> list[str]:
+    """Each line of the text that credits a tool, or the wrapped part of a credit.
+
+    A credit can be wrapped over several lines, as in a Markdown paragraph.
+    """
     errors = [
         f'{where} credits an AI or tool: "{line.strip()[:80]}"' for line in text.splitlines() if credits_a_tool(line)
     ]
@@ -244,15 +257,18 @@ def credit_errors(where, text):
     return []
 
 
-def added_blocks(lines, numbers):
-    """The added lines joined into blocks of consecutive lines, so a credit wrapped over two
-    added lines is seen whole while lines from separate hunks are never joined. Without
-    numbers, the lines count as one block."""
+def added_blocks(lines: Sequence[str], numbers: Sequence[int]) -> list[str]:
+    """The added lines joined into blocks of consecutive lines.
+
+    A credit wrapped over two added lines is seen whole, while lines from separate hunks are never
+    joined. Without numbers, the lines count as one block.
+    """
     if not numbers:
         return ["\n".join(lines)] if lines else []
     blocks = []
     block = []
-    previous = None
+    # The block is still empty at the first line, so the first number never ends one.
+    previous = numbers[0]
     for number, line in zip(numbers, lines, strict=True):
         if block and number != previous + 1:
             blocks.append("\n".join(block))
@@ -264,9 +280,18 @@ def added_blocks(lines, numbers):
     return blocks
 
 
-def attribution_errors(title, body, commit_messages, added, added_numbers=None):
-    """added maps each changed file to its added lines, and added_numbers maps it to their line
-    numbers."""
+def attribution_errors(
+    title: str,
+    body: str,
+    commit_messages: list[str],
+    added: Mapping[str, Sequence[str]],
+    added_numbers: Mapping[str, Sequence[int]] | None = None,
+) -> list[str]:
+    """The attribution and private reference errors in a pull request's text and added lines.
+
+    `added` maps each changed file to its added lines, and `added_numbers` maps it to their line
+    numbers.
+    """
     errors = []
     if credits_a_tool(title):
         errors.append(f'the title credits an AI or tool: "{title.strip()[:80]}"')
@@ -286,8 +311,10 @@ def attribution_errors(title, body, commit_messages, added, added_numbers=None):
 
 
 def title_purpose(title: str) -> str | None:
-    """Returns the purpose a title starts with, such as "Fix" for "[Fix] Stop the clock hop",
-    or None when it starts with no known purpose."""
+    """Returns the purpose a title starts with, or None when it starts with no known purpose.
+
+    The purpose of "[Fix] Stop the clock hop" is "Fix".
+    """
     match = TITLE_PREFIX.match(title)
     if match and match.group(1) in PURPOSE_LABELS:
         return match.group(1)
@@ -311,7 +338,7 @@ def type_label(title: str) -> str:
     return PURPOSE_LABELS[purpose] if purpose else ""
 
 
-def unpublished_text_errors(changed):
+def unpublished_text_errors(changed: list[str]) -> list[str]:
     """The changed files under the text folder, which never merge."""
     return [
         f"{path} is text to publish, which never merges; remove it from the branch"
@@ -323,21 +350,23 @@ def unpublished_text_errors(changed):
 GIT = shutil.which("git") or "git"
 
 
-def git(*args):
-    """Runs git with every path taken literally. The output is decoded without newline
-    translation, so a carriage return inside a line stays in that line."""
+def git(*args: str) -> str:
+    """Runs git with every path taken literally.
+
+    The output is decoded without newline translation, so a carriage return inside a line stays in
+    that line.
+    """
     # The arguments are this script's own, plus commit ids from the pull request event.
-    output = subprocess.run(  # noqa: S603
-        [GIT, "--literal-pathspecs", *args], check=True, capture_output=True
-    ).stdout
+    output = subprocess.run([GIT, "--literal-pathspecs", *args], check=True, capture_output=True).stdout
     return output.decode("utf-8", "replace")
 
 
-def added_lines(patch):
+def added_lines(patch: str) -> list[tuple[int, str]]:
     """The lines a -U0 patch of one file adds, each with its line number in the new file.
 
     Lines inside a hunk are content, even when they look like a header, so the hunk's own
-    counts decide where it ends."""
+    counts decide where it ends.
+    """
     added = []
     number = 0
     old_left = new_left = 0
@@ -359,9 +388,11 @@ def added_lines(patch):
     return added
 
 
-def added_by_file(base, head, changed):
-    """Maps each changed file to its added lines and their numbers. Names come from git's
-    NUL-separated list, so no quoted name is lost."""
+def added_by_file(base: str, head: str, changed: list[str]) -> tuple[dict[str, list[str]], dict[str, list[int]]]:
+    """Maps each changed file to its added lines and their numbers.
+
+    Names come from git's NUL-separated list, so no quoted name is lost.
+    """
     added = {}
     added_numbers = {}
     for path in changed:
@@ -373,7 +404,8 @@ def added_by_file(base, head, changed):
     return added, added_numbers
 
 
-def run():
+def run() -> int:
+    """Checks the pull request the environment describes; returns the exit status."""
     author = os.environ.get("PR_AUTHOR", "")
     head_ref = os.environ.get("HEAD_REF", "")
     if author == "dependabot[bot]" and head_ref.startswith("dependabot/"):
@@ -517,7 +549,11 @@ CHANGELOG_SAMPLE = """# Changelog
 """
 
 
-def template_cases():
+# A self-check case: (name, the errors found, how many are expected).
+type Case = tuple[str, list[str], int]
+
+
+def template_cases() -> list[Case]:
     """The template and one-issue cases."""
     return [
         ("a filled-in body passes the template", template_errors(FILLED, SAMPLE_TEMPLATE), 0),
@@ -540,7 +576,7 @@ def template_cases():
     ]
 
 
-def changelog_entry_cases():
+def changelog_entry_cases() -> list[Case]:
     """The CHANGELOG cases about where an added entry sits."""
     return [
         (
@@ -567,7 +603,7 @@ def changelog_entry_cases():
     ]
 
 
-def changelog_release_heading_cases():
+def changelog_release_heading_cases() -> list[Case]:
     """The CHANGELOG cases about a new release heading."""
     return [
         (
@@ -595,7 +631,7 @@ def changelog_release_heading_cases():
     ]
 
 
-def changelog_heading_cases():
+def changelog_heading_cases() -> list[Case]:
     """The CHANGELOG cases about editing a heading."""
     return [
         (
@@ -622,7 +658,7 @@ def changelog_heading_cases():
     ]
 
 
-def changelog_without_entry_cases():
+def changelog_without_entry_cases() -> list[Case]:
     """The CHANGELOG cases where the pull request adds no entry."""
     return [
         (
@@ -654,7 +690,7 @@ def changelog_without_entry_cases():
     ]
 
 
-def body_attribution_cases():
+def body_attribution_cases() -> list[Case]:
     """Each credit form in the body, and the credit lines at its top."""
     in_body = [
         ("a footer", FOOTER),
@@ -692,7 +728,7 @@ def body_attribution_cases():
     return cases
 
 
-def title_and_host_cases():
+def title_and_host_cases() -> list[Case]:
     """Credit in the title, and which host names count as the site."""
     return [
         ("a credit in the title fails", attribution_errors(WRITTEN_WITH, "", [], {}), 1),
@@ -727,7 +763,7 @@ def title_and_host_cases():
     ]
 
 
-def commit_attribution_cases():
+def commit_attribution_cases() -> list[Case]:
     """Credit in commit messages."""
     return [
         (
@@ -757,7 +793,7 @@ def commit_attribution_cases():
 RULES_CHECK = ".coderabbit/pre-merge-checks/no-attribution.md"
 
 
-def added_line_cases():
+def added_line_cases() -> list[Case]:
     """Credit in the lines a pull request adds."""
     return [
         (
@@ -798,7 +834,7 @@ def added_line_cases():
     ]
 
 
-def private_reference_cases():
+def private_reference_cases() -> list[Case]:
     """Private planning references in added lines, and plain text that passes."""
     return [
         (
@@ -829,7 +865,7 @@ def private_reference_cases():
     ]
 
 
-def patch_cases():
+def patch_cases() -> list[Case]:
     """How a patch's added lines are read."""
     cases = []
     patch = "--- a/n.md\n+++ b/n.md\n@@ -0,0 +1,2 @@\n+++ looks like a header\n+second\n"
@@ -852,7 +888,7 @@ def patch_cases():
     return cases
 
 
-def unpublished_text_cases():
+def unpublished_text_cases() -> list[Case]:
     """The text folder never merges."""
     return [
         (
@@ -868,7 +904,7 @@ def unpublished_text_cases():
     ]
 
 
-def title_cases():
+def title_cases() -> list[Case]:
     """A title starts with a known purpose in brackets and one space, and names its label."""
     return [
         ("a title with a purpose passes", title_errors(TITLE_EXAMPLE), 0),
@@ -886,7 +922,7 @@ def title_cases():
     ]
 
 
-def self_check_cases():
+def self_check_cases() -> list[Case]:
     """Each case is (name, errors found, errors expected): the table the self-check runs."""
     return (
         template_cases()
@@ -905,7 +941,8 @@ def self_check_cases():
     )
 
 
-def self_check():
+def self_check() -> int:
+    """Runs the script's own cases; returns the exit status."""
     failed = 0
     cases = self_check_cases()
     for name, errors, expected in cases:
@@ -930,7 +967,8 @@ def print_type_labels(only_the_title: bool) -> int:
     return 0
 
 
-def main():
+def main() -> int:
+    """Runs the check, the self-check or the type label lookup the arguments ask for."""
     if "--self-check" in sys.argv:
         return self_check()
     if "--type-label" in sys.argv:

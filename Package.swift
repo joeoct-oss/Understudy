@@ -28,13 +28,15 @@ let package = Package(
             dependencies: [
                 .product(name: "SwiftDiagnostics", package: "swift-syntax"),
                 .product(name: "SwiftSyntax", package: "swift-syntax"),
+                .product(name: "SwiftSyntaxBuilder", package: "swift-syntax"),
                 .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
                 .product(name: "SwiftCompilerPlugin", package: "swift-syntax"),
-            ]
+            ],
+            swiftSettings: compilerChecks
         ),
         // The spies the generated doubles call, and the macros' declarations.
-        .target(name: "Understudy", dependencies: ["UnderstudyMacros"]),
-        .testTarget(name: "UnderstudyTests", dependencies: ["Understudy"]),
+        .target(name: "Understudy", dependencies: ["UnderstudyMacros"], swiftSettings: compilerChecks),
+        .testTarget(name: "UnderstudyTests", dependencies: ["Understudy"], swiftSettings: compilerChecks),
         .testTarget(
             name: "UnderstudyMacrosTests",
             dependencies: [
@@ -44,7 +46,8 @@ let package = Package(
                 .product(name: "SwiftSyntax", package: "swift-syntax"),
                 .product(name: "SwiftSyntaxMacroExpansion", package: "swift-syntax"),
                 .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
-            ]
+            ],
+            swiftSettings: compilerChecks
         ),
         // Writes `sample(...)` for structs. Knows nothing about spies.
         .macro(
@@ -52,13 +55,15 @@ let package = Package(
             dependencies: [
                 .product(name: "SwiftDiagnostics", package: "swift-syntax"),
                 .product(name: "SwiftSyntax", package: "swift-syntax"),
+                .product(name: "SwiftSyntaxBuilder", package: "swift-syntax"),
                 .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
                 .product(name: "SwiftCompilerPlugin", package: "swift-syntax"),
-            ]
+            ],
+            swiftSettings: compilerChecks
         ),
         // The `@Sample` macro's declarations, for app targets as well as test targets.
-        .target(name: "UnderstudySamples", dependencies: ["UnderstudySamplesMacros"]),
-        .testTarget(name: "UnderstudySamplesTests", dependencies: ["UnderstudySamples"]),
+        .target(name: "UnderstudySamples", dependencies: ["UnderstudySamplesMacros"], swiftSettings: compilerChecks),
+        .testTarget(name: "UnderstudySamplesTests", dependencies: ["UnderstudySamples"], swiftSettings: compilerChecks),
         .testTarget(
             name: "UnderstudySamplesMacrosTests",
             dependencies: [
@@ -68,12 +73,32 @@ let package = Package(
                 .product(name: "SwiftSyntax", package: "swift-syntax"),
                 .product(name: "SwiftSyntaxMacroExpansion", package: "swift-syntax"),
                 .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
-            ]
+            ],
+            swiftSettings: compilerChecks
         ),
         // A stub server per test for code that talks to `URLSession`, whose routes are spies. No
         // macros; only this target imports networking.
-        .target(name: "UnderstudyHTTP", dependencies: ["Understudy"]),
-        .testTarget(name: "UnderstudyHTTPTests", dependencies: ["UnderstudyHTTP", "Understudy"]),
+        .target(name: "UnderstudyHTTP", dependencies: ["Understudy"], swiftSettings: compilerChecks),
+        .testTarget(
+            name: "UnderstudyHTTPTests",
+            dependencies: ["UnderstudyHTTP", "Understudy"],
+            swiftSettings: compilerChecks
+        ),
     ],
     swiftLanguageModes: [.v6]
 )
+
+/// Checks the compiler makes on every target, the tests included. The code the macros write
+/// compiles inside the test targets, so a check on them is a check on that code too.
+/// - `ExistentialAny`: an existential is written `any Protocol`.
+/// - `MemberImportVisibility`, from Swift 6.1: a file imports the module whose members it uses,
+///   instead of seeing them through another file's import.
+var compilerChecks: [SwiftSetting] {
+    // `var` because Swift 6.1 and later add a feature below.
+    var settings: [SwiftSetting] = [.enableUpcomingFeature("ExistentialAny")]
+    // Swift 6.0 doesn't know the feature, and Swift 6.0 must still build the package.
+    #if compiler(>=6.1)
+    settings.append(.enableUpcomingFeature("MemberImportVisibility"))
+    #endif
+    return settings
+}

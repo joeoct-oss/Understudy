@@ -25,7 +25,7 @@ the one home for these rules:
 - The run summary lists each deleted branch with its commit as it goes, so one can be put back
   from that commit.
 
-The same file is in every repo. Python 3 and git, nothing else.
+The same file is in every repo. Python 3.12 and git, nothing else.
 
 Usage: delete-unused-claude-branches.py               reads GITHUB_TOKEN, GITHUB_REPOSITORY,
                                                       DRY_RUN ("true" lists and deletes nothing)
@@ -41,8 +41,10 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 PREFIX = "claude/"
 MINIMUM_AGE_HOURS = 24
@@ -51,7 +53,9 @@ NEXT_LINK = re.compile(r'<([^>]+)>;\s*rel="next"')
 GIT = shutil.which("git") or "git"
 
 
-def deletable(branches, open_pulls, committed_at, now):
+def deletable(
+    branches: dict[str, str], open_pulls: list[tuple[str, str]], committed_at: Callable[[str], datetime], now: datetime
+) -> list[str]:
     """The branches to delete, in name order.
 
     branches maps each claude/ branch to its head commit; open_pulls is a list of (head branch,
@@ -70,13 +74,15 @@ def deletable(branches, open_pulls, committed_at, now):
     return chosen
 
 
-def delete_if_unchanged(remote, name, commit, environment=None):
-    """Deletes the branch only while it still points at commit. GitHub checks the commit and
-    deletes in one step, as for any push, so a branch pushed to since is refused, not deleted.
-    Raises subprocess.CalledProcessError when git refuses or fails."""
+def delete_if_unchanged(remote: str, name: str, commit: str, environment: dict[str, str] | None = None) -> None:
+    """Deletes the branch only while it still points at commit.
+
+    GitHub checks the commit and deletes in one step, as for any push, so a branch pushed to since
+    is refused, not deleted. Raises subprocess.CalledProcessError when git refuses or fails.
+    """
     ref = f"refs/heads/{name}"
     # The arguments are this script's own, a branch name GitHub listed and its commit.
-    subprocess.run(  # noqa: S603
+    subprocess.run(
         [GIT, "push", "--porcelain", f"--force-with-lease={ref}:{commit}", remote, f":{ref}"],
         check=True,
         capture_output=True,
@@ -84,9 +90,18 @@ def delete_if_unchanged(remote, name, commit, environment=None):
     )
 
 
-def delete_each(branches, names, delete, on_deleted, report):
-    """Deletes each named branch, going on past one that fails. Calls on_deleted(name) right
-    after each delete and report(message) for each failure. Returns the names that failed."""
+def delete_each(
+    branches: dict[str, str],
+    names: list[str],
+    delete: Callable[[str, str], None],
+    on_deleted: Callable[[str], None],
+    report: Callable[[str], None],
+) -> list[str]:
+    """Deletes each named branch, going on past one that fails.
+
+    Calls on_deleted(name) right after each delete and report(message) for each failure. Returns the
+    names that failed.
+    """
     failed = []
     for name in names:
         try:
@@ -101,7 +116,9 @@ def delete_each(branches, names, delete, on_deleted, report):
 
 
 class GitHub:
-    def __init__(self, token, repository):
+    """The repository on GitHub, through its REST API and git."""
+
+    def __init__(self, token: str, repository: str) -> None:
         self.token = token
         api = os.environ.get("GITHUB_API_URL", "https://api.github.com")
         server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
@@ -117,7 +134,8 @@ class GitHub:
             "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {credential}",
         }
 
-    def request(self, url):
+    def request(self, url: str) -> tuple[Any, str]:
+        """GETs an API URL; returns the decoded answer and its Link header."""
         if not url.startswith("https://"):
             raise ValueError(f"Refusing a URL that isn't HTTPS: {url}")
         # Checked above: only HTTPS, to GitHub's API or a Link header GitHub sent.
@@ -132,7 +150,8 @@ class GitHub:
         with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
             return json.loads(response.read()), response.headers.get("Link", "")
 
-    def every_page(self, path):
+    def every_page(self, path: str) -> list[dict[str, Any]]:
+        """Every item of a paginated API list, following the Link headers."""
         items = []
         url = f"{self.base}{path}"
         while url:
@@ -142,50 +161,61 @@ class GitHub:
             url = next_link.group(1) if next_link else None
         return items
 
-    def claude_branches(self):
+    def claude_branches(self) -> dict[str, str]:
+        """Every branch named with the prefix, mapped to its commit."""
         # GitHub matches the start of the name, so heads/claude also finds claude-other.
         refs = self.every_page(f"/git/matching-refs/heads/{PREFIX.rstrip('/')}?per_page=100")
         names = {ref["ref"].removeprefix("refs/heads/"): ref["object"]["sha"] for ref in refs}
         return {name: commit for name, commit in names.items() if name.startswith(PREFIX)}
 
-    def open_pulls(self):
+    def open_pulls(self) -> list[tuple[str, str]]:
+        """The (head branch, head commit) of each open pull request."""
         pulls = self.every_page("/pulls?state=open&per_page=100")
         return [(pull["head"]["ref"], pull["head"]["sha"]) for pull in pulls]
 
-    def committed_at(self, commit):
+    def committed_at(self, commit: str) -> datetime:
+        """When the commit was committed."""
         details, _ = self.request(f"{self.base}/commits/{commit}")
         return parse_time(details["commit"]["committer"]["date"])
 
-    def delete_branch(self, name, commit):
+    def delete_branch(self, name: str, commit: str) -> None:
+        """Deletes the branch only while it still points at commit."""
         delete_if_unchanged(self.remote, name, commit, self.git_environment)
 
 
-def parse_time(text):
+def parse_time(text: str) -> datetime:
+    """A time from the API, such as a commit date."""
     return datetime.fromisoformat(text)
 
 
-def report_error(message):
+def report_error(message: str) -> None:
+    """Reports a failure as an error annotation."""
     print(f"::error::{message}", file=sys.stderr)
 
 
 class Summary:
-    """The run summary, written a line at a time, so what was done is there even if a run
-    stops part way."""
+    """The run summary, written a line at a time.
 
-    def __init__(self):
+    What was done is there even if a run stops part way.
+    """
+
+    def __init__(self) -> None:
         path = os.environ.get("GITHUB_STEP_SUMMARY")
         self.path = Path(path) if path else None
 
-    def write(self, text):
+    def write(self, text: str) -> None:
+        """Adds a line to the summary, when the run has one."""
         if self.path:
             with self.path.open("a", encoding="utf-8") as summary:
                 summary.write(text + "\n")
 
-    def table(self, heading):
+    def table(self, heading: str) -> None:
+        """Starts a table of branches under a heading."""
         self.write(f"### {heading}\n\n| Branch | Commit |\n| --- | --- |")
 
 
-def run():
+def run() -> None:
+    """Deletes the unused branches, or lists them on a dry run."""
     token = os.environ["GITHUB_TOKEN"]
     repository = os.environ["GITHUB_REPOSITORY"]
     dry_run = os.environ.get("DRY_RUN", "false") == "true"
@@ -202,7 +232,7 @@ def run():
         return
     summary.table("Would delete (dry run)" if dry_run else "Deleted")
 
-    def record(name):
+    def record(name: str) -> None:
         print(f"{'Would delete' if dry_run else 'Deleted'} {name} at {branches[name]}")
         summary.write(f"| `{name}` | `{branches[name]}` |")
 
@@ -253,15 +283,16 @@ SELECTION_CASES = [
 ]
 
 
-def fail(promise, expected, found):
+def fail(promise: str, expected: object, found: object) -> int:
+    """Reports a failed case; returns 1, the count it adds to the failures."""
     print(f"FAIL: {promise}: expected {expected}, got {found}", file=sys.stderr)
     return 1
 
 
-def check_delete_each():
+def check_delete_each() -> int:
     """A branch that can't be deleted doesn't stop the ones after it."""
 
-    def delete(name, _commit):
+    def delete(name: str, _commit: str) -> None:
         if name == "claude/refused":
             raise subprocess.CalledProcessError(1, "git push", stderr=b"stale info")
 
@@ -275,9 +306,10 @@ def check_delete_each():
     return 0
 
 
-def git_in(directory, *arguments):
+def git_in(directory: str, *arguments: str) -> str:
+    """Runs git in a folder of the self-check and returns what it printed."""
     # The arguments are this self-check's own.
-    output = subprocess.run(  # noqa: S603
+    output = subprocess.run(
         [GIT, "-C", directory, *arguments],
         check=True,
         capture_output=True,
@@ -286,15 +318,17 @@ def git_in(directory, *arguments):
     return output.stdout.strip()
 
 
-def check_delete_if_unchanged():
-    """Against a local repository: a branch still at the checked commit is deleted, and one
-    pushed to after the check is kept."""
+def check_delete_if_unchanged() -> int:
+    """Against a local repository: a branch still at the checked commit is deleted.
+
+    One pushed to after the check is kept.
+    """
     failures = 0
     with tempfile.TemporaryDirectory() as directory:
         remote = str(Path(directory) / "remote.git")
         work = str(Path(directory) / "work")
-        subprocess.run([GIT, "init", "-q", "--bare", remote], check=True)  # noqa: S603
-        subprocess.run([GIT, "init", "-q", work], check=True)  # noqa: S603
+        subprocess.run([GIT, "init", "-q", "--bare", remote], check=True)
+        subprocess.run([GIT, "init", "-q", work], check=True)
         for setting in (
             ["user.name", "Self check"],
             ["user.email", "self-check@example.invalid"],
@@ -320,7 +354,8 @@ def check_delete_if_unchanged():
     return failures
 
 
-def self_check():
+def self_check() -> None:
+    """Runs the script's own cases, and exits with a failure when one fails."""
     failures = 0
     for branches, open_pulls, expected, promise in SELECTION_CASES:
         found = deletable(branches, open_pulls, COMMIT_TIMES.__getitem__, NOW)
@@ -336,7 +371,8 @@ def self_check():
     print(f"All {len(SELECTION_CASES) + 4} cases pass.")
 
 
-def main():
+def main() -> None:
+    """Deletes the unused branches, or runs the self-check."""
     if sys.argv[1:] == ["--self-check"]:
         self_check()
     else:

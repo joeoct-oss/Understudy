@@ -7,6 +7,7 @@
 //
 
 import SwiftSyntax
+import SwiftSyntaxBuilder
 
 /// Groups the types that the same-type requirements of a spy's `where` clause make one type, to
 /// find a group that would leave a generic parameter of the spy fixed to one type, or the same

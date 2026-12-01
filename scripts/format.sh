@@ -9,8 +9,9 @@
 # Fixes what the lint tools can fix, before a commit: `swift format` rewrites the layout, then
 # every `{}` it wrote in code goes back to `{ }` (CODE_STYLE.md, "Empty braces have one space
 # inside"), at the places SwiftLint's `empty_braces_spaced` rule reports, so strings and comments
-# are never touched. Last, `swiftlint lint --fix` applies SwiftLint's own fixes. Run
-# scripts/lint.sh afterwards for what is left to fix by hand.
+# are never touched. Then `swiftlint lint --fix` applies SwiftLint's own fixes. Last, shfmt
+# rewrites the shell scripts to the layout in .editorconfig, with no layout flag so that it
+# reads that file. Run scripts/lint.sh afterwards for what is left to fix by hand.
 #
 # Usage: scripts/format.sh
 
@@ -22,13 +23,14 @@ source scripts/lint-tools.sh
 
 find_swiftlint
 check_swift_format
+find_shfmt
 
 echo "==> swift format format"
 swift format format --in-place --recursive --parallel "${LINT_PATHS[@]}"
 
 echo "==> {} to { }"
-"$SWIFTLINT" lint --quiet --lenient --reporter json --only-rule empty_braces_spaced \
-    | python3 -I -c '
+"$SWIFTLINT" lint --quiet --lenient --reporter json --only-rule empty_braces_spaced |
+    python3 -I -c '
 import json, sys
 places = {}
 for finding in json.load(sys.stdin):
@@ -54,3 +56,6 @@ for path, spots in places.items():
 
 echo "==> swiftlint lint --fix"
 "$SWIFTLINT" lint --fix --quiet
+
+echo "==> shfmt --write"
+"$SHFMT" --write "${SHELL_PATHS[@]}"

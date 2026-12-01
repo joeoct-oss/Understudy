@@ -7,8 +7,10 @@
 #  Copyright © 2026 Yousef Mohamed. MIT License.
 #
 
-"""Fails on code that has grown past the package's size limits, so files stay about one thing and
-functions stay short (CODE_STYLE.md, "Where code goes"). The limits live here, their one home:
+"""Fails on code that has grown past the package's size limits.
+
+Files then stay about one thing and functions stay short (CODE_STYLE.md, "Where code goes"). The
+limits live here, their one home:
 
 - a file in Sources/ has at most 250 lines of code, and one in Tests/ or Benchmarks/ at most 400;
   lines of code leave out blank lines and comments, so a type with full doc comments isn't split
@@ -21,13 +23,14 @@ It reads Swift lexically, so braces and `//` inside strings, regex literals and 
 comments included, count for nothing. Comments of either kind don't count toward a file, but a
 body's length counts every line between its braces. It expects code that follows CODE_STYLE.md,
 where every body opens on its declaration's line or on the line that closes a wrapped signature,
-and closes on a line of its own. Python 3, nothing else.
+and closes on a line of its own. Python 3.12, nothing else.
 
 Usage: scripts/check-structure.py
 """
 
 import re
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -60,37 +63,44 @@ BOUNDARY = re.compile(
 )
 
 
-def swift_files(folder):
+def swift_files(folder: str) -> list[Path]:
     """Every Swift file under `folder`, leaving out build folders."""
     return sorted(path for path in (ROOT / folder).rglob("*.swift") if ".build" not in path.parts)
 
 
 class Line:
-    """One source line as the limits read it: its code with every string's text and every comment
-    taken out, and whether it holds a comment and nothing else."""
+    """One source line as the limits read it.
 
-    def __init__(self, code, comment_only):
+    It holds the line's code with every string's text and every comment taken out, and whether the
+    line holds a comment and nothing else.
+    """
+
+    def __init__(self, code: str, comment_only: bool) -> None:
         self.code = code
         self.comment_only = comment_only
 
 
-def read(lines):
-    """Reads Swift lexically, carrying block comments (nested ones too) and multiline strings
-    across lines, so a brace or `//` inside a string or a comment counts for nothing. A string
-    keeps its quotes, so a line of string text still counts as code."""
+def read(lines: list[str]) -> list[Line]:
+    """Reads Swift lexically, carrying block comments and multiline strings across lines.
+
+    Nested block comments count too, and a brace or `//` inside a string or a comment counts for
+    nothing. A string keeps its quotes, so a line of string text still counts as code.
+    """
     reader = Reader()
     return [reader.line(text) for text in lines]
 
 
 class Reader:
-    """Reads one line at a time, remembering the block comment or multiline string a line ends
-    inside, for the next one."""
+    """Reads one line at a time.
 
-    def __init__(self):
+    It remembers the block comment or multiline string a line ends inside, for the next one.
+    """
+
+    def __init__(self) -> None:
         self.comment_depth = 0
         self.multiline = False
 
-    def line(self, text):
+    def line(self, text: str) -> Line:
         """The line's code, with comments taken out and strings emptied."""
         code = ['"'] if self.multiline else []
         had_comment = False
@@ -110,7 +120,7 @@ class Reader:
         joined = "".join(code)
         return Line(joined, had_comment and not joined.strip())
 
-    def in_comment(self, text, index):
+    def in_comment(self, text: str, index: int) -> int:
         """Steps through a block comment, counting nested ones; the index after the step."""
         if text.startswith("/*", index):
             self.comment_depth += 1
@@ -120,7 +130,7 @@ class Reader:
             return index + 2
         return index + 1
 
-    def in_multiline(self, text, index, code):
+    def in_multiline(self, text: str, index: int, code: list[str]) -> int:
         """Steps through a multiline string, skipping escapes; the index after the step."""
         if text.startswith("\\", index):
             return index + 2
@@ -130,9 +140,11 @@ class Reader:
             return index + 3
         return index + 1
 
-    def in_code(self, text, index, code):
-        """Steps through code, opening a comment, a string or a regex literal; the index after
-        the step."""
+    def in_code(self, text: str, index: int, code: list[str]) -> int:
+        """Steps through code, opening a comment, a string or a regex literal.
+
+        Returns the index after the step.
+        """
         if text.startswith("/*", index):
             self.comment_depth = 1
             return index + 2
@@ -150,7 +162,7 @@ class Reader:
         return index + 1
 
 
-def string_end(text, index):
+def string_end(text: str, index: int) -> int:
     """The index just past the closing quote of the one-line string whose text starts at `index`."""
     while index < len(text):
         if text[index] == "\\":
@@ -162,10 +174,13 @@ def string_end(text, index):
     return index
 
 
-def regex_opens(text, index):
-    """Whether a regex literal starts at `index`: an extended one, `#/.../#`, anywhere, or a bare
-    `/.../` where a value starts, after `=`, `(`, `,`, `:`, `[`, `return` or at the line's start,
-    so a division is never taken for one."""
+def regex_opens(text: str, index: int) -> bool:
+    """Whether a regex literal starts at `index`.
+
+    An extended one, `#/.../#`, can start anywhere. A bare `/.../` starts only where a value starts,
+    after `=`, `(`, `,`, `:`, `[`, `return` or at the line's start, so a division is never taken for
+    one.
+    """
     rest = text[index:]
     if re.match(r"#+/", rest):
         return True
@@ -175,7 +190,7 @@ def regex_opens(text, index):
     return before == "" or before.endswith(("=", "(", ",", ":", "[", "return"))
 
 
-def regex_end(text, index):
+def regex_end(text: str, index: int) -> int:
     """The index just past the regex literal that starts at `index`, or the line's end."""
     hashes = len(text[index:]) - len(text[index:].lstrip("#"))
     closing = "/" + "#" * hashes
@@ -190,15 +205,17 @@ def regex_end(text, index):
     return index
 
 
-def code_lines(lines):
+def code_lines(lines: list[Line]) -> int:
     """The number of lines that hold code: not blank, and not only a comment."""
     return sum(1 for line in lines if line.code.strip())
 
 
-def body_opening(lines, start):
+def body_opening(lines: list[Line], start: int) -> int | None:
     """The line that opens the body declared at `start`, or None for a requirement with no body.
+
     The search follows a wrapped signature, skips the closures of its default arguments, and stops
-    where no signature can run on."""
+    where no signature can run on.
+    """
     depth = 0
     for opening in range(start, len(lines)):
         code = lines[opening].code
@@ -211,7 +228,7 @@ def body_opening(lines, start):
     return None
 
 
-def long_bodies(lines):
+def long_bodies(lines: list[Line]) -> Iterator[tuple[int, int]]:
     """Yields (line number, body length) for each body over the limit."""
     for start, line in enumerate(lines):
         if ACCESSOR.match(line.code) or PROPERTY.match(line.code):
@@ -235,23 +252,25 @@ def long_bodies(lines):
             yield start + 1, length
 
 
-def wide_lines(texts, lines):
-    """Yields (line number, width, limit) for each line wider than its limit: a line that holds
-    only a comment, of either kind, gets the comment limit."""
+def wide_lines(texts: list[str], lines: list[Line]) -> Iterator[tuple[int, int, int]]:
+    """Yields (line number, width, limit) for each line wider than its limit.
+
+    A line that holds only a comment, of either kind, gets the comment limit.
+    """
     for number, (text, line) in enumerate(zip(texts, lines, strict=True), start=1):
         limit = COMMENT_WIDTH if line.comment_only else CODE_WIDTH
         if len(text) > limit:
             yield number, len(text), limit
 
 
-def problems():
+def problems() -> Iterator[str]:
     """Every problem, as one line each."""
     for folder in ("Sources", "Tests", "Tools", "Benchmarks"):
         for path in swift_files(folder):
             yield from file_problems(path, folder)
 
 
-def file_problems(path, folder):
+def file_problems(path: Path, folder: str) -> Iterator[str]:
     """The problems of one file in `folder`, as one line each."""
     name = path.relative_to(ROOT)
     texts = path.read_text(encoding="utf-8").splitlines()
@@ -267,7 +286,8 @@ def file_problems(path, folder):
         yield f"{name}:{number}: {width} columns, more than {limit}"
 
 
-def main():
+def main() -> int:
+    """Prints every size limit the code breaks; returns the exit status."""
     found = list(problems())
     for problem in found:
         print(f"error: {problem}", file=sys.stderr)

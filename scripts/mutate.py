@@ -7,9 +7,11 @@
 #  Copyright © 2026 Yousef Mohamed. MIT License.
 #
 
-"""Mutation testing: changes one thing at a time in Sources/, runs the tests that cover it, and
-records whether a test noticed. A mutant that no test notices "survived": a break the tests would
-let through. Python 3, nothing else.
+"""Mutation testing of the Swift in Sources/.
+
+It changes one thing at a time in Sources/, runs the tests that cover it, and records whether a test
+noticed. A mutant that no test notices "survived": a break the tests would let through. Python 3.12,
+nothing else.
 
 Each mutant is one of these changes on one line of code (comments and string literals are left
 alone): `==` and `!=` swapped, `<` and `<=` or `>` and `>=` swapped, `&&` and `||` swapped,
@@ -52,6 +54,7 @@ import signal
 import subprocess
 import sys
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 PR_SET_CHILD_SUBREAPER = 36
@@ -102,7 +105,7 @@ FEATURE_TESTS = [
 ]
 
 
-def code_lines(text):
+def code_lines(text: str) -> Iterator[tuple[int, str]]:
     """Every line outside comments and multi-line strings, as (index, line with strings blanked)."""
     in_block = in_multiline = False
     for index, line in enumerate(text.split("\n")):
@@ -125,12 +128,12 @@ def code_lines(text):
         yield index, code
 
 
-def balanced(code):
+def balanced(code: str) -> bool:
     """Whether a line closes every bracket it opens, so removing it alone can still build."""
     return all(code.count(left) == code.count(right) for left, right in ("{}", "()", "[]"))
 
 
-def mutants(path):
+def mutants(path: Path) -> Iterator[tuple[int, int, str, str]]:
     """Every mutant of one file, as (line index, column, description, mutated line)."""
     lines = path.read_text(encoding="utf-8").split("\n")
     for index, code in code_lines("\n".join(lines)):
@@ -143,12 +146,15 @@ def mutants(path):
             yield index, 0, "statement removed", ""
 
 
-def run(arguments, timeout):
-    """Whether the command passed, failed or ran out of time. A command that runs out of time, or
-    is interrupted, is stopped with every process it started, so a mutant that hangs leaves
-    nothing running: `swift test` starts its test runner in a process group of its own."""
+def run(arguments: list[str], timeout: float) -> str:
+    """Whether the command passed, failed or ran out of time.
+
+    A command that runs out of time, or is interrupted, is stopped with every process it started, so
+    a mutant that hangs leaves nothing running: `swift test` starts its test runner in a process
+    group of its own.
+    """
     # The arguments are this script's own: swift test and its flags.
-    process = subprocess.Popen(arguments, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603
+    process = subprocess.Popen(arguments, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         returncode = process.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -161,23 +167,27 @@ def run(arguments, timeout):
     return "pass" if returncode == 0 else "fail"
 
 
-def adopt_orphans():
-    """On Linux, makes this script the new parent of every process below it whose own parent
-    exits, so a cleanup still finds a runner whose parent ended first. macOS has no such setting:
-    there a runner whose parent ended before the cleanup can be missed and has to be stopped by
-    hand."""
+def adopt_orphans() -> None:
+    """On Linux, makes this script the parent of every orphaned process below it.
+
+    A process below it whose own parent exits becomes this script's child, so a cleanup still finds
+    a runner whose parent ended first. macOS has no such setting: there a runner whose parent ended
+    before the cleanup can be missed and has to be stopped by hand.
+    """
     if sys.platform.startswith("linux"):
         libc = ctypes.CDLL(None, use_errno=True)
         libc.prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0)
 
 
-def stop_with_descendants(process):
-    """Kills `process` and every process below this script, then waits for them to end. The
-    script runs one command at a time, so every process below it belongs to the command, and on
-    Linux that includes the ones whose parent already ended (`adopt_orphans`). The command is
-    paused first, then the rest again and again until no new process appears, so nothing started
-    meanwhile is missed. The command itself is killed even when the process list can't be read,
-    and a second interrupt can't cut the kill short."""
+def stop_with_descendants(process: subprocess.Popen[bytes]) -> None:
+    """Kills `process` and every process below this script, then waits for them to end.
+
+    The script runs one command at a time, so every process below it belongs to the command, and on
+    Linux that includes the ones whose parent already ended (`adopt_orphans`). The command is paused
+    first, then the rest again and again until no new process appears, so nothing started meanwhile
+    is missed. The command itself is killed even when the process list can't be read, and a second
+    interrupt can't cut the kill short.
+    """
     paused = [process.pid]
     signal_if_running(process.pid, signal.SIGSTOP)
     try:
@@ -200,7 +210,7 @@ def stop_with_descendants(process):
             signal.signal(signal.SIGINT, interrupt)
 
 
-def descendants(root):
+def descendants(root: int) -> list[int]:
     """Every process below `root`."""
     children = {}
     for pid, parent in processes():
@@ -213,10 +223,12 @@ def descendants(root):
     return tree
 
 
-def processes():
-    """Every running process, as (pid, parent pid): on Linux read from /proc, so the script needs
-    nothing but Python there, and elsewhere from `ps`, which macOS has. The `ps` itself is left
-    out."""
+def processes() -> list[tuple[int, int]]:
+    """Every running process, as (pid, parent pid).
+
+    On Linux the list is read from /proc, so the script needs nothing but Python there, and
+    elsewhere from `ps`, which macOS has. The `ps` itself is left out.
+    """
     if sys.platform.startswith("linux"):
         found = []
         for entry in Path("/proc").iterdir():
@@ -226,7 +238,7 @@ def processes():
                 found.append((int(entry.name), int(stat[stat.rindex(")") + 2 :].split()[1])))
         return found
     command = [shutil.which("ps") or "/bin/ps", "-A", "-o", "pid=,ppid="]
-    with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as listing:  # noqa: S603 - fixed arguments
+    with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as listing:
         output = listing.communicate()[0]
     if listing.returncode != 0:
         raise subprocess.CalledProcessError(listing.returncode, command)
@@ -234,19 +246,23 @@ def processes():
     return [(pid, parent) for pid, parent in pairs if pid != listing.pid]
 
 
-def read_stat(entry):
-    """A process's /proc stat line, or None when the process ended while the list was read; any
-    other read failure is raised."""
+def read_stat(entry: Path) -> str | None:
+    """A process's /proc stat line, or None when the process ended while the list was read.
+
+    Any other read failure is raised.
+    """
     try:
         return (entry / "stat").read_text(encoding="utf-8", errors="replace")
     except (FileNotFoundError, ProcessLookupError):
         return None
 
 
-def reap(pid, wait=True):
-    """Collects a process this script adopted once it has ended, so it doesn't stay behind as a
-    zombie: waits for it to end, or only collects it if it already has when `wait` is false.
-    Returns whether it was collected; a process that isn't this script's child is not."""
+def reap(pid: int, wait: bool = True) -> bool:
+    """Collects a process this script adopted once it has ended, so it doesn't stay a zombie.
+
+    Waits for it to end, or only collects it if it already has when `wait` is false. Returns whether
+    it was collected; a process that isn't this script's child is not.
+    """
     try:
         collected, _ = os.waitpid(pid, 0 if wait else os.WNOHANG)
     except ChildProcessError:
@@ -254,16 +270,20 @@ def reap(pid, wait=True):
     return collected == pid
 
 
-def reap_ended_orphans():
-    """Collects every adopted process that has already ended, after a command ended normally. It
-    waits on each one by pid, never on any child, which could take the next command's status."""
+def reap_ended_orphans() -> None:
+    """Collects every adopted process that has already ended, after a command ended normally.
+
+    It waits on each one by pid, never on any child, which could take the next command's status.
+    """
     for pid in descendants(os.getpid()):
         reap(pid, wait=False)
 
 
-def signal_if_running(pid, number):
-    """Sends `number` to `pid`; a process that has already ended needs nothing, so that case is
-    not an error."""
+def signal_if_running(pid: int, number: signal.Signals) -> bool:
+    """Sends `number` to `pid`.
+
+    A process that has already ended needs nothing, so that case is not an error.
+    """
     try:
         os.kill(pid, number)
     except ProcessLookupError:
@@ -271,9 +291,11 @@ def signal_if_running(pid, number):
     return True
 
 
-def outcome(relative, timeout):
-    """What the tests made of the mutant now on disk: killed, survived or not built. `timeout` is
-    the limit for each test run."""
+def outcome(relative: str, timeout: float) -> str:
+    """What the tests made of the mutant now on disk: killed, survived or not built.
+
+    `timeout` is the limit for each test run.
+    """
     built = run(BUILD, BUILD_TIMEOUT)
     if built != "pass":
         return "killed" if built == "timeout" else "not built"
@@ -285,10 +307,13 @@ def outcome(relative, timeout):
     return "killed" if run(["swift", "test", "--skip-build"], timeout) != "pass" else "survived"
 
 
-def sources(paths):
-    """Every Swift file under the paths given, or under Sources/, except compiler plugin entries and
-    the code files of a DocC catalog (*.docc), which SwiftPM doesn't build. A path outside
-    Sources/ stops the run, so the script never writes anywhere else."""
+def sources(paths: list[str]) -> list[Path]:
+    """Every Swift file to mutate under the paths given, or under Sources/.
+
+    Compiler plugin entries are left out, and so are the code files of a DocC catalog (*.docc),
+    which SwiftPM doesn't build. A path outside Sources/ stops the run, so the script never writes
+    anywhere else.
+    """
     allowed = (ROOT / "Sources").resolve()
     roots = [(ROOT / path).resolve() for path in paths] or [allowed]
     for root in roots:
@@ -306,10 +331,13 @@ def sources(paths):
     ]
 
 
-def shard(files, part):
-    """The files of one group, "k/n" counting from 1: the files go, largest first, to whichever
-    group has the fewest mutants so far, so the groups take about the same time. Ties go to the
-    lowest group and files are taken in path order, so every machine makes the same groups."""
+def shard(files: list[Path], part: str) -> list[Path]:
+    """The files of one group, "k/n" counting from 1.
+
+    The files go, largest first, to whichever group has the fewest mutants so far, so the groups
+    take about the same time. Ties go to the lowest group and files are taken in path order, so
+    every machine makes the same groups.
+    """
     match = re.fullmatch(r"([1-9]\d*)/([1-9]\d*)", part)
     if not match or int(match.group(1)) > int(match.group(2)):
         sys.exit(f"error: --shard takes k/n with 1 <= k <= n, not {part}")
@@ -324,19 +352,21 @@ def shard(files, part):
     return sorted(groups[index])
 
 
-def selected(paths, part):
+def selected(paths: list[str], part: str | None) -> list[Path]:
     """The files to mutate: every one under `paths`, or one group of them when `part` is set."""
     files = sources(paths)
     return files if part is None else shard(files, part)
 
 
-def git_program():
-    """git by its full path where the PATH finds it, so no file in the working folder can stand
-    in."""
+def git_program() -> str:
+    """Git by its full path where the PATH finds it.
+
+    No file in the working folder can then stand in.
+    """
     return shutil.which("git") or "git"
 
 
-def changed_lines(commit):
+def changed_lines(commit: str) -> dict[str, set[int]]:
     """The lines of Sources/ changed since `commit`, as {path from the root: line numbers}."""
     base = commit_hash(commit)
     # No context and no joined hunks, so every line a hunk holds is one that changed.
@@ -358,20 +388,23 @@ def changed_lines(commit):
         "--",
         "Sources",
     ]
-    diff = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)  # noqa: S603
+    diff = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)
     if diff.returncode != 0:
         sys.exit(f"error: can't read the changes since {commit}:\n{diff.stderr}")
     return parse_changed_lines(diff.stdout)
 
 
-def commit_hash(commit):
-    """The full hash of a commit name, such as a hash or origin/main. git reads the name on its
-    standard input, never as an argument, so no name can pass for an option, and only the hash it
-    answers, rebuilt from its digits, reaches the diff. A name that isn't a commit stops the run."""
+def commit_hash(commit: str) -> str:
+    """The full hash of a commit name, such as a hash or origin/main.
+
+    git reads the name on its standard input, never as an argument, so no name can pass for an
+    option, and only the hash it answers, rebuilt from its digits, reaches the diff. A name that
+    isn't a commit stops the run.
+    """
     if not COMMIT_NAME.fullmatch(commit):
         sys.exit(f"error: --changed-since takes a commit name, not {commit!r}")
     # Fixed arguments only: the name travels on standard input, which git reads as data.
-    lookup = subprocess.run(  # noqa: S603
+    lookup = subprocess.run(
         [git_program(), "cat-file", "--batch-check=%(objectname)"],
         cwd=ROOT,
         input=f"{commit}^{{commit}}\n",
@@ -385,10 +418,12 @@ def commit_hash(commit):
     return format(int(answer, 16), f"0{len(answer)}x")
 
 
-def parse_changed_lines(diff):
-    """The lines that a `git diff -U0` adds or rewrites, by file, numbered as in the new file. A
-    deleted file has none. Inside a hunk every line is content, even one that looks like a file
-    header, since the hunk's header says how many lines it holds."""
+def parse_changed_lines(diff: str) -> dict[str, set[int]]:
+    """The lines that a `git diff -U0` adds or rewrites, by file, numbered as in the new file.
+
+    A deleted file has none. Inside a hunk every line is content, even one that looks like a file
+    header, since the hunk's header says how many lines it holds.
+    """
     changed, current, remaining = {}, None, 0
     for line in diff.splitlines():
         if remaining > 0:
@@ -402,24 +437,29 @@ def parse_changed_lines(diff):
     return changed
 
 
-def diff_target(header):
-    """The new file's path from a diff's "+++" header, or None for a deleted file (/dev/null). git
-    ends the header with a tab when the path holds a space, and quotes a path that holds a quote,
-    a backslash or a control character, with C escapes inside."""
+def diff_target(header: str) -> str | None:
+    """The new file's path from a diff's "+++" header, or None for a deleted file (/dev/null).
+
+    git ends the header with a tab when the path holds a space, and quotes a path that holds a
+    quote, a backslash or a control character, with C escapes inside.
+    """
     header = header.removesuffix("\t")
     if header.startswith('"') and header.endswith('"'):
         header = codecs.escape_decode(header[1:-1].encode("utf-8"))[0].decode("utf-8")
     return header[len("b/") :] if header.startswith("b/") else None
 
 
-def test_timeout(clean_seconds):
+def test_timeout(clean_seconds: float) -> int:
     """The limit for each test run of a mutant, from how long the clean run of every test took."""
     return max(MINIMUM_TEST_TIMEOUT, math.ceil(TEST_TIMEOUT_FACTOR * clean_seconds))
 
 
-def planned(options):
-    """Every mutant to run, as (path, its path from the root, line index, column, change, mutated
-    line): those of the selected files, on changed lines only with `--changed-since`."""
+def planned(options: argparse.Namespace) -> list[tuple[Path, str, int, int, str, str]]:
+    """Every mutant to run, in the selected files.
+
+    Each is (path, its path from the root, line index, column, change, mutated line). With
+    `--changed-since`, only changed lines are mutated.
+    """
     lines = changed_lines(options.changed_since) if options.changed_since else None
     plan = []
     for path in selected(options.paths, options.shard):
@@ -429,10 +469,12 @@ def planned(options):
     return plan
 
 
-def clean_run(timeout):
-    """Builds the package and runs every test as it is, and returns the time limit for each test
-    run of a mutant: `timeout` when it is set, else 3 times what the tests took. A test that
-    already fails would count every mutant as killed, so a failure stops the run."""
+def clean_run(timeout: int | None) -> int:
+    """Builds the package, runs every test as it is, and returns each mutant's test time limit.
+
+    The limit is `timeout` when it is set, else 3 times what the tests took. A test that already
+    fails would count every mutant as killed, so a failure stops the run.
+    """
     built = run(BUILD, BUILD_TIMEOUT) == "pass"
     started = time.monotonic()
     if not built or run(["swift", "test", "--skip-build"], timeout or BUILD_TIMEOUT) != "pass":
@@ -504,7 +546,7 @@ SELF_CHECK_COMMIT_NAMES = [
 SELF_CHECK_TIMEOUTS = [(0.5, 60), (19.9, 60), (20.1, 61), (45, 135)]
 
 
-def self_check():
+def self_check() -> int:
     """Runs the script's own cases for reading a diff and for the time limit."""
     failures = []
     found = parse_changed_lines(SELF_CHECK_DIFF)
@@ -526,7 +568,8 @@ def self_check():
     return 1 if failures else 0
 
 
-def options_parsed():
+def options_parsed() -> argparse.Namespace:
+    """The command line's options."""
     parser = argparse.ArgumentParser(description="Mutation testing for Understudy.")
     parser.add_argument("paths", nargs="*", help="files or folders under the package, Sources/ by default")
     parser.add_argument("--list", action="store_true", help="list the mutants without running them")
@@ -539,7 +582,8 @@ def options_parsed():
     return parser.parse_args()
 
 
-def main():
+def main() -> int:
+    """Runs the mutants the options ask for, or lists them; returns the exit status."""
     options = options_parsed()
     if options.self_check:
         return self_check()
@@ -548,7 +592,7 @@ def main():
     # A file changed before the run would be taken as the original, and an earlier run stopped
     # abruptly may have left a mutant behind: start only from what git has.
     status = [git_program(), "status", "--porcelain", "--ignored", "--untracked-files=all", "--", "Sources"]
-    changed = subprocess.run(status, cwd=ROOT, capture_output=True, text=True, check=True).stdout  # noqa: S603
+    changed = subprocess.run(status, cwd=ROOT, capture_output=True, text=True, check=True).stdout
     if changed and not options.list:
         sys.exit(f"error: Sources/ has changes git doesn't have; commit or restore them first:\n{changed}")
     plan = planned(options)

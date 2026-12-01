@@ -8,6 +8,7 @@
 
 import SwiftDiagnostics
 import SwiftSyntax
+import SwiftSyntaxBuilder
 import SwiftSyntaxMacros
 
 /// `@GenerateSpies`: on a class, adds a spy and a private forwarder for each `@Spied`
@@ -107,7 +108,7 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
         let forwarders = zip(requirements, names).map { requirement, name in
             requirement.forwarder(spy: name)
         }
-        let typeName = declaration.asProtocol(NamedDeclSyntax.self)?.name.text ?? ""
+        let typeName = declaration.asProtocol((any NamedDeclSyntax).self)?.name.text ?? ""
         let access = access(of: declaration.modifiers)
         let isGlobalActor = declaration.attributes.hasGlobalActor
         return try storage(

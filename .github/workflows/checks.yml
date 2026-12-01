@@ -10,14 +10,14 @@
 #   date. Every required check reports on that commit, from the merge_group event. The queue
 #   builds one group at a time, of up to 4 pull requests.
 # Pull request, about 5 minutes:
-# 1. "Fast checks", seconds long: actionlint, zizmor, Ruff for the Python, rumdl for the Markdown,
-#    ShellCheck, the size limits, the docs examples against the guide tests, the mutation
-#    script's own cases (scripts/mutate.py --self-check), lint (swift-format and SwiftLint,
-#    through scripts/lint.sh), dependency review when the package's dependencies changed (on the
-#    pull request only), and which of the later legs the change needs.
-# 2. "SonarQube Cloud quality gate": scripts/sonar-scan.sh analyzes the code with the rules in
-#    sonar-project.properties and waits for the gate (bugs, security, code quality, duplication
-#    and reviewed hotspots on new code). Then the release check (release.yml).
+# 1. "Fast checks", seconds long: actionlint, zizmor, Ruff and pyright for the Python, rumdl for
+#    the Markdown, ShellCheck, the size limits, the docs examples against the guide tests, the
+#    mutation script's own cases (scripts/mutate.py --self-check), lint (swift-format, SwiftLint
+#    and shfmt, through scripts/lint.sh), dependency review when the package's dependencies
+#    changed (on the pull request only), and which of the later legs the change needs.
+# 2. "SonarQube Cloud quality gate": scripts/sonar-scan.sh analyzes the code with the
+#    organization's shared Sonar rules and waits for the gate (bugs, security, code quality,
+#    duplication and reviewed hotspots on new code). Then the release check (release.yml).
 # 3. The Linux checks (ci.yml) the change needs. They measure the coverage once; the Codecov job
 #    below uploads it.
 # 4. Once the Linux checks passed, the benchmarks (benchmarks.yml) and mutation testing of the
@@ -46,7 +46,7 @@
 #   (Yousef, 2026-11-28). Their own checks never report on a merge group commit, so they aren't
 #   required checks with the queue on. CodeRabbit: its approval, and every thread resolved. CodeQL:
 #   the required "CodeQL gate" check (codeql.yml) fails a pull request or merge group with a new
-#   alert of high severity or higher, or any error, in the workflows or the Python scripts. The
+#   alert of high severity or higher, or any error, in the Python scripts. The
 #   Swift is scanned every night on main (codeql-swift.yml), so no pull request waits for it, and
 #   the Security alerts workflow posts what it finds. Gitar: its approval, held through Reviewer
 #   approvals, and changes requested on any finding of important severity or higher.
@@ -158,6 +158,28 @@ jobs:
           ruff format --check --diff . || status=1
           exit "$status"
 
+      # The Python's types, by pyright in the mode pyrightconfig.json sets. The npm registry's
+      # tarball is self-contained and runs on the runner's Node; it is checked against its checksum
+      # first, so nothing unpinned runs. Dependabot can't see it: an upgrade changes the version
+      # and the sha256 together.
+      - name: pyright
+        if: ${{ !cancelled() }}
+        env:
+          VERSION: 1.1.414
+          SHA256: bf5f473f6167c0d14175492c3263d783b4489a6956e1c06c18e15228e3a3fa42
+        run: |
+          if ! node --version; then
+            echo "::error::pyright needs Node, which the runner image no longer has."
+            exit 1
+          fi
+          archive="$RUNNER_TEMP/pyright.tgz"
+          curl -fsSL --proto '=https' --tlsv1.2 -o "$archive" \
+            "https://registry.npmjs.org/pyright/-/pyright-$VERSION.tgz"
+          echo "$SHA256  $archive" | sha256sum --check --strict
+          mkdir "$RUNNER_TEMP/pyright"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/pyright"
+          node "$RUNNER_TEMP/pyright/package/index.js"
+
       # The Markdown, by the rules in .rumdl.toml.
       - name: Markdown lint
         if: ${{ !cancelled() }}
@@ -169,6 +191,13 @@ jobs:
       - name: ShellCheck
         if: ${{ !cancelled() }}
         run: shellcheck --external-sources scripts/*.sh
+
+      # Checks the layout of the shell scripts with shfmt, against .editorconfig, and prints the
+      # diff that scripts/format.sh would apply. scripts/lint-tools.sh is the one home for shfmt's
+      # version and sha256, and installs it into .tools/ over HTTPS.
+      - name: Shell format
+        if: ${{ !cancelled() }}
+        run: scripts/lint.sh --shfmt-only
 
       # Fails on a file, a body or a line past the package's size limits (CODE_STYLE.md, "Where
       # code goes"). Python 3 is on the runner, so nothing is installed. It and the steps above run

@@ -7,6 +7,7 @@
 //
 
 import SwiftSyntax
+import SwiftSyntaxBuilder
 import SwiftSyntaxMacros
 
 /// `@Spied`: writes the body of a function declared with none in a `@GenerateSpies` class. The body

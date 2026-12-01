@@ -8,6 +8,7 @@
 
 import SwiftDiagnostics
 import SwiftSyntax
+import SwiftSyntaxBuilder
 import SwiftSyntaxMacros
 
 /// `@Sample`: writes `static func sample(...)` on a struct, inside `#if DEBUG`, with one parameter
