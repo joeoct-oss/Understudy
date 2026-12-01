@@ -137,12 +137,14 @@ install_shfmt() {
             ;;
     esac
     install_dir=".tools/shfmt-$SHFMT_VERSION"
-    if [[ ! -x "$install_dir/shfmt" ]]; then
+    # An installed binary is trusted only while it still has the pinned sha256, so a file
+    # changed in .tools/ since is downloaded again rather than run.
+    if [[ ! -x "$install_dir/shfmt" ]] || ! has_sha256 "$checksum" "$install_dir/shfmt"; then
         echo "==> Downloading shfmt $SHFMT_VERSION ($platform)"
-        mkdir -p .tools
-        # Downloaded beside the final folder and moved in whole once checked, so a cut-off or
-        # wrong download leaves nothing at the path the next run trusts.
-        download_path="$(mktemp .tools/shfmt-download.XXXXXX)"
+        mkdir -p "$install_dir"
+        # Downloaded beside the final path and renamed onto it once checked, so a cut-off or
+        # wrong download, or a run beside this one, never sees a partial file at that path.
+        download_path="$(mktemp "$install_dir/download.XXXXXX")"
         curl --fail --silent --show-error --location --proto '=https' --output "$download_path" \
             "https://github.com/mvdan/sh/releases/download/v$SHFMT_VERSION/shfmt_v${SHFMT_VERSION}_$platform"
         if ! has_sha256 "$checksum" "$download_path"; then
@@ -151,9 +153,7 @@ install_shfmt() {
             exit 1
         fi
         chmod +x "$download_path"
-        rm -rf "${install_dir:?}"
-        mkdir -p "$install_dir"
-        mv "$download_path" "$install_dir/shfmt"
+        mv -f "$download_path" "$install_dir/shfmt"
     fi
     mkdir -p .tools/bin
     ln -sf "../shfmt-$SHFMT_VERSION/shfmt" .tools/bin/shfmt
@@ -161,10 +161,13 @@ install_shfmt() {
 
 find_shfmt() {
     if [[ -z "${SHFMT:-}" ]]; then
-        # Installs only when SHFMT_VERSION's binary is missing, and points .tools/bin/shfmt at it
-        # each time, so a version bump never leaves the link on the old binary.
+        # Installs only when SHFMT_VERSION's binary is missing or changed, and points
+        # .tools/bin/shfmt at it for editors and hand runs. The scripts run the versioned path,
+        # so a run beside this one that relinks .tools/bin/shfmt never changes which binary this
+        # run uses. A $SHFMT set by hand is the caller's own choice of binary, checked only by
+        # its version below.
         install_shfmt
-        SHFMT=.tools/bin/shfmt
+        SHFMT=".tools/shfmt-$SHFMT_VERSION/shfmt"
     fi
     local found
     found="$("$SHFMT" --version)"
