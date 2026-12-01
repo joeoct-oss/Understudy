@@ -1,8 +1,8 @@
 # Scans the Python scripts with CodeQL (Yousef, 2026-11-27), with the organization's shared CodeQL
 # rules: joeoct-oss/engineering-standards' quality/codeql-config.yml, read from its main on every
 # run with the read-only secret ENGINEERING_STANDARDS_CODEQL_CONFIG_READ_TOKEN (an Actions secret,
-# and a Dependabot secret for Dependabot's pull requests). They are the security-extended suite
-# without the queries Ruff's S rules already fail (Yousef, 2026-11-30).
+# and a Dependabot secret for Dependabot's pull requests), so one file decides the queries for
+# every repository (Yousef, 2026-11-30). Today it runs the whole security-extended suite.
 # - A run without the secret, or whose secret can no longer read the file, fails with an error
 #   naming it. A fork's pull request has no secrets, so it scans with security-extended, which
 #   holds every shared query: the gate still does its work.
