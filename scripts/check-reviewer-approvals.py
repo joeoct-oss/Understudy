@@ -41,6 +41,7 @@ import os
 import shutil
 import subprocess
 import sys
+from typing import Any
 
 # Each required reviewer's login, and the name the summary gives it.
 REQUIRED_REVIEWERS = {
@@ -87,28 +88,37 @@ def verdict(reviews, head_commit):
     return passed, lines
 
 
-def github_api(path, paginate=False):
+def github_output(path: str, *, paginate: bool) -> str:
     """GET one API path with the runner's GitHub CLI, which reads the token from GH_TOKEN.
 
-    With paginate, every page's list is joined into one.
+    Returns the JSON text gh printed. With paginate, it is a list of the pages.
     """
     arguments = [GITHUB_CLI, "api", "--method", "GET", path]
     if paginate:
         arguments[2:2] = ["--paginate", "--slurp"]
     # The arguments are this script's own: a fixed API path and a checked number.
-    output = subprocess.run(arguments, check=True, capture_output=True, text=True).stdout
-    pages = json.loads(output)
-    return [item for page in pages for item in page] if paginate else pages
+    return subprocess.run(arguments, check=True, capture_output=True, text=True).stdout
+
+
+def github_object(path: str) -> dict[str, Any]:
+    """The JSON object one API path answers."""
+    return json.loads(github_output(path, paginate=False))
+
+
+def github_list(path: str) -> list[dict[str, Any]]:
+    """Every item of a paginated API list, the pages joined into one."""
+    pages = json.loads(github_output(path, paginate=True))
+    return [item for page in pages for item in page]
 
 
 def head_commit(repository, number):
     """The SHA of the pull request's head commit."""
-    return github_api(f"repos/{repository}/pulls/{number}")["head"]["sha"]
+    return github_object(f"repos/{repository}/pulls/{number}")["head"]["sha"]
 
 
 def pull_request_reviews(repository, number):
     """Every review of the pull request, oldest first."""
-    return github_api(f"repos/{repository}/pulls/{number}/reviews?per_page=100", paginate=True)
+    return github_list(f"repos/{repository}/pulls/{number}/reviews?per_page=100")
 
 
 def write_summary(text):

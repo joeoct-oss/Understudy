@@ -2,7 +2,7 @@
 # (.github/workflows/checks.yml) with `ruff check` and `ruff format --check`, the version pinned
 # there. Code fits in 120 columns and comments and docstrings in 100, as CODE_STYLE.md asks of the
 # Swift. Run `ruff format` and `ruff check --fix` to apply them. Ruff owns the shared Python rules
-# tagged for it, so reviewers leave those to it.
+# tagged for it, so reviewers leave those to it. pyright checks the types, by pyrightconfig.json.
 line-length = 120
 # The Python on the ubuntu-24.04 runners.
 target-version = "py312"
