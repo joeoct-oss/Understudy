@@ -242,10 +242,12 @@ custom_rules:
   # SwiftLint drops a match that covers any comment or string, so the match is the declaration
   # up to the name, and the rest is looked at around it: the reason may sit in the 9 comment lines
   # above, wrapped after "`var`" too, and a comment or string later on the line hides nothing. The
-  # other `var` rules below end at the name for the same reason.
+  # other `var` rules below end at the name for the same reason. Up to 4 attribute-only lines may
+  # sit between the reason and the `var`, and an exempt attribute counts on any of them as well as
+  # on the declaration's own line.
   stored_var_needs_reason:
     name: 'stored_var_needs_reason'
-    regex: '^(?<!`var`(?:[ \t]|[ \t]{0,8}\n[ \t]{0,40}///?[ \t]{0,8})because[^\n]{0,200}\n(?:[ \t]{0,40}//[^\n]{0,200}\n){0,8})[ \t]*(?:(?!@(?:State|StateObject|ObservedObject|EnvironmentObject|Binding|Bindable|Environment|FocusState|FocusedValue|AppStorage|SceneStorage|GestureState|ScaledMetric|Query|Namespace|SpiedProperty|Recorded|UIApplicationDelegateAdaptor|NSApplicationDelegateAdaptor|StackNavigation|FlowNavigation|DismissFlow|FinishFlow|TabSelection|RouteHint)\b)@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|nonisolated|weak|unowned|lazy)(?:\((?:set|unsafe)\))?[ \t]+)*var[ \t]+\w+(?=(?:[ \t]*:[^{=\n]*)?(?:[ \t]*=[^\n]*)?[ \t]*(?://[^\n]*)?$)'
+    regex: '^(?<!`var`(?:[ \t]|[ \t]{0,8}\n[ \t]{0,40}///?[ \t]{0,8})because[^\n]{0,200}\n(?:[ \t]{0,40}//[^\n]{0,200}\n){0,8}(?:[ \t]{0,40}@\w{1,60}(?:\([^)\n]{0,200}\))?(?:[ \t]{1,8}@\w{1,60}(?:\([^)\n]{0,200}\))?){0,4}[ \t]{0,8}\n){0,4})(?<!@(?:State|StateObject|ObservedObject|EnvironmentObject|Binding|Bindable|Environment|FocusState|FocusedValue|AppStorage|SceneStorage|GestureState|ScaledMetric|Query|Namespace|SpiedProperty|Recorded|UIApplicationDelegateAdaptor|NSApplicationDelegateAdaptor|StackNavigation|FlowNavigation|DismissFlow|FinishFlow|TabSelection|RouteHint)\b(?:\([^)\n]{0,200}\))?(?:[ \t]{1,8}@\w{1,60}(?:\([^)\n]{0,200}\))?){0,4}[ \t]{0,8}\n(?:[ \t]{0,40}@\w{1,60}(?:\([^)\n]{0,200}\))?(?:[ \t]{1,8}@\w{1,60}(?:\([^)\n]{0,200}\))?){0,4}[ \t]{0,8}\n){0,4})[ \t]*(?:(?!@(?:State|StateObject|ObservedObject|EnvironmentObject|Binding|Bindable|Environment|FocusState|FocusedValue|AppStorage|SceneStorage|GestureState|ScaledMetric|Query|Namespace|SpiedProperty|Recorded|UIApplicationDelegateAdaptor|NSApplicationDelegateAdaptor|StackNavigation|FlowNavigation|DismissFlow|FinishFlow|TabSelection|RouteHint)\b)@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|nonisolated|weak|unowned|lazy)(?:\((?:set|unsafe)\))?[ \t]+)*var[ \t]+\w+(?=(?:[ \t]*:[^{=\n]*)?(?:[ \t]*=[^\n]*)?[ \t]*(?://[^\n]*)?$)'
     excluded_match_kinds: [comment, doccomment, string]
     message: 'Say why this is a `var` in a comment above it that starts "`var` because".'
     severity: error
@@ -260,11 +262,12 @@ custom_rules:
 
   # The shared rules, Values: "No stored static or global `var`", with any modifiers before or
   # after `static`, such as `static nonisolated(unsafe) var`. `@SpiedProperty` is exempt: the
-  # macro turns the `var` into accessors, so nothing is stored. `@Recorded` is a property wrapper
-  # with storage, so a `static` one still fails.
+  # macro turns the `var` into accessors, so nothing is stored, whether it sits on the declaration's
+  # line or on one of up to 4 attribute-only lines above it. `@Recorded` is a property wrapper with
+  # storage, so a `static` one still fails.
   no_static_stored_var:
     name: 'no_static_stored_var'
-    regex: '^[ \t]*(?:(?!@SpiedProperty\b)@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|override|nonisolated)(?:\((?:set|unsafe)\))?[ \t]+)*(?:static|class)[ \t]+(?:(?:public|internal|private|fileprivate|package|open|final|override|nonisolated)(?:\((?:set|unsafe)\))?[ \t]+)*var[ \t]+\w+(?=(?:[ \t]*:[^{=\n]*)?(?:[ \t]*=[^\n]*)?[ \t]*(?://[^\n]*)?$)'
+    regex: '^(?<!@(?:SpiedProperty)\b(?:\([^)\n]{0,200}\))?(?:[ \t]{1,8}@\w{1,60}(?:\([^)\n]{0,200}\))?){0,4}[ \t]{0,8}\n(?:[ \t]{0,40}@\w{1,60}(?:\([^)\n]{0,200}\))?(?:[ \t]{1,8}@\w{1,60}(?:\([^)\n]{0,200}\))?){0,4}[ \t]{0,8}\n){0,4})[ \t]*(?:(?!@SpiedProperty\b)@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|override|nonisolated)(?:\((?:set|unsafe)\))?[ \t]+)*(?:static|class)[ \t]+(?:(?:public|internal|private|fileprivate|package|open|final|override|nonisolated)(?:\((?:set|unsafe)\))?[ \t]+)*var[ \t]+\w+(?=(?:[ \t]*:[^{=\n]*)?(?:[ \t]*=[^\n]*)?[ \t]*(?://[^\n]*)?$)'
     excluded_match_kinds: [comment, doccomment, string]
     message: 'Use `static let`, or a computed `static var`.'
     severity: error
