@@ -20,8 +20,9 @@
 #   Environments), which only main may use: a workflow changed on any other branch never gets
 #   it. The job uses the environment with deployment: false, so no deployment is recorded.
 #   Secret names say the project and the use (Yousef, 2026-12-01).
-# - publish/, dependabot/ and merge queue branches are skipped: none is named for an issue. So
-#   is every branch while the variable is unset.
+# - publish/, dependabot/ and merge queue branches are skipped: none is named for an issue. This
+#   copy checks that itself, since a branch can change its own "Branch created". So is every
+#   branch skipped while the variable is unset.
 # Hardening: a free GitHub-hosted Linux runner, nothing checked out, each job gets only the
 # permissions it uses, and the branch name reaches each command through env only.
 name: Move board Status
@@ -45,13 +46,14 @@ jobs:
     name: Pass the new branch to the board
     if: >-
       vars.ROADMAP_STATUS_REPOSITORY != ''
+      && !startsWith(github.event.workflow_run.head_branch || inputs.branch, 'publish/')
+      && !startsWith(github.event.workflow_run.head_branch || inputs.branch, 'dependabot/')
+      && !startsWith(github.event.workflow_run.head_branch || inputs.branch, 'gh-readonly-queue/')
       && ((github.event_name == 'workflow_run'
           && github.event.workflow_run.event == 'create'
           && github.event.workflow_run.conclusion == 'success'
           && github.event.workflow_run.head_repository.full_name == github.repository)
-        || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-          && !startsWith(inputs.branch, 'publish/') && !startsWith(inputs.branch, 'dependabot/')
-          && !startsWith(inputs.branch, 'gh-readonly-queue/')))
+        || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     concurrency:
       group: move-board-status-${{ github.event.workflow_run.head_branch || inputs.branch }}
       cancel-in-progress: false

@@ -19,6 +19,9 @@ jobs:
       github.event.ref_type == 'branch'
       && !startsWith(github.event.ref, 'publish/') && !startsWith(github.event.ref, 'dependabot/')
       && !startsWith(github.event.ref, 'gh-readonly-queue/')
+    concurrency:
+      group: branch-created-${{ github.event.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
