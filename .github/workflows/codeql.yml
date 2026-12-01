@@ -1,15 +1,18 @@
-# Scans the workflows and the Python scripts with CodeQL, with the security-extended queries
-# (Yousef, 2026-11-27). The required "CodeQL gate" check reads the results, so a pull request or a
-# merge group with a new alert of high severity or higher, or any error, can't merge (Yousef,
-# 2026-11-29): new means open on the commit's ref and not open on main, so an alert main already
-# has, or one dismissed, holds nothing. Copilot Autofix suggests fixes on the alerts.
+# Scans the Python scripts with CodeQL, with the security-extended queries (Yousef, 2026-11-27).
+# The required "CodeQL gate" check reads the results, so a pull request or a merge group with a
+# new alert of high severity or higher, or any error, can't merge (Yousef, 2026-11-29): new means
+# open on the commit's ref and not open on main, so an alert main already has, or one dismissed,
+# holds nothing. Copilot Autofix suggests fixes on the alerts.
 # - Replaces GitHub's managed default setup, which can't be given a build command: it built
 #   Tools/ExpansionRecord instead of the package and scanned 3 of 76 Swift files.
-# - Actions and Python need no build, so they run on Linux with build-mode none, on every pull
-#   request to main (drafts too, so the gate has results by the time one is ready), on pushes to
-#   main, and on Mondays at 6:00 AM Cairo time for queries added since the last push (cron
-#   reads UTC, so 04:00 UTC; 7:00 AM in Cairo during Egypt's summer time). It also scans each
-#   merge group in main's merge queue, so CodeQL gate reports on that commit.
+# - The workflows aren't scanned here: zizmor, in the fast checks (checks.yml), alone owns their
+#   security, so a finding is raised once and silenced once (Yousef, 2026-11-30).
+#   Its audits cover every query in CodeQL's actions security-extended suite.
+# - Python needs no build, so it runs on Linux with build-mode none, on every pull request to
+#   main (drafts too, so the gate has results by the time one is ready), on pushes to main, and
+#   on Mondays at 6:00 AM Cairo time for queries added since the last push (cron reads UTC, so
+#   04:00 UTC; 7:00 AM in Cairo during Egypt's summer time). It also scans each merge group in
+#   main's merge queue, so CodeQL gate reports on that commit.
 # - The Swift in Sources/ is scanned every night on main, and by hand on any branch
 #   (codeql-swift.yml), since CodeQL reads Swift only on macOS and a scan takes 15 to 25 minutes
 #   (Yousef, 2026-11-29).
@@ -49,7 +52,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [actions, python]
+        language: [python]
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -68,7 +71,7 @@ jobs:
         with:
           category: /language:${{ matrix.language }}
 
-  # The required check. It reads the alerts the scans above uploaded, after GitHub processed
+  # The required check. It reads the alerts the scan above uploaded, after GitHub processed
   # them, with the workflow's token, so it needs no secret.
   gate:
     name: CodeQL gate
@@ -93,7 +96,11 @@ jobs:
             echo "::error::A CodeQL scan didn't pass: $SCANS."
             exit 1
           fi
-          blocking='.[] | select(.rule.security_severity_level == "high"
+          # Only the Python scan's alerts count: an alert left open from the workflow scan this
+          # workflow ran before zizmor owned workflow security, or from the nightly Swift scan,
+          # isn't this scan's to judge.
+          blocking='.[] | select(.most_recent_instance.category == "/language:python")
+            | select(.rule.security_severity_level == "high"
             or .rule.security_severity_level == "critical" or .rule.severity == "error")
             | (.number | tostring) + " " + .rule.id + " " + .html_url'
           list() {
