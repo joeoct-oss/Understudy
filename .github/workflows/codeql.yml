@@ -6,7 +6,7 @@
 # - Replaces GitHub's managed default setup, which can't be given a build command: it built
 #   Tools/ExpansionRecord instead of the package and scanned 3 of 76 Swift files.
 # - The workflows aren't scanned here: zizmor, in the fast checks (checks.yml), alone owns their
-#   security, so a finding is raised once and silenced once (Yousef, 2026-11-30, planning #205).
+#   security, so a finding is raised once and silenced once (Yousef, 2026-11-30).
 #   Its audits cover every query in CodeQL's actions security-extended suite.
 # - Python needs no build, so it runs on Linux with build-mode none, on every pull request to
 #   main (drafts too, so the gate has results by the time one is ready), on pushes to main, and
@@ -96,7 +96,11 @@ jobs:
             echo "::error::A CodeQL scan didn't pass: $SCANS."
             exit 1
           fi
-          blocking='.[] | select(.rule.security_severity_level == "high"
+          # Only the Python scan's alerts count: an alert left open from the workflow scan this
+          # workflow ran before zizmor owned workflow security, or from the nightly Swift scan,
+          # isn't this scan's to judge.
+          blocking='.[] | select(.most_recent_instance.category == "/language:python")
+            | select(.rule.security_severity_level == "high"
             or .rule.security_severity_level == "critical" or .rule.severity == "error")
             | (.number | tostring) + " " + .rule.id + " " + .html_url'
           list() {
