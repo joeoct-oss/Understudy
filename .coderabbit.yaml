@@ -46,9 +46,10 @@ reviews:
       to Package.swift platforms, swift-tools-version or dependencies; a change to
       .github/workflows/release.yml or scripts/release-notes.sh. Moderate risk: locking,
       concurrency or waiting code in Sources/Understudy; macro code that changes diagnostics or
-      fix-its; a change to scripts/check-coverage.sh, scripts/check-structure.py or a required CI
-      job. Low risk: changes only to Tests/, Sources/UnderstudySamples*, Tools/, docs or
-      CHANGELOG.md that keep the generated code and messages the same.
+      fix-its; a change to scripts/check-coverage.sh, to the size limits in .swiftlint.yml or its
+      nested Tests/ and Benchmarks/ files, or to a required CI job. Low risk: changes only to
+      Tests/, Sources/UnderstudySamples*, Tools/, docs or CHANGELOG.md that keep the generated
+      code and messages the same.
     security_risk_instructions: >-
       Understudy is a test-only Swift package: it runs inside users' test targets and, through its
       macros, as a compiler plugin in their builds. It runs no service, stores nothing and makes no

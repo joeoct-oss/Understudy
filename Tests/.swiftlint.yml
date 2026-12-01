@@ -1,0 +1,9 @@
+# Tests: 400 lines of code a file and a type body, and 50 a function body. SwiftLint
+# reads this file on top of the root .swiftlint.yml; the root's comment explains the limits.
+file_length:
+  warning: 400
+  ignore_comment_only_lines: true
+function_body_length:
+  warning: 50
+type_body_length:
+  warning: 400

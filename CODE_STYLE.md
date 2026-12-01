@@ -35,7 +35,7 @@ Each file holds one job, named after it, in the folder for its part of the packa
 | `Tools/ExpansionRecord/` | The tool that records, counts and times what the macros write, for `scripts/compare-expansions.sh` |
 | `Benchmarks/` | A package of its own: one file per area of the runtime benchmarks, and the build benchmark's generator, for `scripts/benchmark.sh`; and `generated-code-budget.txt`, the amount of code the macros write, which `scripts/check-generated-code.sh` enforces |
 
-A file in `Sources/` has at most 250 lines of code, one in `Tests/` or `Benchmarks/` at most 400, and a body in `Sources/` at most 40 lines; blank lines and comments don't count toward a file. Comments fit in 100 columns and code in 120. [`scripts/check-structure.py`](scripts/check-structure.py), the one home for these limits, checks them on every pull request. A file or a body that grows past them is split by job, not squeezed.
+A file has at most 250 lines of code, a type body 250 and a function body 40; in `Tests/` and `Benchmarks/` a file and a type body have at most 400 and a function body 50. Blank lines and comments count toward neither files nor bodies. Comments fit in 100 columns and code in 120. These limits live in [`.swiftlint.yml`](.swiftlint.yml) and its nested `Tests/` and `Benchmarks/` files, their one home, and SwiftLint checks them in the editor and on every pull request. A file or a body that grows past them is split by job, not squeezed.
 
 ## Swift only
 

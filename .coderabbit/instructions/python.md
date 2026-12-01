@@ -16,4 +16,3 @@ Understudy's own rules:
 - The file header names the file, Understudy, "Created by Yousef Mohamed" and the MIT copyright
   line.
 - Comment and docstring lines end by column 100, code lines by 120.
-- Flag a change that weakens the size limits in `scripts/check-structure.py`.
