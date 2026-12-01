@@ -169,7 +169,11 @@ jobs:
   leave-the-queue:
     name: Leave the merge queue without both approvals
     needs: reviewer-approvals-at-review
-    if: needs.reviewer-approvals-at-review.outputs.both-approved == 'false'
+    # Anything but a decision that both approved takes it out, so a decision job that failed
+    # before deciding still does. A cancelled run, replaced by a newer review's, leaves it to that.
+    if: >-
+      !cancelled() && github.event_name == 'pull_request_review'
+      && needs.reviewer-approvals-at-review.outputs.both-approved != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions:

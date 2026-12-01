@@ -184,6 +184,8 @@ def wait_for_reviews(repository: str, number: str) -> str | None:
             return waited_for
         names = " and ".join(reviewing)
         if time.monotonic() >= deadline:
+            if head_commit(repository, number) != waited_for:
+                return None
             minutes = WAIT_LIMIT_SECONDS // 60
             sys.exit(f"{names} hadn't finished reviewing {waited_for[:7]} after {minutes} minutes.")
         print(f"Waiting for {names} to finish reviewing {waited_for[:7]}.", flush=True)
