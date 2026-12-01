@@ -4,9 +4,10 @@
 # live in the repo the ROADMAP_STATUS_REPOSITORY variable names, in its "Move board Status"
 # workflow. This one only starts that workflow on its main branch with the new branch's name, and
 # that run decides whether the name points at an issue.
-# - YOUSEF_ROADMAP_STATUS_TRIGGER_TOKEN holds a fine-grained personal access token of Yousef's:
-#   owner joeoct-oss, only the repo the variable names, Actions read and write. It can start that
-#   repo's workflows and nothing else; the token that writes the board never comes here.
+# - UNDERSTUDY_ROADMAP_BOARD_STATUS_TRIGGER_TOKEN holds a fine-grained personal access token with
+#   no expiry: owner joeoct-oss, only the repo the variable names, Actions read and write. It can
+#   start that repo's workflows and nothing else; the token that writes the board never comes
+#   here. Secret names say the project and the use (Yousef, 2026-12-01).
 # - A create event runs this file as it is on the new branch, so the secret can't sit in an
 #   environment limited to main. Only people who can push here create branches, and a pull
 #   request from a fork creates none here.
@@ -36,7 +37,7 @@ jobs:
     steps:
       - name: Start Move board Status for the branch
         env:
-          GH_TOKEN: ${{ secrets.YOUSEF_ROADMAP_STATUS_TRIGGER_TOKEN }} # zizmor: ignore[secrets-outside-env]
+          GH_TOKEN: ${{ secrets.UNDERSTUDY_ROADMAP_BOARD_STATUS_TRIGGER_TOKEN }} # zizmor: ignore[secrets-outside-env]
           GH_REPO: ${{ vars.ROADMAP_STATUS_REPOSITORY }}
           BRANCH_NAME: ${{ github.event.ref }}
         run: gh workflow run move-board-status.yml --ref main -f branch="$BRANCH_NAME"
