@@ -7,8 +7,8 @@ paths:
 # Shell scripts
 
 The shared shell rules come from the organization's code guidelines. Report each broken rule as an
-inline should-fix finding (major severity), and post every ShellCheck finding of warning or error
-level inline.
+inline should-fix finding (major severity). ShellCheck runs in CI's fast checks and owns its rules,
+so don't repeat its findings.
 
 Layout is shfmt's, set in `.editorconfig`; don't raise it. Skip the rules that `shell.md` tags
 `tool:`.

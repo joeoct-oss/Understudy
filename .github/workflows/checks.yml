@@ -185,12 +185,13 @@ jobs:
         if: ${{ !cancelled() }}
         run: rumdl check --no-cache --output-format=github .
 
-      # Checks the shell scripts in scripts/ with the runner's ShellCheck, the same one actionlint
-      # uses for the workflows' run scripts. It follows `source`, so a script is checked with what
-      # the file it sources defines.
+      # Checks every tracked shell script, wherever it sits, with the runner's ShellCheck, the same
+      # one actionlint uses for the workflows' run scripts. ShellCheck owns the shell lint rules, so
+      # CodeRabbit doesn't run it. It follows `source`, so a script is checked with what the file it
+      # sources defines.
       - name: ShellCheck
         if: ${{ !cancelled() }}
-        run: shellcheck --external-sources scripts/*.sh
+        run: git ls-files -z -- '*.sh' | xargs -0 shellcheck --external-sources
 
       # Checks the layout of the shell scripts with shfmt, against .editorconfig, and prints the
       # diff that scripts/format.sh would apply. scripts/lint-tools.sh is the one home for shfmt's

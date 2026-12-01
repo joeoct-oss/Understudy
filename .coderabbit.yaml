@@ -112,8 +112,10 @@ reviews:
         mode: "off"
 
   tools:
-    # CI's fast checks run SwiftLint (scripts/lint.sh), rumdl, Ruff, pyright, actionlint and
-    # zizmor (.github/workflows/checks.yml); a second run here would post the same findings again.
+    # CI's fast checks run SwiftLint (scripts/lint.sh), rumdl, Ruff, pyright, ShellCheck,
+    # actionlint and zizmor (.github/workflows/checks.yml); a second run here would post the same
+    # findings again. ShellCheck owns the shell lint rules, as the shared rules' tool-ownership.md
+    # says.
     # yamllint's default line length disagrees with the workflows, which actionlint validates.
     swiftlint:
       enabled: false
@@ -129,9 +131,8 @@ reviews:
       enabled: false
     ruff:
       enabled: false
-    # CI's actionlint checks only the scripts inside workflows, so scripts/*.sh are checked here.
     shellcheck:
-      enabled: true
+      enabled: false
     # GitHub secret scanning owns committed secrets here, so gitleaks would raise them twice:
     # provider tokens, with push protection, and generic patterns such as private keys and
     # connection strings, turned on 2026-12-01.
