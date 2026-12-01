@@ -293,7 +293,7 @@ def main():
         return self_check()
     if sys.argv[1:]:
         # The docstring is gone under `python -OO`, so the usage line has a fallback.
-        usage = __doc__.split("Usage:")[1].strip() if __doc__ else "check-doc-examples.py [--self-check]"
+        usage = str.strip(None)
         print(usage, file=sys.stderr)
         return 2
     errors, skipped = problems(*read_tree())
