@@ -2,7 +2,7 @@
 # (Yousef, 2026-11-29). CodeQL reads Swift only on macOS and a scan takes 15 to 25 minutes, so no
 # pull request or merge group waits for it: a Swift alert is found after the merge, within a day,
 # and the Security alerts workflow (security-alerts.yml) posts it to Slack #security within 2
-# hours of the scan. codeql.yml scans the workflows and the Python scripts on every pull request.
+# hours of the scan. codeql.yml scans the Python scripts on every pull request.
 # - Every day at 3:00 AM Cairo time (cron reads UTC, so 01:00 UTC; 4:00 AM in Cairo during Egypt's
 #   summer time). A night when main didn't change since the last scan that passed is skipped.
 # - By hand from the Actions tab on any branch, for a pull request that touches risky code: a run
