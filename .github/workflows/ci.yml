@@ -16,7 +16,8 @@
 #   is measured once per run.
 # - Generated code budget: the size of the code the macros write, in its own job beside the
 #   coverage job, since it builds a tool of its own and was the longest step after the tests on
-#   the path every later check waits for (Yousef, 2026-11-27).
+#   the path every later check waits for (Yousef, 2026-11-27). The same job checks that two runs
+#   of the macros write the same code.
 # - Swift 6.1, 6.2 and 6.3: every test, warnings as errors, with the committed Package.resolved.
 #   In the merge queue (older-swift input), from the release workflow and on a manual run, never
 #   on a pull request: it tests the lowest and the newest version, which almost always covers the
@@ -132,6 +133,22 @@ jobs:
       # updates Benchmarks/generated-code-budget.txt in the same pull request.
       - name: Generated code within its budget
         run: scripts/check-generated-code.sh
+
+      # The organization's shared macro rules: the same input always gives the same output. Swift
+      # seeds its hashing anew in each process, so two records, each made by its own run of the
+      # tool, differ when an expansion follows the order of a dictionary or a set. The tool is
+      # already built by the step above.
+      - name: Macro output is stable
+        run: |
+          unset SWIFT_DETERMINISTIC_HASHING
+          first_record=$(mktemp)
+          second_record=$(mktemp)
+          scripts/compare-expansions.sh --record >"$first_record"
+          scripts/compare-expansions.sh --record >"$second_record"
+          if ! diff -u --label "first run" "$first_record" --label "second run" "$second_record"; then
+            echo "::error::Two runs of the macros wrote different code for the same files."
+            exit 1
+          fi
 
   # Its own job, beside the coverage job, since it rebuilds everything with the sanitizer and was
   # the longest step on the path every later check waits for.
