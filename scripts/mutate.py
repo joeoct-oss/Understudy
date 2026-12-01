@@ -54,6 +54,7 @@ import signal
 import subprocess
 import sys
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 PR_SET_CHILD_SUBREAPER = 36
@@ -104,7 +105,7 @@ FEATURE_TESTS = [
 ]
 
 
-def code_lines(text):
+def code_lines(text: str) -> Iterator[tuple[int, str]]:
     """Every line outside comments and multi-line strings, as (index, line with strings blanked)."""
     in_block = in_multiline = False
     for index, line in enumerate(text.split("\n")):
@@ -127,12 +128,12 @@ def code_lines(text):
         yield index, code
 
 
-def balanced(code):
+def balanced(code: str) -> bool:
     """Whether a line closes every bracket it opens, so removing it alone can still build."""
     return all(code.count(left) == code.count(right) for left, right in ("{}", "()", "[]"))
 
 
-def mutants(path):
+def mutants(path: Path) -> Iterator[tuple[int, int, str, str]]:
     """Every mutant of one file, as (line index, column, description, mutated line)."""
     lines = path.read_text(encoding="utf-8").split("\n")
     for index, code in code_lines("\n".join(lines)):
@@ -145,7 +146,7 @@ def mutants(path):
             yield index, 0, "statement removed", ""
 
 
-def run(arguments, timeout):
+def run(arguments: list[str], timeout: float) -> str:
     """Whether the command passed, failed or ran out of time.
 
     A command that runs out of time, or is interrupted, is stopped with every process it started, so
@@ -166,7 +167,7 @@ def run(arguments, timeout):
     return "pass" if returncode == 0 else "fail"
 
 
-def adopt_orphans():
+def adopt_orphans() -> None:
     """On Linux, makes this script the parent of every orphaned process below it.
 
     A process below it whose own parent exits becomes this script's child, so a cleanup still finds
@@ -178,7 +179,7 @@ def adopt_orphans():
         libc.prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0)
 
 
-def stop_with_descendants(process):
+def stop_with_descendants(process: subprocess.Popen[bytes]) -> None:
     """Kills `process` and every process below this script, then waits for them to end.
 
     The script runs one command at a time, so every process below it belongs to the command, and on
@@ -209,7 +210,7 @@ def stop_with_descendants(process):
             signal.signal(signal.SIGINT, interrupt)
 
 
-def descendants(root):
+def descendants(root: int) -> list[int]:
     """Every process below `root`."""
     children = {}
     for pid, parent in processes():
@@ -222,7 +223,7 @@ def descendants(root):
     return tree
 
 
-def processes():
+def processes() -> list[tuple[int, int]]:
     """Every running process, as (pid, parent pid).
 
     On Linux the list is read from /proc, so the script needs nothing but Python there, and
@@ -245,7 +246,7 @@ def processes():
     return [(pid, parent) for pid, parent in pairs if pid != listing.pid]
 
 
-def read_stat(entry):
+def read_stat(entry: Path) -> str | None:
     """A process's /proc stat line, or None when the process ended while the list was read.
 
     Any other read failure is raised.
@@ -256,7 +257,7 @@ def read_stat(entry):
         return None
 
 
-def reap(pid, wait=True):
+def reap(pid: int, wait: bool = True) -> bool:
     """Collects a process this script adopted once it has ended, so it doesn't stay a zombie.
 
     Waits for it to end, or only collects it if it already has when `wait` is false. Returns whether
@@ -269,7 +270,7 @@ def reap(pid, wait=True):
     return collected == pid
 
 
-def reap_ended_orphans():
+def reap_ended_orphans() -> None:
     """Collects every adopted process that has already ended, after a command ended normally.
 
     It waits on each one by pid, never on any child, which could take the next command's status.
@@ -278,7 +279,7 @@ def reap_ended_orphans():
         reap(pid, wait=False)
 
 
-def signal_if_running(pid, number):
+def signal_if_running(pid: int, number: signal.Signals) -> bool:
     """Sends `number` to `pid`.
 
     A process that has already ended needs nothing, so that case is not an error.
@@ -290,7 +291,7 @@ def signal_if_running(pid, number):
     return True
 
 
-def outcome(relative, timeout):
+def outcome(relative: str, timeout: float) -> str:
     """What the tests made of the mutant now on disk: killed, survived or not built.
 
     `timeout` is the limit for each test run.
@@ -306,7 +307,7 @@ def outcome(relative, timeout):
     return "killed" if run(["swift", "test", "--skip-build"], timeout) != "pass" else "survived"
 
 
-def sources(paths):
+def sources(paths: list[str]) -> list[Path]:
     """Every Swift file to mutate under the paths given, or under Sources/.
 
     Compiler plugin entries are left out, and so are the code files of a DocC catalog (*.docc),
@@ -330,7 +331,7 @@ def sources(paths):
     ]
 
 
-def shard(files, part):
+def shard(files: list[Path], part: str) -> list[Path]:
     """The files of one group, "k/n" counting from 1.
 
     The files go, largest first, to whichever group has the fewest mutants so far, so the groups
@@ -351,13 +352,13 @@ def shard(files, part):
     return sorted(groups[index])
 
 
-def selected(paths, part):
+def selected(paths: list[str], part: str | None) -> list[Path]:
     """The files to mutate: every one under `paths`, or one group of them when `part` is set."""
     files = sources(paths)
     return files if part is None else shard(files, part)
 
 
-def git_program():
+def git_program() -> str:
     """Git by its full path where the PATH finds it.
 
     No file in the working folder can then stand in.
@@ -365,7 +366,7 @@ def git_program():
     return shutil.which("git") or "git"
 
 
-def changed_lines(commit):
+def changed_lines(commit: str) -> dict[str, set[int]]:
     """The lines of Sources/ changed since `commit`, as {path from the root: line numbers}."""
     base = commit_hash(commit)
     # No context and no joined hunks, so every line a hunk holds is one that changed.
@@ -393,7 +394,7 @@ def changed_lines(commit):
     return parse_changed_lines(diff.stdout)
 
 
-def commit_hash(commit):
+def commit_hash(commit: str) -> str:
     """The full hash of a commit name, such as a hash or origin/main.
 
     git reads the name on its standard input, never as an argument, so no name can pass for an
@@ -417,7 +418,7 @@ def commit_hash(commit):
     return format(int(answer, 16), f"0{len(answer)}x")
 
 
-def parse_changed_lines(diff):
+def parse_changed_lines(diff: str) -> dict[str, set[int]]:
     """The lines that a `git diff -U0` adds or rewrites, by file, numbered as in the new file.
 
     A deleted file has none. Inside a hunk every line is content, even one that looks like a file
@@ -436,7 +437,7 @@ def parse_changed_lines(diff):
     return changed
 
 
-def diff_target(header):
+def diff_target(header: str) -> str | None:
     """The new file's path from a diff's "+++" header, or None for a deleted file (/dev/null).
 
     git ends the header with a tab when the path holds a space, and quotes a path that holds a
@@ -448,12 +449,12 @@ def diff_target(header):
     return header[len("b/") :] if header.startswith("b/") else None
 
 
-def test_timeout(clean_seconds):
+def test_timeout(clean_seconds: float) -> int:
     """The limit for each test run of a mutant, from how long the clean run of every test took."""
     return max(MINIMUM_TEST_TIMEOUT, math.ceil(TEST_TIMEOUT_FACTOR * clean_seconds))
 
 
-def planned(options):
+def planned(options: argparse.Namespace) -> list[tuple[Path, str, int, int, str, str]]:
     """Every mutant to run, in the selected files.
 
     Each is (path, its path from the root, line index, column, change, mutated line). With
@@ -468,7 +469,7 @@ def planned(options):
     return plan
 
 
-def clean_run(timeout):
+def clean_run(timeout: int | None) -> int:
     """Builds the package, runs every test as it is, and returns each mutant's test time limit.
 
     The limit is `timeout` when it is set, else 3 times what the tests took. A test that already
@@ -545,7 +546,7 @@ SELF_CHECK_COMMIT_NAMES = [
 SELF_CHECK_TIMEOUTS = [(0.5, 60), (19.9, 60), (20.1, 61), (45, 135)]
 
 
-def self_check():
+def self_check() -> int:
     """Runs the script's own cases for reading a diff and for the time limit."""
     failures = []
     found = parse_changed_lines(SELF_CHECK_DIFF)
@@ -567,7 +568,7 @@ def self_check():
     return 1 if failures else 0
 
 
-def options_parsed():
+def options_parsed() -> argparse.Namespace:
     """The command line's options."""
     parser = argparse.ArgumentParser(description="Mutation testing for Understudy.")
     parser.add_argument("paths", nargs="*", help="files or folders under the package, Sources/ by default")
@@ -581,7 +582,7 @@ def options_parsed():
     return parser.parse_args()
 
 
-def main():
+def main() -> int:
     """Runs the mutants the options ask for, or lists them; returns the exit status."""
     options = options_parsed()
     if options.self_check:
