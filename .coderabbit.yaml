@@ -33,10 +33,12 @@ reviews:
     # pre-merge check in error mode fails, and requests changes otherwise. The required
     # "Reviewer approvals" check (scripts/check-reviewer-approvals.py) holds a PR until both
     # CodeRabbit and Gitar have approved its head commit (Yousef, 2026-11-28). The author can't
-    # approve with "@coderabbitai approve" (Yousef, 2026-11-27). A skipped review doesn't approve.
+    # approve with "@coderabbitai approve" (Yousef, 2026-11-27), except for a short window Yousef
+    # opened on 2026-12-01 for Understudy #139 only: the next pull request sets this back to false.
+    # A skipped review doesn't approve.
     auto_approvals:
       enabled: true
-      allow_author_approval: false
+      allow_author_approval: true
       approve_on_skipped_review: false
       min_blocking_severity: major
     # Facts for the merge risk and security risk ratings in each review. They only rate the PR.
