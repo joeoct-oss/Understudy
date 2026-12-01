@@ -54,8 +54,9 @@ line_length:
   ignores_urls: true
   ignores_comments: true
 
-# The package's size limits, their one home (CODE_STYLE.md, "Where code goes"), counted in lines
-# of code: blank lines and comment-only lines count toward neither a file nor a body.
+# The package's size limits, and this file is their one home; CODE_STYLE.md, "Where code goes",
+# links here. Counted in lines of code: blank lines and comment-only lines count toward neither a
+# file nor a body.
 # Tests/.swiftlint.yml and Benchmarks/.swiftlint.yml raise them for their folders, so SwiftLint
 # runs with no `--config`, which would make it skip those nested files.
 file_length:
