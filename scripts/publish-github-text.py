@@ -7,8 +7,9 @@
 #  Copyright © 2026 Yousef Mohamed. MIT License.
 #
 
-"""Publishes the GitHub text a pushed text commit carries, and runs the gh commands it lists, as
-Yousef (text 2026-11-28, commands 2026-11-29).
+"""Publishes the GitHub text a pushed text commit carries, and runs the gh commands it lists.
+
+Both run as Yousef (text 2026-11-28, commands 2026-11-29).
 
 Text written to GitHub from the cloud gets a tool credit line added on the way, and GitHub keeps
 that first revision in the edit history. Commits pushed with git are untouched. So cloud work
@@ -218,8 +219,10 @@ def split_flags(path, number, words, flags):
 
 
 def check_api(path, number, target, pairs, allow_input):
-    """gh api: one method, a path in this repo the method may touch, and no file but an input
-    file in the same text commit."""
+    """Checks a gh api command: one method, and a path in this repo the method may touch.
+
+    It may read no file but an input file in the same text commit.
+    """
     methods = [value for name, value in pairs if name in ("-X", "--method")]
     if len(methods) > 1:
         raise PublishError(f"{path} line {number}: gh api sets its method twice")
@@ -346,8 +349,10 @@ def check_head(path, fields):
 
 
 def parse_message(path, text, allow_input=True):
-    """Reads one text file into (kind, fields, body). Raises PublishError naming the file. A gh
-    message's body is its checked list of commands."""
+    """Reads one text file into (kind, fields, body).
+
+    Raises PublishError naming the file. A gh message's body is its checked list of commands.
+    """
     fields, body = split_message(path, text)
     kind = fields.pop("kind", "")
     if kind not in KINDS:
@@ -361,6 +366,7 @@ def parse_message(path, text, allow_input=True):
 
 
 def logins(value):
+    """The logins in a comma-separated list."""
     return [login.strip() for login in value.split(",") if login.strip()]
 
 
@@ -400,8 +406,10 @@ def identity_errors(pushed_by, author_login, committer_login):
 
 
 def api_parts(words):
-    """A checked gh api command's (path, method, input files), read from its flags, not its
-    values; None for any other command."""
+    """A checked gh api command's (path, method, input files), or None for any other command.
+
+    They are read from its flags, not its values.
+    """
     if words[:1] != ["api"]:
         return None
     positionals, pairs = split_flags("", 0, words[1:], COMMANDS[("api",)][1])
@@ -427,7 +435,9 @@ def input_file_errors(commands, published_paths):
 
 def head_move(head_commit, work_commit, is_ancestor):
     """What to do with the pull request's head branch: "create", "keep" or "fast-forward".
-    head_commit is None when the branch doesn't exist; is_ancestor(older, newer) asks git."""
+
+    head_commit is None when the branch doesn't exist; is_ancestor(older, newer) asks git.
+    """
     if head_commit is None:
         return "create"
     if head_commit == work_commit or is_ancestor(work_commit, head_commit):
@@ -452,9 +462,10 @@ def gained_commit_errors(commits, changed_paths):
 
 
 def git(*arguments, environment=None):
+    """Runs git and returns what it printed."""
     # The arguments are this script's own, commit ids from the push event and branch names
     # checked against BRANCH_NAME.
-    completed = subprocess.run(  # noqa: S603
+    completed = subprocess.run(
         [GIT, "--literal-pathspecs", *arguments],
         check=True,
         capture_output=True,
@@ -464,6 +475,8 @@ def git(*arguments, environment=None):
 
 
 class GitHub:
+    """The repository on GitHub, through its REST API and git, as the token's account."""
+
     def __init__(self, token, repository):
         self.token = token
         self.repository = repository
@@ -483,6 +496,7 @@ class GitHub:
         }
 
     def request(self, method, path, payload=None, allow_missing=False):
+        """Sends one API request and returns the decoded answer."""
         url = f"{self.base}{path}"
         if not url.startswith("https://"):
             raise ValueError(f"Refusing a URL that isn't HTTPS: {url}")
@@ -510,6 +524,7 @@ class GitHub:
         return json.loads(text) if text else {}
 
     def verified(self, sha):
+        """Whether GitHub shows the commit as Verified."""
         commit = self.request("GET", f"/commits/{sha}")
         return bool(commit["commit"]["verification"]["verified"])
 
@@ -530,7 +545,7 @@ class GitHub:
             "NO_COLOR": "1",
         }
         # words passed parse_command: an allowed command, flags and values only.
-        completed = subprocess.run(  # noqa: S603
+        completed = subprocess.run(
             [GH_EXECUTABLE, *words],
             check=False,
             capture_output=True,
@@ -543,18 +558,22 @@ class GitHub:
         return output
 
     def branch_commit(self, name):
+        """The commit the branch points at, or None when there is no such branch."""
         ref = self.request("GET", f"/git/ref/heads/{name}", allow_missing=True)
         return ref["object"]["sha"] if ref else None
 
     def fetch(self, *refs):
+        """Fetches refs from the repository."""
         git("fetch", "--quiet", "--no-tags", self.remote, *refs, environment=self.git_environment)
 
     def push(self, lease, refspec):
+        """Pushes a refspec with the lease given."""
         git("push", "--porcelain", lease, self.remote, refspec, environment=self.git_environment)
 
 
 def is_ancestor(older, newer):
-    result = subprocess.run(  # noqa: S603
+    """Whether `older` is an ancestor of `newer`, or the same commit."""
+    result = subprocess.run(
         [GIT, "merge-base", "--is-ancestor", older, newer],
         check=False,
         capture_output=True,
@@ -563,14 +582,17 @@ def is_ancestor(older, newer):
 
 
 class Summary:
-    """The run summary, written a line at a time, so what was posted is there even if a run
-    stops part way."""
+    """The run summary, written a line at a time.
+
+    What was posted is there even if a run stops part way.
+    """
 
     def __init__(self):
         path = os.environ.get("GITHUB_STEP_SUMMARY")
         self.path = Path(path) if path else None
 
     def write(self, text):
+        """Prints a line and adds it to the summary, when the run has one."""
         print(text)
         if self.path:
             with self.path.open("a", encoding="utf-8") as summary:
@@ -578,6 +600,7 @@ class Summary:
 
 
 def move_head(github, fields, work_commit):
+    """Moves or creates the pull request's head branch at the work; returns what was done."""
     head = fields["head"]
     base = fields.get("base", "main")
     head_commit = github.branch_commit(head)
@@ -610,6 +633,7 @@ def move_head(github, fields, work_commit):
 
 
 def post_pull_request(github, fields, body, work_commit):
+    """Opens or updates the pull request; returns what was done and any later errors."""
     action = move_head(github, fields, work_commit)
     head = fields["head"]
     pulls = github.request("GET", f"/pulls?state=open&head={github.owner}:{head}")
@@ -648,6 +672,7 @@ def post_pull_request(github, fields, body, work_commit):
 
 
 def post_issue(github, fields, body):
+    """Opens or updates the issue; returns what was done and any later errors."""
     payload = {"title": fields["title"], "body": body}
     if fields.get("labels"):
         payload["labels"] = logins(fields["labels"])
@@ -661,6 +686,7 @@ def post_issue(github, fields, body):
 
 
 def post_comment(github, fields, body):
+    """Posts, edits or replies with the comment; returns what was done and any later errors."""
     number = fields["on"]
     if fields.get("reply-to"):
         comment = github.request("POST", f"/pulls/{number}/comments/{fields['reply-to']}/replies", {"body": body})
@@ -673,8 +699,10 @@ def post_comment(github, fields, body):
 
 
 def read_messages(text_commit):
-    """The (path, (kind, fields, body)) of each message file the text commit adds or changes,
-    in name order. A file it deletes has nothing to publish; an input file is read by gh."""
+    """The (path, (kind, fields, body)) of each message file the text commit adds or changes.
+
+    They come in name order. A file it deletes has nothing to publish; an input file is read by gh.
+    """
     paths = sorted(
         path
         for path in git(
@@ -697,8 +725,10 @@ def read_messages(text_commit):
 
 
 def pushed_branch_errors(messages, branch):
-    """A gh message may not delete the pushed branch: the run deletes it itself once it is done,
-    and only while it is still at the text commit."""
+    """A gh message may not delete the pushed branch.
+
+    The run deletes it itself once it is done, and only while it is still at the text commit.
+    """
     target = f"repos/{{owner}}/{{repo}}/git/refs/heads/{branch}"
     deletes = [api_parts(words) for _, (kind, _, body) in messages if kind == "gh" for words in body]
     return [
@@ -709,8 +739,11 @@ def pushed_branch_errors(messages, branch):
 
 
 def run_commands(github, commands, path, summary):
-    """Runs a gh message's commands in order, stopping at the first that fails. Each result is
-    in the summary as soon as it is done, so a later failure doesn't hide what already ran."""
+    """Runs a gh message's commands in order, stopping at the first that fails.
+
+    Each result is in the summary as soon as it is done, so a later failure doesn't hide what
+    already ran.
+    """
     summary.write(f"- {path}: {len(commands)} gh command(s)")
     for words in commands:
         output = github.run_gh(words)
@@ -736,8 +769,11 @@ def publish(github, path, message, work_commit, summary):
 
 
 def work_under(github, text_commit):
-    """The commit a pushed text commit sits on: its only parent when it changes nothing but text
-    files, else the pushed commit itself, which then holds work and no text."""
+    """The commit a pushed text commit sits on.
+
+    That is its only parent when it changes nothing but text files, else the pushed commit itself,
+    which then holds work and no text.
+    """
     environment = github.git_environment
     parents = git("rev-list", "--parents", "-n", "1", text_commit, environment=environment).split()
     if len(parents) != 2:
@@ -750,8 +786,10 @@ def work_under(github, text_commit):
 
 
 def branches_holding(github, commit):
-    """The repo's branches that already hold a commit, leaving out publish branches, which go
-    away themselves."""
+    """The repo's branches that already hold a commit, leaving out publish branches.
+
+    Those go away themselves.
+    """
     prefix = "refs/remotes/publisher-holding/"
     github.fetch(f"+refs/heads/*:{prefix}*")
     holding = git(
@@ -762,8 +800,10 @@ def branches_holding(github, commit):
 
 
 def branch_tip(github, branch):
-    """The commit the branch points at now, fetched so it can be read here, or None once the
-    branch is gone."""
+    """The commit the branch points at now, or None once the branch is gone.
+
+    It is fetched so it can be read here.
+    """
     if github.branch_commit(branch) is None:
         return None
     tip_ref = f"refs/remotes/publisher-tip/{branch}"
@@ -779,8 +819,10 @@ def last_push(github, branch):
 
 
 def last_push_problem(change, pushed_by, tip):
-    """Why the change that made the branch's tip isn't one this run may publish, or None: it
-    must be a plain push (not a forced one) by the account that started this run, to that tip."""
+    """Why the change that made the branch's tip isn't one this run may publish, or None.
+
+    It must be a plain push (not a forced one) by the account that started this run, to that tip.
+    """
     if not change:
         return "no change to it is on record"
     if change.get("after") != tip:
@@ -795,11 +837,13 @@ def last_push_problem(change, pushed_by, tip):
 
 
 def clear_pushed_branch(github, branch, text_commit, summary):
-    """Takes the pushed publish branch away once the run ends, passed or failed, while it is
-    still at the text commit: deleted when another branch already holds the work under the text
-    commit (the pull request's head after a move, or main), else moved back to that work, so a
-    failed run never loses work that is nowhere else. Returns why it couldn't, or None. A
-    branch pushed to since is left to that push's own run."""
+    """Takes the pushed publish branch away once the run ends, passed or failed.
+
+    It does so only while the branch is still at the text commit. It is deleted when another branch
+    already holds the work under the text commit (the pull request's head after a move, or main),
+    else moved back to that work, so a failed run never loses work that is nowhere else. Returns why
+    it couldn't, or None. A branch pushed to since is left to that push's own run.
+    """
     if not PUBLISH_BRANCH.match(branch):
         return f"{branch} isn't a publish branch, so it is left as it is"
     work_commit = work_under(github, text_commit)
@@ -834,8 +878,11 @@ def clear_pushed_branch(github, branch, text_commit, summary):
 
 
 def run_request(token, request):
-    """A manual run: one message from REQUEST, started by Yousef on main. It has no text commit,
-    so it can't open or update a pull request, which needs one, nor read an --input file."""
+    """A manual run: one message from REQUEST, started by Yousef on main.
+
+    It has no text commit, so it can't open or update a pull request, which needs one, nor read an
+    --input file.
+    """
     path = "the manual run's request"
     kind, fields, body = parse_message(path, request.replace("\r\n", "\n"), allow_input=False)
     if kind == "pull-request":
@@ -848,6 +895,7 @@ def run_request(token, request):
 
 
 def run():
+    """Publishes what the push or the manual run asks for."""
     token = os.environ.get("YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN", "")
     pushed_by = os.environ.get("PUSHED_BY", "")
     request = os.environ.get("REQUEST")
@@ -862,8 +910,11 @@ def run():
 
 
 def changed_paths(text_commit):
-    """The paths the pushed commit changes. git lists none for a merge, so its tree decides: a
-    merge that holds text files can't be published, one without them isn't a text commit."""
+    """The paths the pushed commit changes.
+
+    git lists none for a merge, so its tree decides: a merge that holds text files can't be
+    published, one without them isn't a text commit.
+    """
     parents = git("rev-list", "--parents", "-n", "1", text_commit).split()[1:]
     if len(parents) == 1:
         return [
@@ -880,8 +931,10 @@ def changed_paths(text_commit):
 
 
 def run_text_commit(token, pushed_by, text_commit, branch):
-    """A push to a publish branch: the text commit's messages, checked whole before any is
-    published. The branch is cleared at the end, whether the run passed or failed."""
+    """A push to a publish branch: the text commit's messages, all checked before any is posted.
+
+    The branch is cleared at the end, whether the run passed or failed.
+    """
     if not token:
         raise PublishError(
             "the YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN secret is missing. Yousef makes it; "
@@ -1094,6 +1147,7 @@ def head_cases():
 
 
 def command_errors(line, allow_input=True):
+    """The errors parsing one command line gives."""
     try:
         parse_command("commands.md", 1, line, allow_input)
     except PublishError as error:
@@ -1102,7 +1156,7 @@ def command_errors(line, allow_input=True):
 
 
 def allowed_command_cases():
-    """gh command lines the allowlist lets through."""
+    """Gh command lines the allowlist lets through."""
     passing = (
         "gh pr edit 12 --add-label hold --remove-label 'needs review'",
         "gh pr edit 12 --add-reviewer coderabbitai --add-assignee JoeOCT91",
@@ -1166,7 +1220,7 @@ REFUSED_COMMANDS = (
 
 
 def refused_command_cases():
-    """gh command lines the allowlist refuses."""
+    """Gh command lines the allowlist refuses."""
     cases = [(f"refused: {name}", command_errors(line), 1) for name, line in REFUSED_COMMANDS]
     cases.append(
         (
@@ -1281,32 +1335,41 @@ def run_guard_cases():
 
 
 class LocalRemote:
-    """Stands in for GitHub in the self-check: a local bare repository, with git run in a
-    throwaway work repository."""
+    """Stands in for GitHub in the self-check: a local bare repository.
+
+    git runs in a throwaway work repository.
+    """
 
     def __init__(self, remote, work):
         self.remote = remote
         self.git_environment = {**os.environ, "GIT_DIR": str(Path(work) / ".git")}
 
     def push(self, lease, refspec):
+        """Pushes a refspec with the lease given."""
         git("push", "--porcelain", lease, self.remote, refspec, environment=self.git_environment)
 
     def fetch(self, *refs):
+        """Fetches refs from the bare repository."""
         git("fetch", "--quiet", "--no-tags", self.remote, *refs, environment=self.git_environment)
 
     def branch_commit(self, name):
+        """The commit the branch points at, or None when there is no such branch."""
         found = git("ls-remote", self.remote, f"refs/heads/{name}").split()
         return found[0] if found else None
 
 
 class QuietSummary:
+    """A summary that writes nothing, for the self-check."""
+
     def write(self, text):
-        pass
+        """Drops the line."""
 
 
 class ScratchWork:
-    """A throwaway work repository for the self-check, with no signing and no hooks, so the
-    machine's own git settings stay out."""
+    """A throwaway work repository for the self-check, with no signing and no hooks.
+
+    The machine's own git settings stay out.
+    """
 
     SETTINGS = (
         "user.name=Self check",
@@ -1320,14 +1383,17 @@ class ScratchWork:
         git("init", "-q", work)
 
     def run(self, *arguments):
+        """Runs git in the work repository and returns what it printed."""
         options = [word for setting in self.SETTINGS for word in ("-c", setting)]
         return git("-C", self.work, *options, *arguments).strip()
 
     def commit(self, message):
+        """Makes an empty commit; returns its SHA."""
         self.run("commit", "-q", "--allow-empty", "-m", message)
         return self.run("rev-parse", "HEAD")
 
     def text_commit_on(self, start):
+        """Makes a text commit on `start`; returns its SHA."""
         self.run("checkout", "-q", "--detach", start)
         Path(self.work, TEXT_FOLDER).mkdir(parents=True, exist_ok=True)
         Path(self.work, TEXT_FOLDER, "1-issue.md").write_text(f"kind: issue\ntitle: {start}\n---\n", encoding="utf-8")
@@ -1337,8 +1403,11 @@ class ScratchWork:
 
 
 def pushed_branches(directory):
-    """A bare remote with a work branch and three publish branches: one whose work the work
-    branch holds, one whose work is nowhere else, and one pushed to after its text commit."""
+    """A bare remote with a work branch and three publish branches.
+
+    The work branch holds the first one's work, the second one's work is nowhere else, and the third
+    was pushed to after its text commit.
+    """
     remote = str(Path(directory) / "remote.git")
     git("init", "-q", "--bare", remote)
     scratch = ScratchWork(str(Path(directory) / "work"))
@@ -1380,9 +1449,12 @@ def last_push_cases():
 
 
 def clear_cases():
-    """Against a local repository: a publish branch whose work another branch holds is deleted,
-    one whose work is nowhere else is moved back to the work, one pushed to since is left alone,
-    and a branch that isn't a publish branch is never touched. A branch is read at its tip."""
+    """Against a local repository: how the run clears each kind of branch.
+
+    A publish branch whose work another branch holds is deleted, one whose work is nowhere else is
+    moved back to the work, one pushed to since is left alone, and a branch that isn't a publish
+    branch is never touched. A branch is read at its tip.
+    """
     with tempfile.TemporaryDirectory() as directory:
         local, commits = pushed_branches(directory)
 
@@ -1438,6 +1510,7 @@ def self_check_cases():
 
 
 def self_check():
+    """Runs the script's own cases; returns the exit status."""
     failed = 0
     cases = self_check_cases()
     for name, errors, expected in cases:
@@ -1451,6 +1524,7 @@ def self_check():
 
 
 def main():
+    """Publishes, or runs the self-check; returns the exit status."""
     if "--self-check" in sys.argv:
         return self_check()
     try:

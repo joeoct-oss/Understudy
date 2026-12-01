@@ -7,8 +7,10 @@
 #  Copyright © 2026 Yousef Mohamed. MIT License.
 #
 
-"""Fails on code that has grown past the package's size limits, so files stay about one thing and
-functions stay short (CODE_STYLE.md, "Where code goes"). The limits live here, their one home:
+"""Fails on code that has grown past the package's size limits.
+
+Files then stay about one thing and functions stay short (CODE_STYLE.md, "Where code goes"). The
+limits live here, their one home:
 
 - a file in Sources/ has at most 250 lines of code, and one in Tests/ or Benchmarks/ at most 400;
   lines of code leave out blank lines and comments, so a type with full doc comments isn't split
@@ -66,8 +68,11 @@ def swift_files(folder):
 
 
 class Line:
-    """One source line as the limits read it: its code with every string's text and every comment
-    taken out, and whether it holds a comment and nothing else."""
+    """One source line as the limits read it.
+
+    It holds the line's code with every string's text and every comment taken out, and whether the
+    line holds a comment and nothing else.
+    """
 
     def __init__(self, code, comment_only):
         self.code = code
@@ -75,16 +80,20 @@ class Line:
 
 
 def read(lines):
-    """Reads Swift lexically, carrying block comments (nested ones too) and multiline strings
-    across lines, so a brace or `//` inside a string or a comment counts for nothing. A string
-    keeps its quotes, so a line of string text still counts as code."""
+    """Reads Swift lexically, carrying block comments and multiline strings across lines.
+
+    Nested block comments count too, and a brace or `//` inside a string or a comment counts for
+    nothing. A string keeps its quotes, so a line of string text still counts as code.
+    """
     reader = Reader()
     return [reader.line(text) for text in lines]
 
 
 class Reader:
-    """Reads one line at a time, remembering the block comment or multiline string a line ends
-    inside, for the next one."""
+    """Reads one line at a time.
+
+    It remembers the block comment or multiline string a line ends inside, for the next one.
+    """
 
     def __init__(self):
         self.comment_depth = 0
@@ -131,8 +140,10 @@ class Reader:
         return index + 1
 
     def in_code(self, text, index, code):
-        """Steps through code, opening a comment, a string or a regex literal; the index after
-        the step."""
+        """Steps through code, opening a comment, a string or a regex literal.
+
+        Returns the index after the step.
+        """
         if text.startswith("/*", index):
             self.comment_depth = 1
             return index + 2
@@ -163,9 +174,12 @@ def string_end(text, index):
 
 
 def regex_opens(text, index):
-    """Whether a regex literal starts at `index`: an extended one, `#/.../#`, anywhere, or a bare
-    `/.../` where a value starts, after `=`, `(`, `,`, `:`, `[`, `return` or at the line's start,
-    so a division is never taken for one."""
+    """Whether a regex literal starts at `index`.
+
+    An extended one, `#/.../#`, can start anywhere. A bare `/.../` starts only where a value starts,
+    after `=`, `(`, `,`, `:`, `[`, `return` or at the line's start, so a division is never taken for
+    one.
+    """
     rest = text[index:]
     if re.match(r"#+/", rest):
         return True
@@ -197,8 +211,10 @@ def code_lines(lines):
 
 def body_opening(lines, start):
     """The line that opens the body declared at `start`, or None for a requirement with no body.
+
     The search follows a wrapped signature, skips the closures of its default arguments, and stops
-    where no signature can run on."""
+    where no signature can run on.
+    """
     depth = 0
     for opening in range(start, len(lines)):
         code = lines[opening].code
@@ -236,8 +252,10 @@ def long_bodies(lines):
 
 
 def wide_lines(texts, lines):
-    """Yields (line number, width, limit) for each line wider than its limit: a line that holds
-    only a comment, of either kind, gets the comment limit."""
+    """Yields (line number, width, limit) for each line wider than its limit.
+
+    A line that holds only a comment, of either kind, gets the comment limit.
+    """
     for number, (text, line) in enumerate(zip(texts, lines, strict=True), start=1):
         limit = COMMENT_WIDTH if line.comment_only else CODE_WIDTH
         if len(text) > limit:
@@ -268,6 +286,7 @@ def file_problems(path, folder):
 
 
 def main():
+    """Prints every size limit the code breaks; returns the exit status."""
     found = list(problems())
     for problem in found:
         print(f"error: {problem}", file=sys.stderr)
