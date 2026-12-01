@@ -68,24 +68,24 @@ macro_rows() {
     local out
     out=$(scripts/compare-expansions.sh --time)
     local sources median fastest slowest
-    sources=$(awk '/^sources/ {print $2}' <<<"$out")
-    median=$(awk '/^median/ {print $3}' <<<"$out")
-    fastest=$(awk '/^fastest/ {print $3}' <<<"$out")
-    slowest=$(awk '/^slowest/ {print $3}' <<<"$out")
-    echo "| Macros | Expanding the $sources sources under \`Tests/\` | $median | $fastest–$slowest | ms |" >>"$table"
+    sources=$(awk '/^sources/ {print $2}' <<< "$out")
+    median=$(awk '/^median/ {print $3}' <<< "$out")
+    fastest=$(awk '/^fastest/ {print $3}' <<< "$out")
+    slowest=$(awk '/^slowest/ {print $3}' <<< "$out")
+    echo "| Macros | Expanding the $sources sources under \`Tests/\` | $median | $fastest–$slowest | ms |" >> "$table"
 }
 
 # Adds the generated code rows, which never vary, so they have no range.
 code_rows() {
     local out uses lines declarations
     out=$(scripts/compare-expansions.sh --count)
-    uses=$(awk '/^macro uses/ {print $3}' <<<"$out")
-    lines=$(awk '/^lines written/ {print $3}' <<<"$out")
-    declarations=$(awk '/^declarations written/ {print $3}' <<<"$out")
+    uses=$(awk '/^macro uses/ {print $3}' <<< "$out")
+    lines=$(awk '/^lines written/ {print $3}' <<< "$out")
+    declarations=$(awk '/^declarations written/ {print $3}' <<< "$out")
     {
         echo "| Generated code | Lines written for the $uses macro uses under \`Tests/\` | $lines | – | lines |"
         echo "| Generated code | Declarations written for them | $declarations | – | declarations |"
-    } >>"$table"
+    } >> "$table"
 }
 
 # Prints the median, fastest and slowest of the numbers on standard input, as "median|range".
@@ -121,7 +121,7 @@ build_row() {
     done
     local summary
     summary=$(printf '%s\n' "${times[@]}" | summarize)
-    echo "| Build | $name | ${summary%%|*} | ${summary#*|} | s |" >>"$table"
+    echo "| Build | $name | ${summary%%|*} | ${summary#*|} | s |" >> "$table"
 }
 
 # Adds the build rows, from a package generated in the scratch folder.
