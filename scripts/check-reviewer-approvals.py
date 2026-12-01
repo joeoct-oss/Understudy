@@ -37,7 +37,8 @@ these rules:
 - The Auto-merge after approvals workflow runs main's copy too, before it puts a pull request
   back on auto-merge once both bots approved.
 
-It only reads the pull request and its reviews through the API, and runs no code from them.
+It only reads the pull request, its reviews and the check runs on its head commit through the API,
+and runs no code from them.
 Python 3.12 and the GitHub CLI, both on the runner.
 
 Usage: check-reviewer-approvals.py               reads GH_TOKEN, GITHUB_REPOSITORY and
@@ -213,11 +214,14 @@ def run(*, wait: bool) -> None:
     if not number.isdigit():
         sys.exit(f"PULL_REQUEST_NUMBER isn't a number: {number!r}")
     repository = os.environ["GITHUB_REPOSITORY"]
-    if wait and wait_for_reviews(repository, number) is None:
+    waited_for = wait_for_reviews(repository, number) if wait else None
+    # The reviews are read before the head, so they are never older than the head they meet.
+    reviews = pull_request_reviews(repository, number)
+    current_head = head_commit(repository, number)
+    if wait and waited_for != current_head:
         print(f"A push replaced the head commit of #{number}; the run for the new head decides.")
         return
-    reviews = pull_request_reviews(repository, number)
-    passed, lines = verdict(reviews, head_commit(repository, number))
+    passed, lines = verdict(reviews, current_head)
     heading = (
         "Both review bots approved the head commit."
         if passed

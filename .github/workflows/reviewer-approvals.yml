@@ -21,7 +21,10 @@
 #   was read. A push ends the wait for the commit it replaced, since its own run decides.
 # - The queue doesn't look at reviews again once it has tested an entry, so when a review leaves
 #   the pull request without both approvals while it waits in the queue, the "Leave the merge
-#   queue" job takes it out. A push takes it out by itself.
+#   queue" job takes it out. A push takes it out by itself. It acts on "Reviewer approvals at this
+#   review", which decides at once, without waiting for the bots, so a withdrawn approval takes
+#   the pull request out right away. That job always passes and only hands on its decision, so
+#   it never shows a failure on the pull request while a bot is still reviewing.
 # - The decision is made by the script as it is on the base branch, never by the pull request's
 #   copy, so a pull request can't change the rule that holds it. The pull request's copy only
 #   runs its own cases, in a separate job that shares no runner or files with the decision, so
@@ -31,7 +34,8 @@
 # - Drafts run too, and "so far" decides at once, failing until both bots have reviewed, which
 #   they do once it is ready.
 # Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkouts
-# keep no token and hold only the script, and the decision jobs may only read the pull request.
+# keep no token and hold only the script, and the decision jobs may only read the pull request
+# and the check runs on its head commit.
 # Only "Leave the merge queue" may write (contents and pull requests), which taking a pull request
 # out of the queue needs; it checks out and runs nothing from the pull request.
 name: Reviewer approvals
@@ -125,6 +129,38 @@ jobs:
           PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
         run: python3 -I scripts/check-reviewer-approvals.py --wait
 
+  # The decision at a review, made at once, for "Leave the merge queue" below. It passes either
+  # way and hands the decision on as an output, so it never fails while a bot is still reviewing.
+  reviewer-approvals-at-review:
+    name: Reviewer approvals at this review
+    if: github.event_name == 'pull_request_review'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: read # reads the reviews
+    outputs:
+      both-approved: ${{ steps.approvals.outputs.both-approved }}
+    steps:
+      - name: Check out the base branch's script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/check-reviewer-approvals.py
+          sparse-checkout-cone-mode: false
+      - name: Check the approvals now with the base branch's script
+        id: approvals
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if python3 -I scripts/check-reviewer-approvals.py; then
+            echo "both-approved=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "both-approved=false" >> "$GITHUB_OUTPUT"
+          fi
+
   # The queue decides once, when it tests the entry, and doesn't look at reviews again. So when a
   # review withdraws an approval while the pull request waits in the queue, this takes it out of
   # the queue, and it joins again once both bots approve. Its own job, so the decision above keeps
@@ -132,8 +168,8 @@ jobs:
   # read-only token here, so the required check refuses to merge one from the queue.
   leave-the-queue:
     name: Leave the merge queue without both approvals
-    needs: reviewer-approvals-so-far
-    if: ${{ failure() && github.event_name == 'pull_request_review' }}
+    needs: reviewer-approvals-at-review
+    if: needs.reviewer-approvals-at-review.outputs.both-approved == 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions:
