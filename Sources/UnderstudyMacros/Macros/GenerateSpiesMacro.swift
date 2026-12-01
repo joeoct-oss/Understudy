@@ -104,9 +104,12 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
             )
         }
         let names = try spyNames(for: requirements)
-        let forwarders = zip(requirements, names).map { requirement, name in
+        let orderedForwarders = zip(requirements, names).map { requirement, name in
             requirement.forwarder(spy: name)
         }
+        // Probe only, never merged: writes the forwarders in a set's order, which changes from
+        // process to process, so the stability check must fail.
+        let forwarders = Set(orderedForwarders.indices).map { position in orderedForwarders[position] }
         let typeName = declaration.asProtocol(NamedDeclSyntax.self)?.name.text ?? ""
         let access = access(of: declaration.modifiers)
         let isGlobalActor = declaration.attributes.hasGlobalActor
