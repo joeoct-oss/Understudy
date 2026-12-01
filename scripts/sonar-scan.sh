@@ -28,8 +28,8 @@ zip_sha256="4d0e8b2631974c90427a4085dd6ca8be7e3587de2055a69a96d020941e3a629e"
 binaries="https://binaries.sonarsource.com/Distribution/sonar-scanner-cli"
 
 if [[ -z "${SONAR_TOKEN:-}" ]]; then
-  echo "::error::SONAR_TOKEN is not set. A pull request from a fork gets no secrets, so a maintainer pushes its branch to this repository to run the checks."
-  exit 1
+    echo "::error::SONAR_TOKEN is not set. A pull request from a fork gets no secrets, so a maintainer pushes its branch to this repository to run the checks."
+    exit 1
 fi
 
 work_dir="${RUNNER_TEMP:-$(mktemp -d)}"
@@ -38,25 +38,25 @@ work_dir="${RUNNER_TEMP:-$(mktemp -d)}"
 cache_dir="${SONAR_SCANNER_CACHE:-$HOME/.cache/sonar-scanner}"
 mkdir -p "$cache_dir"
 jar="$cache_dir/sonar-scanner-cli-$scanner_version.jar"
-if ! echo "$scanner_sha256  $jar" | sha256sum --check --status 2>/dev/null; then
-  # From SonarSource's own download site, since Maven Central answers 429 (too many requests) to
-  # shared runners. The download waits longer each time it fails: 15, 30, 60 and 120 seconds.
-  zip=$(mktemp "$work_dir/sonar-scanner-cli.XXXXXX")
-  for delay in 15 30 60 120 0; do
-    if curl --fail --silent --show-error --location --proto '=https' \
-      "$binaries/sonar-scanner-cli-$scanner_version.zip" --output "$zip"; then
-      break
-    fi
-    if [[ "$delay" -eq 0 ]]; then
-      echo "::error::Couldn't download the SonarQube scanner from binaries.sonarsource.com." >&2
-      exit 1
-    fi
-    echo "::warning::The scanner download failed. Retrying in $delay seconds."
-    sleep "$delay"
-  done
-  echo "$zip_sha256  $zip" | sha256sum --check --status
-  unzip -p "$zip" "sonar-scanner-$scanner_version/lib/sonar-scanner-cli-$scanner_version.jar" >"$jar"
-  echo "$scanner_sha256  $jar" | sha256sum --check --status
+if ! echo "$scanner_sha256  $jar" | sha256sum --check --status 2> /dev/null; then
+    # From SonarSource's own download site, since Maven Central answers 429 (too many requests) to
+    # shared runners. The download waits longer each time it fails: 15, 30, 60 and 120 seconds.
+    zip=$(mktemp "$work_dir/sonar-scanner-cli.XXXXXX")
+    for delay in 15 30 60 120 0; do
+        if curl --fail --silent --show-error --location --proto '=https' \
+            "$binaries/sonar-scanner-cli-$scanner_version.zip" --output "$zip"; then
+            break
+        fi
+        if [[ "$delay" -eq 0 ]]; then
+            echo "::error::Couldn't download the SonarQube scanner from binaries.sonarsource.com." >&2
+            exit 1
+        fi
+        echo "::warning::The scanner download failed. Retrying in $delay seconds."
+        sleep "$delay"
+    done
+    echo "$zip_sha256  $zip" | sha256sum --check --status
+    unzip -p "$zip" "sonar-scanner-$scanner_version/lib/sonar-scanner-cli-$scanner_version.jar" > "$jar"
+    echo "$scanner_sha256  $jar" | sha256sum --check --status
 fi
 
 version=$(scripts/release-notes.sh "$work_dir/release-notes.md")
@@ -69,11 +69,11 @@ version=$(scripts/release-notes.sh "$work_dir/release-notes.md")
 # - The project's "automatic configuration" setting stays off in Sonar: when on, it replaces these
 #   paths with its own.
 java -jar "$jar" \
-  -Dsonar.organization=joeoct-oss \
-  -Dsonar.projectKey=joeoct-oss_Understudy \
-  -Dsonar.sources=Sources,Package.swift,scripts,Tools,Benchmarks \
-  -Dsonar.tests=Tests,Benchmarks/Tests \
-  -Dsonar.sourceEncoding=UTF-8 \
-  -Dsonar.projectVersion="$version" \
-  -Dsonar.qualitygate.wait=true \
-  -Dsonar.qualitygate.timeout=300
+    -Dsonar.organization=joeoct-oss \
+    -Dsonar.projectKey=joeoct-oss_Understudy \
+    -Dsonar.sources=Sources,Package.swift,scripts,Tools,Benchmarks \
+    -Dsonar.tests=Tests,Benchmarks/Tests \
+    -Dsonar.sourceEncoding=UTF-8 \
+    -Dsonar.projectVersion="$version" \
+    -Dsonar.qualitygate.wait=true \
+    -Dsonar.qualitygate.timeout=300

@@ -22,12 +22,12 @@ dir=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/tuist-$VERSION.XXXXXX")
 zip="$dir/tuist.zip"
 curl --proto "=https" --tlsv1.2 -fsSL --retry 3 -o "$zip" "https://github.com/tuist/tuist/releases/download/$VERSION/tuist.zip"
 if ! echo "$SHA256  $zip" | shasum -a 256 -c --status; then
-  echo "::error::tuist.zip $VERSION doesn't match the SHA-256 pinned in scripts/install-tuist.sh." >&2
-  exit 1
+    echo "::error::tuist.zip $VERSION doesn't match the SHA-256 pinned in scripts/install-tuist.sh." >&2
+    exit 1
 fi
 unzip -q "$zip" -d "$dir"
 rm "$zip"
 if [[ -n "${GITHUB_PATH:-}" ]]; then
-  echo "$dir" >> "$GITHUB_PATH"
+    echo "$dir" >> "$GITHUB_PATH"
 fi
 "$dir/tuist" version

@@ -72,16 +72,17 @@ note_error() {
 # version-update:semver-minor, or nothing when the commit isn't Dependabot's own and verified, or
 # names no update type. fetch-metadata reads it the same way, from the same commit.
 read_dependabot_update_type() {
-    local number="$1" first_commit
+    local number="$1" first_commit first_author first_verified
     first_commit=$(gh api "repos/$repo/pulls/$number/commits?per_page=1" --jq '.[0]')
-    if [[ "$(jq -r '.author.login // ""' <<< "$first_commit")" != "dependabot[bot]" \
-        || "$(jq -r '.commit.verification.verified' <<< "$first_commit")" != "true" ]]; then
+    first_author="$(jq -r '.author.login // ""' <<< "$first_commit")"
+    first_verified="$(jq -r '.commit.verification.verified' <<< "$first_commit")"
+    if [[ "$first_author" != "dependabot[bot]" || "$first_verified" != "true" ]]; then
         return 0
     fi
-    jq -r '.commit.message' <<< "$first_commit" \
-        | { grep -oE 'update-type: version-update:semver-(major|minor|patch)' || true; } \
-        | sed 's/^update-type: //' \
-        | awk '
+    jq -r '.commit.message' <<< "$first_commit" |
+        { grep -oE 'update-type: version-update:semver-(major|minor|patch)' || true; } |
+        sed 's/^update-type: //' |
+        awk '
             { rank = ($0 ~ /major$/) ? 3 : ($0 ~ /minor$/) ? 2 : 1 }
             rank > highest { highest = rank; kind = $0 }
             END { if (kind != "") print kind }
@@ -111,13 +112,16 @@ wants_auto_merge() {
         case "${UPDATE_TYPE:-}" in
             version-update:semver-patch | version-update:semver-minor)
                 reason="Dependabot ${UPDATE_TYPE#version-update:semver-} update"
-                return 0 ;;
+                return 0
+                ;;
             "")
                 reason="Dependabot update whose kind couldn't be read, left for Yousef"
-                return 1 ;;
+                return 1
+                ;;
             *)
                 reason="Dependabot ${UPDATE_TYPE#version-update:semver-} update, left for Yousef"
-                return 1 ;;
+                return 1
+                ;;
         esac
     fi
     if [[ "$AUTHOR" != "dependabot[bot]" ]] && asks_for_merge_commit; then

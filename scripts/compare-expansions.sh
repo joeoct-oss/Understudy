@@ -81,6 +81,6 @@ fi
 base="$scratch/base"
 mkdir -p "$base"
 git archive "$commit" -- Sources | tar -x -C "$base"
-record "$base" >"$scratch/base.txt"
-record "$root" >"$scratch/head.txt"
+record "$base" > "$scratch/base.txt"
+record "$root" > "$scratch/head.txt"
 diff -u --label "$1" --label "working tree" "$scratch/base.txt" "$scratch/head.txt" || true

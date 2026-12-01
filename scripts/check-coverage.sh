@@ -39,7 +39,7 @@ build=$(swift build --show-bin-path)
 profile="$(dirname "$(swift test --show-codecov-path)")/default.profdata"
 status=0
 if [[ -n "${COVERAGE_LCOV:-}" ]]; then
-    : >"$COVERAGE_LCOV"
+    : > "$COVERAGE_LCOV"
 fi
 
 # Prints the LCOV records of the files under `$2`, as measured by the test bundle `$1`.
@@ -83,11 +83,11 @@ bundle_for() {
 
 for pair in "UnderstudyTests Sources/Understudy/" "UnderstudyMacrosTests Sources/UnderstudyMacros/" \
     "UnderstudySamplesMacrosTests Sources/UnderstudySamplesMacros/" "UnderstudyHTTPTests Sources/UnderstudyHTTP/"; do
-    read -r name sources <<<"$pair"
+    read -r name sources <<< "$pair"
     bundle=$(bundle_for "$name")
     missed=$(uncovered "$bundle" "$PWD/$sources")
     if [[ -n "${COVERAGE_LCOV:-}" ]]; then
-        lcov_for "$bundle" "$PWD/$sources" >>"$COVERAGE_LCOV"
+        lcov_for "$bundle" "$PWD/$sources" >> "$COVERAGE_LCOV"
     fi
     if [[ -n "$missed" ]]; then
         echo "error: lines in $sources that no test runs:" >&2
