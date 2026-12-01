@@ -1,0 +1,5 @@
+{
+  "include": ["scripts", "Benchmarks"],
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "standard"
+}

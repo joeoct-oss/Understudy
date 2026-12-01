@@ -263,7 +263,8 @@ def added_blocks(lines, numbers):
         return ["\n".join(lines)] if lines else []
     blocks = []
     block = []
-    previous = None
+    # The block is still empty at the first line, so the first number never ends one.
+    previous = numbers[0]
     for number, line in zip(numbers, lines, strict=True):
         if block and number != previous + 1:
             blocks.append("\n".join(block))

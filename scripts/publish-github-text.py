@@ -118,6 +118,10 @@ class PublishError(Exception):
     """A message or a commit that can't be posted, with a reason a person can act on."""
 
 
+class NotFoundError(PublishError):
+    """GitHub answered 404: what was asked for doesn't exist."""
+
+
 # The values a gh flag or argument may take. None marks a flag that takes no value.
 ISSUE_NUMBER = re.compile(r"^[0-9]+$")
 RUN_NUMBER = re.compile(r"^[0-9]+$")
@@ -173,7 +177,7 @@ COMMANDS = {
     ("api",): ([ONE_LINE], {"-X": HTTP_METHOD, "--method": HTTP_METHOD, "--input": INPUT_FILE, "--paginate": None}),
 }
 # A command that must carry a flag, because gh would otherwise stop to ask.
-REQUIRED_FLAGS = {("label", "delete"): "--yes"}
+REQUIRED_FLAGS: dict[tuple[str, ...], str] = {("label", "delete"): "--yes"}
 # What gh api may do, by method: the path, always this repo through gh's {owner}/{repo}.
 # No ".." anywhere and no percent escapes, so a path can't climb out of this repo.
 REPO_PATH = r"(?!.*\.\.)repos/\{owner\}/\{repo\}"
@@ -495,8 +499,11 @@ class GitHub:
             "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {credential}",
         }
 
-    def request(self, method, path, payload=None, allow_missing=False):
-        """Sends one API request and returns the decoded answer."""
+    def request(self, method, path, payload=None):
+        """Sends one API request and returns the decoded answer.
+
+        A 404 raises NotFoundError; `request_if_present` turns it into None.
+        """
         url = f"{self.base}{path}"
         if not url.startswith("https://"):
             raise ValueError(f"Refusing a URL that isn't HTTPS: {url}")
@@ -517,11 +524,19 @@ class GitHub:
             with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
                 text = response.read()
         except urllib.error.HTTPError as error:
-            if allow_missing and error.code == 404:
-                return None
             detail = error.read().decode("utf-8", "replace")[:500]
-            raise PublishError(f"GitHub refused {method} {path}: {error.code} {detail}") from error
+            refusal = f"GitHub refused {method} {path}: {error.code} {detail}"
+            if error.code == 404:
+                raise NotFoundError(refusal) from error
+            raise PublishError(refusal) from error
         return json.loads(text) if text else {}
+
+    def request_if_present(self, method, path):
+        """Sends one API request and returns the decoded answer, or None when GitHub answers 404."""
+        try:
+            return self.request(method, path)
+        except NotFoundError:
+            return None
 
     def verified(self, sha):
         """Whether GitHub shows the commit as Verified."""
@@ -559,7 +574,7 @@ class GitHub:
 
     def branch_commit(self, name):
         """The commit the branch points at, or None when there is no such branch."""
-        ref = self.request("GET", f"/git/ref/heads/{name}", allow_missing=True)
+        ref = self.request_if_present("GET", f"/git/ref/heads/{name}")
         return ref["object"]["sha"] if ref else None
 
     def fetch(self, *refs):
@@ -1024,6 +1039,7 @@ def parse_cases():
     kind, fields, body = parse_message("sample", PULL_REQUEST_SAMPLE)
     read_right = (
         kind == "pull-request"
+        and isinstance(body, str)
         and fields["head"].startswith("ci/111")
         and fields["draft"] == "false"
         and body.startswith("Closes #111\n")

@@ -80,7 +80,7 @@ LEG_RULES = [
     (r"[^/]+\.md|LICENSE|\.gitignore|\.coderabbit\.yaml|\.spi\.yml|codecov\.yml", set()),
     (r"\.gitar/.*|\.coderabbit/.*", set()),
     # The lint config and scripts: lint runs in the fast checks on every pull request.
-    (r"\.swift-format|\.swiftlint\.yml|\.swiftlint-baseline\.json|ruff\.toml|\.rumdl\.toml", set()),
+    (r"\.swift-format|\.swiftlint\.yml|\.swiftlint-baseline\.json|ruff\.toml|pyrightconfig\.json|\.rumdl\.toml", set()),
     (r"scripts/(lint|lint-tools|format)\.sh", set()),
     (r"\.github/(dependabot\.yml|zizmor\.yml|pull_request_template\.md|assets/.*)", set()),
     (
@@ -468,7 +468,7 @@ CLASSIFY_CASES = [
     (["README.md", "LICENSE", ".gitar/review/rules.md", ".coderabbit.yaml"], set()),
     ([".coderabbit/instructions/swift-style.md", ".coderabbit/pre-merge-checks/pr-title.md"], set()),
     ([".swiftlint.yml", ".swift-format", "scripts/lint.sh"], set()),
-    (["ruff.toml", ".rumdl.toml", ".github/zizmor.yml"], set()),
+    (["ruff.toml", "pyrightconfig.json", ".rumdl.toml", ".github/zizmor.yml"], set()),
     (["docs/guide.md"], ALL),
     (["Sources/Understudy/Spy.swift"], ALL),
     (["Tests/UnderstudyTests/SpyTests.swift"], ALL),
@@ -595,7 +595,8 @@ def release_failures():
 
 def self_check():
     """Runs the script's own cases; returns the exit status."""
-    failures = classification_failures() + flow_failures() + release_failures()
+    # Each failure is a tuple of whatever describes it, printed as it is.
+    failures: list[tuple[object, ...]] = [*classification_failures(), *flow_failures(), *release_failures()]
     if not merge_change_counts():
         failures.append(("a base merge that changes a file and a later one that undoes it",))
     for failure in failures:
