@@ -10,7 +10,8 @@
 #   leaves to review.
 # - The version is pinned in scripts/lint-tools.sh: an upgrade that changes the rules is its own PR.
 # - Waypoint's .swiftlint.yml holds the same rules, except the naming rule (`identifier_name`
-#   and `no_shorthand_argument`), as CODE_STYLE.md lists; a rule change updates both.
+#   and `no_shorthand_argument`), as CODE_STYLE.md lists, and the size limits below, until
+#   Waypoint adopts them; a rule change updates both.
 
 strict: true
 
@@ -52,6 +53,19 @@ line_length:
   warning: 120
   ignores_urls: true
   ignores_comments: true
+
+# The package's size limits, and this file is their one home; CODE_STYLE.md, "Where code goes",
+# links here. Counted in lines of code: blank lines and comment-only lines count toward neither a
+# file nor a body.
+# Tests/.swiftlint.yml and Benchmarks/.swiftlint.yml raise them for their folders, so SwiftLint
+# runs with no `--config`, which would make it skip those nested files.
+file_length:
+  warning: 250
+  ignore_comment_only_lines: true
+function_body_length:
+  warning: 40
+type_body_length:
+  warning: 250
 
 # Waypoint's CODE_STYLE.md: "A type reads like a story, in this order".
 type_contents_order:

@@ -11,9 +11,9 @@
 #   builds one group at a time, of up to 4 pull requests.
 # Pull request, about 5 minutes:
 # 1. "Fast checks", seconds long: actionlint, zizmor, Ruff and pyright for the Python, rumdl for
-#    the Markdown, ShellCheck, the size limits, the docs examples against the guide tests, the
-#    mutation script's own cases (scripts/mutate.py --self-check), lint (swift-format, SwiftLint
-#    and shfmt, through scripts/lint.sh), dependency review when the package's dependencies
+#    the Markdown, ShellCheck, the docs examples against the guide tests, the mutation script's own
+#    cases (scripts/mutate.py --self-check), lint (swift-format, SwiftLint, which owns the size
+#    limits, and shfmt, through scripts/lint.sh), dependency review when the package's dependencies
 #    changed (on the pull request only), and which of the later legs the change needs.
 # 2. "SonarQube Cloud quality gate": scripts/sonar-scan.sh analyzes the code with the
 #    organization's shared Sonar rules and waits for the gate (bugs, security, code quality,
@@ -198,13 +198,6 @@ jobs:
       - name: Shell format
         if: ${{ !cancelled() }}
         run: scripts/lint.sh --shfmt-only
-
-      # Fails on a file, a body or a line past the package's size limits (CODE_STYLE.md, "Where
-      # code goes"). Python 3 is on the runner, so nothing is installed. It and the steps above run
-      # even when one of them failed, so each failure is reported in the same run.
-      - name: Size limits
-        if: ${{ !cancelled() }}
-        run: scripts/check-structure.py
 
       # Every example in the DocC catalog must be one a guide test compiles
       # (Tests/UnderstudyTests/Guides/), so the guides can't drift from the API. The rules live in
