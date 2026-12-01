@@ -27,7 +27,7 @@ case "${1:-}" in
         printf '%s\n' "$counts" > "$budget"
         echo "Updated $budget:"
         cat "$budget"
-        exit 0
+      exit 0
         ;;
     "") ;;
     *)
