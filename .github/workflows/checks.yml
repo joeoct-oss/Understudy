@@ -16,8 +16,8 @@
 #    through scripts/lint.sh), dependency review when the package's dependencies changed (on the
 #    pull request only), and which of the later legs the change needs.
 # 2. "SonarQube Cloud quality gate": scripts/sonar-scan.sh analyzes the code with the
-#    organization's shared Sonar rules and waits for the gate (bugs, security, code quality and
-#    duplication on new code). Then the release check (release.yml).
+#    organization's shared Sonar rules and waits for the gate (bugs, security, code quality,
+#    duplication and reviewed hotspots on new code). Then the release check (release.yml).
 # 3. The Linux checks (ci.yml) the change needs. They measure the coverage once; the Codecov job
 #    below uploads it.
 # 4. Once the Linux checks passed, the benchmarks (benchmarks.yml) and mutation testing of the
