@@ -89,25 +89,30 @@ def verdict(reviews, head_commit):
 
 def github_api(path, paginate=False):
     """GET one API path with the runner's GitHub CLI, which reads the token from GH_TOKEN.
-    With paginate, every page's list is joined into one."""
+
+    With paginate, every page's list is joined into one.
+    """
     arguments = [GITHUB_CLI, "api", "--method", "GET", path]
     if paginate:
         arguments[2:2] = ["--paginate", "--slurp"]
     # The arguments are this script's own: a fixed API path and a checked number.
-    output = subprocess.run(arguments, check=True, capture_output=True, text=True).stdout  # noqa: S603
+    output = subprocess.run(arguments, check=True, capture_output=True, text=True).stdout
     pages = json.loads(output)
     return [item for page in pages for item in page] if paginate else pages
 
 
 def head_commit(repository, number):
+    """The SHA of the pull request's head commit."""
     return github_api(f"repos/{repository}/pulls/{number}")["head"]["sha"]
 
 
 def pull_request_reviews(repository, number):
+    """Every review of the pull request, oldest first."""
     return github_api(f"repos/{repository}/pulls/{number}/reviews?per_page=100", paginate=True)
 
 
 def write_summary(text):
+    """Adds a line to the run summary, when the run has one."""
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if path:
         with open(path, "a", encoding="utf-8") as summary:
@@ -115,6 +120,7 @@ def write_summary(text):
 
 
 def run():
+    """Checks the reviews of the pull request the environment names, and exits with the verdict."""
     number = os.environ["PULL_REQUEST_NUMBER"]
     if not number.isdigit():
         sys.exit(f"PULL_REQUEST_NUMBER isn't a number: {number!r}")
@@ -145,6 +151,7 @@ OLD = "b" * 40
 
 
 def review(login, state, commit=HEAD, account_type="Bot"):
+    """A review as the API returns it, with only the fields the verdict reads."""
     return {"user": {"login": login, "type": account_type}, "state": state, "commit_id": commit}
 
 
@@ -208,6 +215,7 @@ CASES = [
 
 
 def self_check():
+    """Runs the script's own cases, and exits with a failure when one fails."""
     failures = 0
     for reviews, expected, promise in CASES:
         found, lines = verdict(reviews, HEAD)
@@ -224,6 +232,7 @@ def self_check():
 
 
 def main():
+    """Checks the pull request, or runs the self-check."""
     if sys.argv[1:] == ["--self-check"]:
         self_check()
     else:

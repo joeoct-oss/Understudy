@@ -126,6 +126,7 @@ TITLE_EXAMPLE = "[Fix] Stop the clock hop"
 
 
 def strip_comments(text):
+    """The text with its HTML comments removed."""
     return re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
 
 
@@ -143,15 +144,18 @@ def sections(markdown):
 
 
 def normalized(line):
+    """A line as the template compares it: trimmed, with any checkbox unticked."""
     return re.sub(r"^\s*- \[[ xX]\]", "- [ ]", line).strip()
 
 
 def author_lines(body_lines, template_lines):
+    """The lines of a section that the author wrote, not ones copied from the template."""
     template = {normalized(line) for line in template_lines}
     return [line for line in body_lines if line.strip() and normalized(line) not in template]
 
 
 def template_errors(body, template):
+    """What the body is missing from the pull request template."""
     body_sections = sections(body)
     template_sections = sections(template)
     errors = [f'the "## {name}" section is missing' for name in SECTIONS if name not in body_sections]
@@ -170,6 +174,7 @@ def template_errors(body, template):
 
 
 def issue_errors(body):
+    """What is wrong with the lines that close an issue or name the issue a change is part of."""
     errors = []
     lines = strip_comments(body).splitlines()
     closing = [line for line in lines if CLOSING.match(line) and REFERENCE.search(line)]
@@ -190,6 +195,7 @@ def heading_above(lines, number):
 
 
 def added_changelog_errors(changelog, added_lines):
+    """What is wrong with the lines a pull request adds to the changelog."""
     lines = changelog.split("\n")
     new_headings = {number for number in added_lines if VERSION_HEADING.match(lines[number - 1])}
     headings = [heading_above(lines, number) for number in added_lines if lines[number - 1].strip()]
@@ -225,12 +231,15 @@ def changelog_errors(changelog, added_lines, changed_files, body, template):
 
 
 def credits_a_tool(line):
+    """Whether the line credits an AI or a tool."""
     return any(pattern.search(line) for pattern in ATTRIBUTION)
 
 
 def credit_errors(where, text):
-    """Each line of the text that credits a tool, or, when the credit is wrapped over several
-    lines (as in a Markdown paragraph), the wrapped part."""
+    """Each line of the text that credits a tool, or the wrapped part of a credit.
+
+    A credit can be wrapped over several lines, as in a Markdown paragraph.
+    """
     errors = [
         f'{where} credits an AI or tool: "{line.strip()[:80]}"' for line in text.splitlines() if credits_a_tool(line)
     ]
@@ -245,9 +254,11 @@ def credit_errors(where, text):
 
 
 def added_blocks(lines, numbers):
-    """The added lines joined into blocks of consecutive lines, so a credit wrapped over two
-    added lines is seen whole while lines from separate hunks are never joined. Without
-    numbers, the lines count as one block."""
+    """The added lines joined into blocks of consecutive lines.
+
+    A credit wrapped over two added lines is seen whole, while lines from separate hunks are never
+    joined. Without numbers, the lines count as one block.
+    """
     if not numbers:
         return ["\n".join(lines)] if lines else []
     blocks = []
@@ -265,8 +276,11 @@ def added_blocks(lines, numbers):
 
 
 def attribution_errors(title, body, commit_messages, added, added_numbers=None):
-    """added maps each changed file to its added lines, and added_numbers maps it to their line
-    numbers."""
+    """The attribution and private reference errors in a pull request's text and added lines.
+
+    `added` maps each changed file to its added lines, and `added_numbers` maps it to their line
+    numbers.
+    """
     errors = []
     if credits_a_tool(title):
         errors.append(f'the title credits an AI or tool: "{title.strip()[:80]}"')
@@ -286,8 +300,10 @@ def attribution_errors(title, body, commit_messages, added, added_numbers=None):
 
 
 def title_purpose(title: str) -> str | None:
-    """Returns the purpose a title starts with, such as "Fix" for "[Fix] Stop the clock hop",
-    or None when it starts with no known purpose."""
+    """Returns the purpose a title starts with, or None when it starts with no known purpose.
+
+    The purpose of "[Fix] Stop the clock hop" is "Fix".
+    """
     match = TITLE_PREFIX.match(title)
     if match and match.group(1) in PURPOSE_LABELS:
         return match.group(1)
@@ -324,12 +340,13 @@ GIT = shutil.which("git") or "git"
 
 
 def git(*args):
-    """Runs git with every path taken literally. The output is decoded without newline
-    translation, so a carriage return inside a line stays in that line."""
+    """Runs git with every path taken literally.
+
+    The output is decoded without newline translation, so a carriage return inside a line stays in
+    that line.
+    """
     # The arguments are this script's own, plus commit ids from the pull request event.
-    output = subprocess.run(  # noqa: S603
-        [GIT, "--literal-pathspecs", *args], check=True, capture_output=True
-    ).stdout
+    output = subprocess.run([GIT, "--literal-pathspecs", *args], check=True, capture_output=True).stdout
     return output.decode("utf-8", "replace")
 
 
@@ -337,7 +354,8 @@ def added_lines(patch):
     """The lines a -U0 patch of one file adds, each with its line number in the new file.
 
     Lines inside a hunk are content, even when they look like a header, so the hunk's own
-    counts decide where it ends."""
+    counts decide where it ends.
+    """
     added = []
     number = 0
     old_left = new_left = 0
@@ -360,8 +378,10 @@ def added_lines(patch):
 
 
 def added_by_file(base, head, changed):
-    """Maps each changed file to its added lines and their numbers. Names come from git's
-    NUL-separated list, so no quoted name is lost."""
+    """Maps each changed file to its added lines and their numbers.
+
+    Names come from git's NUL-separated list, so no quoted name is lost.
+    """
     added = {}
     added_numbers = {}
     for path in changed:
@@ -374,6 +394,7 @@ def added_by_file(base, head, changed):
 
 
 def run():
+    """Checks the pull request the environment describes; returns the exit status."""
     author = os.environ.get("PR_AUTHOR", "")
     head_ref = os.environ.get("HEAD_REF", "")
     if author == "dependabot[bot]" and head_ref.startswith("dependabot/"):
@@ -906,6 +927,7 @@ def self_check_cases():
 
 
 def self_check():
+    """Runs the script's own cases; returns the exit status."""
     failed = 0
     cases = self_check_cases()
     for name, errors, expected in cases:
@@ -931,6 +953,7 @@ def print_type_labels(only_the_title: bool) -> int:
 
 
 def main():
+    """Runs the check, the self-check or the type label lookup the arguments ask for."""
     if "--self-check" in sys.argv:
         return self_check()
     if "--type-label" in sys.argv:
