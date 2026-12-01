@@ -12,9 +12,9 @@
 # Pull request, about 5 minutes:
 # 1. "Fast checks", seconds long: actionlint, zizmor, Ruff and pyright for the Python, rumdl for
 #    the Markdown, ShellCheck, the docs examples against the guide tests, the mutation script's own
-#    cases (scripts/mutate.py --self-check), lint (swift-format and SwiftLint, which owns the size
-#    limits, through scripts/lint.sh), dependency review when the package's dependencies changed
-#    (on the pull request only), and which of the later legs the change needs.
+#    cases (scripts/mutate.py --self-check), lint (swift-format, SwiftLint, which owns the size
+#    limits, and shfmt, through scripts/lint.sh), dependency review when the package's dependencies
+#    changed (on the pull request only), and which of the later legs the change needs.
 # 2. "SonarQube Cloud quality gate": scripts/sonar-scan.sh analyzes the code with the
 #    organization's shared Sonar rules and waits for the gate (bugs, security, code quality,
 #    duplication and reviewed hotspots on new code). Then the release check (release.yml).
@@ -191,6 +191,13 @@ jobs:
       - name: ShellCheck
         if: ${{ !cancelled() }}
         run: shellcheck --external-sources scripts/*.sh
+
+      # Checks the layout of the shell scripts with shfmt, against .editorconfig, and prints the
+      # diff that scripts/format.sh would apply. scripts/lint-tools.sh is the one home for shfmt's
+      # version and sha256, and installs it into .tools/ over HTTPS.
+      - name: Shell format
+        if: ${{ !cancelled() }}
+        run: scripts/lint.sh --shfmt-only
 
       # Every example in the DocC catalog must be one a guide test compiles
       # (Tests/UnderstudyTests/Guides/), so the guides can't drift from the API. The rules live in

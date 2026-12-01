@@ -57,7 +57,13 @@ reviews:
       is given, and CI: the release job alone holds a contents write token and publishes tags and
       releases, and every other job is read-only. A change that gives a job more permissions,
       makes the macros read files, the environment or the network, or adds a dependency is high
-      risk; source and test changes inside those limits are minimal.
+      risk; source and test changes inside those limits are minimal. The accepted risks in
+      .coderabbit/instructions/workflows.md (a fine-grained token with no expiry, Actions read and
+      write on one repository of this organization used only to start a workflow there, secrets in
+      an environment only main may use, or main and publish/** for github-text-publisher) are the
+      owner's choice and don't raise the rating (Yousef, 2026-12-01); a token wider than its comment
+      says, a secret moved out of such an environment, or an environment that admits more branches
+      is still high risk.
     # The organization's shared rules live only in engineering-standards, read from its default
     # branch at review time, each scoped by its own paths; .coderabbit/instructions/ holds only
     # Understudy's own rules. If CodeRabbit can't read the source, the review says so.
@@ -106,8 +112,8 @@ reviews:
         mode: "off"
 
   tools:
-    # CI's fast checks run SwiftLint (scripts/lint.sh), rumdl, Ruff, actionlint and zizmor
-    # (.github/workflows/checks.yml); a second run here would post the same findings again.
+    # CI's fast checks run SwiftLint (scripts/lint.sh), rumdl, Ruff, pyright, actionlint and
+    # zizmor (.github/workflows/checks.yml); a second run here would post the same findings again.
     # yamllint's default line length disagrees with the workflows, which actionlint validates.
     swiftlint:
       enabled: false
