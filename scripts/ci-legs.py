@@ -77,7 +77,7 @@ LEG_RULES = [
     # Read by no leg: root Markdown, review tool config, and workflows and scripts no leg calls on
     # a pull request (the fast checks and SonarQube run on every pull request anyway).
     (r"[^/]+\.md|LICENSE|\.gitignore|\.coderabbit\.yaml|\.spi\.yml|codecov\.yml", set()),
-    (r"sonar-project\.properties|\.gitar/.*|\.coderabbit/.*", set()),
+    (r"\.gitar/.*|\.coderabbit/.*", set()),
     # The lint config and scripts: lint runs in the fast checks on every pull request.
     (r"\.swift-format|\.swiftlint\.yml|\.swiftlint-baseline\.json|ruff\.toml|\.rumdl\.toml", set()),
     (r"scripts/(lint|lint-tools|format)\.sh", set()),
