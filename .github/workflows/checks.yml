@@ -216,13 +216,14 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 -I scripts/mutate.py --self-check
 
-      # Waypoint's CODE_STYLE.md, checked by swift-format and SwiftLint (scripts/lint.sh), as in
-      # the cloud while working. swift-format runs in the Swift image the Linux checks pin, whose
-      # `swift format` is the version scripts/lint-tools.sh expects. SwiftLint runs on the runner
-      # host, where scripts/lint.sh installs the version scripts/lint-tools.sh pins, with its
-      # sha256 checked: the Linux SwiftLint needs libxml2.so.2, which the image doesn't ship, and
-      # reads the syntax its custom rules need through the host toolchain's SourceKit. The image
-      # mounts the checkout read-only, so nothing it runs can change what the host runs next.
+      # The organization's shared Swift style rules, checked by swift-format and SwiftLint
+      # (scripts/lint.sh), as in the cloud while working. swift-format runs in the Swift image the
+      # Linux checks pin, whose `swift format` is the version scripts/lint-tools.sh expects.
+      # SwiftLint runs on the runner host, where scripts/lint.sh installs the version
+      # scripts/lint-tools.sh pins, with its sha256 checked: the Linux SwiftLint needs libxml2.so.2,
+      # which the image doesn't ship, and reads the syntax its custom rules need through the host
+      # toolchain's SourceKit. The image mounts the checkout read-only, so nothing it runs can
+      # change what the host runs next.
       - name: Lint
         if: ${{ !cancelled() }}
         env:

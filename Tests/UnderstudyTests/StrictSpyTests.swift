@@ -51,6 +51,7 @@ struct StrictSpyTests {
         _ = try loader("b")
         _ = try loader("b")
         _ = try loader("c")
+        // `var` because `withKnownIssue`'s body sets it.
         var problems: [String] = []
         withKnownIssue {
             problems = loader.verify()
@@ -83,6 +84,7 @@ struct StrictSpyTests {
 
         spy(1)
         _ = try loader("a")
+        // `var` because `withKnownIssue`'s body sets it.
         var problems: [String] = []
         withKnownIssue {
             problems = spy.verify() + loader.verify()
