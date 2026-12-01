@@ -47,7 +47,7 @@ runs them, so a pass reused there doesn't cover them: `older-swift` is true when
 reads a file the change touches, whether or not it reuses a pass.
 
 Writes `<leg>=true|false` and `older-swift=true|false` lines to GITHUB_OUTPUT and a table of the
-decisions to GITHUB_STEP_SUMMARY, when those are set. Python 3, nothing else.
+decisions to GITHUB_STEP_SUMMARY, when those are set. Python 3.12, nothing else.
 
 Usage: ci-legs.py                reads BASE_SHA, HEAD_SHA, GITHUB_REPOSITORY, GITHUB_TOKEN and,
                                  for a merge group, MERGE_GROUP_REF

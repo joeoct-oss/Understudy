@@ -23,7 +23,7 @@ It reads Swift lexically, so braces and `//` inside strings, regex literals and 
 comments included, count for nothing. Comments of either kind don't count toward a file, but a
 body's length counts every line between its braces. It expects code that follows CODE_STYLE.md,
 where every body opens on its declaration's line or on the line that closes a wrapped signature,
-and closes on a line of its own. Python 3, nothing else.
+and closes on a line of its own. Python 3.12, nothing else.
 
 Usage: scripts/check-structure.py
 """

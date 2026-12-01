@@ -25,7 +25,7 @@ the one home for these rules:
 - The run summary lists each deleted branch with its commit as it goes, so one can be put back
   from that commit.
 
-The same file is in every repo. Python 3 and git, nothing else.
+The same file is in every repo. Python 3.12 and git, nothing else.
 
 Usage: delete-unused-claude-branches.py               reads GITHUB_TOKEN, GITHUB_REPOSITORY,
                                                       DRY_RUN ("true" lists and deletes nothing)

@@ -10,7 +10,7 @@
 """Mutation testing of the Swift in Sources/.
 
 It changes one thing at a time in Sources/, runs the tests that cover it, and records whether a test
-noticed. A mutant that no test notices "survived": a break the tests would let through. Python 3,
+noticed. A mutant that no test notices "survived": a break the tests would let through. Python 3.12,
 nothing else.
 
 Each mutant is one of these changes on one line of code (comments and string literals are left

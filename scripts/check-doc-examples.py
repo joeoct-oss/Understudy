@@ -28,7 +28,7 @@ The guides then can't drift from the API. The rules live here, their one home:
   `<!-- not compiled: <why> -->`, and a tutorial file that opens with `// swift-tools-version` is
   a manifest. Each one is listed in the output with its reason.
 
-Python 3, nothing else.
+Python 3.12, nothing else.
 
 Usage: scripts/check-doc-examples.py              checks the catalog against the tests
        scripts/check-doc-examples.py --self-check runs its own cases and exits

@@ -29,7 +29,7 @@ these rules:
   back on auto-merge once both bots approved.
 
 It only reads the pull request and its reviews through the API, and runs no code from them.
-Python 3 and the GitHub CLI, both on the runner.
+Python 3.12 and the GitHub CLI, both on the runner.
 
 Usage: check-reviewer-approvals.py               reads GH_TOKEN, GITHUB_REPOSITORY and
                                                  PULL_REQUEST_NUMBER
