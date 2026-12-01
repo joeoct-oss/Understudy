@@ -20,8 +20,8 @@ let package = Package(
         .package(url: "https://github.com/swiftlang/swift-syntax", "602.0.0"..<"700.0.0")
     ],
     targets: [
-        .target(name: "UnderstudyMacros", dependencies: macroDependencies),
-        .target(name: "UnderstudySamplesMacros", dependencies: macroDependencies),
+        .target(name: "UnderstudyMacros", dependencies: macroDependencies, swiftSettings: compilerChecks),
+        .target(name: "UnderstudySamplesMacros", dependencies: macroDependencies, swiftSettings: compilerChecks),
         .executableTarget(
             name: "ExpansionRecord",
             dependencies: [
@@ -29,7 +29,8 @@ let package = Package(
                 "UnderstudySamplesMacros",
                 .product(name: "SwiftParser", package: "swift-syntax"),
                 .product(name: "SwiftSyntaxMacroExpansion", package: "swift-syntax"),
-            ] + macroDependencies
+            ] + macroDependencies,
+            swiftSettings: compilerChecks
         ),
     ],
     swiftLanguageModes: [.v6]
@@ -42,4 +43,11 @@ var macroDependencies: [Target.Dependency] {
         .product(name: "SwiftSyntax", package: "swift-syntax"),
         .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
     ]
+}
+
+/// Checks the compiler makes on every target, as in the package's own Package.swift, so a file
+/// that builds there builds here too.
+/// - `ExistentialAny`: an existential is written `any Protocol`.
+var compilerChecks: [SwiftSetting] {
+    [.enableUpcomingFeature("ExistentialAny")]
 }

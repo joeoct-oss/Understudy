@@ -19,18 +19,31 @@ let package = Package(
     ],
     dependencies: [.package(name: "Understudy", path: "..")],
     targets: [
-        .testTarget(name: "UnderstudyTests", dependencies: [.product(name: "Understudy", package: "Understudy")]),
+        .testTarget(
+            name: "UnderstudyTests",
+            dependencies: [.product(name: "Understudy", package: "Understudy")],
+            swiftSettings: compilerChecks
+        ),
         .testTarget(
             name: "UnderstudySamplesTests",
-            dependencies: [.product(name: "UnderstudySamples", package: "Understudy")]
+            dependencies: [.product(name: "UnderstudySamples", package: "Understudy")],
+            swiftSettings: compilerChecks
         ),
         .testTarget(
             name: "UnderstudyHTTPTests",
             dependencies: [
                 .product(name: "UnderstudyHTTP", package: "Understudy"),
                 .product(name: "Understudy", package: "Understudy"),
-            ]
+            ],
+            swiftSettings: compilerChecks
         ),
     ],
     swiftLanguageModes: [.v6]
 )
+
+/// Checks the compiler makes on every target, as in the package's own Package.swift, so a file
+/// that builds there builds here too.
+/// - `ExistentialAny`: an existential is written `any Protocol`.
+var compilerChecks: [SwiftSetting] {
+    [.enableUpcomingFeature("ExistentialAny")]
+}
