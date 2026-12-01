@@ -1,4 +1,15 @@
-# Scans the Python scripts with CodeQL, with the security-extended queries (Yousef, 2026-11-27).
+# Scans the Python scripts with CodeQL (Yousef, 2026-11-27), with the organization's shared CodeQL
+# rules: joeoct-oss/engineering-standards' quality/codeql-config.yml, read from its main on every
+# run with the read-only secret ENGINEERING_STANDARDS_CODEQL_CONFIG_READ_TOKEN (an Actions secret,
+# and a Dependabot secret for Dependabot's pull requests). They are the security-extended suite
+# without the queries Ruff's S rules already fail (Yousef, 2026-11-30).
+# - A run without the secret, or whose secret can no longer read the file, fails with an error
+#   naming it. A fork's pull request has no secrets, so it scans with security-extended, which
+#   holds every shared query: the gate still does its work.
+# - To try a change to the shared rules before it merges, run this workflow by hand on a scratch
+#   branch, with shared-rules-ref set to the rules' branch. A run on main refuses any other ref,
+#   since its results become main's. After a rules change that adds queries merges, run this
+#   workflow by hand on main, then re-run the pull requests whose gate went red.
 # The required "CodeQL gate" check reads the results, so a pull request or a merge group with a
 # new alert of high severity or higher, or any error, can't merge (Yousef, 2026-11-29): new means
 # open on the commit's ref and not open on main, so an alert main already has, or one dismissed,
@@ -31,6 +42,13 @@ on:
   schedule:
     - cron: "0 4 * * 1"
   workflow_dispatch:
+    inputs:
+      shared-rules-ref:
+        description: >-
+          Branch or commit of the shared rules to scan with. Anything but main runs only on a
+          scratch branch, to try a rules change.
+        type: string
+        default: main
 
 permissions: {}
 
@@ -53,18 +71,37 @@ jobs:
       fail-fast: false
       matrix:
         language: [python]
+    env:
+      FROM_FORK: >-
+        ${{ github.event_name == 'pull_request'
+        && github.event.pull_request.head.repo.full_name != github.repository }}
+      SHARED_RULES_REF: ${{ inputs.shared-rules-ref || 'main' }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # Before the scan, so a missing or revoked secret fails with its name, not as a failed
+      # download inside the action.
+      - name: Check that the shared CodeQL rules can be read
+        env:
+          CONFIG_READ_TOKEN: ${{ secrets.ENGINEERING_STANDARDS_CODEQL_CONFIG_READ_TOKEN }} # zizmor: ignore[secrets-outside-env] read-only, one private repository; Dependabot's copy can't live in an environment
+        run: scripts/check-shared-codeql-rules.sh
+
       - name: Set up CodeQL
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: ${{ matrix.language }}
           build-mode: none
-          queries: security-extended
+          # The shared rules; on a fork's pull request, the suite they start from. An empty input
+          # counts as unset, and queries set here would override the file's.
+          config-file: >-
+            ${{ env.FROM_FORK != 'true'
+            && format('joeoct-oss/engineering-standards/quality/codeql-config.yml@{0}', env.SHARED_RULES_REF)
+            || '' }}
+          external-repository-token: ${{ secrets.ENGINEERING_STANDARDS_CODEQL_CONFIG_READ_TOKEN }} # zizmor: ignore[secrets-outside-env] as above
+          queries: ${{ env.FROM_FORK == 'true' && 'security-extended' || '' }}
 
       - name: Analyze
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5

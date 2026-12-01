@@ -1,10 +1,12 @@
-# Scans the Swift in Sources/ with CodeQL, with the security-extended queries, every night on main
-# (Yousef, 2026-11-29). CodeQL reads Swift only on macOS and a scan takes 15 to 25 minutes, so no
+# Scans the Swift in Sources/ with CodeQL every night on main (Yousef, 2026-11-29), with the
+# organization's shared CodeQL rules, read like codeql.yml reads them (its header says how, and how
+# to try a rules change with shared-rules-ref). Its runs always have the secret. CodeQL reads Swift only on macOS and a scan takes 15 to 25 minutes, so no
 # pull request or merge group waits for it: a Swift alert is found after the merge, within a day,
 # and the Security alerts workflow (security-alerts.yml) posts it to Slack #security within 2
 # hours of the scan. codeql.yml scans the Python scripts on every pull request.
 # - Every day at 3:00 AM Cairo time (cron reads UTC, so 01:00 UTC; 4:00 AM in Cairo during Egypt's
-#   summer time). A night when main didn't change since the last scan that passed is skipped.
+#   summer time). A night when main didn't change since the last scan that passed is skipped, so
+#   a change to the shared rules reaches this scan once main moves, or by a run by hand on main.
 # - By hand from the Actions tab on any branch, for a pull request that touches risky code: a run
 #   on another branch always scans, and its results go to that branch.
 # - Xcode 16.0, the first with Swift 6.0, the tools version in Package.swift, and inside the
@@ -19,6 +21,13 @@ on:
   schedule:
     - cron: "0 1 * * *"
   workflow_dispatch:
+    inputs:
+      shared-rules-ref:
+        description: >-
+          Branch or commit of the shared rules to scan with. Anything but main runs only on a
+          scratch branch, to try a rules change.
+        type: string
+        default: main
 
 permissions: {}
 
@@ -72,18 +81,26 @@ jobs:
       security-events: write # uploads the scan's results
     env:
       DEVELOPER_DIR: /Applications/Xcode_16.0.app/Contents/Developer
+      SHARED_RULES_REF: ${{ inputs.shared-rules-ref || 'main' }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # Before the scan, so a missing or revoked secret fails with its name.
+      - name: Check that the shared CodeQL rules can be read
+        env:
+          CONFIG_READ_TOKEN: ${{ secrets.ENGINEERING_STANDARDS_CODEQL_CONFIG_READ_TOKEN }} # zizmor: ignore[secrets-outside-env] read-only, one private repository; codeql.yml's Dependabot runs need the repository secret
+        run: scripts/check-shared-codeql-rules.sh
+
       - name: Set up CodeQL
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: swift
           build-mode: manual
-          queries: security-extended
+          config-file: joeoct-oss/engineering-standards/quality/codeql-config.yml@${{ env.SHARED_RULES_REF }}
+          external-repository-token: ${{ secrets.ENGINEERING_STANDARDS_CODEQL_CONFIG_READ_TOKEN }} # zizmor: ignore[secrets-outside-env] as above
 
       - name: Build the package for CodeQL
         run: |
