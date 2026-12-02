@@ -10,10 +10,10 @@
 #   would stay red beside the later runs once the bots approved.
 # - "Reviewer approvals so far" shows the same decision on the pull request, on each push and
 #   after each review, so the state is visible before the queue. It isn't required. Every run reads
-#   the reviews and the head commit from GitHub when it starts. A newer run for the same head
-#   commit cancels the one still going, and runs for different head commits never cancel each
-#   other, so a late run for an older head can't cancel the current head's. Each merge group has
-#   its own group, by commit.
+#   the reviews and the head commit from GitHub when it decides, after its wait for the bots. A
+#   newer run for the same head commit cancels the one still going, and runs for different head
+#   commits never cancel each other, so a late run for an older head can't cancel the current
+#   head's. Each merge group has its own group, by commit.
 # - "So far" stays pending until both bots have finished reviewing the head commit, and only then
 #   passes or fails (Yousef, 2026-12-01): its run waits, with --wait, until each bot's own check
 #   run on that commit has completed. Failing sooner said a bot hadn't approved while it was still
