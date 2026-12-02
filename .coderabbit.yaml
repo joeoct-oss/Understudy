@@ -60,8 +60,9 @@ reviews:
       risk; source and test changes inside those limits are minimal. The accepted risks in
       .coderabbit/instructions/workflows.md (a fine-grained token with no expiry, Actions read and
       write on one repository of this organization used only to start a workflow there, secrets in
-      an environment only main may use, or main and publish/** for github-text-publisher) are the
-      owner's choice and don't raise the rating (Yousef, 2026-12-01); a token wider than its comment
+      an environment only main may use, or main and publish/** for github-text-publisher, and
+      checks: read on the one Reviewer approvals job that waits for the review bots and on the
+      Fast checks job for scripts/ci-legs.py) are the owner's choice and don't raise the rating (Yousef, 2026-12-01); a token wider than its comment
       says, a secret moved out of such an environment, or an environment that admits more branches
       is still high risk.
     # The organization's shared rules live only in engineering-standards, read from its default
