@@ -26,7 +26,9 @@ these rules:
 - With --wait, as "Reviewer approvals so far" runs it, the check stays pending until both bots
   have finished reviewing the head commit, and only then passes or fails (Yousef, 2026-12-01). A
   bot has finished when its own check run on the head commit, the newest of that name from its
-  app, has completed. A failure before that would say a bot hadn't approved while it was still
+  app, has completed, or when it has no such check run there but has reviewed that commit, so a
+  check run that never appears can't hold back the run that a review starts, nor the requeue
+  that follows it. A failure before that would say a bot hadn't approved while it was still
   reviewing, and Gitar's CI analysis would post a "CI failed" comment that is wrong by the time
   it is read. It reads the head commit again each time it looks, and stops with nothing to
   decide once a push has replaced the commit it waited for, since that push's own run decides.
@@ -138,18 +140,23 @@ def head_commit(repository: str, number: str) -> str:
     return github_object(f"repos/{repository}/pulls/{number}")["head"]["sha"]
 
 
-def still_reviewing(latest_checks: dict[str, dict[str, Any] | None]) -> list[str]:
+def still_reviewing(latest_checks: dict[str, dict[str, Any] | None], reviewed: frozenset[str]) -> list[str]:
     """The names of the required reviewers that haven't finished reviewing the head commit.
 
     latest_checks holds, for each reviewer's login, the newest check run of its REVIEW_CHECKS name
-    on the head commit, or None when there is none yet. A run that another app posted under the
-    same name doesn't count. The names keep REQUIRED_REVIEWERS' order.
+    on the head commit, or None when there is none. A run that another app posted under the same
+    name doesn't count. reviewed holds the logins that posted a review of the head commit: a bot
+    with a review there and no check run of its own on it has finished, so a check run that never
+    appears can't hold the decision back. The names keep REQUIRED_REVIEWERS' order.
     """
     reviewing = []
     for login, name in REQUIRED_REVIEWERS.items():
         app, _ = REVIEW_CHECKS[login]
-        check = latest_checks.get(login) or {}
-        finished = (check.get("app") or {}).get("slug") == app and check.get("status") == "completed"
+        check = latest_checks.get(login)
+        if check is None or (check.get("app") or {}).get("slug") != app:
+            finished = login in reviewed
+        else:
+            finished = check.get("status") == "completed"
         if not finished:
             reviewing.append(name)
     return reviewing
@@ -179,7 +186,12 @@ def wait_for_reviews(repository: str, number: str) -> str | None:
         return waited_for
     deadline = time.monotonic() + WAIT_LIMIT_SECONDS
     while True:
-        reviewing = still_reviewing(latest_review_checks(repository, waited_for))
+        reviewed = frozenset(
+            (submitted.get("user") or {}).get("login", "")
+            for submitted in pull_request_reviews(repository, number)
+            if submitted.get("commit_id") == waited_for
+        )
+        reviewing = still_reviewing(latest_review_checks(repository, waited_for), reviewed)
         if not reviewing:
             return waited_for
         names = " and ".join(reviewing)
@@ -316,33 +328,57 @@ CASES = [
 ]
 
 
-# (each reviewer's newest check run on the head commit, the names still reviewing, promise)
+# (each reviewer's newest check run on the head commit, logins with a review of the head commit,
+#  the names still reviewing, promise)
 WAIT_CASES = [
     (
         {RABBIT: check_run("coderabbitai"), GITAR: check_run("gitar-bot")},
+        frozenset(),
         [],
         "both bots' check runs completed means both finished",
     ),
     (
         {RABBIT: check_run("coderabbitai", "waiting"), GITAR: check_run("gitar-bot")},
+        frozenset(),
         ["CodeRabbit"],
         "a check run whose status isn't completed is still reviewing",
     ),
     (
         {RABBIT: check_run("coderabbitai"), GITAR: check_run("gitar-bot", "in_progress")},
+        frozenset(),
         ["Gitar"],
         "Gitar's check run in progress means Gitar is still reviewing",
     ),
     (
         {RABBIT: check_run("coderabbitai", "queued"), GITAR: None},
+        frozenset(),
         ["CodeRabbit", "Gitar"],
         "a queued check run, or none yet, means still reviewing",
     ),
-    ({}, ["CodeRabbit", "Gitar"], "no check runs at all means both are still reviewing"),
+    ({}, frozenset(), ["CodeRabbit", "Gitar"], "no check runs at all means both are still reviewing"),
     (
         {RABBIT: check_run("coderabbitai"), GITAR: check_run("github-actions")},
+        frozenset(),
         ["Gitar"],
         "a check run of the same name from another app doesn't count",
+    ),
+    (
+        {RABBIT: check_run("coderabbitai"), GITAR: None},
+        frozenset({GITAR}),
+        [],
+        "a review of the head commit with no check run of the bot's own means it finished",
+    ),
+    (
+        {RABBIT: check_run("coderabbitai"), GITAR: check_run("gitar-bot", "in_progress")},
+        frozenset({GITAR}),
+        ["Gitar"],
+        "a check run still in progress keeps the bot reviewing, even after a review",
+    ),
+    (
+        {RABBIT: None, GITAR: check_run("gitar-bot")},
+        frozenset({GITAR}),
+        ["CodeRabbit"],
+        "another bot's review doesn't finish one with no check run",
     ),
 ]
 
@@ -350,8 +386,8 @@ WAIT_CASES = [
 def self_check() -> None:
     """Runs the script's own cases, and exits with a failure when one fails."""
     failures = 0
-    for latest_checks, expected_reviewing, promise in WAIT_CASES:
-        found_reviewing = still_reviewing(latest_checks)
+    for latest_checks, reviewed, expected_reviewing, promise in WAIT_CASES:
+        found_reviewing = still_reviewing(latest_checks, reviewed)
         if found_reviewing != expected_reviewing:
             failures += 1
             print(f"FAIL: {promise}: expected {expected_reviewing}, got {found_reviewing}", file=sys.stderr)

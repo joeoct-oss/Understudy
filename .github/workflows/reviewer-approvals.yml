@@ -16,7 +16,8 @@
 #   head's. Each merge group has its own group, by commit.
 # - "So far" stays pending until both bots have finished reviewing the head commit, and only then
 #   passes or fails (Yousef, 2026-12-01): its run waits, with --wait, until each bot's own check
-#   run on that commit has completed. Failing sooner said a bot hadn't approved while it was still
+#   run on that commit has completed, or, for a bot with no check run there, until it has
+#   reviewed that commit. Failing sooner said a bot hadn't approved while it was still
 #   reviewing, and Gitar's CI analysis posted a "CI failed" comment that was wrong by the time it
 #   was read. A push ends the wait for the commit it replaced, since its own run decides.
 # - The queue doesn't look at reviews again once it has tested an entry, so when a review leaves
