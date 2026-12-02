@@ -257,6 +257,10 @@ set_auto_merge() {
         fi
         if [[ "$AUTHOR" == "dependabot[bot]" && -z "${UPDATE_TYPE:-}" ]]; then
             UPDATE_TYPE=$(read_dependabot_update_type "$number")
+            # Read from the pull request as it is now, so it holds for the live head. A run that
+            # took the place of a newer head's waiting run in the shared group then still decides
+            # for that head, instead of leaving it with no run at all.
+            EVENT_HEAD_SHA="$head_sha"
         fi
         if wants_auto_merge; then
             if [[ "${BOTH_APPROVED:-false}" != "true" ]]; then
