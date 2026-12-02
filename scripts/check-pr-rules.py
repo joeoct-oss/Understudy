@@ -471,7 +471,7 @@ Closes <owner/repo>#<issue>
 
 ## Checklist
 
-- [ ] Code follows `CODE_STYLE.md`
+- [ ] Code follows the shared rules
 """
 
 FILLED = """Closes owner/repo#12
@@ -496,7 +496,7 @@ The new case pins that an empty body fails.
 
 ## Checklist
 
-- [x] Code follows `CODE_STYLE.md`
+- [x] Code follows the shared rules
 """
 
 # The private reference samples are built in pieces, so this file doesn't match them itself.

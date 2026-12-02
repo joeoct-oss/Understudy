@@ -17,4 +17,25 @@ every pull request that changes `Sources/`, so Swift 6.1+ API without `#if compi
 `@objc`, `#selector`, KVO and `URLSession` without `FoundationNetworking` fail there. Gitar's
 Swift 6 concurrency check covers Apple-only code. Don't repeat either.
 
+Understudy's own rules, each an inline should-fix finding (major severity):
+
+- Imports: the runtime imports Foundation and nothing else; `UnderstudyHTTP` adds only
+  FoundationNetworking on Linux and Swift Testing; the macro targets build on swift-syntax, the
+  package's one dependency. Flag any other import.
+- Where code goes: each file holds one job, named after it, in the folder for its part of the
+  package. Flag a new file in the wrong folder:
+  - `Sources/Understudy/`: `Macros.swift` (the macro declarations, the runtime's entry point);
+    `Spies/` (`Spy`, `ThrowingSpy`, `PropertySpy`, `@Recorded` and their ledger); `Waiting/`
+    (held calls and their delivery); `Checking/` (call order and verification); `Traits/`
+    (`.freshSpies` and `.verifiesMocks`); `Clock/` (`TestClock`).
+  - `Sources/UnderstudyMacros/`: `Macros/` (the macros and the compiler plugin); `Requirements/`
+    (reading a requirement and the types it records); `Protocols/` (the spy written next to a
+    protocol); `Writing/` (the code the macros write: storage, forwarding, generated names and
+    global actors); `Diagnostics/` (errors and fix-its).
+  - `Sources/UnderstudySamples/` and `Sources/UnderstudySamplesMacros/`: `@Sample` and its macro,
+    one file per type, with no folders while they stay this small.
+  - `Sources/UnderstudyHTTP/`: `Server/` (`StubServer`, its protocol class and its slots);
+    `Requests/` and `Responses/` (`RecordedRequest`, its methods, cookies and form fields, and
+    `StubResponse`); `Auth/` (`Authorization`, OAuth 2 token requests and answers, `TestJWT`).
+
 Not flagged: a plain `import Foundation`.

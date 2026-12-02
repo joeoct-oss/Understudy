@@ -62,7 +62,7 @@ fi
 version=$(scripts/release-notes.sh "$work_dir/release-notes.md")
 
 # - Sources and tests are kept apart, so the rules check the package's code, and the tests are
-#   judged by their own rules and by review (CODE_STYLE.md). Benchmarks/Tests is test code too;
+#   judged by their own rules and by review (the shared rules). Benchmarks/Tests is test code too;
 #   the server's exclusions take it out of the sources.
 # - .github stays out: zizmor, in CI's fast checks, alone owns the workflows' security, so a
 #   finding is raised and silenced in one place (Yousef, 2026-11-30); actionlint owns their syntax.

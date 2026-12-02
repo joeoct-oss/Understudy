@@ -39,5 +39,5 @@ needed. -->
 
 ## Checklist
 
-- [ ] Code follows `CODE_STYLE.md`, including a reason for every protocol conformance
+- [ ] Code follows the organization's shared rules and Understudy's own in `.coderabbit/instructions/`, including a reason for every protocol conformance
 - [ ] No tool or AI attribution in this body, the commits or the files

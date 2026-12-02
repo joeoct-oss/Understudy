@@ -71,7 +71,6 @@ reviews:
     code_guidelines:
       enabled: true
       filePatterns:
-        - CODE_STYLE.md
         - "engineering-standards:.claude/rules/*.md"
     # No repositories linked on their own: the private repos stay out of reviews here.
     multi_repo_analysis:
