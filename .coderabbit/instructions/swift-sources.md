@@ -19,9 +19,10 @@ Swift 6 concurrency check covers Apple-only code. Don't repeat either.
 
 Understudy's own rules, each an inline should-fix finding (major severity):
 
-- Imports: the runtime imports Foundation and nothing else; `UnderstudyHTTP` adds only
-  FoundationNetworking on Linux and Swift Testing; the macro targets build on swift-syntax, the
-  package's one dependency. Flag any other import.
+- Imports: `Understudy` imports Foundation and Swift Testing; `UnderstudyHTTP` adds
+  `Understudy` and, on Linux, FoundationNetworking; the macro targets import only swift-syntax's
+  modules, the package's one dependency. Flag any other import, except in the DocC catalogs'
+  example files.
 - Where code goes: each file holds one job, named after it, in the folder for its part of the
   package. Flag a new file in the wrong folder:
   - `Sources/Understudy/`: `Macros.swift` (the macro declarations, the runtime's entry point);
