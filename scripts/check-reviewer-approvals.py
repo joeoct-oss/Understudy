@@ -32,7 +32,9 @@ these rules:
   reviewing, and Gitar's CI analysis would post a "CI failed" comment that is wrong by the time
   it is read. It reads the head commit again each time it looks, and stops with nothing to
   decide once a push has replaced the commit it waited for, since that push's own run decides.
-  A draft decides at once, since neither bot reviews one. After WAIT_LIMIT_SECONDS it fails,
+  A head commit both bots already approved passes at once, without waiting, so the Auto-merge
+  after approvals run that a passing run starts is never held back. A draft decides at once,
+  since neither bot reviews one. After WAIT_LIMIT_SECONDS it fails,
   naming the bot still reviewing.
 - Main's check runs the copy of this script on the pull request's base branch, so a pull
   request can't change the rule that holds it.
@@ -222,20 +224,26 @@ def write_summary(text: str) -> None:
 def run(*, wait: bool) -> None:
     """Checks the reviews of the pull request the environment names, and exits with the verdict.
 
-    With wait, it first waits until both bots have finished reviewing the head commit.
+    With wait, a head commit both bots already approved passes at once, so the requeue that
+    follows a passing run is never held back; otherwise it first waits until both bots have
+    finished reviewing the head commit, then decides.
     """
     number = os.environ["PULL_REQUEST_NUMBER"]
     if not number.isdigit():
         sys.exit(f"PULL_REQUEST_NUMBER isn't a number: {number!r}")
     repository = os.environ["GITHUB_REPOSITORY"]
-    waited_for = wait_for_reviews(repository, number) if wait else None
     # The reviews are read before the head, so they are never older than the head they meet.
     reviews = pull_request_reviews(repository, number)
     current_head = head_commit(repository, number)
-    if wait and waited_for != current_head:
-        print(f"A push replaced the head commit of #{number}; the run for the new head decides.")
-        return
     passed, lines = verdict(reviews, current_head)
+    if wait and not passed:
+        waited_for = wait_for_reviews(repository, number)
+        reviews = pull_request_reviews(repository, number)
+        current_head = head_commit(repository, number)
+        if waited_for != current_head:
+            print(f"A push replaced the head commit of #{number}; the run for the new head decides.")
+            return
+        passed, lines = verdict(reviews, current_head)
     heading = (
         "Both review bots approved the head commit."
         if passed

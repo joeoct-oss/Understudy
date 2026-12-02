@@ -19,7 +19,9 @@
 #   run on that commit has completed, or, for a bot with no check run there, until it has
 #   reviewed that commit. Failing sooner said a bot hadn't approved while it was still
 #   reviewing, and Gitar's CI analysis posted a "CI failed" comment that was wrong by the time it
-#   was read. A push ends the wait for the commit it replaced, since its own run decides.
+#   was read. A push ends the wait for the commit it replaced, since its own run decides. A head
+#   commit both bots already approved passes at once, so the Auto-merge after approvals run that
+#   a passing run starts is never held back by the wait.
 # - The queue doesn't look at reviews again once it has tested an entry, so when a review leaves
 #   the pull request without both approvals while it waits in the queue, the "Leave the merge
 #   queue" job takes it out. A push takes it out by itself. It acts on "Reviewer approvals at this
