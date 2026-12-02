@@ -7,10 +7,11 @@
 #   review started has finished, and its job runs only when that run passed. "Reviewer approvals
 #   so far" passes when both bots approved the head commit, or with no verdict when a push
 #   replaced the commit it was for. A first job reads the pull request's head now, and the job
-#   that sets auto-merge runs only when that head is still the commit the run was for, so a
-#   passing run for a replaced commit never joins the concurrency group below and never takes
-#   the place of the Auto-merge run for the push that replaced it. Any other review, a comment or
-#   a run that failed skips both jobs, which takes no runner.
+#   that sets auto-merge runs only when that head is still the commit the run was for and both
+#   bots have approved it. So a passing run with no verdict never joins the concurrency group
+#   below, even when a push brought the same commit back, and never takes the place of an
+#   Auto-merge run that a push, a label or a draft started. Any other review, a comment or a run
+#   that failed skips both jobs, which takes no runner.
 # - scripts/auto-merge.sh, run with AFTER_APPROVALS=true, still decides: it reads the pull request
 #   as it is now and decides as Auto-merge does: on for the pull requests Auto-merge covers, off
 #   for the rest, such as one with a "hold" label. scripts/check-reviewer-approvals.py checks both
@@ -42,9 +43,10 @@ on:
 permissions: {}
 
 jobs:
-  # Whether the commit the passing run was for is still the pull request's head.
+  # Whether the commit the passing run was for is still the pull request's head, and both bots
+  # approved it.
   live-head:
-    name: Check the run was for the live head
+    name: Check both bots approved the live head
     if: >-
       github.event.workflow_run.event == 'pull_request_review'
       && github.event.workflow_run.conclusion == 'success'
@@ -59,11 +61,22 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      pull-requests: read # reads the pull request's head commit
+      contents: read # checks out main's approvals script
+      pull-requests: read # reads the pull request's head commit and its reviews
     outputs:
       current: ${{ steps.head.outputs.current }}
     steps:
-      - name: Compare the run's commit with the live head
+      - name: Check out main's approvals script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/check-reviewer-approvals.py
+          sparse-checkout-cone-mode: false
+
+      # Without both approvals, or when the read fails, the job that sets auto-merge doesn't run.
+      - name: Compare the run's commit with the live head and check its approvals
         id: head
         env:
           GH_TOKEN: ${{ github.token }}
@@ -71,10 +84,13 @@ jobs:
           RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           live_head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PULL_REQUEST_NUMBER" --jq .head.sha)
-          if [[ "$live_head" == "$RUN_HEAD_SHA" ]]; then
+          if [[ "$live_head" != "$RUN_HEAD_SHA" ]]; then
+            echo "A push replaced ${RUN_HEAD_SHA:0:7}, the commit this run was for; the Auto-merge run for that push decides."
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          elif python3 -I scripts/check-reviewer-approvals.py; then
             echo "current=true" >> "$GITHUB_OUTPUT"
           else
-            echo "A push replaced ${RUN_HEAD_SHA:0:7}, the commit this run was for; the Auto-merge run for that push decides."
+            echo "The run passed with no verdict; that head's own Reviewer approvals run decides."
             echo "current=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -114,10 +130,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PULL_REQUEST_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
         run: |
-          approved_head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PULL_REQUEST_NUMBER" \
-            --jq .head.sha)
+          # A failed read is a "false" too: no head, so the next step turns nothing on.
+          if ! approved_head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PULL_REQUEST_NUMBER" \
+            --jq .head.sha); then
+            approved_head=""
+          fi
           echo "head=$approved_head" >> "$GITHUB_OUTPUT"
-          if python3 -I scripts/check-reviewer-approvals.py; then
+          if [[ -n "$approved_head" ]] && python3 -I scripts/check-reviewer-approvals.py; then
             echo "both=true" >> "$GITHUB_OUTPUT"
           else
             echo "both=false" >> "$GITHUB_OUTPUT"

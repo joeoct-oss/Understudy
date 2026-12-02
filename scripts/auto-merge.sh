@@ -264,9 +264,8 @@ set_auto_merge() {
             EVENT_HEAD_SHA="$head_sha"
         fi
         if wants_auto_merge; then
-            # Without both approvals on this head the run turns nothing on, even when it took the
-            # place of a waiting run that would have: that head's own Reviewer approvals so far run
-            # passes once both bots approve it, and the run after it turns auto-merge on.
+            # The workflow runs this only once both bots approved the head, so a "false" here means
+            # an approval was withdrawn since; the review that withdrew it starts the next run.
             if [[ "${BOTH_APPROVED:-false}" != "true" ]]; then
                 note "#$number: auto-merge left as it is, both approvals aren't on the head now."
                 return 0
