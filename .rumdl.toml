@@ -21,3 +21,6 @@ allowed-elements = ["p", "img"]
 ".github/pull_request_template.md" = ["MD041"]
 # The banner comes before the title.
 "README.md" = ["MD041"]
+# Released entries keep their text, as scripts/check-pr-rules.py requires, so a link there to a
+# file removed since, such as CODE_STYLE.md, stays as it was written.
+"CHANGELOG.md" = ["MD057"]

@@ -76,9 +76,9 @@ line_length:
   ignores_comments: true
 
 # The shared rules, Files and names: "A file, type body or function body past the size limits in
-# `.swiftlint.yml` is split by job". This file is the package's size limits' one home;
-# CODE_STYLE.md, "Where code goes", links here. Counted in lines of code: blank lines and
-# comment-only lines count toward neither a file nor a body.
+# `.swiftlint.yml` is split by job". This file is the package's size limits' one home.
+# Counted in lines of code: blank lines and comment-only lines count toward neither a file nor a
+# body.
 # Tests/.swiftlint.yml and Benchmarks/.swiftlint.yml raise them for their folders, so SwiftLint
 # runs with no `--config`, which would make it skip those nested files.
 file_length:
