@@ -6,17 +6,18 @@
 # - It waits for all the reviews, not each one: it starts when a Reviewer approvals run that a
 #   review started has finished, and its job runs only when that run passed. "Reviewer approvals
 #   so far" passes when both bots approved the head commit, or with no verdict when a push
-#   replaced the commit it was for. A first job reads the pull request's head now, and the job
-#   that sets auto-merge runs only when that head is still the commit the run was for and both
-#   bots have approved it. So a passing run with no verdict never joins the concurrency group
-#   below, even when a push brought the same commit back, and never takes the place of an
-#   Auto-merge run that a push, a label or a draft started. Any other review, a comment or a run
-#   that failed skips both jobs, which takes no runner.
-# - scripts/auto-merge.sh, run with AFTER_APPROVALS=true, still decides: it reads the pull request
-#   as it is now and decides as Auto-merge does: on for the pull requests Auto-merge covers, off
-#   for the rest, such as one with a "hold" label. scripts/check-reviewer-approvals.py checks both
-#   approvals once more first, in case a push or a review came in since; without both, the script
-#   still turns auto-merge off for a pull request that doesn't qualify, but turns nothing on.
+#   replaced the commit it was for. A first job runs scripts/check-reviewer-approvals.py, which
+#   reads the head and the reviews once, and the job that sets auto-merge runs only when that
+#   head is still the commit the run was for and both bots approved it. So a passing run with no
+#   verdict never joins the concurrency group below, even when a push brought the same commit
+#   back, and never takes the place of an Auto-merge run that a push, a label or a draft started.
+#   Any other review, a comment or a run that failed skips both jobs, which takes no runner.
+# - scripts/auto-merge.sh, run with AFTER_APPROVALS=true, then decides exactly as an Auto-merge
+#   run would for the pull request as it is now: on for the pull requests Auto-merge covers, off
+#   for the rest, such as one with a "hold" label. It doesn't check the approvals again, so a
+#   push or a draft that came in meanwhile gets the decision its own Auto-merge run would have
+#   made, even when this run took that run's place; the merge queue's required Reviewer
+#   approvals check still holds any head without both approvals.
 # - It runs on workflow_run, so the file and scripts come from main, never from the pull request,
 #   and nothing from the pull request is checked out or run. That is also why its run is on main
 #   and may use the "github-text-publisher" environment, whose secret
@@ -30,8 +31,8 @@
 # - Only pull requests from a branch of this repo: the run that a fork's review started names no
 #   pull request, and the job checks the head repository too.
 # Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkout
-# keeps no token and holds only the two scripts, and each job's own token can only read; the
-# secret does the writing.
+# keeps no token and holds only the one script each job runs, and each job's own token can only
+# read; the secret does the writing.
 name: Auto-merge after approvals
 
 on:
@@ -75,22 +76,19 @@ jobs:
             scripts/check-reviewer-approvals.py
           sparse-checkout-cone-mode: false
 
-      # Without both approvals, or when the read fails, the job that sets auto-merge doesn't run.
-      - name: Compare the run's commit with the live head and check its approvals
+      # The script reads the head and the reviews once and passes only when that head is the
+      # commit the passing run was for and both bots approved it. Otherwise, or when a read
+      # fails, the job that sets auto-merge doesn't run, and the head's own runs decide.
+      - name: Check both bots approved the commit the run was for, still the head
         id: head
         env:
           GH_TOKEN: ${{ github.token }}
           PULL_REQUEST_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
-          RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          REQUIRED_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          live_head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PULL_REQUEST_NUMBER" --jq .head.sha)
-          if [[ "$live_head" != "$RUN_HEAD_SHA" ]]; then
-            echo "A push replaced ${RUN_HEAD_SHA:0:7}, the commit this run was for; the Auto-merge run for that push decides."
-            echo "current=false" >> "$GITHUB_OUTPUT"
-          elif python3 -I scripts/check-reviewer-approvals.py; then
+          if python3 -I scripts/check-reviewer-approvals.py; then
             echo "current=true" >> "$GITHUB_OUTPUT"
           else
-            echo "The run passed with no verdict; that head's own Reviewer approvals run decides."
             echo "current=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -108,39 +106,16 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      pull-requests: read # reads the pull request and its reviews; the secret does the writing
+      pull-requests: read # reads the pull request; the secret does the writing
     steps:
-      - name: Check out main's scripts
+      - name: Check out main's script
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
           sparse-checkout: |
             scripts/auto-merge.sh
-            scripts/check-reviewer-approvals.py
           sparse-checkout-cone-mode: false
-
-      # Without both approvals the next step still runs, to turn off a pull request that no
-      # longer qualifies, so a failed check here is a "false", not a failed step. The head is
-      # read before the check, so a push during the check leaves the result tied to the older
-      # head, and the next step then turns nothing on.
-      - name: Check both approvals again
-        id: approvals
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PULL_REQUEST_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
-        run: |
-          # A failed read is a "false" too: no head, so the next step turns nothing on.
-          if ! approved_head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PULL_REQUEST_NUMBER" \
-            --jq .head.sha); then
-            approved_head=""
-          fi
-          echo "head=$approved_head" >> "$GITHUB_OUTPUT"
-          if [[ -n "$approved_head" ]] && python3 -I scripts/check-reviewer-approvals.py; then
-            echo "both=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "both=false" >> "$GITHUB_OUTPUT"
-          fi
 
       - name: Set auto-merge
         env:
@@ -148,6 +123,4 @@ jobs:
           PULL_REQUEST_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
           EVENT_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           AFTER_APPROVALS: "true"
-          BOTH_APPROVED: ${{ steps.approvals.outputs.both }}
-          APPROVED_HEAD_SHA: ${{ steps.approvals.outputs.head }}
         run: scripts/auto-merge.sh

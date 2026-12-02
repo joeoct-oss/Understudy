@@ -25,18 +25,15 @@
 # - Off when none of that holds and it was on, so a draft, a "hold" label or a new major update
 #   stops a merge that was set up earlier.
 # - After a "Reviewer approvals so far" run passes, the Auto-merge after approvals workflow runs
-#   this again with AFTER_APPROVALS=true. That pass means both review bots approved the head
-#   commit, or that a push replaced the commit the run was for; the workflow runs this only
-#   when that commit is still the head, checks both approvals on it again, and this turns
-#   auto-merge on only when they are there.
-#   The merge queue drops a pull request that joined it before both approvals, which turns
-#   auto-merge off, so this turns it back on. That run
-#   leaves alone a closed pull request, one into a branch other than the default, and one that
-#   qualifies with auto-merge already on. Any other it decides as above, turning auto-merge off
-#   for one that doesn't qualify: the two workflows share a concurrency group, which keeps only
-#   the newest waiting run, so this run may take the place of an Auto-merge run that a "hold"
-#   label or a draft started. When the workflow's own check found the approvals no longer both
-#   there (BOTH_APPROVED isn't true), it still turns auto-merge off that way, but turns nothing on.
+#   this again with AFTER_APPROVALS=true, only when both review bots approved the commit that
+#   run was for and it is still the head. The merge queue drops a pull request that joined it
+#   before both approvals, which turns auto-merge off, so this turns it back on. That run leaves
+#   alone a closed pull request, one into a branch other than the default, and one that qualifies
+#   with auto-merge already on. Any other it decides as above for the pull request as it is now,
+#   turning auto-merge off for one that doesn't qualify: the two workflows share a concurrency
+#   group, which keeps only the newest waiting run, so this run may take the place of an
+#   Auto-merge run that a push, a "hold" label or a draft started, and makes the decision that
+#   run would have made.
 #   With no fetch-metadata there, a Dependabot update's kind is read from its first commit, which
 #   must be Dependabot's and verified, the way fetch-metadata reads it.
 #
@@ -47,9 +44,7 @@
 #                                (empty when it couldn't be read) and EVENT_HEAD_SHA (the head it
 #                                was read for); the rest it reads from the pull request as it is
 #                                now. AFTER_APPROVALS=true makes it the run after a Reviewer
-#                                approvals run passed, with BOTH_APPROVED=true when both
-#                                approvals were on the head, and APPROVED_HEAD_SHA (the head
-#                                read before that check); it turns nothing on for another head.
+#                                approvals run passed for the head.
 # Environment: GITHUB_REPOSITORY (owner/name), GH_TOKEN, GITHUB_STEP_SUMMARY (optional)
 
 set -euo pipefail
@@ -263,22 +258,9 @@ set_auto_merge() {
             # for that head, instead of leaving it with no run at all.
             EVENT_HEAD_SHA="$head_sha"
         fi
-        if wants_auto_merge; then
-            # The workflow runs this only once both bots approved the head, so a "false" here means
-            # an approval was withdrawn since; the review that withdrew it starts the next run.
-            if [[ "${BOTH_APPROVED:-false}" != "true" ]]; then
-                note "#$number: auto-merge left as it is, both approvals aren't on the head now."
-                return 0
-            fi
-            if [[ "$head_sha" != "${APPROVED_HEAD_SHA:-}" ]]; then
-                # The approvals were checked on an older head; this head's own runs decide.
-                note "#$number: auto-merge left as it is, its head moved after the approvals check."
-                return 0
-            fi
-            if [[ "$auto_merge_on" == "true" ]]; then
-                note "#$number: auto-merge was already on when both bots approved."
-                return 0
-            fi
+        if wants_auto_merge && [[ "$auto_merge_on" == "true" ]]; then
+            note "#$number: auto-merge was already on when both bots approved."
+            return 0
         fi
     fi
     if wants_auto_merge; then

@@ -45,15 +45,17 @@ these rules:
 - Main's check runs the copy of this script on the pull request's base branch, so a pull
   request can't change the rule that holds it.
 - The Auto-merge after approvals workflow runs main's copy too, without --wait, after a "so far"
-  run passed, and puts a pull request back on auto-merge only once both bots approved its live
-  head.
+  run passed, with REQUIRED_HEAD_SHA set to the commit that run was for. It passes only when that
+  commit is the head this run reads and both bots approved it, so its verdict and that commit are
+  the same read.
 
 It only reads the pull request, its reviews and the check runs on its head commit through the API,
 and runs no code from them.
 Python 3.12 and the GitHub CLI, both on the runner.
 
 Usage: check-reviewer-approvals.py               reads GH_TOKEN, GITHUB_REPOSITORY and
-                                                 PULL_REQUEST_NUMBER
+                                                 PULL_REQUEST_NUMBER, and REQUIRED_HEAD_SHA
+                                                 when set
        check-reviewer-approvals.py --wait        the same, after both bots finished reviewing;
                                                  also reads EVENT_HEAD_SHA when set
        check-reviewer-approvals.py --self-check  runs its own cases and exits
@@ -289,6 +291,9 @@ def run(*, wait: bool) -> None:
     # The reviews are read before the head, so they are never older than the head they meet.
     reviews = pull_request_reviews(repository, number)
     current_head = head_commit(repository, number)
+    required_head = os.environ.get("REQUIRED_HEAD_SHA", "")
+    if not wait and required_head and required_head != current_head:
+        sys.exit(f"The head of #{number} is {current_head[:7]}, not {required_head[:7]}, the commit this run checks.")
     event_head = os.environ.get("EVENT_HEAD_SHA", "")
     if wait and event_head and event_head != current_head:
         print(f"A push replaced {event_head[:7]}, the head commit this run was for; the run for the new head decides.")
