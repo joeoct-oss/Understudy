@@ -24,26 +24,30 @@
 #   Yousef too: the queue only squashes.
 # - Off when none of that holds and it was on, so a draft, a "hold" label or a new major update
 #   stops a merge that was set up earlier.
-# - Once both review bots have approved the head commit, the Auto-merge after approvals workflow
-#   runs this again with AFTER_APPROVALS=true. The merge queue drops a pull request that joined
-#   it before both approvals, which turns auto-merge off, so this turns it back on. That run
-#   leaves alone a closed pull request, one into a branch other than the default, and one that
-#   qualifies with auto-merge already on. Any other it decides as above, turning auto-merge off
-#   for one that doesn't qualify: the two workflows share a concurrency group, which keeps only
-#   the newest waiting run, so this run may take the place of an Auto-merge run that a "hold"
-#   label or a draft started. When the workflow's own check found the approvals no longer both
-#   there (BOTH_APPROVED isn't true), it still turns auto-merge off that way, but turns nothing on.
+# - After a "Reviewer approvals so far" run passes, the Auto-merge after approvals workflow runs
+#   this again with AFTER_APPROVALS=true, only when both review bots approved the commit that
+#   run was for and it is still the head. The merge queue drops a pull request that joined it
+#   before both approvals, which turns auto-merge off, so this turns it back on. That run leaves
+#   alone a closed pull request, one into a branch other than the default, and one that qualifies
+#   with auto-merge already on. Any other it decides as above for the pull request as it is now,
+#   turning auto-merge off for one that doesn't qualify: the two workflows share a concurrency
+#   group, which keeps only the newest waiting run, so this run may take the place of an
+#   Auto-merge run that a push, a "hold" label or a draft started. It turns auto-merge on only
+#   at the commit both bots approved (EVENT_HEAD_SHA): a newer head waits for its own approvals
+#   run, which turns it on then.
 #   With no fetch-metadata there, a Dependabot update's kind is read from its first commit, which
 #   must be Dependabot's and verified, the way fetch-metadata reads it.
 #
 # Every write uses GH_TOKEN, Yousef's own token: a merge made with the workflow's own token
 # would start no workflows, so main's push checks would never run.
 #
-# Usage: scripts/auto-merge.sh   reads PULL_REQUEST_NUMBER and, for Dependabot, UPDATE_TYPE
-#                                (empty when it couldn't be read) and EVENT_HEAD_SHA (the head it
-#                                was read for); the rest it reads from the pull request as it is
-#                                now. AFTER_APPROVALS=true makes it the run after both approvals,
-#                                with BOTH_APPROVED=true when they were both still there.
+# Usage: scripts/auto-merge.sh   reads PULL_REQUEST_NUMBER, for Dependabot UPDATE_TYPE (empty
+#                                when it couldn't be read), and EVENT_HEAD_SHA (the head the
+#                                event was for) for Dependabot and for AFTER_APPROVALS=true; the
+#                                rest it reads from the pull request as it is now.
+#                                AFTER_APPROVALS=true makes it the run after a Reviewer approvals
+#                                run passed for the head, and then EVENT_HEAD_SHA is the commit
+#                                both bots approved.
 # Environment: GITHUB_REPOSITORY (owner/name), GH_TOKEN, GITHUB_STEP_SUMMARY (optional)
 
 set -euo pipefail
@@ -253,21 +257,17 @@ set_auto_merge() {
         if [[ "$AUTHOR" == "dependabot[bot]" && -z "${UPDATE_TYPE:-}" ]]; then
             UPDATE_TYPE=$(read_dependabot_update_type "$number")
         fi
-        if wants_auto_merge; then
-            if [[ "${BOTH_APPROVED:-false}" != "true" ]]; then
-                note "#$number: auto-merge left as it is, both approvals aren't on the head now."
-                return 0
-            fi
-            if [[ "$auto_merge_on" == "true" ]]; then
-                note "#$number: auto-merge was already on when both bots approved."
-                return 0
-            fi
+        if wants_auto_merge && [[ "$auto_merge_on" == "true" ]]; then
+            note "#$number: auto-merge was already on when both bots approved."
+            return 0
         fi
     fi
     if wants_auto_merge; then
-        if [[ "$AUTHOR" == "dependabot[bot]" && "$head_sha" != "${EVENT_HEAD_SHA:-}" ]]; then
-            # UPDATE_TYPE was read for the event's head. A newer head has its own run queued
-            # behind this one, which reads the update again, so this run turns nothing on.
+        if [[ "$head_sha" != "${EVENT_HEAD_SHA:-}" &&
+            ("$AUTHOR" == "dependabot[bot]" || "$after_approvals" == "true") ]]; then
+            # A Dependabot UPDATE_TYPE was read for the event's head, and after the approvals
+            # EVENT_HEAD_SHA is the commit both bots approved. A newer head gets its own runs,
+            # and its own approvals run turns auto-merge on, so this run turns nothing on.
             note "#$number: left as it is, its head moved since this run started."
             return 0
         fi
