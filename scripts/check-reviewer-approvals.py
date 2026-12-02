@@ -193,35 +193,42 @@ def wait_for_reviews(repository: str, number: str, checked_head: str) -> str | N
     fails while it waits counts as one more minute of waiting; the first read and the last one,
     at the deadline, still fail the run.
     """
-    pull_request = github_object(f"repos/{repository}/pulls/{number}")
-    waited_for = checked_head
-    if pull_request["head"]["sha"] != waited_for:
-        return None
-    if pull_request.get("draft"):
-        return waited_for
+    state = head_state(github_object(f"repos/{repository}/pulls/{number}"), checked_head)
     deadline = time.monotonic() + WAIT_LIMIT_SECONDS
-    while True:
+    while state == "reviewable":
         last_look = time.monotonic() >= deadline
-        reviewing = look_at_reviews(repository, number, waited_for, last_look=last_look)
+        reviewing = look_at_reviews(repository, number, checked_head, last_look=last_look)
         if not reviewing:
-            return waited_for
+            return checked_head
         names = " and ".join(reviewing)
         if last_look:
-            if head_commit(repository, number) != waited_for:
+            if head_commit(repository, number) != checked_head:
                 return None
             minutes = WAIT_LIMIT_SECONDS // 60
-            sys.exit(f"{names} hadn't finished reviewing {waited_for[:7]} after {minutes} minutes.")
-        print(f"Waiting for {names} to finish reviewing {waited_for[:7]}.", flush=True)
+            sys.exit(f"{names} hadn't finished reviewing {checked_head[:7]} after {minutes} minutes.")
+        print(f"Waiting for {names} to finish reviewing {checked_head[:7]}.", flush=True)
         time.sleep(POLL_SECONDS)
-        try:
-            pull_request = github_object(f"repos/{repository}/pulls/{number}")
-        except subprocess.CalledProcessError as error:
-            report_failed_read(error)
-            continue
-        if pull_request["head"]["sha"] != waited_for:
-            return None
-        if pull_request.get("draft"):
-            return waited_for
+        state = read_head_state(repository, number, checked_head)
+    return None if state == "replaced" else checked_head
+
+
+def head_state(pull_request: dict[str, Any], checked_head: str) -> str:
+    """Says "replaced" when a push replaced checked_head, "draft" for a draft, else "reviewable"."""
+    if pull_request["head"]["sha"] != checked_head:
+        return "replaced"
+    if pull_request.get("draft"):
+        return "draft"
+    return "reviewable"
+
+
+def read_head_state(repository: str, number: str, checked_head: str) -> str:
+    """head_state of the pull request as it is now. A failed read keeps the wait going."""
+    try:
+        pull_request = github_object(f"repos/{repository}/pulls/{number}")
+    except subprocess.CalledProcessError as error:
+        report_failed_read(error)
+        return "reviewable"
+    return head_state(pull_request, checked_head)
 
 
 def look_at_reviews(repository: str, number: str, commit: str, *, last_look: bool) -> list[str]:

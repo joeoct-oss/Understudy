@@ -48,7 +48,8 @@
 #                                was read for); the rest it reads from the pull request as it is
 #                                now. AFTER_APPROVALS=true makes it the run after a Reviewer
 #                                approvals run passed, with BOTH_APPROVED=true when both
-#                                approvals were on the live head.
+#                                approvals were on the head, and APPROVED_HEAD_SHA (the head
+#                                read before that check); it turns nothing on for another head.
 # Environment: GITHUB_REPOSITORY (owner/name), GH_TOKEN, GITHUB_STEP_SUMMARY (optional)
 
 set -euo pipefail
@@ -263,8 +264,16 @@ set_auto_merge() {
             EVENT_HEAD_SHA="$head_sha"
         fi
         if wants_auto_merge; then
+            # Without both approvals on this head the run turns nothing on, even when it took the
+            # place of a waiting run that would have: that head's own Reviewer approvals so far run
+            # passes once both bots approve it, and the run after it turns auto-merge on.
             if [[ "${BOTH_APPROVED:-false}" != "true" ]]; then
                 note "#$number: auto-merge left as it is, both approvals aren't on the head now."
+                return 0
+            fi
+            if [[ "$head_sha" != "${APPROVED_HEAD_SHA:-}" ]]; then
+                # The approvals were checked on an older head; this head's own runs decide.
+                note "#$number: auto-merge left as it is, its head moved after the approvals check."
                 return 0
             fi
             if [[ "$auto_merge_on" == "true" ]]; then

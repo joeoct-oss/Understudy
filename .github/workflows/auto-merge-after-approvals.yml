@@ -105,13 +105,18 @@ jobs:
           sparse-checkout-cone-mode: false
 
       # Without both approvals the next step still runs, to turn off a pull request that no
-      # longer qualifies, so a failed check here is a "false", not a failed step.
+      # longer qualifies, so a failed check here is a "false", not a failed step. The head is
+      # read before the check, so a push during the check leaves the result tied to the older
+      # head, and the next step then turns nothing on.
       - name: Check both approvals again
         id: approvals
         env:
           GH_TOKEN: ${{ github.token }}
           PULL_REQUEST_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
         run: |
+          approved_head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PULL_REQUEST_NUMBER" \
+            --jq .head.sha)
+          echo "head=$approved_head" >> "$GITHUB_OUTPUT"
           if python3 -I scripts/check-reviewer-approvals.py; then
             echo "both=true" >> "$GITHUB_OUTPUT"
           else
@@ -125,4 +130,5 @@ jobs:
           EVENT_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           AFTER_APPROVALS: "true"
           BOTH_APPROVED: ${{ steps.approvals.outputs.both }}
+          APPROVED_HEAD_SHA: ${{ steps.approvals.outputs.head }}
         run: scripts/auto-merge.sh
