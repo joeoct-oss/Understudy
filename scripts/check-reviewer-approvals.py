@@ -31,11 +31,14 @@ these rules:
   that follows it. A failure before that would say a bot hadn't approved while it was still
   reviewing, and Gitar's CI analysis would post a "CI failed" comment that is wrong by the time
   it is read. It reads the head commit again each time it looks, and stops with nothing to
-  decide once a push has replaced the commit it waited for, since that push's own run decides.
+  decide, passing, once a push has replaced the commit it waited for, since that push's own run
+  decides. A run started for a commit that a push had already replaced (EVENT_HEAD_SHA, the
+  commit of the event that started it) stops the same way before it waits, so it never polls
+  the new head beside that head's own run.
   A head commit both bots already approved passes at once, without waiting, so the Auto-merge
   after approvals run that a passing run starts is never held back. A draft decides at once,
-  since neither bot reviews one. After WAIT_LIMIT_SECONDS it fails,
-  naming the bot still reviewing.
+  since neither bot reviews one, and so does a pull request turned into a draft while it waits.
+  After WAIT_LIMIT_SECONDS it fails, naming the bot still reviewing.
 - Main's check runs the copy of this script on the pull request's base branch, so a pull
   request can't change the rule that holds it.
 - The Auto-merge after approvals workflow runs main's copy too, before it puts a pull request
@@ -47,7 +50,8 @@ Python 3.12 and the GitHub CLI, both on the runner.
 
 Usage: check-reviewer-approvals.py               reads GH_TOKEN, GITHUB_REPOSITORY and
                                                  PULL_REQUEST_NUMBER
-       check-reviewer-approvals.py --wait        the same, after both bots finished reviewing
+       check-reviewer-approvals.py --wait        the same, after both bots finished reviewing;
+                                                 also reads EVENT_HEAD_SHA when set
        check-reviewer-approvals.py --self-check  runs its own cases and exits
 """
 
@@ -180,7 +184,8 @@ def wait_for_reviews(repository: str, number: str) -> str | None:
     """Waits until both bots have finished reviewing the head commit, and returns that commit.
 
     Returns None when a push replaced the head commit while it waited, and exits with a failure
-    when WAIT_LIMIT_SECONDS pass first. A draft returns at once, since neither bot reviews one.
+    when WAIT_LIMIT_SECONDS pass first. A draft returns at once, since neither bot reviews one,
+    and so does a pull request turned into a draft while it waits.
     """
     pull_request = github_object(f"repos/{repository}/pulls/{number}")
     waited_for = pull_request["head"]["sha"]
@@ -204,8 +209,11 @@ def wait_for_reviews(repository: str, number: str) -> str | None:
             sys.exit(f"{names} hadn't finished reviewing {waited_for[:7]} after {minutes} minutes.")
         print(f"Waiting for {names} to finish reviewing {waited_for[:7]}.", flush=True)
         time.sleep(POLL_SECONDS)
-        if head_commit(repository, number) != waited_for:
+        pull_request = github_object(f"repos/{repository}/pulls/{number}")
+        if pull_request["head"]["sha"] != waited_for:
             return None
+        if pull_request.get("draft"):
+            return waited_for
 
 
 def pull_request_reviews(repository: str, number: str) -> list[dict[str, Any]]:
@@ -235,6 +243,10 @@ def run(*, wait: bool) -> None:
     # The reviews are read before the head, so they are never older than the head they meet.
     reviews = pull_request_reviews(repository, number)
     current_head = head_commit(repository, number)
+    event_head = os.environ.get("EVENT_HEAD_SHA", "")
+    if wait and event_head and event_head != current_head:
+        print(f"A push replaced {event_head[:7]}, the head commit this run was for; the run for the new head decides.")
+        return
     passed, lines = verdict(reviews, current_head)
     if wait and not passed:
         waited_for = wait_for_reviews(repository, number)

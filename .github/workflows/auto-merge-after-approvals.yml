@@ -4,8 +4,9 @@
 # the queue drops it, and that turns auto-merge off. A later approval started nothing, so the
 # pull request waited for someone to queue it by hand.
 # - It waits for all the reviews, not each one: it starts when a Reviewer approvals run that a
-#   review started has finished, and its job runs only when that run passed, which "Reviewer
-#   approvals so far" does only once both bots approved the head commit. Any other review, a
+#   review started has finished, and its job runs only when that run passed. "Reviewer approvals
+#   so far" passes when both bots approved the head commit, or with no verdict when a push
+#   replaced the commit it was for, which the next point's check catches. Any other review, a
 #   comment or a run that failed is a skipped job, which takes no runner.
 # - scripts/auto-merge.sh, run with AFTER_APPROVALS=true, still decides: it reads the pull request
 #   as it is now and decides as Auto-merge does: on for the pull requests Auto-merge covers, off
