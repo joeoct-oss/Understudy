@@ -180,15 +180,17 @@ def latest_review_checks(repository: str, commit: str) -> dict[str, dict[str, An
     return latest
 
 
-def wait_for_reviews(repository: str, number: str) -> str | None:
-    """Waits until both bots have finished reviewing the head commit, and returns that commit.
+def wait_for_reviews(repository: str, number: str, checked_head: str) -> str | None:
+    """Waits until both bots have finished reviewing checked_head, the head commit, and returns it.
 
-    Returns None when a push replaced the head commit while it waited, and exits with a failure
-    when WAIT_LIMIT_SECONDS pass first. A draft returns at once, since neither bot reviews one,
-    and so does a pull request turned into a draft while it waits.
+    Returns None when a push replaced checked_head, before or while it waited, and exits with a
+    failure when WAIT_LIMIT_SECONDS pass first. A draft returns at once, since neither bot reviews
+    one, and so does a pull request turned into a draft while it waits.
     """
     pull_request = github_object(f"repos/{repository}/pulls/{number}")
-    waited_for = pull_request["head"]["sha"]
+    waited_for = checked_head
+    if pull_request["head"]["sha"] != waited_for:
+        return None
     if pull_request.get("draft"):
         return waited_for
     deadline = time.monotonic() + WAIT_LIMIT_SECONDS
@@ -249,7 +251,7 @@ def run(*, wait: bool) -> None:
         return
     passed, lines = verdict(reviews, current_head)
     if wait and not passed:
-        waited_for = wait_for_reviews(repository, number)
+        waited_for = wait_for_reviews(repository, number, current_head)
         reviews = pull_request_reviews(repository, number)
         current_head = head_commit(repository, number)
         if waited_for != current_head:
