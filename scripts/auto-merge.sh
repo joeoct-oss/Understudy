@@ -26,8 +26,9 @@
 #   stops a merge that was set up earlier.
 # - After a "Reviewer approvals so far" run passes, the Auto-merge after approvals workflow runs
 #   this again with AFTER_APPROVALS=true. That pass means both review bots approved the head
-#   commit, or that a push replaced the commit the run was for; the workflow checks both
-#   approvals on the live head again, and this turns auto-merge on only when they are there.
+#   commit, or that a push replaced the commit the run was for; the workflow runs this only
+#   when that commit is still the head, checks both approvals on it again, and this turns
+#   auto-merge on only when they are there.
 #   The merge queue drops a pull request that joined it before both approvals, which turns
 #   auto-merge off, so this turns it back on. That run
 #   leaves alone a closed pull request, one into a branch other than the default, and one that

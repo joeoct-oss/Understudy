@@ -6,8 +6,11 @@
 # - It waits for all the reviews, not each one: it starts when a Reviewer approvals run that a
 #   review started has finished, and its job runs only when that run passed. "Reviewer approvals
 #   so far" passes when both bots approved the head commit, or with no verdict when a push
-#   replaced the commit it was for, which the next point's check catches. Any other review, a
-#   comment or a run that failed is a skipped job, which takes no runner.
+#   replaced the commit it was for. A first job reads the pull request's head now, and the job
+#   that sets auto-merge runs only when that head is still the commit the run was for, so a
+#   passing run for a replaced commit never joins the concurrency group below and never takes
+#   the place of the Auto-merge run for the push that replaced it. Any other review, a comment or
+#   a run that failed skips both jobs, which takes no runner.
 # - scripts/auto-merge.sh, run with AFTER_APPROVALS=true, still decides: it reads the pull request
 #   as it is now and decides as Auto-merge does: on for the pull requests Auto-merge covers, off
 #   for the rest, such as one with a "hold" label. scripts/check-reviewer-approvals.py checks both
@@ -26,7 +29,7 @@
 # - Only pull requests from a branch of this repo: the run that a fork's review started names no
 #   pull request, and the job checks the head repository too.
 # Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkout
-# keeps no token and holds only the two scripts, and the job's own token can only read; the
+# keeps no token and holds only the two scripts, and each job's own token can only read; the
 # secret does the writing.
 name: Auto-merge after approvals
 
@@ -39,13 +42,40 @@ on:
 permissions: {}
 
 jobs:
-  set:
-    name: Set auto-merge after both approvals
+  # Whether the commit the passing run was for is still the pull request's head.
+  live-head:
+    name: Check the run was for the live head
     if: >-
       github.event.workflow_run.event == 'pull_request_review'
       && github.event.workflow_run.conclusion == 'success'
       && github.event.workflow_run.head_repository.full_name == github.repository
       && github.event.workflow_run.pull_requests[0].number
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read # reads the pull request's head commit
+    outputs:
+      current: ${{ steps.head.outputs.current }}
+    steps:
+      - name: Compare the run's commit with the live head
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          live_head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PULL_REQUEST_NUMBER" --jq .head.sha)
+          if [[ "$live_head" == "$RUN_HEAD_SHA" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "A push replaced ${RUN_HEAD_SHA:0:7}, the commit this run was for; the Auto-merge run for that push decides."
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  set:
+    name: Set auto-merge after both approvals
+    needs: live-head
+    if: needs.live-head.outputs.current == 'true'
     concurrency:
       group: auto-merge-${{ github.event.workflow_run.pull_requests[0].number }}
       cancel-in-progress: false
