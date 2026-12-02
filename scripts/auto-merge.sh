@@ -41,11 +41,13 @@
 # Every write uses GH_TOKEN, Yousef's own token: a merge made with the workflow's own token
 # would start no workflows, so main's push checks would never run.
 #
-# Usage: scripts/auto-merge.sh   reads PULL_REQUEST_NUMBER and, for Dependabot, UPDATE_TYPE
-#                                (empty when it couldn't be read) and EVENT_HEAD_SHA (the head it
-#                                was read for); the rest it reads from the pull request as it is
-#                                now. AFTER_APPROVALS=true makes it the run after a Reviewer
-#                                approvals run passed for the head.
+# Usage: scripts/auto-merge.sh   reads PULL_REQUEST_NUMBER, for Dependabot UPDATE_TYPE (empty
+#                                when it couldn't be read), and EVENT_HEAD_SHA (the head the
+#                                event was for) for Dependabot and for AFTER_APPROVALS=true; the
+#                                rest it reads from the pull request as it is now.
+#                                AFTER_APPROVALS=true makes it the run after a Reviewer approvals
+#                                run passed for the head, and then EVENT_HEAD_SHA is the commit
+#                                both bots approved.
 # Environment: GITHUB_REPOSITORY (owner/name), GH_TOKEN, GITHUB_STEP_SUMMARY (optional)
 
 set -euo pipefail
@@ -261,8 +263,8 @@ set_auto_merge() {
         fi
     fi
     if wants_auto_merge; then
-        if [[ "$head_sha" != "${EVENT_HEAD_SHA:-}" \
-            && ("$AUTHOR" == "dependabot[bot]" || "$after_approvals" == "true") ]]; then
+        if [[ "$head_sha" != "${EVENT_HEAD_SHA:-}" &&
+            ("$AUTHOR" == "dependabot[bot]" || "$after_approvals" == "true") ]]; then
             # A Dependabot UPDATE_TYPE was read for the event's head, and after the approvals
             # EVENT_HEAD_SHA is the commit both bots approved. A newer head gets its own runs,
             # and its own approvals run turns auto-merge on, so this run turns nothing on.
