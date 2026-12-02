@@ -32,8 +32,9 @@
 #   with auto-merge already on. Any other it decides as above for the pull request as it is now,
 #   turning auto-merge off for one that doesn't qualify: the two workflows share a concurrency
 #   group, which keeps only the newest waiting run, so this run may take the place of an
-#   Auto-merge run that a push, a "hold" label or a draft started, and makes the decision that
-#   run would have made.
+#   Auto-merge run that a push, a "hold" label or a draft started. It turns auto-merge on only
+#   at the commit both bots approved (EVENT_HEAD_SHA): a newer head waits for its own approvals
+#   run, which turns it on then.
 #   With no fetch-metadata there, a Dependabot update's kind is read from its first commit, which
 #   must be Dependabot's and verified, the way fetch-metadata reads it.
 #
@@ -253,10 +254,6 @@ set_auto_merge() {
         fi
         if [[ "$AUTHOR" == "dependabot[bot]" && -z "${UPDATE_TYPE:-}" ]]; then
             UPDATE_TYPE=$(read_dependabot_update_type "$number")
-            # Read from the pull request as it is now, so it holds for the live head. A run that
-            # took the place of a newer head's waiting run in the shared group then still decides
-            # for that head, instead of leaving it with no run at all.
-            EVENT_HEAD_SHA="$head_sha"
         fi
         if wants_auto_merge && [[ "$auto_merge_on" == "true" ]]; then
             note "#$number: auto-merge was already on when both bots approved."
@@ -264,9 +261,11 @@ set_auto_merge() {
         fi
     fi
     if wants_auto_merge; then
-        if [[ "$AUTHOR" == "dependabot[bot]" && "$head_sha" != "${EVENT_HEAD_SHA:-}" ]]; then
-            # UPDATE_TYPE was read for the event's head. A newer head has its own run queued
-            # behind this one, which reads the update again, so this run turns nothing on.
+        if [[ "$head_sha" != "${EVENT_HEAD_SHA:-}" \
+            && ("$AUTHOR" == "dependabot[bot]" || "$after_approvals" == "true") ]]; then
+            # A Dependabot UPDATE_TYPE was read for the event's head, and after the approvals
+            # EVENT_HEAD_SHA is the commit both bots approved. A newer head gets its own runs,
+            # and its own approvals run turns auto-merge on, so this run turns nothing on.
             note "#$number: left as it is, its head moved since this run started."
             return 0
         fi

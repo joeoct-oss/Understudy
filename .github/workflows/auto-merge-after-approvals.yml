@@ -14,10 +14,11 @@
 #   Any other review, a comment or a run that failed skips both jobs, which takes no runner.
 # - scripts/auto-merge.sh, run with AFTER_APPROVALS=true, then decides exactly as an Auto-merge
 #   run would for the pull request as it is now: on for the pull requests Auto-merge covers, off
-#   for the rest, such as one with a "hold" label. It doesn't check the approvals again, so a
-#   push or a draft that came in meanwhile gets the decision its own Auto-merge run would have
-#   made, even when this run took that run's place; the merge queue's required Reviewer
-#   approvals check still holds any head without both approvals.
+#   for the rest, such as one with a "hold" label. A "hold" label or a draft that came in
+#   meanwhile gets the decision its own Auto-merge run would have made, even when this run took
+#   that run's place. It turns auto-merge on only at the commit both bots approved; a newer head
+#   waits for its own approvals run, and the merge queue's required Reviewer approvals check
+#   still holds any head without both approvals.
 # - It runs on workflow_run, so the file and scripts come from main, never from the pull request,
 #   and nothing from the pull request is checked out or run. That is also why its run is on main
 #   and may use the "github-text-publisher" environment, whose secret
