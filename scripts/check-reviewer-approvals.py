@@ -38,6 +38,9 @@ these rules:
   A head commit both bots already approved passes at once, without waiting, so the Auto-merge
   after approvals run that a passing run starts is never held back. A draft decides at once,
   since neither bot reviews one, and so does a pull request turned into a draft while it waits.
+  A read from GitHub that fails while it waits, such as a brief outage or a rate limit, counts
+  as one more minute of waiting rather than a failure, so the run never turns red early; the
+  first read and the last, at the deadline, still fail on an error.
   After WAIT_LIMIT_SECONDS it fails, naming the bot still reviewing.
 - Main's check runs the copy of this script on the pull request's base branch, so a pull
   request can't change the rule that holds it.
@@ -185,7 +188,9 @@ def wait_for_reviews(repository: str, number: str, checked_head: str) -> str | N
 
     Returns None when a push replaced checked_head, before or while it waited, and exits with a
     failure when WAIT_LIMIT_SECONDS pass first. A draft returns at once, since neither bot reviews
-    one, and so does a pull request turned into a draft while it waits.
+    one, and so does a pull request turned into a draft while it waits. A read from GitHub that
+    fails while it waits counts as one more minute of waiting; the first read and the last one,
+    at the deadline, still fail the run.
     """
     pull_request = github_object(f"repos/{repository}/pulls/{number}")
     waited_for = checked_head
@@ -195,27 +200,58 @@ def wait_for_reviews(repository: str, number: str, checked_head: str) -> str | N
         return waited_for
     deadline = time.monotonic() + WAIT_LIMIT_SECONDS
     while True:
-        reviewed = frozenset(
-            (submitted.get("user") or {}).get("login", "")
-            for submitted in pull_request_reviews(repository, number)
-            if submitted.get("commit_id") == waited_for
-        )
-        reviewing = still_reviewing(latest_review_checks(repository, waited_for), reviewed)
+        last_look = time.monotonic() >= deadline
+        reviewing = look_at_reviews(repository, number, waited_for, last_look=last_look)
         if not reviewing:
             return waited_for
         names = " and ".join(reviewing)
-        if time.monotonic() >= deadline:
+        if last_look:
             if head_commit(repository, number) != waited_for:
                 return None
             minutes = WAIT_LIMIT_SECONDS // 60
             sys.exit(f"{names} hadn't finished reviewing {waited_for[:7]} after {minutes} minutes.")
         print(f"Waiting for {names} to finish reviewing {waited_for[:7]}.", flush=True)
         time.sleep(POLL_SECONDS)
-        pull_request = github_object(f"repos/{repository}/pulls/{number}")
+        try:
+            pull_request = github_object(f"repos/{repository}/pulls/{number}")
+        except subprocess.CalledProcessError as error:
+            report_failed_read(error)
+            continue
         if pull_request["head"]["sha"] != waited_for:
             return None
         if pull_request.get("draft"):
             return waited_for
+
+
+def look_at_reviews(repository: str, number: str, commit: str, *, last_look: bool) -> list[str]:
+    """The names still reviewing the commit. A failed read during the wait counts as both.
+
+    A failed read while the bots review is one more minute of waiting, not a verdict; only the
+    last look, at the deadline, lets the error fail the run.
+    """
+    try:
+        return reviewers_still_reviewing(repository, number, commit)
+    except subprocess.CalledProcessError as error:
+        if last_look:
+            raise
+        report_failed_read(error)
+        return list(REQUIRED_REVIEWERS.values())
+
+
+def reviewers_still_reviewing(repository: str, number: str, commit: str) -> list[str]:
+    """The names of the required reviewers that haven't finished reviewing the commit, read now."""
+    reviewed = frozenset(
+        (submitted.get("user") or {}).get("login", "")
+        for submitted in pull_request_reviews(repository, number)
+        if submitted.get("commit_id") == commit
+    )
+    return still_reviewing(latest_review_checks(repository, commit), reviewed)
+
+
+def report_failed_read(error: subprocess.CalledProcessError) -> None:
+    """Notes a read from GitHub that failed during the wait, which looks again a minute later."""
+    reason = (error.stderr or "").strip().splitlines()[-1:] or [f"exit code {error.returncode}"]
+    print(f"::warning::A read from GitHub failed ({reason[0]}); looking again in a minute.", flush=True)
 
 
 def pull_request_reviews(repository: str, number: str) -> list[dict[str, Any]]:
