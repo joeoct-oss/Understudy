@@ -289,6 +289,9 @@ def run(*, wait: bool) -> None:
     passed, lines = verdict(reviews, current_head)
     if wait and not passed:
         waited_for = wait_for_reviews(repository, number, current_head)
+        if waited_for is None:
+            print(f"A push replaced the head commit of #{number}; the run for the new head decides.")
+            return
         reviews = pull_request_reviews(repository, number)
         current_head = head_commit(repository, number)
         if waited_for != current_head:
