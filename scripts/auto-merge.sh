@@ -24,9 +24,12 @@
 #   Yousef too: the queue only squashes.
 # - Off when none of that holds and it was on, so a draft, a "hold" label or a new major update
 #   stops a merge that was set up earlier.
-# - Once both review bots have approved the head commit, the Auto-merge after approvals workflow
-#   runs this again with AFTER_APPROVALS=true. The merge queue drops a pull request that joined
-#   it before both approvals, which turns auto-merge off, so this turns it back on. That run
+# - After a "Reviewer approvals so far" run passes, the Auto-merge after approvals workflow runs
+#   this again with AFTER_APPROVALS=true. That pass means both review bots approved the head
+#   commit, or that a push replaced the commit the run was for; the workflow checks both
+#   approvals on the live head again, and this turns auto-merge on only when they are there.
+#   The merge queue drops a pull request that joined it before both approvals, which turns
+#   auto-merge off, so this turns it back on. That run
 #   leaves alone a closed pull request, one into a branch other than the default, and one that
 #   qualifies with auto-merge already on. Any other it decides as above, turning auto-merge off
 #   for one that doesn't qualify: the two workflows share a concurrency group, which keeps only
@@ -42,8 +45,9 @@
 # Usage: scripts/auto-merge.sh   reads PULL_REQUEST_NUMBER and, for Dependabot, UPDATE_TYPE
 #                                (empty when it couldn't be read) and EVENT_HEAD_SHA (the head it
 #                                was read for); the rest it reads from the pull request as it is
-#                                now. AFTER_APPROVALS=true makes it the run after both approvals,
-#                                with BOTH_APPROVED=true when they were both still there.
+#                                now. AFTER_APPROVALS=true makes it the run after a Reviewer
+#                                approvals run passed, with BOTH_APPROVED=true when both
+#                                approvals were on the live head.
 # Environment: GITHUB_REPOSITORY (owner/name), GH_TOKEN, GITHUB_STEP_SUMMARY (optional)
 
 set -euo pipefail

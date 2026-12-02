@@ -44,8 +44,9 @@ these rules:
   After WAIT_LIMIT_SECONDS it fails, naming the bot still reviewing.
 - Main's check runs the copy of this script on the pull request's base branch, so a pull
   request can't change the rule that holds it.
-- The Auto-merge after approvals workflow runs main's copy too, before it puts a pull request
-  back on auto-merge once both bots approved.
+- The Auto-merge after approvals workflow runs main's copy too, without --wait, after a "so far"
+  run passed, and puts a pull request back on auto-merge only once both bots approved its live
+  head.
 
 It only reads the pull request, its reviews and the check runs on its head commit through the API,
 and runs no code from them.
