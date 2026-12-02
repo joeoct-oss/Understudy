@@ -39,8 +39,9 @@
 # - Drafts run too, and "so far" decides at once, failing until both bots have reviewed, which
 #   they do once it is ready.
 # Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkouts
-# keep no token and hold only the script, and the decision jobs may only read the pull request
-# and the check runs on its head commit.
+# keep no token and hold only the script, and the decision jobs may only read the pull request.
+# "So far" also reads the check runs on its head commit, which a public repository lets any
+# token read without a grant.
 # Only "Leave the merge queue" may write (contents and pull requests), which taking a pull request
 # out of the queue needs; it checks out and runs nothing from the pull request.
 name: Reviewer approvals
@@ -116,11 +117,10 @@ jobs:
     runs-on: ubuntu-24.04
     # The script waits up to 30 minutes for the bots, then decides.
     timeout-minutes: 35
+    # No checks grant: this repository is public, so the job's token reads the two bots' check
+    # runs without one (tried on 2026-12-02). If the repository turns private, the wait's reads
+    # fail and this job needs checks: read.
     permissions:
-      # Accepted risk: checks: read is read-only and scoped to this job. GitHub has no grant
-      # narrower than the whole repository's check runs, so the base branch's script reads
-      # only the CodeRabbit and Gitar check runs on the head commit. This job writes nothing.
-      checks: read # read-only: waits for the two bots' check runs, see above
       contents: read
       pull-requests: read # reads the reviews
     steps:
