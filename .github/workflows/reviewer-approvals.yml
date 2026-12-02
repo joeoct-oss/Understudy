@@ -112,7 +112,10 @@ jobs:
     # The script waits up to 30 minutes for the bots, then decides.
     timeout-minutes: 35
     permissions:
-      checks: read # reads the bots' own check runs, to wait until both finished reviewing
+      # Accepted risk: checks: read is read-only and scoped to this job. GitHub has no grant
+      # narrower than the whole repository's check runs, so the base branch's script reads
+      # only the CodeRabbit and Gitar check runs on the head commit. This job writes nothing.
+      checks: read
       contents: read
       pull-requests: read # reads the reviews
     steps:
