@@ -84,7 +84,7 @@ LEG_RULES = [
     # The lint config and scripts: lint runs in the fast checks on every pull request.
     (
         (
-            r"\.swift-format|\.swiftlint\.yml|\.swiftlint-shared\.yml|\.swiftlint-baseline\.json|\.mise\.toml"
+            r"\.swift-format|\.swiftlint\.yml|\.swiftlint-shared\.yml|\.mise\.toml"
             r"|ruff\.toml|pyrightconfig\.json|\.rumdl\.toml"
         ),
         set(),

@@ -44,6 +44,101 @@ struct ExpansionTests {
         }
     }
 
+    /// A refusal with one clear fix, and the double once the fix-it is applied.
+    struct Fixed: CustomTestStringConvertible, Sendable {
+        let name: String
+        let source: String
+        let fixIt: String
+        let fixed: String
+
+        var testDescription: String {
+            name
+        }
+    }
+
+    /// The body `@Spied` writes for a requirement `@GenerateSpies` refused.
+    private static let refusedBody = "@GenerateSpies can't write this requirement"
+
+    /// The identifier of every error Understudy reports, so tools can tell its errors apart.
+    private static let understudyError = MessageID(domain: "Understudy", id: "error")
+
+    private static let macros: [String: MacroSpec] = [
+        "GenerateSpies": MacroSpec(type: GenerateSpiesMacro.self),
+        "Spied": MacroSpec(type: SpiedMacro.self),
+        "SpiedProperty": MacroSpec(type: SpiedPropertyMacro.self),
+    ]
+
+    /// How a protocol opens, and the spy class its associated types give.
+    static let constrained = [
+        ("protocol Repository {", "RepositorySpy<Item: Equatable & Codable, Key, Tag: Sendable>: Repository"),
+        (
+            "protocol Repository: AnyObject {",
+            "RepositorySpy<Item: Equatable & Codable, Key, Tag: Sendable>: Repository"
+        ),
+        (
+            "protocol Repository: Sendable {",
+            "RepositorySpy<Item: Equatable & Codable & Swift.Sendable, Key: Swift.Sendable, Tag: Sendable>"
+        ),
+    ]
+
+    /// How a protocol whose spy can't be forwarded to opens, and why it can't.
+    static let unforwardable = [
+        ("protocol Repository {\n    associatedtype Item", "'Repository' has associated types"),
+        ("protocol Store: Actor {", "'Store' is an actor protocol"),
+        ("enum Shop {\n@GenerateSpies\nprotocol Repository {", "'Repository' is declared inside another type"),
+    ]
+
+    static let fixed: [Fixed] = [
+        fixedMember(
+            "a let",
+            "@SpiedProperty let token: String",
+            "Replace 'let' with 'var'",
+            "@SpiedProperty var token: String"
+        ),
+        fixedMember(
+            "a body",
+            "@Spied func write(_ text: String) {}",
+            "Remove the body",
+            "@Spied func write(_ text: String)"
+        ),
+        fixedMember(
+            "a parameter with no name",
+            "@Spied func move(_: Int)",
+            "Add a name",
+            "@Spied func move(_ <#name#>: Int)"
+        ),
+        fixedMember(
+            "a property with no type",
+            "@SpiedProperty var token",
+            "Add a type",
+            "@SpiedProperty var token: <#Type#>"
+        ),
+        fixedMember(
+            "a property with a value and no type",
+            "@SpiedProperty var token = 0",
+            "Add a type",
+            "@SpiedProperty var token: <#Type#> = 0"
+        ),
+        Fixed(
+            name: "@Recorded in an actor",
+            source: "@GenerateSpies\nactor SpyStore {\n    @Recorded var count = 0\n}",
+            fixIt: "Replace '@Recorded' with '@SpiedProperty'",
+            fixed: "@GenerateSpies\nactor SpyStore {\n    @SpiedProperty var count = 0\n}"
+        ),
+        Fixed(
+            name: "@Recorded in a Sendable class",
+            source: "@GenerateSpies\nfinal class SpyStore: Sendable {\n    @Understudy.Recorded var count = 0\n}",
+            fixIt: "Replace '@Recorded' with '@SpiedProperty'",
+            fixed: "@GenerateSpies\nfinal class SpyStore: Sendable {\n    @SpiedProperty var count = 0\n}"
+        ),
+    ]
+
+    /// A double whose one member, on line 3, is refused with a fix-it that makes it `fixed`.
+    private static func fixedMember(_ name: String, _ member: String, _ fixIt: String, _ fixed: String) -> Fixed {
+        let double = { (member: String) in "@GenerateSpies\nfinal class SpyStore: Store {\n    \(member)\n}" }
+        return Fixed(name: name, source: double(member), fixIt: fixIt, fixed: double(fixed))
+    }
+
     @Test("GenerateSpies accepts every requirement it can write", arguments: accepted)
     func acceptsEveryRequirementItCanWrite(_ double: Accepted) {
         let (expanded, diagnostics) = expand(double.source)
@@ -268,9 +363,6 @@ struct ExpansionTests {
         #expect(!expanded.description.contains("set {"))
     }
 
-    /// The body `@Spied` writes for a requirement `@GenerateSpies` refused.
-    private static let refusedBody = "@GenerateSpies can't write this requirement"
-
     @Test("GenerateSpies refuses what it can't write, at the requirement", arguments: refused)
     func refusesWhatItCannotWriteAtTheRequirement(_ double: Refused) {
         let (_, diagnostics) = expand(double.source)
@@ -279,18 +371,6 @@ struct ExpansionTests {
             "\(double.line):\(double.column): understudy.error: @GenerateSpies: \(double.message)"
         ]
         #expect(diagnostics == expected)
-    }
-
-    /// A refusal with one clear fix, and the double once the fix-it is applied.
-    struct Fixed: CustomTestStringConvertible, Sendable {
-        let name: String
-        let source: String
-        let fixIt: String
-        let fixed: String
-
-        var testDescription: String {
-            name
-        }
     }
 
     @Test("Each refusal with one clear fix offers it, and applying it gives the fixed code", arguments: fixed)
@@ -318,7 +398,7 @@ struct ExpansionTests {
         #expect(fixIts.count == 1)
         #expect(fixIt.message.message == double.fixIt)
         #expect(fixIt.message.fixItID == MessageID(domain: "Understudy", id: "fix-it"))
-        #expect(String(decoding: source, as: UTF8.self) == double.fixed)
+        #expect(String(bytes: source, encoding: .utf8) == double.fixed)
     }
 
     /// Expands the macros in `source`, and gives the expanded file and each diagnostic as
@@ -345,85 +425,5 @@ struct ExpansionTests {
             return "\(location.line):\(location.column): \(source): \(diagnostic.message)"
         }
         return (expanded, diagnostics)
-    }
-
-    /// The identifier of every error Understudy reports, so tools can tell its errors apart.
-    private static let understudyError = MessageID(domain: "Understudy", id: "error")
-
-    private static let macros: [String: MacroSpec] = [
-        "GenerateSpies": MacroSpec(type: GenerateSpiesMacro.self),
-        "Spied": MacroSpec(type: SpiedMacro.self),
-        "SpiedProperty": MacroSpec(type: SpiedPropertyMacro.self),
-    ]
-
-    /// How a protocol opens, and the spy class its associated types give.
-    static let constrained = [
-        ("protocol Repository {", "RepositorySpy<Item: Equatable & Codable, Key, Tag: Sendable>: Repository"),
-        (
-            "protocol Repository: AnyObject {",
-            "RepositorySpy<Item: Equatable & Codable, Key, Tag: Sendable>: Repository"
-        ),
-        (
-            "protocol Repository: Sendable {",
-            "RepositorySpy<Item: Equatable & Codable & Swift.Sendable, Key: Swift.Sendable, Tag: Sendable>"
-        ),
-    ]
-
-    /// How a protocol whose spy can't be forwarded to opens, and why it can't.
-    static let unforwardable = [
-        ("protocol Repository {\n    associatedtype Item", "'Repository' has associated types"),
-        ("protocol Store: Actor {", "'Store' is an actor protocol"),
-        ("enum Shop {\n@GenerateSpies\nprotocol Repository {", "'Repository' is declared inside another type"),
-    ]
-
-    static let fixed: [Fixed] = [
-        fixedMember(
-            "a let",
-            "@SpiedProperty let token: String",
-            "Replace 'let' with 'var'",
-            "@SpiedProperty var token: String"
-        ),
-        fixedMember(
-            "a body",
-            "@Spied func write(_ text: String) {}",
-            "Remove the body",
-            "@Spied func write(_ text: String)"
-        ),
-        fixedMember(
-            "a parameter with no name",
-            "@Spied func move(_: Int)",
-            "Add a name",
-            "@Spied func move(_ <#name#>: Int)"
-        ),
-        fixedMember(
-            "a property with no type",
-            "@SpiedProperty var token",
-            "Add a type",
-            "@SpiedProperty var token: <#Type#>"
-        ),
-        fixedMember(
-            "a property with a value and no type",
-            "@SpiedProperty var token = 0",
-            "Add a type",
-            "@SpiedProperty var token: <#Type#> = 0"
-        ),
-        Fixed(
-            name: "@Recorded in an actor",
-            source: "@GenerateSpies\nactor SpyStore {\n    @Recorded var count = 0\n}",
-            fixIt: "Replace '@Recorded' with '@SpiedProperty'",
-            fixed: "@GenerateSpies\nactor SpyStore {\n    @SpiedProperty var count = 0\n}"
-        ),
-        Fixed(
-            name: "@Recorded in a Sendable class",
-            source: "@GenerateSpies\nfinal class SpyStore: Sendable {\n    @Understudy.Recorded var count = 0\n}",
-            fixIt: "Replace '@Recorded' with '@SpiedProperty'",
-            fixed: "@GenerateSpies\nfinal class SpyStore: Sendable {\n    @SpiedProperty var count = 0\n}"
-        ),
-    ]
-
-    /// A double whose one member, on line 3, is refused with a fix-it that makes it `fixed`.
-    private static func fixedMember(_ name: String, _ member: String, _ fixIt: String, _ fixed: String) -> Fixed {
-        let double = { (member: String) in "@GenerateSpies\nfinal class SpyStore: Store {\n    \(member)\n}" }
-        return Fixed(name: name, source: double(member), fixIt: fixIt, fixed: double(fixed))
     }
 }

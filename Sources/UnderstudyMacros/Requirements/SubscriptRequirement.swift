@@ -16,6 +16,10 @@ import SwiftSyntaxBuilder
 /// - `SpiedMember`: the macros write its spies and accessors like any other requirement's, and a
 ///   class that marks it `@Spied` gets a forwarder to its spies.
 struct SubscriptRequirement: SpiedMember {
+    /// The label of the private subscript `@GenerateSpies` writes on a class, which the `@Spied`
+    /// accessors go through, so an overload reaches its own spies.
+    static let forwarderLabel = "__understudy"
+
     /// The subscript as written.
     let declaration: SubscriptDeclSyntax
     /// Its indices, as the spy records them.
@@ -82,10 +86,6 @@ struct SubscriptRequirement: SpiedMember {
         obviousDefault(of: declaration.returnClause.type)
     }
 
-    /// The label of the private subscript `@GenerateSpies` writes on a class, which the `@Spied`
-    /// accessors go through, so an overload reaches its own spies.
-    static let forwarderLabel = "__understudy"
-
     /// The argument the get spy records.
     private var getArgument: String {
         guard parameters.count > 1 else {
@@ -99,54 +99,6 @@ struct SubscriptRequirement: SpiedMember {
     private var setArgument: String {
         let fields = parameters.map { parameter in "\(parameter.name): \(parameter.name)" } + ["newValue: newValue"]
         return "(" + fields.joined(separator: ", ") + ")"
-    }
-
-    /// Whether an accessor is marked `@Spied` and has an empty body, which `@Spied` writes.
-    private static func isSpied(_ accessor: AccessorDeclSyntax) -> Bool {
-        let marked = accessor.attributes.contains { element in
-            let name = element.as(AttributeSyntax.self)?.attributeName.trimmedDescription
-            return name == "Spied" || name == "Understudy.Spied"
-        }
-        return marked && accessor.body?.statements.isEmpty == true
-    }
-
-    /// The getter and setter that call the spies.
-    func accessors(spy: String) -> String {
-        let get = "get {\nself.\(spy)(\(getArgument))\n}"
-        guard isSettable else {
-            return get
-        }
-        return get + "\nset {\nself.\(setSpyName(for: spy))(\(setArgument))\n}"
-    }
-
-    /// The private subscript a subscript's `@Spied` accessors go through on a class: it takes the
-    /// indices after a first label of its own, and calls the spies.
-    func forwarder(spy: String) -> DeclSyntax {
-        let indices = parameters.enumerated().map { index, parameter in
-            let label = index == 0 ? Self.forwarderLabel : parameter.name
-            let escaping = parameter.escapes ? "@escaping " : ""
-            return "\(label) \(parameter.name): \(escaping)\(parameter.type)"
-        }.joined(separator: ", ")
-        return """
-            private subscript(\(raw: indices)) -> \(raw: output) {
-            \(raw: accessors(spy: spy))
-            }
-            """
-    }
-
-    /// The subscript with accessors that call the spies, for the spy class next to a protocol.
-    func implementation(spy: String, access: String) -> DeclSyntax {
-        // `var` because its trivia and access are set below.
-        var written = declaration.with(\.accessorBlock, nil)
-        written.leadingTrivia = []
-        if !access.isEmpty {
-            written.modifiers.append(DeclModifierSyntax(name: .identifier(access), trailingTrivia: .space))
-        }
-        return """
-            \(raw: written.trimmedDescription) {
-            \(raw: accessors(spy: spy))
-            }
-            """
     }
 
     /// The private subscript `@GenerateSpies` wrote, called with this subscript's indices.
@@ -177,6 +129,15 @@ struct SubscriptRequirement: SpiedMember {
         output = returnType.trimmedDescription
         returnsOptional = FunctionRequirement.isOptional(returnType)
         returnsFunction = FunctionRequirement.isFunction(returnType)
+    }
+
+    /// Whether an accessor is marked `@Spied` and has an empty body, which `@Spied` writes.
+    private static func isSpied(_ accessor: AccessorDeclSyntax) -> Bool {
+        let marked = accessor.attributes.contains { element in
+            let name = element.as(AttributeSyntax.self)?.attributeName.trimmedDescription
+            return name == "Spied" || name == "Understudy.Spied"
+        }
+        return marked && accessor.body?.statements.isEmpty == true
     }
 
     /// The subscript's accessors. Refuses what a spy can't stand in for: a static or generic
@@ -227,5 +188,44 @@ struct SubscriptRequirement: SpiedMember {
             type: try FunctionRequirement.storedType(of: parameter, generics: noGenerics, in: subject),
             escapes: false
         )
+    }
+
+    /// The getter and setter that call the spies.
+    func accessors(spy: String) -> String {
+        let get = "get {\nself.\(spy)(\(getArgument))\n}"
+        guard isSettable else {
+            return get
+        }
+        return get + "\nset {\nself.\(setSpyName(for: spy))(\(setArgument))\n}"
+    }
+
+    /// The private subscript a subscript's `@Spied` accessors go through on a class: it takes the
+    /// indices after a first label of its own, and calls the spies.
+    func forwarder(spy: String) -> DeclSyntax {
+        let indices = parameters.enumerated().map { index, parameter in
+            let label = index == 0 ? Self.forwarderLabel : parameter.name
+            let escaping = parameter.escapes ? "@escaping " : ""
+            return "\(label) \(parameter.name): \(escaping)\(parameter.type)"
+        }.joined(separator: ", ")
+        return """
+            private subscript(\(raw: indices)) -> \(raw: output) {
+            \(raw: accessors(spy: spy))
+            }
+            """
+    }
+
+    /// The subscript with accessors that call the spies, for the spy class next to a protocol.
+    func implementation(spy: String, access: String) -> DeclSyntax {
+        // `var` because its trivia and access are set below.
+        var written = declaration.with(\.accessorBlock, nil)
+        written.leadingTrivia = []
+        if !access.isEmpty {
+            written.modifiers.append(DeclModifierSyntax(name: .identifier(access), trailingTrivia: .space))
+        }
+        return """
+            \(raw: written.trimmedDescription) {
+            \(raw: accessors(spy: spy))
+            }
+            """
     }
 }

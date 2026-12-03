@@ -72,7 +72,7 @@ final class Ledger<Input, Output> {
     /// The identity of each problem ``verify(sourceLocation:)`` has reported, so
     /// `.verifiesMocks` reports only the rest. `var` because each report adds its problems; only
     /// ``reportProblems()`` adds, and ``reset()`` clears.
-    private var reported: Set<VerificationProblem.ID> = []
+    private var reported: Set<VerificationProblem.Identity> = []
 
     /// Every input, oldest first.
     var calls: [Input] {
@@ -299,12 +299,10 @@ final class Ledger<Input, Output> {
     /// Every expectation not met and every call nobody expected, each with the `expect` it is
     /// about. Empty when the spy isn't strict.
     private func problems() -> [VerificationProblem] {
-        let snapshot: (calls: [Input], expected: [Expectation], strict: Bool) = synchronized {
+        let (calls, expected, strict) = synchronized {
             (recordedCalls, expectations, isStrict)
         }
-        let calls = snapshot.calls
-        let expected = snapshot.expected
-        guard snapshot.strict else {
+        guard strict else {
             return []
         }
         let missed = expected.enumerated().compactMap { index, expectation -> VerificationProblem? in

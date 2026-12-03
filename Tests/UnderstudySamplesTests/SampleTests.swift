@@ -37,13 +37,14 @@ struct SampleTests {
 
     @Test("A sample changes only the properties the test passes")
     func sampleOverridesOnlyTheGivenProperties() {
-        let free = Product.sample(price: 0, tags: ["home"])
+        let tags = ["home"]
+        let free = Product.sample(price: 0, tags: tags)
 
         let expected = Product(
             id: Product.sample().id,
             name: "",
             price: 0,
-            tags: ["home"],
+            tags: tags,
             stock: 5,
             currency: "EGP",
             seller: Seller.sample()

@@ -13,6 +13,15 @@ import Understudy
 /// step at a time.
 @Suite("Reset")
 struct ResetTests {
+    /// The error the tests script.
+    ///
+    /// Conformances:
+    /// - `Error`, so a spy can throw it.
+    /// - `Equatable`, so a test can check which error came out.
+    private enum LoadError: Error, Equatable {
+        case offline
+    }
+
     @Test("Reset forgets calls and keeps the standing answer and the answers still queued")
     func resetForgetsCallsAndKeepsTheAnswers() throws {
         let spy = Spy<Int, String>(returning: "standing")
@@ -87,14 +96,5 @@ struct ResetTests {
         #expect(token.getCount == 0)
         #expect(token.sets.isEmpty)
         #expect(token.get() == "b")
-    }
-
-    /// The error the tests script.
-    ///
-    /// Conformances:
-    /// - `Error`, so a spy can throw it.
-    /// - `Equatable`, so a test can check which error came out.
-    private enum LoadError: Error, Equatable {
-        case offline
     }
 }

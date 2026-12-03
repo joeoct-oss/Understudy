@@ -71,6 +71,7 @@ struct SubscriptDoubleTests {
 @GenerateSpies
 private protocol Table: AnyObject {
     subscript(row: Int) -> String { get set }
+
     subscript(key: String) -> String? { get }
 }
 
@@ -88,6 +89,8 @@ private protocol Table: AnyObject {
     private final class SpyList: ItemList {
         subscript(index: Int) -> String {
             @Spied get { }
+            // The macro writes the set, so its empty body has no use for the new value yet.
+            // swiftlint:disable:next unused_setter_value
             @Spied set { }
         }
     }
@@ -95,6 +98,7 @@ private protocol Table: AnyObject {
     /// A grid of numbers, read by position or by name.
     private protocol Grid: AnyObject {
         subscript(row: Int, column: Int) -> Int { get set }
+
         subscript(name: String) -> Int? { get }
     }
 
@@ -106,6 +110,8 @@ private protocol Table: AnyObject {
     private final class SpyGrid: Grid {
         subscript(row: Int, column: Int) -> Int {
             @Spied get { }
+            // The macro writes the set, so its empty body has no use for the new value yet.
+            // swiftlint:disable:next unused_setter_value
             @Spied set { }
         }
 

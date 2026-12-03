@@ -26,7 +26,7 @@ struct VerificationProblem {
     ///
     /// Conformances:
     /// - `Hashable`, so a ledger keeps the reported ones in a set.
-    enum ID: Hashable {
+    enum Identity: Hashable {
         /// The expectation at this position, met by this many calls instead of the times it
         /// wants; a different count is a new problem.
         case unmet(Int, calls: Int)
@@ -35,7 +35,7 @@ struct VerificationProblem {
     }
 
     /// Which problem this is.
-    let id: ID
+    let id: Identity
     /// What went wrong, such as "expected 1 call with 3, got 0 calls".
     let message: String
     /// The `expect` the problem is about.

@@ -12,10 +12,17 @@
 # - SwiftLint's default rules are on, except the ones turned off below, each with its reason, and
 #   so are the opt-in rules the shared rules name. Turning off another rule needs a reason in its
 #   pull request.
-# - Every warning is an error. A repository keeps the findings that were in its code when it
-#   adopted a rule in its .swiftlint-baseline.json, which only shrinks.
+# - Every warning is an error. SwiftLint takes `strict` from the child file, not from this one,
+#   so each repository's .swiftlint.yml sets `strict: true` too, and its lint script passes
+#   `--strict`. A repository keeps the findings that were in its code when it adopted a rule in
+#   its .swiftlint-baseline.json, which only shrinks.
 # - The custom rules are regexes over one file at a time. What they can't see, the shared rules
 #   leave to review.
+# - A regex that doesn't fit on one line is a `|-` block that starts with `(?x)`, ICU's
+#   free-spacing mode: line breaks and indents are layout only, so a group opens on one line, its
+#   alternatives follow indented, and `)` closes it. A space the pattern matches is written
+#   `\x20` and a `#` is written `\#`, since free-spacing mode drops spaces and reads `#` as the
+#   start of a comment.
 # - Each repository pins the SwiftLint version; an upgrade that changes the rules is its own pull
 #   request.
 # - The exemptions for property wrappers and macros list Waypoint's and Understudy's along with
@@ -134,7 +141,15 @@ custom_rules:
     # line".
     no_single_line_type_body:
         name: 'no_single_line_type_body'
-        regex: '^[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|indirect|nonisolated)[ \t]+)*(?:enum|struct|class|actor|protocol|extension)\b(?=[^{\n]*\{[ \t]*[^ \t}\n][^\n]*\}[ \t]*(?://[^\n]*)?$)'
+        regex: |-
+            (?x)
+            ^[\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]+)*
+            (?:
+                (?:public|internal|private|fileprivate|package|open|final|indirect|nonisolated)
+                [\x20\t]+
+            )*
+            (?:enum|struct|class|actor|protocol|extension)\b
+            (?=[^{\n]*\{[\x20\t]*[^\x20\t}\n][^\n]*\}[\x20\t]*(?://[^\n]*)?$)
         excluded_match_kinds:
             - comment
             - doccomment
@@ -145,7 +160,10 @@ custom_rules:
     # The shared rules, Layout: "A type or extension ... lists one enum case per line".
     one_case_per_line:
         name: 'one_case_per_line'
-        regex: '^[ \t]*(?:indirect[ \t]+)?case[ \t]+(?!let\b|var\b|\.)[A-Za-z_`][\w`]*(?:\([^)\n]*\))?(?:[ \t]*=[ \t]*[^,\n]+)?[ \t]*,'
+        regex: |-
+            (?x)
+            ^[\x20\t]*(?:indirect[\x20\t]+)?case[\x20\t]+(?!let\b|var\b|\.)[A-Za-z_`][\w`]*
+            (?:\([^)\n]*\))?(?:[\x20\t]*=[\x20\t]*[^,\n]+)?[\x20\t]*,
         excluded_match_kinds:
             - comment
             - doccomment
@@ -156,7 +174,18 @@ custom_rules:
     # The shared rules, Layout: "Every body ... goes on its own lines".
     no_single_line_function_body:
         name: 'no_single_line_function_body'
-        regex: '^[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|mutating|nonmutating|convenience|required|nonisolated|lazy|weak|unowned|dynamic)(?:\(set\))?[ \t]+)*(?:func|init[?!]?|deinit|subscript|var)\b[^{\n]*\{(?![ \t]*(?:get\b|set\b|nonmutating\b|\}))[^\n]*\}[ \t]*(?://[^\n]*)?$'
+        regex: |-
+            (?x)
+            ^[\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]+)*
+            (?:
+                (?:
+                    public|internal|private|fileprivate|package|open|final|static|class|override
+                    |mutating|nonmutating|convenience|required|nonisolated|lazy|weak|unowned|dynamic
+                )
+                (?:\(set\))?[\x20\t]+
+            )*
+            (?:func|init[?!]?|deinit|subscript|var)\b[^{\n]*\{
+            (?![\x20\t]*(?:get\b|set\b|nonmutating\b|\}))[^\n]*\}[\x20\t]*(?://[^\n]*)?$
         excluded_match_kinds:
             - comment
             - doccomment
@@ -167,7 +196,10 @@ custom_rules:
     # The shared rules, Layout: "Every body ... goes on its own lines".
     no_single_line_statement_body:
         name: 'no_single_line_statement_body'
-        regex: '^[ \t]*(?:\}[ \t]*)?(?:if|guard|for|while|else|repeat|do|catch|defer|switch)\b[^\n]*\{(?![ \t]*\})[^\n]*\}[ \t]*(?://[^\n]*)?$'
+        regex: |-
+            (?x)
+            ^[\x20\t]*(?:\}[\x20\t]*)?(?:if|guard|for|while|else|repeat|do|catch|defer|switch)\b
+            [^\n]*\{(?![\x20\t]*\})[^\n]*\}[\x20\t]*(?://[^\n]*)?$
         excluded_match_kinds:
             - comment
             - doccomment
@@ -175,10 +207,40 @@ custom_rules:
         message: 'Put this body on its own lines.'
         severity: error
 
-    # The shared rules, Layout: "A blank line separates member groups".
+    # The shared rules, Layout: "A blank line separates member groups". A line that is only `)`
+    # ends a multi-line attribute, such as `@Test(...)`, which belongs with the member below it.
     blank_line_before_member_with_body:
         name: 'blank_line_before_member_with_body'
-        regex: '^(?![ \t]*(?://|/\*|\*|#|```)|[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]*)+$)[ \t]*(?=[^ \t\n])(?:[^/\n]|/(?!/))*?(?<![{ \t])[ \t]*(?://[^\n]*)?\n(?=(?:[ \t]*(?://|/\*|\*)[^\n]*\n|[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]*)+\n)*[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy|weak|unowned)(?:\(set\))?[ \t]+)*(?:(?:func[ \t]|init[?!]?[(<]|deinit\b|subscript[(<]|(?:struct|enum|actor|extension|protocol)[ \t]+\w|class[ \t]+[A-Z])[^\n]*|var[ \t][^=\n]*)\{[ \t]*(?://[^\n]*)?$)'
+        regex: |-
+            (?x)
+            ^(?!
+                [\x20\t]*(?://|/\*|\*|\#|```)
+                |[\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]*)+$
+                |[\x20\t]*\)[\x20\t]*$
+            )
+            [\x20\t]*(?=[^\x20\t\n])(?:[^/\n]|/(?!/))*?(?<![{\x20\t])[\x20\t]*(?://[^\n]*)?\n
+            (?=
+                (?:[\x20\t]*(?://|/\*|\*)[^\n]*\n|[\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]*)+\n)*
+                [\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]+)*
+                (?:
+                    (?:
+                        public|internal|private|fileprivate|package|open|final|static|class|override
+                        |mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy
+                        |weak|unowned
+                    )
+                    (?:\(set\))?[\x20\t]+
+                )*
+                (?:
+                    (?:
+                        func[\x20\t]|init[?!]?[(<]|deinit\b|subscript[(<]
+                        |(?:struct|enum|actor|extension|protocol)[\x20\t]+\w|class[\x20\t]+[A-Z]
+                    )
+                    [^\n]*
+                |
+                    var[\x20\t][^=\n]*
+                )
+                \{[\x20\t]*(?://[^\n]*)?$
+            )
         excluded_match_kinds:
             - string
         message: 'Add a blank line before this member.'
@@ -187,7 +249,191 @@ custom_rules:
     # The shared rules, Layout: "A blank line separates member groups".
     blank_line_between_member_groups:
         name: 'blank_line_between_member_groups'
-        regex: '(?:^(?![ \t]*(?://|/\*|\*|#|```)|[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]*)+$)[ \t]*(?=[^ \t\n])[^\n]*\}[ \t]*(?://[^\n]*)?\n|^(?![ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy|weak|unowned)(?:\(set\))?[ \t]+)*(?:func[ \t]))[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy|weak|unowned)(?:\(set\))?[ \t]+)*(?:let|var|case|associatedtype|typealias|func|init|deinit|subscript|struct|enum|class|actor|protocol|extension)\b(?:[^/\n]|/(?!/))*?(?<![{ \t])[ \t]*(?://[^\n]*)?\n)(?=(?:[ \t]*(?://|/\*|\*)[^\n]*\n|[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]*)+\n)*[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy|weak|unowned)(?:\(set\))?[ \t]+)*(?:func[ \t]))|(?:^(?![ \t]*(?://|/\*|\*|#|```)|[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]*)+$)[ \t]*(?=[^ \t\n])[^\n]*\}[ \t]*(?://[^\n]*)?\n|^(?![ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy|weak|unowned)(?:\(set\))?[ \t]+)*(?:init[?!]?[(<]|deinit\b))[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy|weak|unowned)(?:\(set\))?[ \t]+)*(?:let|var|case|associatedtype|typealias|func|init|deinit|subscript|struct|enum|class|actor|protocol|extension)\b(?:[^/\n]|/(?!/))*?(?<![{ \t])[ \t]*(?://[^\n]*)?\n)(?=(?:[ \t]*(?://|/\*|\*)[^\n]*\n|[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]*)+\n)*[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy|weak|unowned)(?:\(set\))?[ \t]+)*(?:init[?!]?[(<]|deinit\b))|(?:^(?![ \t]*(?://|/\*|\*|#|```)|[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]*)+$)[ \t]*(?=[^ \t\n])[^\n]*\}[ \t]*(?://[^\n]*)?\n|^(?![ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy|weak|unowned)(?:\(set\))?[ \t]+)*(?:subscript[(<]))[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy|weak|unowned)(?:\(set\))?[ \t]+)*(?:let|var|case|associatedtype|typealias|func|init|deinit|subscript|struct|enum|class|actor|protocol|extension)\b(?:[^/\n]|/(?!/))*?(?<![{ \t])[ \t]*(?://[^\n]*)?\n)(?=(?:[ \t]*(?://|/\*|\*)[^\n]*\n|[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]*)+\n)*[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy|weak|unowned)(?:\(set\))?[ \t]+)*(?:subscript[(<]))|(?:^(?![ \t]*(?://|/\*|\*|#|```)|[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]*)+$)[ \t]*(?=[^ \t\n])[^\n]*\}[ \t]*(?://[^\n]*)?\n|^(?![ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy|weak|unowned)(?:\(set\))?[ \t]+)*(?:(?!)))[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy|weak|unowned)(?:\(set\))?[ \t]+)*(?:let|var|case|associatedtype|typealias|func|init|deinit|subscript|struct|enum|class|actor|protocol|extension)\b(?:[^/\n]|/(?!/))*?(?<![{ \t])[ \t]*(?://[^\n]*)?\n)(?=(?:[ \t]*(?://|/\*|\*)[^\n]*\n|[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]*)+\n)*[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy|weak|unowned)(?:\(set\))?[ \t]+)*(?:(?:struct|enum|actor|extension|protocol)[ \t]+\w|class[ \t]+[A-Z]))'
+        regex: |-
+            (?x)
+            (?:
+                ^(?![\x20\t]*(?://|/\*|\*|\#|```)|[\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]*)+$)
+                [\x20\t]*(?=[^\x20\t\n])[^\n]*\}[\x20\t]*(?://[^\n]*)?\n
+            |
+                ^
+                (?!
+                    [\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]+)*
+                    (?:
+                        (?:
+                            public|internal|private|fileprivate|package|open|final|static|class
+                            |override|mutating|nonmutating|convenience|required|nonisolated|indirect
+                            |dynamic|lazy|weak|unowned
+                        )
+                        (?:\(set\))?[\x20\t]+
+                    )*
+                    (?:func[\x20\t])
+                )
+                [\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]+)*
+                (?:
+                    (?:
+                        public|internal|private|fileprivate|package|open|final|static|class|override
+                        |mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy
+                        |weak|unowned
+                    )
+                    (?:\(set\))?[\x20\t]+
+                )*
+                (?:
+                    let|var|case|associatedtype|typealias|func|init|deinit|subscript|struct|enum
+                    |class|actor|protocol|extension
+                )
+                \b(?:[^/\n]|/(?!/))*?(?<![{\x20\t])[\x20\t]*(?://[^\n]*)?\n
+            )
+            (?=
+                (?:[\x20\t]*(?://|/\*|\*)[^\n]*\n|[\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]*)+\n)*
+                [\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]+)*
+                (?:
+                    (?:
+                        public|internal|private|fileprivate|package|open|final|static|class|override
+                        |mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy
+                        |weak|unowned
+                    )
+                    (?:\(set\))?[\x20\t]+
+                )*
+                (?:func[\x20\t])
+            )
+            |
+            (?:
+                ^(?![\x20\t]*(?://|/\*|\*|\#|```)|[\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]*)+$)
+                [\x20\t]*(?=[^\x20\t\n])[^\n]*\}[\x20\t]*(?://[^\n]*)?\n
+            |
+                ^
+                (?!
+                    [\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]+)*
+                    (?:
+                        (?:
+                            public|internal|private|fileprivate|package|open|final|static|class
+                            |override|mutating|nonmutating|convenience|required|nonisolated|indirect
+                            |dynamic|lazy|weak|unowned
+                        )
+                        (?:\(set\))?[\x20\t]+
+                    )*
+                    (?:init[?!]?[(<]|deinit\b)
+                )
+                [\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]+)*
+                (?:
+                    (?:
+                        public|internal|private|fileprivate|package|open|final|static|class|override
+                        |mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy
+                        |weak|unowned
+                    )
+                    (?:\(set\))?[\x20\t]+
+                )*
+                (?:
+                    let|var|case|associatedtype|typealias|func|init|deinit|subscript|struct|enum
+                    |class|actor|protocol|extension
+                )
+                \b(?:[^/\n]|/(?!/))*?(?<![{\x20\t])[\x20\t]*(?://[^\n]*)?\n
+            )
+            (?=
+                (?:[\x20\t]*(?://|/\*|\*)[^\n]*\n|[\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]*)+\n)*
+                [\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]+)*
+                (?:
+                    (?:
+                        public|internal|private|fileprivate|package|open|final|static|class|override
+                        |mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy
+                        |weak|unowned
+                    )
+                    (?:\(set\))?[\x20\t]+
+                )*
+                (?:init[?!]?[(<]|deinit\b)
+            )
+            |
+            (?:
+                ^(?![\x20\t]*(?://|/\*|\*|\#|```)|[\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]*)+$)
+                [\x20\t]*(?=[^\x20\t\n])[^\n]*\}[\x20\t]*(?://[^\n]*)?\n
+            |
+                ^
+                (?!
+                    [\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]+)*
+                    (?:
+                        (?:
+                            public|internal|private|fileprivate|package|open|final|static|class
+                            |override|mutating|nonmutating|convenience|required|nonisolated|indirect
+                            |dynamic|lazy|weak|unowned
+                        )
+                        (?:\(set\))?[\x20\t]+
+                    )*
+                    (?:subscript[(<])
+                )
+                [\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]+)*
+                (?:
+                    (?:
+                        public|internal|private|fileprivate|package|open|final|static|class|override
+                        |mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy
+                        |weak|unowned
+                    )
+                    (?:\(set\))?[\x20\t]+
+                )*
+                (?:
+                    let|var|case|associatedtype|typealias|func|init|deinit|subscript|struct|enum
+                    |class|actor|protocol|extension
+                )
+                \b(?:[^/\n]|/(?!/))*?(?<![{\x20\t])[\x20\t]*(?://[^\n]*)?\n
+            )
+            (?=
+                (?:[\x20\t]*(?://|/\*|\*)[^\n]*\n|[\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]*)+\n)*
+                [\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]+)*
+                (?:
+                    (?:
+                        public|internal|private|fileprivate|package|open|final|static|class|override
+                        |mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy
+                        |weak|unowned
+                    )
+                    (?:\(set\))?[\x20\t]+
+                )*
+                (?:subscript[(<])
+            )
+            |
+            (?:
+                ^(?![\x20\t]*(?://|/\*|\*|\#|```)|[\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]*)+$)
+                [\x20\t]*(?=[^\x20\t\n])[^\n]*\}[\x20\t]*(?://[^\n]*)?\n
+            |
+                ^
+                (?!
+                    [\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]+)*
+                    (?:
+                        (?:
+                            public|internal|private|fileprivate|package|open|final|static|class
+                            |override|mutating|nonmutating|convenience|required|nonisolated|indirect
+                            |dynamic|lazy|weak|unowned
+                        )
+                        (?:\(set\))?[\x20\t]+
+                    )*
+                    (?:(?!))
+                )
+                [\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]+)*
+                (?:
+                    (?:
+                        public|internal|private|fileprivate|package|open|final|static|class|override
+                        |mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy
+                        |weak|unowned
+                    )
+                    (?:\(set\))?[\x20\t]+
+                )*
+                (?:
+                    let|var|case|associatedtype|typealias|func|init|deinit|subscript|struct|enum
+                    |class|actor|protocol|extension
+                )
+                \b(?:[^/\n]|/(?!/))*?(?<![{\x20\t])[\x20\t]*(?://[^\n]*)?\n
+            )
+            (?=
+                (?:[\x20\t]*(?://|/\*|\*)[^\n]*\n|[\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]*)+\n)*
+                [\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]+)*
+                (?:
+                    (?:
+                        public|internal|private|fileprivate|package|open|final|static|class|override
+                        |mutating|nonmutating|convenience|required|nonisolated|indirect|dynamic|lazy
+                        |weak|unowned
+                    )
+                    (?:\(set\))?[\x20\t]+
+                )*
+                (?:(?:struct|enum|actor|extension|protocol)[\x20\t]+\w|class[\x20\t]+[A-Z])
+            )
         excluded_match_kinds:
             - string
         message: 'Add a blank line between these member groups.'
@@ -221,7 +467,27 @@ custom_rules:
     # arguments".
     no_literal_in_argument:
         name: 'no_literal_in_argument'
-        regex: '^(?![ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|static|class|override|final|nonisolated|convenience|required|mutating|indirect)[ \t]+)*(?:func|init|subscript|case|enum)\b)[^\n]*(?:[\w)\]?!>]\((?:[^()\[\n]*,)?[ \t]*(?:\w+[ \t]*:[ \t]*)?|(?:==|!=)[ \t]*)\[(?!(?:any[ \t]+)?[A-Z]\w*(?:\.[A-Z]\w*)*(?:<[^>\n]*>)?\??(?:[ \t]*:[ \t]*[A-Z]\w*(?:\.[A-Z]\w*)*(?:<[^>\n]*>)?\??)?\])'
+        regex: |-
+            (?x)
+            ^
+            (?!
+                [\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]+)*
+                (?:
+                    (?:
+                        public|internal|private|fileprivate|package|open|static|class|override|final
+                        |nonisolated|convenience|required|mutating|indirect
+                    )
+                    [\x20\t]+
+                )*
+                (?:func|init|subscript|case|enum)\b
+            )
+            [^\n]*
+            (?:[\w)\]?!>]\((?:[^()\[\n]*,)?[\x20\t]*(?:\w+[\x20\t]*:[\x20\t]*)?|(?:==|!=)[\x20\t]*)
+            \[
+            (?!
+                (?:any[\x20\t]+)?[A-Z]\w*(?:\.[A-Z]\w*)*(?:<[^>\n]*>)?\??
+                (?:[\x20\t]*:[\x20\t]*[A-Z]\w*(?:\.[A-Z]\w*)*(?:<[^>\n]*>)?\??)?\]
+            )
         excluded_match_kinds:
             - comment
             - doccomment
@@ -234,7 +500,16 @@ custom_rules:
     # The shared rules, Layout: "A switch case's body goes on the line below its label".
     case_body_on_own_line:
         name: 'case_body_on_own_line'
-        regex: '^[ \t]*(?:case[ \t]+(?=[.("''0-9_\[-]|let\b|var\b|is\b)(?:[^:(\n]|\([^()\n]*(?:\([^()\n]*\)[^()\n]*)*\))*|default[ \t]*):[ \t]*[^ \t\n/][^\n]*$'
+        regex: |-
+            (?x)
+            ^[\x20\t]*
+            (?:
+                case[\x20\t]+(?=[.("'0-9_\[-]|let\b|var\b|is\b)
+                (?:[^:(\n]|\([^()\n]*(?:\([^()\n]*\)[^()\n]*)*\))*
+            |
+                default[\x20\t]*
+            )
+            :[\x20\t]*[^\x20\t\n/][^\n]*$
         excluded_match_kinds:
             - comment
             - doccomment
@@ -245,7 +520,11 @@ custom_rules:
     # The shared rules, Layout: "A switch case's body ... is one line".
     case_body_one_line:
         name: 'case_body_one_line'
-        regex: '^[ \t]*(?:case[ \t]+(?=[.("''0-9_\[-]|let\b|var\b|is\b)[^\n]*|default[ \t]*):[ \t]*(?://[^\n]*)?\n[ \t]*\S[^\n]*\n[ \t]*(?!case\b|default\b|@unknown\b|\}|$)\S'
+        regex: |-
+            (?x)
+            ^[\x20\t]*(?:case[\x20\t]+(?=[.("'0-9_\[-]|let\b|var\b|is\b)[^\n]*|default[\x20\t]*):
+            [\x20\t]*(?://[^\n]*)?\n[\x20\t]*\S[^\n]*\n[\x20\t]*(?!case\b|default\b|@unknown\b|\}|$)
+            \S
         excluded_match_kinds:
             - comment
             - doccomment
@@ -259,7 +538,17 @@ custom_rules:
     # as `1e-3` included.
     case_body_is_call:
         name: 'case_body_is_call'
-        regex: '^[ \t]*(?:case[ \t]+(?=[.("''0-9_\[-]|let\b|var\b|is\b)[^\n]*|default[ \t]*):[ \t]*(?://[^\n]*)?\n[ \t]*(?!(?:(?:try|await)[ \t]+)*[\w.?]+\([^\n]*\)[ \t]*(?://[^\n]*)?$)(?!(?:break|return|fallthrough|continue|throw)\b)(?!(?:\.?[A-Za-z_][\w.]*|"[^\n]*"|-?[0-9](?:[\w.]|(?<=[eEpP])[+-])*)[ \t]*(?://[^\n]*)?$)\S'
+        regex: |-
+            (?x)
+            ^[\x20\t]*(?:case[\x20\t]+(?=[.("'0-9_\[-]|let\b|var\b|is\b)[^\n]*|default[\x20\t]*):
+            [\x20\t]*(?://[^\n]*)?\n[\x20\t]*
+            (?!(?:(?:try|await)[\x20\t]+)*[\w.?]+\([^\n]*\)[\x20\t]*(?://[^\n]*)?$)
+            (?!(?:break|return|fallthrough|continue|throw)\b)
+            (?!
+                (?:\.?[A-Za-z_][\w.]*|"[^\n]*"|-?[0-9](?:[\w.]|(?<=[eEpP])[+-])*)[\x20\t]*
+                (?://[^\n]*)?$
+            )
+            \S
         excluded_match_kinds:
             - comment
             - doccomment
@@ -280,7 +569,60 @@ custom_rules:
     # on the declaration's own line.
     stored_var_needs_reason:
         name: 'stored_var_needs_reason'
-        regex: '^(?<!`var`(?:[ \t]|[ \t]{0,8}\n[ \t]{0,40}///?[ \t]{0,8})because[^\n]{0,200}\n(?:[ \t]{0,40}//[^\n]{0,200}\n){0,8}(?:[ \t]{0,40}@\w{1,60}(?:\((?:[^)"\n]|"[^"\n]{0,100}"){0,100}\))?(?:[ \t]{1,8}@\w{1,60}(?:\((?:[^)"\n]|"[^"\n]{0,100}"){0,100}\))?){0,4}[ \t]{0,8}\n){0,4})(?<!(?:^|\n)[ \t]{0,40}(?:@\w{1,60}(?:\((?:[^)"\n]|"[^"\n]{0,100}"){0,100}\))?[ \t]{1,8}){0,4}@(?:State|StateObject|ObservedObject|EnvironmentObject|Binding|Bindable|Environment|FocusState|FocusedValue|AppStorage|SceneStorage|GestureState|ScaledMetric|Query|Namespace|SpiedProperty|Recorded|UIApplicationDelegateAdaptor|NSApplicationDelegateAdaptor|StackNavigation|FlowNavigation|DismissFlow|FinishFlow|TabSelection|RouteHint)\b(?:\((?:[^)"\n]|"[^"\n]{0,100}"){0,100}\))?(?:[ \t]{1,8}@\w{1,60}(?:\((?:[^)"\n]|"[^"\n]{0,100}"){0,100}\))?){0,4}[ \t]{0,8}\n(?:[ \t]{0,40}@\w{1,60}(?:\((?:[^)"\n]|"[^"\n]{0,100}"){0,100}\))?(?:[ \t]{1,8}@\w{1,60}(?:\((?:[^)"\n]|"[^"\n]{0,100}"){0,100}\))?){0,4}[ \t]{0,8}\n){0,4})[ \t]*(?:(?!@(?:State|StateObject|ObservedObject|EnvironmentObject|Binding|Bindable|Environment|FocusState|FocusedValue|AppStorage|SceneStorage|GestureState|ScaledMetric|Query|Namespace|SpiedProperty|Recorded|UIApplicationDelegateAdaptor|NSApplicationDelegateAdaptor|StackNavigation|FlowNavigation|DismissFlow|FinishFlow|TabSelection|RouteHint)\b)@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|static|class|override|nonisolated|weak|unowned|lazy)(?:\((?:set|unsafe)\))?[ \t]+)*var[ \t]+\w+(?=(?:[ \t]*:[^{=\n]*)?(?:[ \t]*=[^\n]*)?[ \t]*(?://[^\n]*)?$)'
+        regex: |-
+            (?x)
+            ^
+            (?<!
+                `var`(?:[\x20\t]|[\x20\t]{0,8}\n[\x20\t]{0,40}///?[\x20\t]{0,8})because[^\n]{0,200}
+                \n(?:[\x20\t]{0,40}//[^\n]{0,200}\n){0,8}
+                (?:
+                    [\x20\t]{0,40}@\w{1,60}(?:\((?:[^)"\n]|"[^"\n]{0,100}"){0,100}\))?
+                    (?:[\x20\t]{1,8}@\w{1,60}(?:\((?:[^)"\n]|"[^"\n]{0,100}"){0,100}\))?){0,4}
+                    [\x20\t]{0,8}\n
+                ){0,4}
+            )
+            (?<!
+                (?:^|\n)[\x20\t]{0,40}
+                (?:@\w{1,60}(?:\((?:[^)"\n]|"[^"\n]{0,100}"){0,100}\))?[\x20\t]{1,8}){0,4}@
+                (?:
+                    State|StateObject|ObservedObject|EnvironmentObject|Binding|Bindable|Environment
+                    |FocusState|FocusedValue|AppStorage|SceneStorage|GestureState|ScaledMetric|Query
+                    |Namespace|SpiedProperty|Recorded|UIApplicationDelegateAdaptor
+                    |NSApplicationDelegateAdaptor|StackNavigation|FlowNavigation|DismissFlow
+                    |FinishFlow|TabSelection|RouteHint
+                )
+                \b(?:\((?:[^)"\n]|"[^"\n]{0,100}"){0,100}\))?
+                (?:[\x20\t]{1,8}@\w{1,60}(?:\((?:[^)"\n]|"[^"\n]{0,100}"){0,100}\))?){0,4}
+                [\x20\t]{0,8}\n
+                (?:
+                    [\x20\t]{0,40}@\w{1,60}(?:\((?:[^)"\n]|"[^"\n]{0,100}"){0,100}\))?
+                    (?:[\x20\t]{1,8}@\w{1,60}(?:\((?:[^)"\n]|"[^"\n]{0,100}"){0,100}\))?){0,4}
+                    [\x20\t]{0,8}\n
+                ){0,4}
+            )
+            [\x20\t]*
+            (?:
+                (?!
+                    @
+                    (?:
+                        State|StateObject|ObservedObject|EnvironmentObject|Binding|Bindable
+                        |Environment|FocusState|FocusedValue|AppStorage|SceneStorage|GestureState
+                        |ScaledMetric|Query|Namespace|SpiedProperty|Recorded
+                        |UIApplicationDelegateAdaptor|NSApplicationDelegateAdaptor|StackNavigation
+                        |FlowNavigation|DismissFlow|FinishFlow|TabSelection|RouteHint
+                    )
+                    \b
+                )
+                @\w+(?:\([^)\n]*\))?[\x20\t]+
+            )*
+            (?:
+                (?:
+                    public|internal|private|fileprivate|package|open|final|static|class|override
+                    |nonisolated|weak|unowned|lazy
+                )
+                (?:\((?:set|unsafe)\))?[\x20\t]+
+            )*
+            var[\x20\t]+\w+(?=(?:[\x20\t]*:[^{=\n]*)?(?:[\x20\t]*=[^\n]*)?[\x20\t]*(?://[^\n]*)?$)
         excluded_match_kinds:
             - comment
             - doccomment
@@ -291,7 +633,12 @@ custom_rules:
     # The shared rules, Values: "A public stored `var` has a `private(set)` setter".
     no_public_stored_var:
         name: 'no_public_stored_var'
-        regex: '^[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:public|open)(?:[ \t]+(?:internal|package)\(set\))?[ \t]+(?:(?:static|class|final|override|nonisolated)[ \t]+)*var[ \t]+\w+(?=(?:[ \t]*:[^{=\n]*)?(?:[ \t]*=[^\n]*)?[ \t]*(?://[^\n]*)?$)'
+        regex: |-
+            (?x)
+            ^[\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]+)*(?:public|open)
+            (?:[\x20\t]+(?:internal|package)\(set\))?[\x20\t]+
+            (?:(?:static|class|final|override|nonisolated)[\x20\t]+)*var[\x20\t]+\w+
+            (?=(?:[\x20\t]*:[^{=\n]*)?(?:[\x20\t]*=[^\n]*)?[\x20\t]*(?://[^\n]*)?$)
         excluded_match_kinds:
             - comment
             - doccomment
@@ -307,7 +654,32 @@ custom_rules:
     # property wrapper with storage, so a `static` one still fails.
     no_static_stored_var:
         name: 'no_static_stored_var'
-        regex: '^(?<!(?:^|\n)[ \t]{0,40}(?:@\w{1,60}(?:\((?:[^)"\n]|"[^"\n]{0,100}"){0,100}\))?[ \t]{1,8}){0,4}@(?:SpiedProperty)\b(?:\((?:[^)"\n]|"[^"\n]{0,100}"){0,100}\))?(?:[ \t]{1,8}@\w{1,60}(?:\((?:[^)"\n]|"[^"\n]{0,100}"){0,100}\))?){0,4}[ \t]{0,8}\n(?:[ \t]{0,40}@\w{1,60}(?:\((?:[^)"\n]|"[^"\n]{0,100}"){0,100}\))?(?:[ \t]{1,8}@\w{1,60}(?:\((?:[^)"\n]|"[^"\n]{0,100}"){0,100}\))?){0,4}[ \t]{0,8}\n){0,4})[ \t]*(?:(?!@SpiedProperty\b)@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|open|final|override|nonisolated)(?:\((?:set|unsafe)\))?[ \t]+)*(?:static|class)[ \t]+(?:(?:public|internal|private|fileprivate|package|open|final|override|nonisolated)(?:\((?:set|unsafe)\))?[ \t]+)*var[ \t]+\w+(?=(?:[ \t]*:[^{=\n]*)?(?:[ \t]*=[^\n]*)?[ \t]*(?://[^\n]*)?$)'
+        regex: |-
+            (?x)
+            ^
+            (?<!
+                (?:^|\n)[\x20\t]{0,40}
+                (?:@\w{1,60}(?:\((?:[^)"\n]|"[^"\n]{0,100}"){0,100}\))?[\x20\t]{1,8}){0,4}@
+                (?:SpiedProperty)\b(?:\((?:[^)"\n]|"[^"\n]{0,100}"){0,100}\))?
+                (?:[\x20\t]{1,8}@\w{1,60}(?:\((?:[^)"\n]|"[^"\n]{0,100}"){0,100}\))?){0,4}
+                [\x20\t]{0,8}\n
+                (?:
+                    [\x20\t]{0,40}@\w{1,60}(?:\((?:[^)"\n]|"[^"\n]{0,100}"){0,100}\))?
+                    (?:[\x20\t]{1,8}@\w{1,60}(?:\((?:[^)"\n]|"[^"\n]{0,100}"){0,100}\))?){0,4}
+                    [\x20\t]{0,8}\n
+                ){0,4}
+            )
+            [\x20\t]*(?:(?!@SpiedProperty\b)@\w+(?:\([^)\n]*\))?[\x20\t]+)*
+            (?:
+                (?:public|internal|private|fileprivate|package|open|final|override|nonisolated)
+                (?:\((?:set|unsafe)\))?[\x20\t]+
+            )*
+            (?:static|class)[\x20\t]+
+            (?:
+                (?:public|internal|private|fileprivate|package|open|final|override|nonisolated)
+                (?:\((?:set|unsafe)\))?[\x20\t]+
+            )*
+            var[\x20\t]+\w+(?=(?:[\x20\t]*:[^{=\n]*)?(?:[\x20\t]*=[^\n]*)?[\x20\t]*(?://[^\n]*)?$)
         excluded_match_kinds:
             - comment
             - doccomment
@@ -319,7 +691,14 @@ custom_rules:
     # start of a line, since swift-format indents every member.
     no_global_var:
         name: 'no_global_var'
-        regex: '^(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|internal|private|fileprivate|package|nonisolated)(?:\((?:set|unsafe)\))?[ \t]+)*var[ \t]+\w+(?=(?:[ \t]*:[^{=\n]*)?(?:[ \t]*=[^\n]*)?[ \t]*(?://[^\n]*)?$)'
+        regex: |-
+            (?x)
+            ^(?:@\w+(?:\([^)\n]*\))?[\x20\t]+)*
+            (?:
+                (?:public|internal|private|fileprivate|package|nonisolated)(?:\((?:set|unsafe)\))?
+                [\x20\t]+
+            )*
+            var[\x20\t]+\w+(?=(?:[\x20\t]*:[^{=\n]*)?(?:[\x20\t]*=[^\n]*)?[\x20\t]*(?://[^\n]*)?$)
         excluded_match_kinds:
             - comment
             - doccomment
@@ -354,7 +733,13 @@ custom_rules:
     # import Foundation". The match is the first of the two imports, with the other anywhere below.
     no_foundation_with_ui_import:
         name: 'no_foundation_with_ui_import'
-        regex: '^(?:@\w+[ \t]+)*import[ \t]+Foundation[ \t]*$(?=[\s\S]*^(?:@\w+[ \t]+)*import[ \t]+(?:SwiftUI|UIKit|AppKit)\b)|^(?:@\w+[ \t]+)*import[ \t]+(?:SwiftUI|UIKit|AppKit)\b(?=[\s\S]*^(?:@\w+[ \t]+)*import[ \t]+Foundation[ \t]*$)'
+        regex: |-
+            (?x)
+            ^(?:@\w+[\x20\t]+)*import[\x20\t]+Foundation[\x20\t]*$
+            (?=[\s\S]*^(?:@\w+[\x20\t]+)*import[\x20\t]+(?:SwiftUI|UIKit|AppKit)\b)
+            |
+            ^(?:@\w+[\x20\t]+)*import[\x20\t]+(?:SwiftUI|UIKit|AppKit)\b
+            (?=[\s\S]*^(?:@\w+[\x20\t]+)*import[\x20\t]+Foundation[\x20\t]*$)
         excluded_match_kinds:
             - comment
             - doccomment

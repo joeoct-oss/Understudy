@@ -125,5 +125,5 @@ private protocol ItemList: AnyObject {
             @Spied set { }
         }
     }
-    // swiftlint:enable unused_setter_value
 #endif
+// swiftlint:enable unused_setter_value

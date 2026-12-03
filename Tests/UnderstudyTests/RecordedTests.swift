@@ -90,6 +90,7 @@ private final class HandSession: Session {
 /// A session that refreshes its token.
 private protocol RefreshingSession: Session {
     var token: String { get }
+
     func refresh() async throws
 }
 

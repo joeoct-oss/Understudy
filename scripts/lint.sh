@@ -88,7 +88,7 @@ fi
 if [[ "$part" == all || "$part" == swiftlint ]]; then
     find_swiftlint
     echo "==> swiftlint lint"
-    output="$("$SWIFTLINT" lint --strict --quiet --baseline .swiftlint-baseline.json 2>&1)" || failed=1
+    output="$("$SWIFTLINT" lint --strict --quiet 2>&1)" || failed=1
     if [[ -n "$output" ]]; then
         echo "$output" >&2
     fi

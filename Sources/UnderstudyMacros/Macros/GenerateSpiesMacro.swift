@@ -207,8 +207,9 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
                 return nil
             }
             if let body = function.body {
+                let noTrivia: Trivia = []
                 let bare = function.with(\.body, nil)
-                    .with(\.signature, function.signature.with(\.trailingTrivia, []))
+                    .with(\.signature, function.signature.with(\.trailingTrivia, noTrivia))
                     .with(\.trailingTrivia, body.trailingTrivia)
                 throw UnderstudyError(
                     "'\(function.name.text)' is @Spied, so give it no body",

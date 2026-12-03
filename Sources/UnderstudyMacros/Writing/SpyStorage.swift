@@ -11,7 +11,11 @@ import SwiftSyntaxBuilder
 
 /// An answer the double's initializer takes: the spy it fills, the type it takes, and the obvious
 /// value it defaults to, if the type has one.
-private typealias InitialAnswer = (name: String, output: String, obvious: String?)
+private struct InitialAnswer {
+    let name: String
+    let output: String
+    let obvious: String?
+}
 
 extension GenerateSpiesMacro {
     /// One stored spy per requirement, and an initializer that takes every answer with no safe
@@ -81,7 +85,7 @@ extension GenerateSpiesMacro {
             }
             if requirement.needsAnswer {
                 spies.append("\(raw: prefix)let \(raw: name): \(raw: requirement.spyType)")
-                answers.append((name, requirement.answerType, requirement.obviousAnswer))
+                answers.append(InitialAnswer(name: name, output: requirement.answerType, obvious: requirement.obviousAnswer))
             } else {
                 let spy = "\(requirement.spyType)(returning: \(requirement.defaultAnswer))"
                 spies.append("\(raw: prefix)let \(raw: name) = \(raw: spy)")

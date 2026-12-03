@@ -81,7 +81,9 @@ def move_end_of_line_comments(source: str, places: Places) -> str:
         code = text[:index].rstrip()
         # A `swiftlint:` directive belongs on its line, and the rule doesn't report one.
         directive = text[index:].lstrip("/ ").startswith("swiftlint:")
-        if not text.startswith("//", index) or not code.strip() or directive:
+        # After a closing `"""`, the line above is still inside the string, so the comment stays.
+        closes_string = code.endswith('"""')
+        if not text.startswith("//", index) or not code.strip() or directive or closes_string:
             continue
         indent = text[: len(text) - len(text.lstrip())]
         lines[line - 1 : line] = [indent + text[index:], code]
@@ -120,6 +122,10 @@ def rule_places(swiftlint: str, rule: str) -> dict[str, Places]:
         text=True,
         check=False,
     )
+    # --lenient keeps findings from failing the run, so a failure with no report is SwiftLint's own.
+    if result.returncode != 0 and not result.stdout.strip():
+        message = f"SwiftLint failed on the {rule} report: {result.stderr.strip()}"
+        raise RuntimeError(message)
     try:
         findings = json.loads(result.stdout or "[]")
     except json.JSONDecodeError as error:
@@ -157,6 +163,9 @@ def self_check() -> int:
     moved = move_end_of_line_comments('    let limit = 3  // the limit\nlet url = "a//b"', [(1, 20), (2, 12)])
     if moved != '    // the limit\n    let limit = 3\nlet url = "a//b"':
         problems.append(f"an end-of-line comment moves above its code: got {moved!r}")
+    closing = '    """  // the end'
+    if move_end_of_line_comments(closing, [(1, 10)]) != closing:
+        problems.append('a comment after a closing `"""` stays, since above it is inside the string')
     spaced = add_blank_lines_after("let name: String\nfunc load() {\n}\n\nfunc save() {", [(1, 1), (4, 1)])
     if spaced != "let name: String\n\nfunc load() {\n}\n\nfunc save() {":
         problems.append(f"a blank line goes in once: got {spaced!r}")
