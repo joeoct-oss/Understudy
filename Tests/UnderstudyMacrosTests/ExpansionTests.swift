@@ -398,7 +398,7 @@ struct ExpansionTests {
         #expect(fixIts.count == 1)
         #expect(fixIt.message.message == double.fixIt)
         #expect(fixIt.message.fixItID == MessageID(domain: "Understudy", id: "fix-it"))
-        #expect(String(bytes: source, encoding: .utf8) == double.fixed)
+        #expect(source == Array(double.fixed.utf8))
     }
 
     /// Expands the macros in `source`, and gives the expanded file and each diagnostic as
