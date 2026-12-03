@@ -13,8 +13,9 @@
 # 1. "Fast checks", seconds long: actionlint, zizmor, Ruff and pyright for the Python, rumdl for
 #    the Markdown, ShellCheck, the docs examples against the guide tests, the mutation script's own
 #    cases (scripts/mutate.py --self-check), lint (swift-format, SwiftLint, which owns the size
-#    limits, and shfmt, through scripts/lint.sh), dependency review when the package's dependencies
-#    changed (on the pull request only), and which of the later legs the change needs.
+#    limits, and shfmt, through scripts/lint.sh), the Gitar budget (what Gitar loads from this
+#    repository, by engineering-standards' script), dependency review when the package's
+#    dependencies changed (on the pull request only), and which of the later legs the change needs.
 # 2. "SonarQube Cloud quality gate": scripts/sonar-scan.sh analyzes the code with the
 #    organization's shared Sonar rules and waits for the gate (bugs, security, code quality,
 #    duplication and reviewed hotspots on new code). Then the release check (release.yml).
@@ -40,7 +41,8 @@
 #   that brings only those, runs stages 1 and 2 and skips the tests. A change to the DocC catalog
 #   or scripts/build-docs.sh runs the Linux checks, which build the docs. A skipped Linux or Apple
 #   leg still reports its gate as a pass, so it can merge.
-# - CodeRabbit, CodeQL and Gitar are apps outside this workflow, and each gates the merge itself
+# - CodeRabbit, CodeQL and Gitar's reviews are apps outside this workflow (the Gitar budget step
+#   above is inside it), and each gates the merge itself
 #   (Yousef, 2026-11-27). CodeRabbit and Gitar must both approve the head commit, which the
 #   required "Reviewer approvals" check (reviewer-approvals.yml) decides in the merge queue
 #   (Yousef, 2026-11-28). Their own checks never report on a merge group commit, so they aren't
@@ -234,24 +236,31 @@ jobs:
           scripts/lint.sh --swiftlint-only
 
       # What Gitar loads from this repository, beside the organization's shared load, stays under
-      # 8,000 B (plan joeoct-oss/engineering-standards#34). The script is read from
-      # engineering-standards' main into $RUNNER_TEMP, never copied here, with the read-only
-      # secret ENGINEERING_STANDARDS_GITAR_BUDGET_READ_TOKEN, and run with --own on this checkout.
-      # It runs on a push to main and on a pull request that changes a file Gitar reads; a merge
-      # group skips it, since its pull request already ran it. A fork's pull request gets no
-      # secret, so one that changes those files fails until a maintainer reopens it from a branch.
+      # 8,000 B, so the instruction files can't grow and drift unchecked. engineering-standards'
+      # script is read at a pinned commit, checked against its sha256 and run on this checkout,
+      # never copied here; the read-only secret ENGINEERING_STANDARDS_GITAR_BUDGET_READ_TOKEN
+      # fetches it and is gone before it runs. To take a new version of the script, move both
+      # pins. It runs on a push to main, on a merge group (so queued pull requests can't pass the
+      # cap together) and on a pull request that changes a file Gitar reads. A fork's pull request
+      # gets no secret, so one that changes those files fails until a maintainer reopens it from
+      # a branch.
       - name: Gitar budget
-        if: ${{ !cancelled() && github.event_name != 'merge_group' }}
+        if: ${{ !cancelled() }}
         env:
           BUDGET_READ_TOKEN: ${{ secrets.ENGINEERING_STANDARDS_GITAR_BUDGET_READ_TOKEN }} # zizmor: ignore[secrets-outside-env] read-only, one private repository, as in codeql.yml
+          SCRIPT_COMMIT: 7e4ca2b5d719271e9f907850571e7f2b8d76caee
+          SCRIPT_SHA256: dcb72b698e05484e9e608b815c6d606747768873bb25a37823a000e3c9576e26
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           gitar_paths='^(CLAUDE\.md|AGENTS\.md|agents?\.md|\.cursorrules|\.cursor/rules/[^/]+|\.claude/rules/[^/]+|\.gitar/(review|instructions|rules)/.+)$'
-          if [[ -n "$BASE_SHA" ]] \
-            && ! git diff --name-only "$BASE_SHA" "$HEAD_SHA" | grep -Eq "$gitar_paths"; then
-            echo "No file Gitar reads changed."
-            exit 0
+          # The changes since the merge base, read before grep so a git failure fails the step.
+          if [[ -n "$BASE_SHA" ]]; then
+            changed=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
+            if ! grep -Eq "$gitar_paths" <<<"$changed"; then
+              echo "No file Gitar reads changed."
+              exit 0
+            fi
           fi
           if [[ -z "$BUDGET_READ_TOKEN" ]]; then
             echo "::error::ENGINEERING_STANDARDS_GITAR_BUDGET_READ_TOKEN is missing. A fork's pull request gets no secrets: a maintainer reopens it from a branch here."
@@ -260,11 +269,12 @@ jobs:
           script="$RUNNER_TEMP/check-gitar-budget.py"
           if ! curl -fsSL --proto '=https' --tlsv1.2 -o "$script" \
             -H "Authorization: Bearer $BUDGET_READ_TOKEN" -H "Accept: application/vnd.github.raw" \
-            "https://api.github.com/repos/joeoct-oss/engineering-standards/contents/scripts/check-gitar-budget.py?ref=main"; then
+            "https://api.github.com/repos/joeoct-oss/engineering-standards/contents/scripts/check-gitar-budget.py?ref=$SCRIPT_COMMIT"; then
             echo "::error::ENGINEERING_STANDARDS_GITAR_BUDGET_READ_TOKEN can't read engineering-standards' budget script. Renew the token or its access."
             exit 1
           fi
-          python3 -I "$script" --own . --cap 8000
+          echo "$SCRIPT_SHA256  $script" | sha256sum --check --strict
+          env -u BUDGET_READ_TOKEN python3 -I "$script" --own . --cap 8000
 
       # Which legs the run needs. The skip rules live only in scripts/ci-legs.py's docstring. It
       # reads earlier check runs, the latest release and a merge group's pull request with the
