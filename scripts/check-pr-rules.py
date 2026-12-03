@@ -37,7 +37,8 @@ The rules (Yousef, 2026-11-26), each as one check:
 
 Pull requests Dependabot opened from its own dependabot/ branch carry no template and pass; their
 grouped titles can't be changed either.
-CodeRabbit's pre-merge checks of the same names explain a failure in words; this script decides.
+CodeRabbit's pre-merge checks of the same names, where one exists, explain a failure in words;
+this script decides.
 It needs Python 3.12 and git.
 
 Usage: check-pr-rules.py             reads PR_TITLE, PR_BODY, PR_AUTHOR, HEAD_REF, BASE_SHA,
@@ -70,9 +71,6 @@ SECTIONS = [WHAT, MERGE, TESTS, DOCS, "Checklist"]
 AUTHOR_TEXT_SECTIONS = [WHAT, MERGE, TESTS]
 # These files hold the patterns below, so their own lines would always match.
 PATTERN_FILES = {"scripts/check-pr-rules.py", "scripts/check-public-text.sh", ".coderabbit.yaml"}
-# CodeRabbit's attribution check names the credit lines it looks for, so its added lines skip the
-# credit check; they are still checked for private references, since nothing there needs one.
-CREDIT_PATTERN_FILES = {".coderabbit/pre-merge-checks/no-attribution.md"}
 
 # The tool's name can't run on into a letter or digit, so "cursors" or "Devinder" is plain text.
 # An underscore may follow it, as in Markdown emphasis, so "_Made using ChatGPT_" still fails.
@@ -302,8 +300,7 @@ def attribution_errors(
         if path in PATTERN_FILES:
             continue
         numbers = (added_numbers or {}).get(path, [])
-        checks_credits = path not in CREDIT_PATTERN_FILES
-        if checks_credits and any(credits_a_tool(block) for block in added_blocks(lines, numbers)):
+        if any(credits_a_tool(block) for block in added_blocks(lines, numbers)):
             errors.append(f"{path} adds AI or tool attribution")
         if any(pattern.search(line) for line in lines for pattern in PRIVATE_REFS):
             errors.append(f"{path} adds a private planning or decision reference")
@@ -790,9 +787,6 @@ def commit_attribution_cases() -> list[Case]:
     ]
 
 
-RULES_CHECK = ".coderabbit/pre-merge-checks/no-attribution.md"
-
-
 def added_line_cases() -> list[Case]:
     """Credit in the lines a pull request adds."""
     return [
@@ -820,16 +814,6 @@ def added_line_cases() -> list[Case]:
             "this file's own patterns pass",
             attribution_errors("", "", [], {"scripts/check-pr-rules.py": [FOOTER]}),
             0,
-        ),
-        (
-            "CodeRabbit's attribution check may name a credit line",
-            attribution_errors("", "", [], {RULES_CHECK: [FOOTER]}),
-            0,
-        ),
-        (
-            "CodeRabbit's attribution check still can't cite a planning issue",
-            attribution_errors("", "", [], {RULES_CHECK: [f"See {PLANNING_ISSUE}."]}),
-            1,
         ),
     ]
 
