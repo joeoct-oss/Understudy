@@ -13,8 +13,9 @@
 # release, with the sha256 checked. check_swift_format stops when the toolchain's
 # `swift format` isn't the pinned major and minor, because two versions can format the same file
 # two ways. Waypoint pins the same versions in its .mise.toml; an upgrade updates both.
-# - SwiftLint comes from $SWIFTLINT, then mise, then .tools/bin/swiftlint, then an install
-#   (Linux), so the copy `mise install` puts in place is the one that runs.
+# - SwiftLint comes from $SWIFTLINT; on a Mac, from mise, so the copy scripts/bootstrap.sh
+#   installs is the one that runs; on Linux, from .tools/bin/swiftlint, installed and checked
+#   against its sha256 when missing. mise is never asked on Linux.
 # - shfmt, which owns the shell layout, comes from $SHFMT, else the pinned release binary in
 #   .tools/, installed and checked against its sha256 before every run (Linux amd64 and arm64,
 #   macOS arm64), so the default path always runs a checked binary. It gets no layout or simplify
@@ -96,10 +97,11 @@ from_mise() {
 
 find_swiftlint() {
     if [[ -z "${SWIFTLINT:-}" ]]; then
-        SWIFTLINT="$(from_mise swiftlint)"
-    fi
-    if [[ -z "$SWIFTLINT" && -x .tools/bin/swiftlint ]]; then
-        SWIFTLINT=.tools/bin/swiftlint
+        if [[ "$(uname -s)" == "Darwin" ]]; then
+            SWIFTLINT="$(from_mise swiftlint)"
+        elif [[ -x .tools/bin/swiftlint ]]; then
+            SWIFTLINT=.tools/bin/swiftlint
+        fi
     fi
     if [[ -z "$SWIFTLINT" ]]; then
         if [[ "$(uname -s)" != "Linux" ]]; then

@@ -29,7 +29,6 @@ Usage: python3 -I scripts/fix-swift-style.py <swiftlint>
 """
 
 import json
-import re
 import subprocess
 import sys
 from collections.abc import Callable
@@ -82,9 +81,9 @@ def move_end_of_line_comments(source: str, places: Places) -> str:
         code = text[:index].rstrip()
         # A `swiftlint:` directive belongs on its line, and the rule doesn't report one.
         directive = text[index:].lstrip("/ ").startswith("swiftlint:")
-        # After a closing `"""` or raw `"""#`, the line above is still inside the string, so the
-        # comment stays.
-        closes_string = re.search(r'"""#*$', code) is not None
+        # On a line with a `"""`, such as a closing `"""#)`, the line above may be in the string,
+        # so the comment stays.
+        closes_string = '"""' in code
         # A `//` inside an open `/* ... */` belongs to that comment, so moving it would split it.
         in_block_comment = code.rfind("/*") > code.rfind("*/")
         if not text.startswith("//", index) or not code.strip() or directive or closes_string or in_block_comment:
@@ -126,12 +125,12 @@ def rule_places(swiftlint: str, rule: str) -> dict[str, Places]:
         text=True,
         check=False,
     )
-    # --lenient keeps findings from failing the run, so a failure with no report is SwiftLint's own.
+    # --lenient keeps findings from failing the run, so any failure is SwiftLint's own.
     # Without SourceKit, SwiftLint skips the custom rules with only a warning and no findings.
     if "requires SourceKit" in result.stderr:
         message = f"SwiftLint can't reach SourceKit, so it skipped the {rule} rule."
         raise RuntimeError(message)
-    if result.returncode != 0 and not result.stdout.strip():
+    if result.returncode != 0:
         message = f"SwiftLint failed on the {rule} report: {result.stderr.strip()}"
         raise RuntimeError(message)
     try:
@@ -176,6 +175,7 @@ def self_check() -> int:
         ("let count = 1  /* see // note */", 23, "a `//` inside a block comment"),
         ('    """  // the end', 10, 'a comment after a closing `"""`'),
         ('    """#  // the end', 11, 'a comment after a raw closing `"""#`'),
+        ('    """)  // the end', 10, 'a comment after a closing `""")`'),
     ]
     for text, column, case in unmoved:
         if move_end_of_line_comments(text, [(1, column)]) != text:
