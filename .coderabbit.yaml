@@ -92,6 +92,7 @@ reviews:
   output:
     # Use "@coderabbitai configuration" to see the resolved config when needed.
     review_info: true
+    review_details: true
     # Keep the PR description as the author wrote it.
     summary:
       placement: "off"
