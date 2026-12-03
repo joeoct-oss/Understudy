@@ -10,8 +10,8 @@
     import Testing
     import Understudy
 
-    /// `.freshSpies(_:)` gives each test its own static spies, so tests that run in parallel never see
-    /// each other's calls or answers.
+    /// `.freshSpies(_:)` gives each test its own static spies, so tests that run in parallel never
+    /// see each other's calls or answers.
     @Suite("Fresh static spies", .freshSpies(SpyBeacon.self))
     struct FreshSpiesTests {
         @Test("Fresh spies give each test its own static spies, in its child tasks too", arguments: 0..<8)
@@ -26,8 +26,8 @@
             #expect(SpyBeacon.signalSpy.callCount == 2)
         }
 
-        /// A trait can't name a spy class written next to a protocol, because Swift doesn't look into
-        /// macro expansions from a macro's arguments, so the test asks the double itself.
+        /// A trait can't name a spy class written next to a protocol, because Swift doesn't look
+        /// into macro expansions from a macro's arguments, so the test asks the double itself.
         @Test("A protocol's spy gives fresh static spies to the block it runs", arguments: 0..<8)
         func protocolDoubleGivesFreshSpiesToTheBlockItRuns(_ signal: Int) async throws {
             try await BeaconSpy.withFreshSpies {

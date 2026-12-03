@@ -52,7 +52,8 @@
         @Spied func draw()
     }
 
-    /// The examples of the "Double a protocol that declares an initializer" guide, as it shows them.
+    /// The examples of the "Double a protocol that declares an initializer" guide, as it shows
+    /// them.
     @Suite("Guide: double a protocol that declares an initializer")
     struct DoubleAProtocolWithAnInitGuide {
         @Test("A protocol's init records each call, one that throws included, and throws what the test scripted")

@@ -137,9 +137,10 @@ public final class Spy<Input, Output> {
     }
 
     #if canImport(Testing)
-        /// Expects `times` calls that `matches` accepts; any call by default. The spy becomes strict:
-        /// ``verify(sourceLocation:)``, or `.verifiesMocks` when the test ends, then reports each
-        /// expectation not met, at `sourceLocation`, and each call no expectation accepts.
+        /// Expects `times` calls that `matches` accepts; any call by default. The spy becomes
+        /// strict: ``verify(sourceLocation:)``, or `.verifiesMocks` when the test ends, then
+        /// reports each expectation not met, at `sourceLocation`, and each call no expectation
+        /// accepts.
         public func expect(
             times: Int = 1,
             where matches: @escaping @Sendable (Input) -> Bool = { _ in true },
@@ -173,9 +174,9 @@ public final class Spy<Input, Output> {
             ledger.expectNoCalls()
         }
 
-        /// Reports, as a Swift Testing issue at the test's line, every expectation not met and every
-        /// call nobody expected, and gives the problems back. Reports nothing for a spy with no
-        /// expectations.
+        /// Reports, as a Swift Testing issue at the test's line, every expectation not met and
+        /// every call nobody expected, and gives the problems back. Reports nothing for a spy with
+        /// no expectations.
         @discardableResult
         public func verify(sourceLocation: VerificationLocation = #_sourceLocation) -> [String] {
             report(ledger.reportProblems(), at: sourceLocation)
@@ -224,7 +225,8 @@ extension Spy where Input: Equatable {
         /// `...1` for at most one. Every range type works. The spy becomes strict, as with an exact
         /// count: ``verify(sourceLocation:)``, or `.verifiesMocks` when the test ends, reports the
         /// range in words at `sourceLocation` when the count is outside it, and each call no
-        /// expectation accepts. A range with no count in it, such as `5..<5`, is reported, never met.
+        /// expectation accepts. A range with no count in it, such as `5..<5`, is reported, never
+        /// met.
         ///
         /// ```swift
         /// analytics.trackSpy.expect("opened", times: 1...)

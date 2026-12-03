@@ -18,8 +18,9 @@ public protocol StaticSpies {
 #if canImport(Testing) && compiler(>=6.1)
     import Testing
 
-    /// A test trait that runs each test with fresh static spies for the doubles it names, so parallel
-    /// tests never share a static spy's calls or answers. Use it as ``Testing/Trait/freshSpies(_:)``.
+    /// A test trait that runs each test with fresh static spies for the doubles it names, so
+    /// parallel tests never share a static spy's calls or answers. Use it as
+    /// ``Testing/Trait/freshSpies(_:)``.
     ///
     /// Conformances:
     /// - `TestTrait` and `SuiteTrait`, so it goes on a test or on a suite, where every test in the
@@ -60,8 +61,8 @@ public protocol StaticSpies {
             testCase == nil ? nil : self
         }
 
-        /// Runs the test, or one case of it, inside every double's `withFreshSpies`, so each of their
-        /// static spies starts fresh and goes back to the shared one when the test ends.
+        /// Runs the test, or one case of it, inside every double's `withFreshSpies`, so each of
+        /// their static spies starts fresh and goes back to the shared one when the test ends.
         public func provideScope(
             for _: Test,
             testCase _: Test.Case?,

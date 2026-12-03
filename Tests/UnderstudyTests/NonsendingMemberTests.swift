@@ -10,7 +10,8 @@ import Testing
 import Understudy
 
 #if compiler(>=6.2)
-    /// A gazette opened with a `nonisolated(nonsending)` async init, which its spy keeps as written.
+    /// A gazette opened with a `nonisolated(nonsending)` async init, which its spy keeps as
+    /// written.
     @GenerateSpies
     protocol Gazette {
         nonisolated(nonsending) init(edition: String) async

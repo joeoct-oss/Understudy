@@ -29,6 +29,7 @@ Usage: python3 -I scripts/fix-swift-style.py <swiftlint>
 """
 
 import json
+import re
 import subprocess
 import sys
 from collections.abc import Callable
@@ -81,8 +82,9 @@ def move_end_of_line_comments(source: str, places: Places) -> str:
         code = text[:index].rstrip()
         # A `swiftlint:` directive belongs on its line, and the rule doesn't report one.
         directive = text[index:].lstrip("/ ").startswith("swiftlint:")
-        # After a closing `"""`, the line above is still inside the string, so the comment stays.
-        closes_string = code.endswith('"""')
+        # After a closing `"""` or raw `"""#`, the line above is still inside the string, so the
+        # comment stays.
+        closes_string = re.search(r'"""#*$', code) is not None
         # A `//` inside an open `/* ... */` belongs to that comment, so moving it would split it.
         in_block_comment = code.rfind("/*") > code.rfind("*/")
         if not text.startswith("//", index) or not code.strip() or directive or closes_string or in_block_comment:
@@ -169,12 +171,15 @@ def self_check() -> int:
     moved = move_end_of_line_comments('    let limit = 3  // the limit\nlet url = "a//b"', [(1, 20), (2, 12)])
     if moved != '    // the limit\n    let limit = 3\nlet url = "a//b"':
         problems.append(f"an end-of-line comment moves above its code: got {moved!r}")
-    block = "let count = 1  /* see // note */"
-    if move_end_of_line_comments(block, [(1, 23)]) != block:
-        problems.append("a `//` inside a block comment stays, since moving it would split the comment")
-    closing = '    """  // the end'
-    if move_end_of_line_comments(closing, [(1, 10)]) != closing:
-        problems.append('a comment after a closing `"""` stays, since above it is inside the string')
+    # Each comment here stays where it is: moving it would split a block comment or a string.
+    unmoved = [
+        ("let count = 1  /* see // note */", 23, "a `//` inside a block comment"),
+        ('    """  // the end', 10, 'a comment after a closing `"""`'),
+        ('    """#  // the end', 11, 'a comment after a raw closing `"""#`'),
+    ]
+    for text, column, case in unmoved:
+        if move_end_of_line_comments(text, [(1, column)]) != text:
+            problems.append(f"{case} stays where it is")
     spaced = add_blank_lines_after("let name: String\nfunc load() {\n}\n\nfunc save() {", [(1, 1), (4, 1)])
     if spaced != "let name: String\n\nfunc load() {\n}\n\nfunc save() {":
         problems.append(f"a blank line goes in once: got {spaced!r}")

@@ -15,7 +15,8 @@ import UnderstudyHTTP
 #if compiler(>=6.1)
 
     /// A whole network layer under test: requests that race one refresh, a failed refresh, a retry
-    /// limit and a server error, each checked through the routes and a spy of the app's token store.
+    /// limit and a server error, each checked through the routes and a spy of the app's token
+    /// store.
     @Suite("Testing a refresh-token flow end to end")
     struct RefreshTokenTests {
         @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)

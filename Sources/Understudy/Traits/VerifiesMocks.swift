@@ -93,8 +93,8 @@ final class MockRegistry: @unchecked Sendable {
 }
 
 #if canImport(Testing) && compiler(>=6.1)
-    /// A test trait that verifies every strict spy when the test ends, so a forgotten `verify()` can
-    /// no longer pass silently. Use it as ``Testing/Trait/verifiesMocks``.
+    /// A test trait that verifies every strict spy when the test ends, so a forgotten `verify()`
+    /// can no longer pass silently. Use it as ``Testing/Trait/verifiesMocks``.
     ///
     /// Every spy given an expectation during the test, with `expect` or `expectNoCalls()`, is
     /// checked: each expectation not met is reported at its `expect` line, and each call nobody

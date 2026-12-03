@@ -8,16 +8,18 @@
 #
 # Shared by scripts/lint.sh and scripts/format.sh, which source it. The SwiftLint, shfmt and
 # swift-format versions and the sha256s of the release files live in .mise.toml, their one home,
-# which scripts/bootstrap.sh installs from. find_swiftlint and find_shfmt use the pinned version
-# from mise where it is installed (the Mac), and otherwise install it into .tools/ (git-ignored)
-# from the GitHub release, with the sha256 checked. check_swift_format stops when the toolchain's
+# which scripts/bootstrap.sh installs from. find_swiftlint uses the pinned version from mise where
+# it is installed (the Mac), and otherwise installs it into .tools/ (git-ignored) from the GitHub
+# release, with the sha256 checked. check_swift_format stops when the toolchain's
 # `swift format` isn't the pinned major and minor, because two versions can format the same file
 # two ways. Waypoint pins the same versions in its .mise.toml; an upgrade updates both.
-# - SwiftLint comes from $SWIFTLINT, then .tools/bin/swiftlint, then mise, then an install (Linux).
-# - shfmt, which owns the shell layout, comes from $SHFMT, then mise, else an install of the
-#   pinned release binary with its sha256 checked (Linux amd64 and arm64, macOS arm64). It gets
-#   no layout or simplify flag, only --diff or --write: it reads its settings from .editorconfig
-#   only then, and a flag such as -i or -s makes it ignore that file.
+# - SwiftLint comes from $SWIFTLINT, then mise, then .tools/bin/swiftlint, then an install
+#   (Linux), so the copy `mise install` puts in place is the one that runs.
+# - shfmt, which owns the shell layout, comes from $SHFMT, else the pinned release binary in
+#   .tools/, installed and checked against its sha256 before every run (Linux amd64 and arm64,
+#   macOS arm64), so the default path always runs a checked binary. It gets no layout or simplify
+#   flag, only --diff or --write: it reads its settings from .editorconfig only then, and a flag
+#   such as -i or -s makes it ignore that file.
 # - The linted paths are LINT_PATHS; shfmt checks SHELL_PATHS.
 
 set -euo pipefail
@@ -94,11 +96,10 @@ from_mise() {
 
 find_swiftlint() {
     if [[ -z "${SWIFTLINT:-}" ]]; then
-        if [[ -x .tools/bin/swiftlint ]]; then
-            SWIFTLINT=.tools/bin/swiftlint
-        else
-            SWIFTLINT="$(from_mise swiftlint)"
-        fi
+        SWIFTLINT="$(from_mise swiftlint)"
+    fi
+    if [[ -z "$SWIFTLINT" && -x .tools/bin/swiftlint ]]; then
+        SWIFTLINT=.tools/bin/swiftlint
     fi
     if [[ -z "$SWIFTLINT" ]]; then
         if [[ "$(uname -s)" != "Linux" ]]; then
@@ -182,9 +183,6 @@ install_shfmt() {
 
 find_shfmt() {
     if [[ -z "${SHFMT:-}" ]]; then
-        SHFMT="$(from_mise shfmt)"
-    fi
-    if [[ -z "$SHFMT" ]]; then
         # Installs only when SHFMT_VERSION's binary is missing or changed, and points
         # .tools/bin/shfmt at it for editors and hand runs. The scripts run the versioned path,
         # so a run beside this one that relinks .tools/bin/shfmt never changes which binary this
