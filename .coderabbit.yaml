@@ -72,8 +72,6 @@ reviews:
       enabled: true
       filePatterns:
         - "engineering-standards:.claude/rules/*.md"
-        # The style rules, which Gitar doesn't read: it loads only the top of .claude/rules/.
-        - "engineering-standards:.claude/rules/style/*.md"
     # No repositories linked on their own: the private repos stay out of reviews here.
     multi_repo_analysis:
       automatic_linking_mode: disabled
