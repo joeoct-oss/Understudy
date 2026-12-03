@@ -103,7 +103,7 @@ find_swiftlint() {
             SWIFTLINT=.tools/bin/swiftlint
         fi
     fi
-    if [[ -z "$SWIFTLINT" ]]; then
+    if [[ -z "${SWIFTLINT:-}" ]]; then
         if [[ "$(uname -s)" != "Linux" ]]; then
             echo "error: no SwiftLint $SWIFTLINT_VERSION. Run scripts/bootstrap.sh, or set SWIFTLINT." >&2
             exit 1
