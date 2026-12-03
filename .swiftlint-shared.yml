@@ -688,7 +688,8 @@ custom_rules:
         severity: error
 
     # The shared rules, Values: "No stored static or global `var`". A global is a declaration at the
-    # start of a line, since swift-format indents every member.
+    # start of a line, since swift-format indents every member. A global inside `#if` is indented
+    # too, and a regex can't tell it from a member, so review checks that case.
     no_global_var:
         name: 'no_global_var'
         regex: |-
@@ -735,11 +736,11 @@ custom_rules:
         name: 'no_foundation_with_ui_import'
         regex: |-
             (?x)
-            ^(?:@\w+[\x20\t]+)*import[\x20\t]+Foundation[\x20\t]*$
-            (?=[\s\S]*^(?:@\w+[\x20\t]+)*import[\x20\t]+(?:SwiftUI|UIKit|AppKit)\b)
+            ^[\x20\t]*(?:@\w+[\x20\t]+)*import[\x20\t]+Foundation[\x20\t]*$
+            (?=[\s\S]*^[\x20\t]*(?:@\w+[\x20\t]+)*import[\x20\t]+(?:SwiftUI|UIKit|AppKit)\b)
             |
-            ^(?:@\w+[\x20\t]+)*import[\x20\t]+(?:SwiftUI|UIKit|AppKit)\b
-            (?=[\s\S]*^(?:@\w+[\x20\t]+)*import[\x20\t]+Foundation[\x20\t]*$)
+            ^[\x20\t]*(?:@\w+[\x20\t]+)*import[\x20\t]+(?:SwiftUI|UIKit|AppKit)\b
+            (?=[\s\S]*^[\x20\t]*(?:@\w+[\x20\t]+)*import[\x20\t]+Foundation[\x20\t]*$)
         excluded_match_kinds:
             - comment
             - doccomment

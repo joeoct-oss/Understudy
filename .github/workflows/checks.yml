@@ -234,10 +234,13 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           IMAGE: swift:6.4.3@sha256:e0f67c4120502628d4ced5058df25d334332e21501ae1a0797fd0c0a96486e79
+        # Both tools run even when the first fails, so one run shows every finding.
         run: |
+          status=0
           docker run --rm --volume "$PWD:/package:ro" --workdir /package "$IMAGE" \
-            scripts/lint.sh --swift-format-only
-          scripts/lint.sh --swiftlint-only
+            scripts/lint.sh --swift-format-only || status=1
+          scripts/lint.sh --swiftlint-only || status=1
+          exit "$status"
 
       # Which legs the run needs. The skip rules live only in scripts/ci-legs.py's docstring. It
       # reads earlier check runs, the latest release and a merge group's pull request with the

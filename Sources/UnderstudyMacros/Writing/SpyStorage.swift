@@ -85,7 +85,12 @@ extension GenerateSpiesMacro {
             }
             if requirement.needsAnswer {
                 spies.append("\(raw: prefix)let \(raw: name): \(raw: requirement.spyType)")
-                answers.append(InitialAnswer(name: name, output: requirement.answerType, obvious: requirement.obviousAnswer))
+                let answer = InitialAnswer(
+                    name: name,
+                    output: requirement.answerType,
+                    obvious: requirement.obviousAnswer
+                )
+                answers.append(answer)
             } else {
                 let spy = "\(requirement.spyType)(returning: \(requirement.defaultAnswer))"
                 spies.append("\(raw: prefix)let \(raw: name) = \(raw: spy)")

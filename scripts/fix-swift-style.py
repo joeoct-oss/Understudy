@@ -83,7 +83,9 @@ def move_end_of_line_comments(source: str, places: Places) -> str:
         directive = text[index:].lstrip("/ ").startswith("swiftlint:")
         # After a closing `"""`, the line above is still inside the string, so the comment stays.
         closes_string = code.endswith('"""')
-        if not text.startswith("//", index) or not code.strip() or directive or closes_string:
+        # A `//` inside an open `/* ... */` belongs to that comment, so moving it would split it.
+        in_block_comment = code.rfind("/*") > code.rfind("*/")
+        if not text.startswith("//", index) or not code.strip() or directive or closes_string or in_block_comment:
             continue
         indent = text[: len(text) - len(text.lstrip())]
         lines[line - 1 : line] = [indent + text[index:], code]
@@ -123,6 +125,10 @@ def rule_places(swiftlint: str, rule: str) -> dict[str, Places]:
         check=False,
     )
     # --lenient keeps findings from failing the run, so a failure with no report is SwiftLint's own.
+    # Without SourceKit, SwiftLint skips the custom rules with only a warning and no findings.
+    if "requires SourceKit" in result.stderr:
+        message = f"SwiftLint can't reach SourceKit, so it skipped the {rule} rule."
+        raise RuntimeError(message)
     if result.returncode != 0 and not result.stdout.strip():
         message = f"SwiftLint failed on the {rule} report: {result.stderr.strip()}"
         raise RuntimeError(message)
@@ -163,6 +169,9 @@ def self_check() -> int:
     moved = move_end_of_line_comments('    let limit = 3  // the limit\nlet url = "a//b"', [(1, 20), (2, 12)])
     if moved != '    // the limit\n    let limit = 3\nlet url = "a//b"':
         problems.append(f"an end-of-line comment moves above its code: got {moved!r}")
+    block = "let count = 1  /* see // note */"
+    if move_end_of_line_comments(block, [(1, 23)]) != block:
+        problems.append("a `//` inside a block comment stays, since moving it would split the comment")
     closing = '    """  // the end'
     if move_end_of_line_comments(closing, [(1, 10)]) != closing:
         problems.append('a comment after a closing `"""` stays, since above it is inside the string')
