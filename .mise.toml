@@ -1,0 +1,21 @@
+# Developer tool versions for Understudy: the one place they are written. scripts/bootstrap.sh
+# installs them, and scripts/lint-tools.sh reads them, so CI, a Mac and a cloud session run the
+# same versions. Upgrading a tool is a one-line change here, except where a checksum below pins its
+# download: change that checksum in the same commit, from the release's own checksums.
+# swift-format is not listed: it ships with the Swift toolchain as `swift format`.
+
+[tools]
+swiftlint = "0.65.1"
+shfmt = "3.12.0"
+
+[env]
+# The expected major.minor of the toolchain's `swift format` (Xcode on the Mac, the Swift image
+# in CI, the cloud toolchain).
+UNDERSTUDY_SWIFT_FORMAT = "6.4"
+# Checksums of the release files scripts/lint-tools.sh downloads where mise isn't installed, such
+# as CI's Linux runners and cloud sessions. Update them together with the versions above.
+UNDERSTUDY_SWIFTLINT_LINUX_AMD64_SHA256 = "caeed6f4a679c35539ffaf124f6c4ab4a8416917f7d8796279dc52b74026059d"
+UNDERSTUDY_SWIFTLINT_LINUX_ARM64_SHA256 = "9ffa52f478e6d8eb485d37d14715ffac90abc81c58f3370d598bf75be05605f8"
+UNDERSTUDY_SHFMT_LINUX_AMD64_SHA256 = "d9fbb2a9c33d13f47e7618cf362a914d029d02a6df124064fff04fd688a745ea"
+UNDERSTUDY_SHFMT_LINUX_ARM64_SHA256 = "5f3fe3fa6a9f766e6a182ba79a94bef8afedafc57db0b1ad32b0f67fae971ba4"
+UNDERSTUDY_SHFMT_DARWIN_ARM64_SHA256 = "d903802e0ce3ecbc82b98512f55ba370b0d37a93f3f78de394f5b657052b33dd"

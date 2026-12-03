@@ -9,7 +9,7 @@
 import Foundation
 
 #if canImport(FoundationNetworking)
-import FoundationNetworking
+    import FoundationNetworking
 #endif
 
 /// A server's slot, carried by a type, so each live server gets a protocol class of its own:

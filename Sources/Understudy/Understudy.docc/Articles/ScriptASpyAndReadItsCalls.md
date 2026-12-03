@@ -54,8 +54,10 @@ final class SpyPricing: Pricing {
 ```
 
 ```swift
-let pricing = SpyPricing(product: .apple)              // price answers 0
-let pricier = SpyPricing(price: 10, product: .apple)   // price answers 10
+// price answers 0
+let pricing = SpyPricing(product: .apple)
+// price answers 10
+let pricier = SpyPricing(price: 10, product: .apple)
 ```
 
 The macro reads the type as you wrote it, so a typealias of `String` has to be passed too. `Swift.String` and the other standard types written with their module get their value like `String` does.
@@ -63,11 +65,15 @@ The macro reads the type as you wrote it, so a typealias of `String` has to be p
 Change the answer at any point in the test:
 
 ```swift
-pricing.priceSpy.willReturn(12)               // every later call
-pricing.priceSpy.willReturnNext(1, then: 2)   // the next two calls, then back to 12
-pricing.priceSpy.willAnswer { productID in productID * 100 }  // worked out from the input
+// every later call
+pricing.priceSpy.willReturn(12)
+// the next two calls, then back to 12
+pricing.priceSpy.willReturnNext(1, then: 2)
+// worked out from the input
+pricing.priceSpy.willAnswer { productID in productID * 100 }
 
-loader.loadSpy.willThrow(LoadError.offline)   // a function that throws
+// a function that throws
+loader.loadSpy.willThrow(LoadError.offline)
 loader.loadSpy.willGiveNext(.failure(LoadError.offline), then: .success("ok"))
 ```
 
@@ -85,7 +91,8 @@ final class SpyAuth: AuthService {
 ```
 
 ```swift
-auth.signInSpy.willThrow(AuthError.wrongPassword)   // the caller catches an AuthError
+// the caller catches an AuthError
+auth.signInSpy.willThrow(AuthError.wrongPassword)
 ```
 
 ``ThrowingSpy/willThrow(_:)`` takes any error, so the type is checked when the test runs: an error of another type stops the test with a message that names the spy and both types.

@@ -9,7 +9,7 @@
 import Foundation
 
 #if canImport(FoundationNetworking)
-import FoundationNetworking
+    import FoundationNetworking
 #endif
 
 /// A URL the tests write as a literal; a broken one fails the test.

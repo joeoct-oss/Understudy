@@ -19,7 +19,8 @@ struct DoublePropertiesAndSubscriptsGuide {
 
         let expectedTokens = ["abc"]
         #expect(session.tokenSpy.sets == expectedTokens)
-        #expect(session.userSpy.getCount == 0)  // how many times `user` was read
+        // how many times `user` was read
+        #expect(session.userSpy.getCount == 0)
         session.userSpy.willReturn("bo")
 
         #expect(session.user == "bo")
@@ -37,18 +38,19 @@ struct DoublePropertiesAndSubscriptsGuide {
     }
 
     #if compiler(>=6.4)
-    @Test("A subscript's gets and sets go to their own spies")
-    func subscriptGetsAndSetsGoToTheirOwnSpies() {
-        let list = SpyList(subscript: .apple)
-        list.subscriptSpy.willReturn(.pear)
-        list[2] = .plum
+        @Test("A subscript's gets and sets go to their own spies")
+        func subscriptGetsAndSetsGoToTheirOwnSpies() {
+            let list = SpyList(subscript: .apple)
+            list.subscriptSpy.willReturn(.pear)
+            list[2] = .plum
 
-        let expectedGets = [0]  // the index of every get
-        let expectedSets = [2]
-        #expect(list[0] == .pear)
-        #expect(list.subscriptSpy.calls == expectedGets)
-        #expect(list.subscriptSetSpy.calls.map(\.index) == expectedSets)
-    }
+            // the index of every get
+            let expectedGets = [0]
+            let expectedSets = [2]
+            #expect(list[0] == .pear)
+            #expect(list.subscriptSpy.calls == expectedGets)
+            #expect(list.subscriptSetSpy.calls.map(\.index) == expectedSets)
+        }
     #endif
 }
 
@@ -73,7 +75,8 @@ private final class SpySession: Session {
     // `var` because the code under test sets the token after signing in.
     @SpiedProperty var token: String?
     // `var` because the code under test changes the theme.
-    @SpiedProperty var theme: String = "light"  // starts as "light"; the init doesn't ask
+    // starts as "light"; the init doesn't ask
+    @SpiedProperty var theme: String = "light"
 }
 
 /// A session written by hand, with a recorded property.
@@ -109,18 +112,18 @@ private protocol ItemList: AnyObject {
 }
 
 #if compiler(>=6.4)
-// The macro writes the get and the set, so the empty set has no use for its new value yet.
-// swiftlint:disable unused_setter_value
-/// The list the subscript example reads.
-///
-/// Conformances:
-/// - `ItemList`, so it stands in for the real list.
-@GenerateSpies
-private final class SpyList: ItemList {
-    subscript(index: Int) -> Item {
-        @Spied get { }
-        @Spied set { }
+    // The macro writes the get and the set, so the empty set has no use for its new value yet.
+    // swiftlint:disable unused_setter_value
+    /// The list the subscript example reads.
+    ///
+    /// Conformances:
+    /// - `ItemList`, so it stands in for the real list.
+    @GenerateSpies
+    private final class SpyList: ItemList {
+        subscript(index: Int) -> Item {
+            @Spied get { }
+            @Spied set { }
+        }
     }
-}
-// swiftlint:enable unused_setter_value
+    // swiftlint:enable unused_setter_value
 #endif

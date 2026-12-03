@@ -6,46 +6,54 @@
 #  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
 #  Copyright © 2026 Yousef Mohamed. MIT License.
 #
-# Shared by scripts/lint.sh and scripts/format.sh, which source it. It is the one home for the
-# SwiftLint and shfmt versions and the sha256s of their release files: find_swiftlint installs that version
-# into .tools/ (git-ignored) when it is missing, from the GitHub release, with the sha256 checked.
-# check_swift_format stops when the toolchain's `swift format` isn't SWIFT_FORMAT_VERSION's major
-# and minor, because two versions can format the same file two ways. Waypoint pins the same
-# versions in its .mise.toml; an upgrade updates both.
-# - SwiftLint comes from $SWIFTLINT, then .tools/bin/swiftlint, then an install.
-# - shfmt, which owns the shell layout, comes from $SHFMT, else .tools/bin/shfmt, linked to an
-#   install of SHFMT_VERSION's release binary with its sha256 checked (Linux amd64 and arm64,
-#   macOS arm64). It gets no layout or simplify flag, only --diff or --write: it reads its
-#   settings from .editorconfig only then, and a flag such as -i or -s makes it ignore that file.
+# Shared by scripts/lint.sh and scripts/format.sh, which source it. The SwiftLint, shfmt and
+# swift-format versions and the sha256s of the release files live in .mise.toml, their one home,
+# which scripts/bootstrap.sh installs from. find_swiftlint and find_shfmt use the pinned version
+# from mise where it is installed (the Mac), and otherwise install it into .tools/ (git-ignored)
+# from the GitHub release, with the sha256 checked. check_swift_format stops when the toolchain's
+# `swift format` isn't the pinned major and minor, because two versions can format the same file
+# two ways. Waypoint pins the same versions in its .mise.toml; an upgrade updates both.
+# - SwiftLint comes from $SWIFTLINT, then .tools/bin/swiftlint, then mise, then an install (Linux).
+# - shfmt, which owns the shell layout, comes from $SHFMT, then mise, else an install of the
+#   pinned release binary with its sha256 checked (Linux amd64 and arm64, macOS arm64). It gets
+#   no layout or simplify flag, only --diff or --write: it reads its settings from .editorconfig
+#   only then, and a flag such as -i or -s makes it ignore that file.
 # - The linted paths are LINT_PATHS; shfmt checks SHELL_PATHS.
 
 set -euo pipefail
 
+# Prints the value of `key = "value"` in .mise.toml, and stops when the key is missing. sed only,
+# since scripts/lint.sh runs in the Swift image, which has no Python.
+pinned() {
+    local value
+    value="$(sed -n "s/^$1 *= *\"\(.*\)\"/\1/p" .mise.toml | head -n 1)"
+    if [[ -z "$value" ]]; then
+        echo "error: .mise.toml pins no $1." >&2
+        exit 1
+    fi
+    printf '%s\n' "$value"
+}
+
 # shellcheck disable=SC2034 # Read by scripts/lint.sh and scripts/format.sh, which source this file.
 LINT_PATHS=(Sources Tests Tools Benchmarks ApplePlatforms Swift5Mode Package.swift)
-SWIFTLINT_VERSION="0.65.1"
-SWIFTLINT_LINUX_AMD64_SHA256="caeed6f4a679c35539ffaf124f6c4ab4a8416917f7d8796279dc52b74026059d"
-SWIFTLINT_LINUX_ARM64_SHA256="9ffa52f478e6d8eb485d37d14715ffac90abc81c58f3370d598bf75be05605f8"
-SWIFT_FORMAT_VERSION="6.4"
+SWIFT_FORMAT_VERSION="$(pinned UNDERSTUDY_SWIFT_FORMAT)"
 # shellcheck disable=SC2034 # Read by scripts/lint.sh and scripts/format.sh, which source this file.
 SHELL_PATHS=(scripts)
-SHFMT_VERSION="3.12.0"
-SHFMT_LINUX_AMD64_SHA256="d9fbb2a9c33d13f47e7618cf362a914d029d02a6df124064fff04fd688a745ea"
-SHFMT_LINUX_ARM64_SHA256="5f3fe3fa6a9f766e6a182ba79a94bef8afedafc57db0b1ad32b0f67fae971ba4"
-SHFMT_DARWIN_ARM64_SHA256="d903802e0ce3ecbc82b98512f55ba370b0d37a93f3f78de394f5b657052b33dd"
+SWIFTLINT_VERSION="$(pinned swiftlint)"
+SHFMT_VERSION="$(pinned shfmt)"
 
 # Installs SWIFTLINT_VERSION into .tools/swiftlint-<version> and links .tools/bin/swiftlint. Linux
-# only: the macOS runners and a Mac use their own SwiftLint through $SWIFTLINT.
+# only: a Mac gets it from mise, and the macOS runners don't run SwiftLint.
 install_swiftlint() {
     local arch checksum install_dir unpack_dir zip_path
     case "$(uname -m)" in
         x86_64)
             arch="amd64"
-            checksum="$SWIFTLINT_LINUX_AMD64_SHA256"
+            checksum="$(pinned UNDERSTUDY_SWIFTLINT_LINUX_AMD64_SHA256)"
             ;;
         aarch64 | arm64)
             arch="arm64"
-            checksum="$SWIFTLINT_LINUX_ARM64_SHA256"
+            checksum="$(pinned UNDERSTUDY_SWIFTLINT_LINUX_ARM64_SHA256)"
             ;;
         *)
             echo "error: no SwiftLint Linux release for $(uname -m)." >&2
@@ -60,7 +68,7 @@ install_swiftlint() {
             "https://github.com/realm/SwiftLint/releases/download/$SWIFTLINT_VERSION/swiftlint_linux_$arch.zip"
         if ! echo "$checksum  $zip_path" | sha256sum --check --quiet -; then
             rm -f "$zip_path"
-            echo "error: the SwiftLint download doesn't match the sha256 in scripts/lint-tools.sh." >&2
+            echo "error: the SwiftLint download doesn't match the sha256 in .mise.toml." >&2
             exit 1
         fi
         # Unzipped beside the final folder and moved in whole, so a cut-off install leaves nothing
@@ -76,21 +84,34 @@ install_swiftlint() {
     ln -sf "../swiftlint-$SWIFTLINT_VERSION/swiftlint" .tools/bin/swiftlint
 }
 
+# Prints the path of the pinned version of a mise tool, or nothing when mise or the tool is
+# missing.
+from_mise() {
+    if command -v mise > /dev/null 2>&1; then
+        mise which "$1" 2> /dev/null || true
+    fi
+}
+
 find_swiftlint() {
     if [[ -z "${SWIFTLINT:-}" ]]; then
-        if [[ ! -x .tools/bin/swiftlint ]]; then
-            if [[ "$(uname -s)" != "Linux" ]]; then
-                echo "error: set SWIFTLINT to a SwiftLint $SWIFTLINT_VERSION binary." >&2
-                exit 1
-            fi
-            install_swiftlint
+        if [[ -x .tools/bin/swiftlint ]]; then
+            SWIFTLINT=.tools/bin/swiftlint
+        else
+            SWIFTLINT="$(from_mise swiftlint)"
         fi
+    fi
+    if [[ -z "$SWIFTLINT" ]]; then
+        if [[ "$(uname -s)" != "Linux" ]]; then
+            echo "error: no SwiftLint $SWIFTLINT_VERSION. Run scripts/bootstrap.sh, or set SWIFTLINT." >&2
+            exit 1
+        fi
+        install_swiftlint
         SWIFTLINT=.tools/bin/swiftlint
     fi
     local found
     found="$("$SWIFTLINT" version)"
     if [[ "$found" != "$SWIFTLINT_VERSION" ]]; then
-        echo "error: SwiftLint $found found, scripts/lint-tools.sh pins $SWIFTLINT_VERSION." >&2
+        echo "error: SwiftLint $found found, .mise.toml pins $SWIFTLINT_VERSION." >&2
         exit 1
     fi
 }
@@ -99,7 +120,7 @@ check_swift_format() {
     local found
     found="$(swift format --version)"
     if [[ "$found" != "$SWIFT_FORMAT_VERSION" && "$found" != "$SWIFT_FORMAT_VERSION".* ]]; then
-        echo "error: swift format $found found, scripts/lint-tools.sh expects $SWIFT_FORMAT_VERSION." >&2
+        echo "error: swift format $found found, .mise.toml pins $SWIFT_FORMAT_VERSION." >&2
         exit 1
     fi
 }
@@ -121,15 +142,15 @@ install_shfmt() {
     case "$(uname -s)-$(uname -m)" in
         Linux-x86_64)
             platform="linux_amd64"
-            checksum="$SHFMT_LINUX_AMD64_SHA256"
+            checksum="$(pinned UNDERSTUDY_SHFMT_LINUX_AMD64_SHA256)"
             ;;
         Linux-aarch64 | Linux-arm64)
             platform="linux_arm64"
-            checksum="$SHFMT_LINUX_ARM64_SHA256"
+            checksum="$(pinned UNDERSTUDY_SHFMT_LINUX_ARM64_SHA256)"
             ;;
         Darwin-arm64)
             platform="darwin_arm64"
-            checksum="$SHFMT_DARWIN_ARM64_SHA256"
+            checksum="$(pinned UNDERSTUDY_SHFMT_DARWIN_ARM64_SHA256)"
             ;;
         *)
             echo "error: no pinned shfmt release for $(uname -s) $(uname -m); set SHFMT to a shfmt $SHFMT_VERSION binary." >&2
@@ -149,7 +170,7 @@ install_shfmt() {
             "https://github.com/mvdan/sh/releases/download/v$SHFMT_VERSION/shfmt_v${SHFMT_VERSION}_$platform"
         if ! has_sha256 "$checksum" "$download_path"; then
             rm -f "$download_path"
-            echo "error: the shfmt download doesn't match the sha256 in scripts/lint-tools.sh." >&2
+            echo "error: the shfmt download doesn't match the sha256 in .mise.toml." >&2
             exit 1
         fi
         chmod +x "$download_path"
@@ -161,6 +182,9 @@ install_shfmt() {
 
 find_shfmt() {
     if [[ -z "${SHFMT:-}" ]]; then
+        SHFMT="$(from_mise shfmt)"
+    fi
+    if [[ -z "$SHFMT" ]]; then
         # Installs only when SHFMT_VERSION's binary is missing or changed, and points
         # .tools/bin/shfmt at it for editors and hand runs. The scripts run the versioned path,
         # so a run beside this one that relinks .tools/bin/shfmt never changes which binary this
@@ -172,7 +196,7 @@ find_shfmt() {
     local found
     found="$("$SHFMT" --version)"
     if [[ "$found" != "v$SHFMT_VERSION" ]]; then
-        echo "error: shfmt $found found, scripts/lint-tools.sh pins v$SHFMT_VERSION." >&2
+        echo "error: shfmt $found found, .mise.toml pins v$SHFMT_VERSION." >&2
         exit 1
     fi
 }

@@ -10,7 +10,7 @@ import Foundation
 import Understudy
 
 #if canImport(FoundationNetworking)
-import FoundationNetworking
+    import FoundationNetworking
 #endif
 
 /// A person, as the API sends one.

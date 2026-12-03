@@ -19,7 +19,8 @@ final class SpyCache: Cache {
 
 ```swift
 cache.valueSpy.willReturn(42)
-let count: Int? = cache.value(for: "count")   // 42
+// 42
+let count: Int? = cache.value(for: "count")
 ```
 
 A parameter inside an array is recorded in an array:
@@ -27,7 +28,8 @@ A parameter inside an array is recorded in an array:
 ```swift
 @GenerateSpies
 final class SpyTagger: Tagger {
-    @Spied func tags<Tagged: Tag>(_ items: [Tagged]) -> [Tagged]   // tagsSpy records [any Tag]
+    // tagsSpy records [any Tag]
+    @Spied func tags<Tagged: Tag>(_ items: [Tagged]) -> [Tagged]
 }
 ```
 

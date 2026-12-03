@@ -9,7 +9,7 @@
 import Foundation
 
 #if canImport(FoundationNetworking)
-import FoundationNetworking
+    import FoundationNetworking
 #endif
 
 /// The loading system's side of a ``StubServer``: one instance per request, which records the

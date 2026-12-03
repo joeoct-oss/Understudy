@@ -56,7 +56,7 @@ var compilerChecks: [SwiftSetting] {
     var settings: [SwiftSetting] = [.enableUpcomingFeature("ExistentialAny")]
     // Swift 6.0 doesn't know the feature, and Swift 6.0 must still build the package.
     #if compiler(>=6.1)
-    settings.append(.enableUpcomingFeature("MemberImportVisibility"))
+        settings.append(.enableUpcomingFeature("MemberImportVisibility"))
     #endif
     return settings
 }

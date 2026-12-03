@@ -9,13 +9,13 @@
 import Foundation
 
 #if canImport(Testing)
-import Testing
+    import Testing
 
-/// Where an expectation was set: the `expect` call a report points at.
-typealias ExpectationSite = SourceLocation
+    /// Where an expectation was set: the `expect` call a report points at.
+    typealias ExpectationSite = SourceLocation
 #else
-/// No place to point at without Swift Testing, which reports nothing.
-typealias ExpectationSite = Never
+    /// No place to point at without Swift Testing, which reports nothing.
+    typealias ExpectationSite = Never
 #endif
 
 /// One thing a strict spy found wrong, in words, with the `expect` it is about; `nil` for a call
@@ -93,57 +93,60 @@ final class MockRegistry: @unchecked Sendable {
 }
 
 #if canImport(Testing) && compiler(>=6.1)
-/// A test trait that verifies every strict spy when the test ends, so a forgotten `verify()` can
-/// no longer pass silently. Use it as ``Testing/Trait/verifiesMocks``.
-///
-/// Every spy given an expectation during the test, with `expect` or `expectNoCalls()`, is
-/// checked: each expectation not met is reported at its `expect` line, and each call nobody
-/// expected at the test. A spy with no expectations is never checked, and a problem `verify()`
-/// already reported isn't reported again.
-///
-/// Conformances:
-/// - `TestTrait` and `SuiteTrait`, so it goes on a test or on a suite, where every test in the
-///   suite is checked on its own.
-/// - `TestScoping`, which runs each test with a list of its spies and checks them after.
-/// - `Sendable`, which a trait needs: it stores nothing.
-public struct VerifiesMocks: TestTrait, SuiteTrait, TestScoping {
-    /// Applies to every test in a suite, each checked on its own.
-    public var isRecursive: Bool {
-        true
-    }
+    /// A test trait that verifies every strict spy when the test ends, so a forgotten `verify()` can
+    /// no longer pass silently. Use it as ``Testing/Trait/verifiesMocks``.
+    ///
+    /// Every spy given an expectation during the test, with `expect` or `expectNoCalls()`, is
+    /// checked: each expectation not met is reported at its `expect` line, and each call nobody
+    /// expected at the test. A spy with no expectations is never checked, and a problem `verify()`
+    /// already reported isn't reported again.
+    ///
+    /// Conformances:
+    /// - `TestTrait` and `SuiteTrait`, so it goes on a test or on a suite, where every test in the
+    ///   suite is checked on its own.
+    /// - `TestScoping`, which runs each test with a list of its spies and checks them after.
+    /// - `Sendable`, which a trait needs: it stores nothing.
+    public struct VerifiesMocks: TestTrait, SuiteTrait, TestScoping {
+        /// Applies to every test in a suite, each checked on its own.
+        public var isRecursive: Bool {
+            true
+        }
 
-    /// Checks each test, and each case of a parameterized test, not a suite as a whole.
-    public func scopeProvider(for _: Test, testCase: Test.Case?) -> Self? {
-        testCase == nil ? nil : self
-    }
+        /// Checks each test, and each case of a parameterized test, not a suite as a whole.
+        public func scopeProvider(for _: Test, testCase: Test.Case?) -> Self? {
+            testCase == nil ? nil : self
+        }
 
-    /// Runs the test, or one case of it, with a list of the spies given an expectation in it,
-    /// then reports each of their problems that `verify(sourceLocation:)` didn't. The spies are
-    /// checked even when the test throws, and its error then goes on to Swift Testing.
-    public func provideScope(
-        for test: Test,
-        testCase _: Test.Case?,
-        performing function: @Sendable () async throws -> Void
-    ) async throws {
-        let registry = MockRegistry()
-        // The spies are checked even when the test throws, so its report shows both.
-        defer {
-            for problem in registry.unreportedProblems() {
-                Issue.record(Comment(rawValue: problem.message), sourceLocation: problem.site ?? test.sourceLocation)
+        /// Runs the test, or one case of it, with a list of the spies given an expectation in it,
+        /// then reports each of their problems that `verify(sourceLocation:)` didn't. The spies are
+        /// checked even when the test throws, and its error then goes on to Swift Testing.
+        public func provideScope(
+            for test: Test,
+            testCase _: Test.Case?,
+            performing function: @Sendable () async throws -> Void
+        ) async throws {
+            let registry = MockRegistry()
+            // The spies are checked even when the test throws, so its report shows both.
+            defer {
+                for problem in registry.unreportedProblems() {
+                    Issue.record(
+                        Comment(rawValue: problem.message),
+                        sourceLocation: problem.site ?? test.sourceLocation
+                    )
+                }
+            }
+            try await MockRegistry.current.withValue(registry) {
+                try await function()
             }
         }
-        try await MockRegistry.current.withValue(registry) {
-            try await function()
+    }
+
+    /// Constrained to `Self == VerifiesMocks`, so `.verifiesMocks` is found where Swift Testing
+    /// expects a trait, as its own traits are.
+    extension Trait where Self == VerifiesMocks {
+        /// Verifies every strict spy when each test ends: `@Test(.verifiesMocks)`, or on a suite.
+        public static var verifiesMocks: Self {
+            VerifiesMocks()
         }
     }
-}
-
-/// Constrained to `Self == VerifiesMocks`, so `.verifiesMocks` is found where Swift Testing
-/// expects a trait, as its own traits are.
-extension Trait where Self == VerifiesMocks {
-    /// Verifies every strict spy when each test ends: `@Test(.verifiesMocks)`, or on a suite.
-    public static var verifiesMocks: Self {
-        VerifiesMocks()
-    }
-}
 #endif
