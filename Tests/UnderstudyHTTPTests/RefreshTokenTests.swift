@@ -33,7 +33,7 @@ import UnderstudyHTTP
         func refreshTokenRace() async throws {
             let profileRoute = server.route(.get, "/me")
             profileRoute.willReturn(.unauthorized(.invalidToken), when: { request in request.bearerToken == "old" })
-            profileRoute.willReturn(.json(User(name: "Ana")), when: { request in request.bearerToken == "new" })
+            profileRoute.willReturn(try .json(User(name: "Ana")), when: { request in request.bearerToken == "new" })
             let tokenRoute = server.route(.post, "/oauth/token")
             let heldRefresh = tokenRoute.holdNextCall()
 
@@ -60,7 +60,7 @@ import UnderstudyHTTP
         func refusedNewTokenDuringSaveRefreshesAgain() async throws {
             let profileRoute = server.route(.get, "/me")
             profileRoute.willReturn(.unauthorized(.invalidToken), when: { request in request.bearerToken != "newest" })
-            profileRoute.willReturn(.json(User(name: "Ana")), when: { request in request.bearerToken == "newest" })
+            profileRoute.willReturn(try .json(User(name: "Ana")), when: { request in request.bearerToken == "newest" })
             let tokenRoute = server.route(.post, "/oauth/token")
             tokenRoute.willGiveNext(
                 .success(.oauthToken(access: "new", refresh: "second", expiresIn: 3_600)),
@@ -141,7 +141,7 @@ import UnderstudyHTTP
             )
             let profileRoute = server.route(.get, "/me")
             profileRoute.willReturn(.unauthorized(.invalidToken), when: { request in request.bearerToken == "old" })
-            profileRoute.willReturn(.json(User(name: "Ana")), when: { request in request.bearerToken == "new" })
+            profileRoute.willReturn(try .json(User(name: "Ana")), when: { request in request.bearerToken == "new" })
             let tokenRoute = server.route(.post, "/oauth/token")
             tokenRoute.willReturn(.oauthToken(access: "new"))
 

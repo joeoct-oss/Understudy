@@ -21,7 +21,7 @@ import Understudy
 /// let server = StubServer()
 /// let apiClient = APIClient(session: server.session())
 /// let profileRoute = server.route(.get, "/me")
-/// profileRoute.willReturn(.json(User(name: "Ana")))
+/// profileRoute.willReturn(try .json(User(name: "Ana")))
 ///
 /// let user = try await apiClient.currentUser()
 /// profileRoute.expect(times: 1, where: { request in request.bearerToken == "token" })

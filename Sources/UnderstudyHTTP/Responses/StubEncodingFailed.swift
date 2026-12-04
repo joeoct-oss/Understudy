@@ -8,8 +8,9 @@
 
 import Testing
 
-/// The error a stub helper throws when the value it was given doesn't encode, carrying the
-/// encoder's error and the line of the test that wrote the stub.
+/// The error a stub helper, such as ``StubResponse/json(_:status:encoder:sourceLocation:)``,
+/// throws when the value it was given doesn't encode, carrying the encoder's error and the line
+/// of the test that wrote the stub.
 ///
 /// At the top of a test, it stops the test at the `try` that wrote the stub. Inside a route's
 /// answer, such as `willAnswer { request in try .json(profile) }`, the ``StubServer`` doesn't

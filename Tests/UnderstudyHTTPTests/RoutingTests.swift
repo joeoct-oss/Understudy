@@ -79,7 +79,7 @@ struct RoutingTests {
     func answerByConditionPicksOnHeaders() async throws {
         let profileRoute = server.route(.get, "/me")
         profileRoute.willReturn(.status(401), when: { request in request.bearerToken == "old" })
-        profileRoute.willReturn(.json(User(name: "Ana")), when: { request in request.bearerToken == "new" })
+        profileRoute.willReturn(try .json(User(name: "Ana")), when: { request in request.bearerToken == "new" })
         let session = server.session()
 
         let oldTokenHeader = ["Authorization": "Bearer old"]
@@ -99,6 +99,20 @@ struct RoutingTests {
         #expect(accepted.status == 200)
         #expect(try JSONDecoder().decode(User.self, from: accepted.body) == User(name: "Ana"))
         #expect(accepted.headers["Content-Type"] == "application/json")
+    }
+
+    @Test("A JSON answer has its status, the encoder's body and a JSON content type")
+    func jsonThatEncodesHasTheBodyAndHeader() async throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let profile = ["name": "Ana", "city": "Cairo"]
+        server.route(.get, "/me").willReturn(try .json(profile, status: 201, encoder: encoder))
+
+        let reply = try await fetch("https://api.example.com/me", through: server.session())
+
+        #expect(reply.status == 201)
+        #expect(String(bytes: reply.body, encoding: .utf8) == #"{"city":"Cairo","name":"Ana"}"#)
+        #expect(reply.headers["Content-Type"] == "application/json")
     }
 
     @Test("A thrown error reaches the session as that URLError")

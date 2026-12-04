@@ -52,6 +52,19 @@ struct BrokenStubTests {
         #expect(server.verify().isEmpty)
     }
 
+    @Test("A JSON answer whose value doesn't encode throws, with the encoder's error and the stub's line")
+    func jsonThatDoesNotEncodeThrowsAtItsLine() throws {
+        let stubSite = #_sourceLocation
+
+        let failure = encodingFailure {
+            try StubResponse.json(Double.nan, sourceLocation: stubSite)
+        }
+
+        let thrown = try #require(failure)
+        #expect(thrown.underlyingError is EncodingError)
+        #expect(thrown.sourceLocation == stubSite)
+    }
+
     @Test("A broken stub's error says why it didn't encode")
     func brokenStubSaysWhyItDidNotEncode() {
         let stubSite = #_sourceLocation
