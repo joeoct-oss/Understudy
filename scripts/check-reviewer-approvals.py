@@ -33,9 +33,10 @@ is the one home for these rules:
   minutes and was cancelled by each review, which the pull request then listed as a failing
   check.
   It reads the reviews again after each write, so a review that landed meanwhile is never lost
-  behind an older status. A bot's review can arrive a moment before its own check run completes,
-  and no later event would follow, so while a bot that has reviewed the head commit still has
-  its check run going, it looks again every POLL_SECONDS for up to SETTLE_LIMIT_SECONDS.
+  behind an older status. The workflow also runs it when a bot's own check run completes, since
+  a bot can finish after its last review or without a new one. A bot's review can also arrive a
+  moment before its check run completes, so while a bot that has reviewed the head commit still
+  has its check run going, it looks again every POLL_SECONDS for up to SETTLE_LIMIT_SECONDS.
   A draft gets no status, since neither bot reviews one, and a run started for a commit a push
   has replaced (EVENT_HEAD_SHA, the commit of the event that started it) writes nothing, since
   the new head's own run decides.
@@ -225,8 +226,8 @@ def reviewed_logins(reviews: list[dict[str, Any]], commit: str) -> frozenset[str
 def still_settling(reviewing: list[str], reviewed: frozenset[str]) -> bool:
     """Whether a bot that has reviewed the head commit still has its own check run going.
 
-    Its review has already started this run, and its check run completing starts none, so this
-    run looks again shortly rather than leave the status pending.
+    Its review has already started this run, so this run looks again shortly rather than leave
+    the status pending until the check run's own run sets it.
     """
     return any(name in reviewing for login, name in REQUIRED_REVIEWERS.items() if login in reviewed)
 
@@ -342,7 +343,12 @@ def run_status() -> None:
             )
             return
         if (decision.head, decision.state, decision.description) != written:
-            write_status(repository, decision)
+            try:
+                write_status(repository, decision)
+            except subprocess.CalledProcessError as failure:
+                # The status only shows the decision. The run's own result starts the auto-merge
+                # check, so a status GitHub refused is reported and never fails the run.
+                print(f"::warning::The status could not be set: {failure.stderr.strip()}")
             written = (decision.head, decision.state, decision.description)
             report = "\n".join(
                 [

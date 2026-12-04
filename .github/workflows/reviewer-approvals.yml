@@ -22,9 +22,12 @@
 #   cancelled, and the workflow has no concurrency group. Two runs for the same commit may
 #   overlap: each reads the reviews again after it writes, so the status ends on the latest
 #   reviews whichever run writes last.
-# - A bot's review can arrive a moment before its own check run completes, and that completion
-#   starts no run. So while a bot that has reviewed the head commit still has its check run
-#   going, the job looks again every 15 seconds, for up to 2 minutes.
+# - A bot's own check run, "CodeRabbit" or "Gitar", completing starts a run too, from main's
+#   copy of this file, since a bot can finish after its last review or without a new one, and
+#   the status would otherwise stay pending. That run sets the status of the pull request the
+#   check run names. A bot's review can also arrive a moment before its check run completes, so
+#   while a bot that has reviewed the head commit still has its check run going, the job looks
+#   again every 15 seconds, for up to 2 minutes.
 # - A draft gets no status, and the job is skipped on one. Marking the pull request ready
 #   starts the run that sets it. A run for a commit a push has replaced writes nothing.
 # - The queue doesn't look at reviews again once it has tested an entry, so when a review leaves
@@ -42,9 +45,9 @@
 # keep no token and hold only the script, and the decision jobs may only read the pull request.
 # The status job also reads the check runs on the head commit, which a public repository lets any
 # token read without a grant.
-# Two jobs may write, and neither checks out or runs anything from the pull request: the status
-# job (statuses), which runs the base branch's script, and "Leave the merge queue" (contents and
-# pull requests), which taking a pull request out of the queue needs. A pull request from a fork
+# Two jobs may write, and each checks out and runs only the base branch's script, nothing from
+# the pull request: the status job (statuses), and "Leave the merge queue" (contents and pull
+# requests), which taking a pull request out of the queue needs. A pull request from a fork
 # gets a read-only token, so it gets no status.
 name: Reviewer approvals
 
@@ -56,6 +59,10 @@ on:
     types: [submitted, edited, dismissed]
   merge_group:
     types: [checks_requested]
+  # Every check run on the repository starts a run, and the status job takes only the two bots'
+  # own; the other jobs skip, which takes no runner.
+  check_run:
+    types: [completed]
 
 permissions: {}
 
@@ -111,9 +118,19 @@ jobs:
   # required. The job passes whatever the status says.
   reviewer-approvals-status:
     name: Set the Reviewer approvals status
+    # A push or a review of this repository's own pull request that isn't a draft, or one of the
+    # two bots' own check runs completing on a pull request's head commit. A fork's pull request
+    # is named by neither: its check runs list no pull request.
     if: >-
-      github.event_name != 'merge_group' && !github.event.pull_request.draft
+      (github.event_name == 'pull_request' || github.event_name == 'pull_request_review')
+      && !github.event.pull_request.draft
       && github.event.pull_request.head.repo.full_name == github.repository
+      || github.event_name == 'check_run'
+      && github.event.check_run.pull_requests[0].number
+      && (github.event.check_run.app.slug == 'coderabbitai'
+      && github.event.check_run.name == 'CodeRabbit'
+      || github.event.check_run.app.slug == 'gitar-bot'
+      && github.event.check_run.name == 'Gitar')
     runs-on: ubuntu-24.04
     # The script looks again for up to 2 minutes while a bot's check run is still going.
     timeout-minutes: 5
@@ -128,15 +145,18 @@ jobs:
       - name: Check out the base branch's script
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
           persist-credentials: false
           sparse-checkout: scripts/check-reviewer-approvals.py
           sparse-checkout-cone-mode: false
       - name: Set the status with the base branch's script
         env:
           GH_TOKEN: ${{ github.token }}
-          PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
-          EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PULL_REQUEST_NUMBER: >-
+            ${{ github.event.pull_request.number
+            || github.event.check_run.pull_requests[0].number }}
+          EVENT_HEAD_SHA: >-
+            ${{ github.event.pull_request.head.sha || github.event.check_run.head_sha }}
         run: python3 -I scripts/check-reviewer-approvals.py --status
 
   # The decision at a review, made at once, for "Leave the merge queue" below. It passes either
@@ -179,8 +199,11 @@ jobs:
   leave-the-queue:
     name: Leave the merge queue without both approvals
     needs: reviewer-approvals-at-review
-    # Anything but a decision that both approved takes it out, so a decision job that failed
-    # before deciding still does. A cancelled run, replaced by a newer review's, leaves it to that.
+    # Anything but a decision that both approved brings it here, so a decision job that failed
+    # before deciding still does. No run cancels another, so this job may start after a later
+    # review brought the second approval and the pull request joined the queue: it reads the
+    # approvals again, with the base branch's script, and leaves a pull request both bots approve
+    # in the queue.
     if: >-
       !cancelled() && github.event_name == 'pull_request_review'
       && needs.reviewer-approvals-at-review.outputs.both-approved != 'true'
@@ -190,15 +213,27 @@ jobs:
       contents: write # takes the pull request out of the merge queue
       pull-requests: write # takes the pull request out of the merge queue
     steps:
+      - name: Check out the base branch's script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/check-reviewer-approvals.py
+          sparse-checkout-cone-mode: false
       - name: Take the pull request out of the merge queue
         env:
           GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
           PULL_REQUEST_ID: ${{ github.event.pull_request.node_id }}
           QUEUE_ENTRY: >-
             query($id: ID!) { node(id: $id) { ... on PullRequest { mergeQueueEntry { id } } } }
           DEQUEUE: >-
             mutation($id: ID!) { dequeuePullRequest(input: {id: $id}) { clientMutationId } }
         run: |
+          if python3 -I scripts/check-reviewer-approvals.py; then
+            echo "Both bots approve the head commit now, so the pull request stays in the queue."
+            exit 0
+          fi
           queued=$(gh api graphql -f id="$PULL_REQUEST_ID" -f query="$QUEUE_ENTRY" \
             --jq '.data.node.mergeQueueEntry.id // ""')
           if [[ -z "$queued" ]]; then
@@ -210,7 +245,7 @@ jobs:
 
   proposed-script-cases:
     name: Reviewer approvals script cases
-    if: github.event_name != 'merge_group'
+    if: github.event_name == 'pull_request' || github.event_name == 'pull_request_review'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:
