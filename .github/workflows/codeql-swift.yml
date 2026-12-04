@@ -5,10 +5,12 @@
 # codeql.yml does. Main and each pull request have the same Swift configuration, so code scanning
 # compares them: without it every pull request's CodeQL check reported "1 configuration not
 # found" and couldn't tell which Swift alerts the pull request adds.
-# - CodeQL reads Swift only on macOS and a scan takes 12 to 25 minutes, so nothing waits for it:
-#   the required CodeQL gate (codeql.yml) reads the Python scan only, and the merge queue doesn't
-#   run this one. A new Swift alert of high severity or higher turns the pull request's CodeQL
-#   check red, and the Security alerts workflow (security-alerts.yml) posts main's alerts to
+# - The required "CodeQL Swift gate" check fails a pull request with a new Swift alert of high
+#   severity or higher, or any error, as codeql.yml's CodeQL gate does for the Python: auto-merge
+#   would otherwise merge before a scan that gates nothing had finished (Yousef, 2026-12-04).
+#   CodeQL reads Swift only on macOS and a scan takes 12 to 25 minutes, so the merge queue doesn't
+#   scan again: its gate passes at once, since the pull request's head passed it. Main is scanned
+#   after the merge, and the Security alerts workflow (security-alerts.yml) posts main's alerts to
 #   Slack #security.
 # - A newer push to a pull request cancels the scan still running for it, and so does closing it.
 #   On main a newer scan waits rather than cancelling one halfway.
@@ -31,6 +33,8 @@ on:
     types: [opened, synchronize, reopened, closed]
   push:
     branches: [main]
+  merge_group:
+    types: [checks_requested]
   schedule:
     - cron: "0 1 * * *"
   workflow_dispatch:
@@ -53,8 +57,8 @@ concurrency:
 jobs:
   changed:
     name: Did main change since the last scan
-    # The close's own run only cancels the scan still running.
-    if: github.event.action != 'closed'
+    # The close's own run only cancels the scan still running, and a merge group only gates.
+    if: github.event.action != 'closed' && github.event_name != 'merge_group'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -137,3 +141,58 @@ jobs:
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: /language:swift
+
+  # The required check. On a pull request it reads the alerts the scan above uploaded, after
+  # GitHub processed them, with the workflow's token, so it needs no secret. In the merge queue
+  # it passes at once: the pull request's head passed it.
+  gate:
+    name: CodeQL Swift gate
+    needs: scan
+    if: >-
+      ${{ always() && github.event.action != 'closed'
+      && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      security-events: read # reads the alerts the scan opened
+    steps:
+      # bash with pipefail, so a failed lookup anywhere fails the step.
+      - name: Check that the scan added no alert of high severity or higher, or an error
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          SCAN: ${{ needs.scan.result }}
+        shell: bash
+        run: |
+          if [[ "$EVENT" == "merge_group" ]]; then
+            echo "The merge queue doesn't scan the Swift again: each pull request's head passed this gate."
+            exit 0
+          fi
+          if [[ "$SCAN" != "success" ]]; then
+            echo "::error::The CodeQL Swift scan didn't pass: $SCAN."
+            exit 1
+          fi
+          blocking='.[] | select(.most_recent_instance.category == "/language:swift")
+            | select(.rule.security_severity_level == "high"
+            or .rule.security_severity_level == "critical" or .rule.severity == "error")
+            | (.number | tostring) + " " + .rule.id + " " + .html_url'
+          list() {
+            gh api --paginate --jq "$blocking" \
+              "repos/$GH_REPO/code-scanning/alerts?ref=$1&state=open&tool_name=CodeQL&per_page=100"
+          }
+          # Each list on its own, so a failed lookup fails the step instead of reading as none.
+          on_main=$(list refs/heads/main)
+          on_ref=$(list "$GITHUB_REF")
+          new_alerts=""
+          while read -r number rule link; do
+            if [[ -n "$number" ]] && ! grep --quiet "^$number " <<< "$on_main"; then
+              new_alerts+="$rule $link"$'\n'
+            fi
+          done <<< "$on_ref"
+          if [[ -n "$new_alerts" ]]; then
+            echo "::error::New CodeQL Swift alerts of high severity or higher, or errors:"
+            echo "$new_alerts"
+            exit 1
+          fi
+          echo "No new CodeQL Swift alert of high severity or higher, and no error, on $GITHUB_REF."

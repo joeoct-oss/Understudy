@@ -47,9 +47,9 @@
 #   (Yousef, 2026-11-28). Their own checks never report on a merge group commit, so they aren't
 #   required checks with the queue on. CodeRabbit: its approval, and every thread resolved. CodeQL:
 #   the required "CodeQL gate" check (codeql.yml) fails a pull request or merge group with a new
-#   alert of high severity or higher, or any error, in the Python scripts. The
-#   Swift is scanned on every pull request and push to main (codeql-swift.yml), which nothing
-#   waits for, and the Security alerts workflow posts what it finds on main. Gitar: its approval, held through Reviewer
+#   alert of high severity or higher, or any error, in the Python scripts, and the required
+#   "CodeQL Swift gate" (codeql-swift.yml) does the same for the Swift, scanned on every pull
+#   request. The Security alerts workflow posts what main's scans find. Gitar: its approval, held through Reviewer
 #   approvals, and changes requested on any finding of important severity or higher.
 # - Reusable workflows are called as ./.github/workflows/<file>, at the same commit. zizmor prefers
 #   GitHub's newer $/ form, which actionlint doesn't accept yet, so each call ignores that finding.
