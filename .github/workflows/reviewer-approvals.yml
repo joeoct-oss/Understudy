@@ -9,8 +9,9 @@
 #   request itself the job is skipped, which passes, so it can join the queue: a decision there
 #   would stay red beside the later runs once the bots approved.
 # - "Reviewer approvals so far" is one commit status on the pull request's head commit, set by
-#   the "Set the Reviewer approvals status" job on each push and after each review (Yousef,
-#   2026-12-04), so the state is visible before the queue. It isn't required. It is pending while
+#   the "Set the Reviewer approvals status" job on each push, after each review and when a bot's
+#   check run completes (Yousef, 2026-12-04), so the state is visible before the queue. It isn't
+#   required. It is pending while
 #   either bot is still reviewing the head commit, success once both approved it, and failure
 #   only when both finished and one didn't approve. A bot has finished when its own check run on
 #   that commit has completed, or, with no check run there, once it has reviewed that commit.
@@ -203,7 +204,10 @@ jobs:
     # before deciding still does. No run cancels another, so this job may start after a later
     # review brought the second approval and the pull request joined the queue: it reads the
     # approvals again, with the base branch's script, and leaves a pull request both bots approve
-    # in the queue.
+    # in the queue. It reads them after it found the queue entry, as the last step before taking
+    # the pull request out, so an approval that queued it a moment earlier is seen. It doesn't
+    # join the Auto-merge concurrency group: that group keeps only its newest waiting run, so
+    # this job could take the place of the run that turns auto-merge on, or be cancelled itself.
     if: >-
       !cancelled() && github.event_name == 'pull_request_review'
       && needs.reviewer-approvals-at-review.outputs.both-approved != 'true'
@@ -230,14 +234,14 @@ jobs:
           DEQUEUE: >-
             mutation($id: ID!) { dequeuePullRequest(input: {id: $id}) { clientMutationId } }
         run: |
-          if python3 -I scripts/check-reviewer-approvals.py; then
-            echo "Both bots approve the head commit now, so the pull request stays in the queue."
-            exit 0
-          fi
           queued=$(gh api graphql -f id="$PULL_REQUEST_ID" -f query="$QUEUE_ENTRY" \
             --jq '.data.node.mergeQueueEntry.id // ""')
           if [[ -z "$queued" ]]; then
             echo "The pull request isn't in the merge queue."
+            exit 0
+          fi
+          if python3 -I scripts/check-reviewer-approvals.py; then
+            echo "Both bots approve the head commit now, so the pull request stays in the queue."
             exit 0
           fi
           gh api graphql -f id="$PULL_REQUEST_ID" -f query="$DEQUEUE" --silent

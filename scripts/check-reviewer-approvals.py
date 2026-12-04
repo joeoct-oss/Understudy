@@ -24,8 +24,9 @@ is the one home for these rules:
 - A person's approval never stands in for a bot's.
 - The run summary says, for each reviewer, whether it approved, and if not, what it did last.
 - With --status it sets one commit status, "Reviewer approvals so far", on the head commit, and
-  the run itself passes (Yousef, 2026-12-04). Each push and each review runs it again, and the
-  status changes in place, so the pull request shows one line for it. The status is pending
+  the run itself passes (Yousef, 2026-12-04). Each push, each review and each completed bot
+  check run runs it again, and the status changes in place, so the pull request shows one line
+  for it. The status is pending
   while either bot is still reviewing the head commit, success once both approved it, and
   failure only when both finished and one didn't approve. A bot has finished when its own check
   run on the head commit, the newest of that name from its app, has completed, or when it has no
