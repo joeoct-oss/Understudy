@@ -70,13 +70,17 @@ is_managed() {
 }
 
 # Whether every required check's latest run on the commit passed. Sets missing to the first one
-# that didn't, for the note. A failed read fails the run, so it can be run again.
+# that didn't, for the note. A failed read ends the run at once, as a failure, before any label or
+# draft change, so it can be run again: it is called inside if, where set -e doesn't apply.
 is_green() {
     local sha="$1" check conclusion
     for check in "${REQUIRED_CHECKS[@]}"; do
-        conclusion=$(gh api -X GET "repos/$repo/commits/$sha/check-runs" \
+        if ! conclusion=$(gh api -X GET "repos/$repo/commits/$sha/check-runs" \
             -f check_name="$check" -f filter=latest -F app_id="$actions_app_id" \
-            --jq '[.check_runs[] | .conclusion // "pending"] | first // "missing"')
+            --jq '[.check_runs[] | .conclusion // "pending"] | first // "missing"'); then
+            echo "Couldn't read the $check check run on ${sha:0:7}." >&2
+            exit 1
+        fi
         if [[ "$conclusion" != "success" ]]; then
             missing="$check is $conclusion"
             return 1
@@ -103,6 +107,10 @@ hold_as_draft() {
     fi
     gh pr ready --undo "$url"
     note "#$number: a draft until its head ${head_sha:0:7} passes its checks ($missing)."
+    # The checks may have passed meanwhile, and the run they started may have found it still ready.
+    if is_green "$head_sha"; then
+        mark_ready "$number" "$url" "$head_sha"
+    fi
 }
 
 gate() {
