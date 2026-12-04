@@ -47,7 +47,7 @@ Understudy's spies come from Swift macros, and Xcode builds a package's macros o
 xcodebuild test -scheme App -destination 'platform=iOS Simulator,name=iPhone 16' -skipMacroValidation
 ```
 
-With Tuist, pass it after `--`: `tuist test -- -skipMacroValidation`. The flag only skips the trust prompt; your code is still compiled and tested as usual. `swift build` and `swift test` never ask, so SwiftPM and Linux builds need nothing.
+With Tuist, pass it after `--`: `tuist test -- -skipMacroValidation`. The flag trusts every macro in the build, not only Understudy's, without asking, so use it only for builds whose packages you trust. Your code is still compiled and tested as usual. `swift build` and `swift test` never ask, so SwiftPM and Linux builds need nothing.
 
 To use `@Sample`, add `UnderstudySamples` to the target that declares your structs, even an app target. See [Documentation](#documentation).
 
