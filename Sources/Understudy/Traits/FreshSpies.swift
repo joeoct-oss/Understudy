@@ -16,63 +16,67 @@ public protocol StaticSpies {
 }
 
 #if canImport(Testing) && compiler(>=6.1)
-import Testing
+    import Testing
 
-/// A test trait that runs each test with fresh static spies for the doubles it names, so parallel
-/// tests never share a static spy's calls or answers. Use it as ``Testing/Trait/freshSpies(_:)``.
-///
-/// Conformances:
-/// - `TestTrait` and `SuiteTrait`, so it goes on a test or on a suite, where every test in the
-///   suite gets its own spies.
-/// - `TestScoping`, which runs each test inside the fresh spies.
-/// - `Sendable`: it stores only `@Sendable` closures that set up the spies.
-public struct FreshSpies: TestTrait, SuiteTrait, TestScoping {
-    /// Runs a test inside fresh spies for one double.
-    typealias Freshener = @Sendable (_ test: () async throws -> Void) async throws -> Void
+    /// A test trait that runs each test with fresh static spies for the doubles it names, so
+    /// parallel tests never share a static spy's calls or answers. Use it as
+    /// ``Testing/Trait/freshSpies(_:)``.
+    ///
+    /// Conformances:
+    /// - `TestTrait` and `SuiteTrait`, so it goes on a test or on a suite, where every test in the
+    ///   suite gets its own spies.
+    /// - `TestScoping`, which runs each test inside the fresh spies.
+    /// - `Sendable`: it stores only `@Sendable` closures that set up the spies.
+    public struct FreshSpies: TestTrait, SuiteTrait, TestScoping {
+        /// Runs a test inside fresh spies for one double.
+        typealias Freshener = @Sendable (_ test: () async throws -> Void) async throws -> Void
 
-    /// One per double the trait names, each running a test inside fresh spies for its double.
-    private let fresheners: [Freshener]
+        /// One per double the trait names, each running a test inside fresh spies for its double.
+        private let fresheners: [Freshener]
 
-    /// Applies to every test in a suite, each with its own spies.
-    public var isRecursive: Bool {
-        true
-    }
-
-    init(_ fresheners: [Freshener]) {
-        self.fresheners = fresheners
-    }
-
-    /// Runs `test` inside each of `fresheners`, one inside another.
-    private static func run(_ test: () async throws -> Void, inside fresheners: ArraySlice<Freshener>) async throws {
-        guard let first = fresheners.first else {
-            return try await test()
+        /// Applies to every test in a suite, each with its own spies.
+        public var isRecursive: Bool {
+            true
         }
-        try await first {
-            try await run(test, inside: fresheners.dropFirst())
+
+        init(_ fresheners: [Freshener]) {
+            self.fresheners = fresheners
+        }
+
+        /// Runs `test` inside each of `fresheners`, one inside another.
+        private static func run(
+            _ test: () async throws -> Void,
+            inside fresheners: ArraySlice<Freshener>
+        ) async throws {
+            guard let first = fresheners.first else {
+                return try await test()
+            }
+            try await first {
+                try await run(test, inside: fresheners.dropFirst())
+            }
+        }
+
+        /// Provides the fresh spies around each test, not around a suite as a whole.
+        public func scopeProvider(for _: Test, testCase: Test.Case?) -> Self? {
+            testCase == nil ? nil : self
+        }
+
+        /// Runs the test, or one case of it, inside every double's `withFreshSpies`, so each of
+        /// their static spies starts fresh and goes back to the shared one when the test ends.
+        public func provideScope(
+            for _: Test,
+            testCase _: Test.Case?,
+            performing function: @Sendable () async throws -> Void
+        ) async throws {
+            try await Self.run(function, inside: fresheners[...])
         }
     }
 
-    /// Provides the fresh spies around each test, not around a suite as a whole.
-    public func scopeProvider(for _: Test, testCase: Test.Case?) -> Self? {
-        testCase == nil ? nil : self
+    extension Trait where Self == FreshSpies {
+        /// Runs each test with fresh static spies for `doubles`, so parallel tests never see each
+        /// other's calls or answers: `@Test(.freshSpies(SpyClock.self))`, or on a suite.
+        public static func freshSpies(_ doubles: any StaticSpies.Type...) -> Self {
+            FreshSpies(doubles.map { double in double.withFreshSpies })
+        }
     }
-
-    /// Runs the test, or one case of it, inside every double's `withFreshSpies`, so each of their
-    /// static spies starts fresh and goes back to the shared one when the test ends.
-    public func provideScope(
-        for _: Test,
-        testCase _: Test.Case?,
-        performing function: @Sendable () async throws -> Void
-    ) async throws {
-        try await Self.run(function, inside: fresheners[...])
-    }
-}
-
-extension Trait where Self == FreshSpies {
-    /// Runs each test with fresh static spies for `doubles`, so parallel tests never see each
-    /// other's calls or answers: `@Test(.freshSpies(SpyClock.self))`, or on a suite.
-    public static func freshSpies(_ doubles: any StaticSpies.Type...) -> Self {
-        FreshSpies(doubles.map { double in double.withFreshSpies })
-    }
-}
 #endif

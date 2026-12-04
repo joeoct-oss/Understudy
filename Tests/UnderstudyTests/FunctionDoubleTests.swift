@@ -156,6 +156,7 @@ private final class SpyCatalog: Catalog {
 /// - `AnyObject`, because a shop is one shared object whose `isOpen` a feature changes in place.
 private protocol Shop: AnyObject {
     var isOpen: Bool { get set }
+
     func name() -> String
     func stock() -> Int
     func price() -> Double
@@ -171,6 +172,7 @@ private protocol Shop: AnyObject {
 @GenerateSpies
 private final class SpyShop: Shop {
     @SpiedProperty var isOpen: Bool
+
     @Spied func name() -> String
     @Spied func stock() -> Int
     @Spied func price() -> Double

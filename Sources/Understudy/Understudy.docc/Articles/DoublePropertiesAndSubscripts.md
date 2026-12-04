@@ -18,7 +18,8 @@ final class SpySession: Session {
     // `var` because the code under test sets the token after signing in.
     @SpiedProperty var token: String?
     // `var` because the code under test changes the theme.
-    @SpiedProperty var theme: String = "light"   // starts as "light"; the init doesn't ask
+    // starts as "light"; the init doesn't ask
+    @SpiedProperty var theme: String = "light"
 }
 ```
 
@@ -28,7 +29,8 @@ session.token = "abc"
 
 let expectedTokens = ["abc"]
 #expect(session.tokenSpy.sets == expectedTokens)
-#expect(session.userSpy.getCount == 0)   // how many times `user` was read
+// how many times `user` was read
+#expect(session.userSpy.getCount == 0)
 session.userSpy.willReturn("bo")
 ```
 
@@ -71,7 +73,8 @@ let list = SpyList(subscript: .apple)
 list.subscriptSpy.willReturn(.pear)
 list[2] = .plum
 
-let expectedGets = [0]   // the index of every get
+// the index of every get
+let expectedGets = [0]
 let expectedSets = [2]
 #expect(list[0] == .pear)
 #expect(list.subscriptSpy.calls == expectedGets)

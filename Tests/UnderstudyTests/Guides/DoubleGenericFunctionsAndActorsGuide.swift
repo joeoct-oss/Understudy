@@ -17,7 +17,8 @@ struct DoubleGenericFunctionsAndActorsGuide {
         let cache = SpyCache()
 
         cache.valueSpy.willReturn(42)
-        let count: Int? = cache.value(for: "count")  // 42
+        // 42
+        let count: Int? = cache.value(for: "count")
 
         #expect(count == 42)
     }
@@ -83,7 +84,8 @@ private protocol Tagger {
 /// - `Tagger`, so it stands in for the real tagger.
 @GenerateSpies
 private final class SpyTagger: Tagger {
-    @Spied func tags<Tagged: Tag>(_ items: [Tagged]) -> [Tagged]  // tagsSpy records [any Tag]
+    // tagsSpy records [any Tag]
+    @Spied func tags<Tagged: Tag>(_ items: [Tagged]) -> [Tagged]
 }
 
 /// An item a store saves.

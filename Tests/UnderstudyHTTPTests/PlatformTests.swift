@@ -12,7 +12,7 @@ import Understudy
 import UnderstudyHTTP
 
 #if canImport(FoundationNetworking)
-import FoundationNetworking
+    import FoundationNetworking
 #endif
 
 /// Where Apple's loading system and Linux's differ: request bodies sent as streams, upload
@@ -49,9 +49,9 @@ struct PlatformTests {
 
         #expect((response as? HTTPURLResponse)?.statusCode == 204)
         #if canImport(FoundationNetworking)
-        #expect(route.lastCall?.body.isEmpty == true)
+            #expect(route.lastCall?.body.isEmpty == true)
         #else
-        #expect(route.lastCall?.body == Data("picture".utf8))
+            #expect(route.lastCall?.body == Data("picture".utf8))
         #endif
     }
 

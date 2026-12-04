@@ -63,9 +63,9 @@ enum Shadowed {
     protocol Inventory {
         var owner: String { get set }
 
-        subscript(index: Int) -> String { get set }
-
         static func region() -> String
+
+        subscript(index: Int) -> String { get set }
 
         func count(of item: String) -> Int
         func restock(_ item: String) throws

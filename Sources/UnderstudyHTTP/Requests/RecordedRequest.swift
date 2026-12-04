@@ -9,7 +9,7 @@
 import Foundation
 
 #if canImport(FoundationNetworking)
-import FoundationNetworking
+    import FoundationNetworking
 #endif
 
 /// A request the code under test sent to a ``StubServer``, as a route's spy keeps it: what a

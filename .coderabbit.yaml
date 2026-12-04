@@ -46,8 +46,8 @@ reviews:
       to Package.swift platforms, swift-tools-version or dependencies; a change to
       .github/workflows/release.yml or scripts/release-notes.sh. Moderate risk: locking,
       concurrency or waiting code in Sources/Understudy; macro code that changes diagnostics or
-      fix-its; a change to scripts/check-coverage.sh, to the size limits in .swiftlint.yml or its
-      nested Tests/ and Benchmarks/ files, or to a required CI job. Low risk: changes only to
+      fix-its; a change to scripts/check-coverage.sh, to the size limits in .swiftlint-shared.yml
+      or the nested Tests/ and Benchmarks/ .swiftlint.yml files, or to a required CI job. Low risk: changes only to
       Tests/, Sources/UnderstudySamples*, Tools/, docs or CHANGELOG.md that keep the generated
       code and messages the same.
     security_risk_instructions: >-

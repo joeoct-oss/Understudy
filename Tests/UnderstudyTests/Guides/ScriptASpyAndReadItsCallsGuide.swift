@@ -38,17 +38,23 @@ struct ScriptASpyAndReadItsCallsGuide {
 
     @Test("A double answers what it was made with, then what the test scripts")
     func doubleAnswersWhatTheTestScripts() throws {
-        let pricing = SpyPricing(product: .apple)  // price answers 0
-        let pricier = SpyPricing(price: 10, product: .apple)  // price answers 10
+        // price answers 0
+        let pricing = SpyPricing(product: .apple)
+        // price answers 10
+        let pricier = SpyPricing(price: 10, product: .apple)
         #expect(pricing.price(forProduct: 1) == 0)
         #expect(pricier.price(forProduct: 1) == 10)
         let loader = SpyLoader()
 
-        pricing.priceSpy.willReturn(12)  // every later call
-        pricing.priceSpy.willReturnNext(1, then: 2)  // the next two calls, then back to 12
-        pricing.priceSpy.willAnswer { productID in productID * 100 }  // worked out from the input
+        // every later call
+        pricing.priceSpy.willReturn(12)
+        // the next two calls, then back to 12
+        pricing.priceSpy.willReturnNext(1, then: 2)
+        // worked out from the input
+        pricing.priceSpy.willAnswer { productID in productID * 100 }
 
-        loader.loadSpy.willThrow(LoadError.offline)  // a function that throws
+        // a function that throws
+        loader.loadSpy.willThrow(LoadError.offline)
         loader.loadSpy.willGiveNext(.failure(LoadError.offline), then: .success("ok"))
 
         #expect(pricing.price(forProduct: 3) == 300)
@@ -61,7 +67,8 @@ struct ScriptASpyAndReadItsCallsGuide {
     func typedThrowsThrowsTheScriptedError() async {
         let auth = SpyAuth(signIn: Account(email: "ana@example.com"))
 
-        auth.signInSpy.willThrow(AuthError.wrongPassword)  // the caller catches an AuthError
+        // the caller catches an AuthError
+        auth.signInSpy.willThrow(AuthError.wrongPassword)
 
         do {
             _ = try await auth.signIn(email: "ana@example.com", password: "secret")

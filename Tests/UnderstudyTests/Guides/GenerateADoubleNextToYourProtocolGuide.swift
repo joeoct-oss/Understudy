@@ -45,7 +45,8 @@ struct GenerateADoubleNextToYourProtocolGuide {
     func childSpyAnswersThroughTheParentsSpy() {
         let child = ChildSpy(base: BaseSpy(ping: 3))
         #expect(child.ping() == 3)
-        #expect(child.pingSpy.callCount == 1)  // read through the child
+        // read through the child
+        #expect(child.pingSpy.callCount == 1)
     }
 }
 

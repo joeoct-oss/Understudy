@@ -108,7 +108,8 @@ A refresh-token race reads as the flow it tests: three requests get a 401, one r
 @Test("Three requests that get a 401 share one refresh", .verifiesMocks)
 func refreshesOnceWhenThreeRequestsGet401() async throws {
     let server = StubServer()
-    let tokenStore = TokenStoreSpy()                     // the app's own TokenStore, from @GenerateSpies
+    // the app's own TokenStore, from @GenerateSpies
+    let tokenStore = TokenStoreSpy()
     let apiClient = APIClient(session: server.session(), tokenStore: tokenStore)
 
     let profileRoute = server.route(.get, "/me")
@@ -121,8 +122,10 @@ func refreshesOnceWhenThreeRequestsGet401() async throws {
     async let secondProfile = apiClient.currentUser()
     async let thirdProfile = apiClient.currentUser()
 
-    let refreshRequest = await heldRefresh.arrived()     // the refresh is in flight
-    for _ in 1...3 {                                     // the three 401s are in
+    // the refresh is in flight
+    let refreshRequest = await heldRefresh.arrived()
+    // the three 401s are in
+    for _ in 1...3 {
         _ = await profileRoute.nextCall(within: 1)
     }
     heldRefresh.resume(returning: .oauthToken(access: "new", refresh: "second", expiresIn: 3600))

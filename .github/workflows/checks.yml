@@ -194,8 +194,8 @@ jobs:
         run: git ls-files -z -- '*.sh' | xargs -0 shellcheck --external-sources
 
       # Checks the layout of the shell scripts with shfmt, against .editorconfig, and prints the
-      # diff that scripts/format.sh would apply. scripts/lint-tools.sh is the one home for shfmt's
-      # version and sha256, and installs it into .tools/ over HTTPS.
+      # diff that scripts/format.sh would apply. .mise.toml is the one home for shfmt's version and
+      # sha256, and scripts/lint-tools.sh installs it into .tools/ over HTTPS.
       - name: Shell format
         if: ${{ !cancelled() }}
         run: scripts/lint.sh --shfmt-only
@@ -216,11 +216,17 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 -I scripts/mutate.py --self-check
 
+      # The cases of scripts/fix-swift-style.py, which scripts/format.sh runs to make the style
+      # fixes neither swift-format nor SwiftLint makes. They need no Swift.
+      - name: Swift style fix cases
+        if: ${{ !cancelled() }}
+        run: python3 -I scripts/fix-swift-style.py --self-check
+
       # The organization's shared Swift style rules, checked by swift-format and SwiftLint
       # (scripts/lint.sh), as in the cloud while working. swift-format runs in the Swift image the
-      # Linux checks pin, whose `swift format` is the version scripts/lint-tools.sh expects.
+      # Linux checks pin, whose `swift format` is the version .mise.toml expects.
       # SwiftLint runs on the runner host, where scripts/lint.sh installs the version
-      # scripts/lint-tools.sh pins, with its sha256 checked: the Linux SwiftLint needs libxml2.so.2,
+      # .mise.toml pins, with its sha256 checked: the Linux SwiftLint needs libxml2.so.2,
       # which the image doesn't ship, and reads the syntax its custom rules need through the host
       # toolchain's SourceKit. The image mounts the checkout read-only, so nothing it runs can
       # change what the host runs next.
@@ -228,10 +234,13 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           IMAGE: swift:6.4.3@sha256:e0f67c4120502628d4ced5058df25d334332e21501ae1a0797fd0c0a96486e79
+        # Both tools run even when the first fails, so one run shows every finding.
         run: |
+          status=0
           docker run --rm --volume "$PWD:/package:ro" --workdir /package "$IMAGE" \
-            scripts/lint.sh --swift-format-only
-          scripts/lint.sh --swiftlint-only
+            scripts/lint.sh --swift-format-only || status=1
+          scripts/lint.sh --swiftlint-only || status=1
+          exit "$status"
 
       # Which legs the run needs. The skip rules live only in scripts/ci-legs.py's docstring. It
       # reads earlier check runs, the latest release and a merge group's pull request with the

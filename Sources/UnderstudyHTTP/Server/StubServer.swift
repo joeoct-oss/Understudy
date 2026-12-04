@@ -11,7 +11,7 @@ import Testing
 import Understudy
 
 #if canImport(FoundationNetworking)
-import FoundationNetworking
+    import FoundationNetworking
 #endif
 
 /// A scripted server for one test: the code under test talks to it through a real `URLSession`,

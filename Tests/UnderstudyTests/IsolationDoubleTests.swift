@@ -123,6 +123,7 @@ private final class SpyGate: AccountGate {
 /// - `Actor`, so saves run one at a time and the double must be an actor too.
 private protocol Store: Actor {
     var count: Int { get set }
+
     func save(_ item: String) async throws
     nonisolated func name() -> String
 }
@@ -134,6 +135,7 @@ private protocol Store: Actor {
 @GenerateSpies
 private actor SpyStore: Store {
     @SpiedProperty var count: Int
+
     @Spied func save(_ item: String) async throws
     @Spied nonisolated func name() -> String
 
@@ -150,6 +152,7 @@ private actor SpyStore: Store {
 @GenerateSpies
 private protocol Ledger: Actor {
     var total: Int { get }
+
     func add(_ amount: Int)
 }
 

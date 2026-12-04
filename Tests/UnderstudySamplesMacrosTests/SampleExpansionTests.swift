@@ -43,117 +43,6 @@ struct SampleExpansionTests {
         }
     }
 
-    @Test("Sample accepts every struct it can write", arguments: accepted)
-    func acceptsEveryStructItCanWrite(_ sample: Accepted) {
-        let (expanded, diagnostics) = expand(sample.source)
-
-        #expect(diagnostics.isEmpty)
-        #expect(!expanded.hasError)
-        #expect(sampleFunction(in: expanded) != nil)
-    }
-
-    /// A release build must carry no `sample(...)`, and an app target must still build in release.
-    @Test("The sample is written for debug builds only")
-    func sampleIsWrittenForDebugBuildsOnly() throws {
-        let (expanded, _) = expand(
-            """
-            @Sample
-            struct Seller {
-                let name: String
-            }
-            """
-        )
-
-        let function = try #require(sampleFunction(in: expanded))
-        let clause = sequence(first: Syntax(function), next: \.parent)
-            .lazy
-            .compactMap { element in element.as(IfConfigClauseSyntax.self) }
-            .first
-        #expect(clause?.condition?.trimmedDescription == "DEBUG")
-        #expect(clause?.poundKeyword.tokenKind == .poundIf)
-    }
-
-    /// A test that imports the module without `@testable` can call the sample of a public or
-    /// package struct, and an internal struct's sample stays internal.
-    @Test("The sample is as visible as its struct", arguments: visibilities)
-    func sampleIsAsVisibleAsItsStruct(declaration: String, access: String?) throws {
-        let (expanded, _) = expand(
-            """
-            @Sample
-            \(declaration) Seller {
-                let name: String
-            }
-            """
-        )
-
-        let function = try #require(sampleFunction(in: expanded))
-        let levels = ["public", "package", "internal", "fileprivate", "private"]
-        let written = function.modifiers.first { modifier in levels.contains(modifier.name.text) }?.name.text
-        #expect(written == access)
-    }
-
-    /// Only `@SampleDefault` picks a property's sample value; another attribute's argument, such
-    /// as a property wrapper's, is not one.
-    @Test("Only @SampleDefault picks a sample value, not another attribute's argument")
-    func onlySampleDefaultPicksTheValue() throws {
-        let (expanded, _) = expand(
-            """
-            @Sample
-            struct Seller {
-                @Clamped(9) var rating: Int
-            }
-            """
-        )
-
-        let function = try #require(sampleFunction(in: expanded))
-        #expect(function.signature.trimmedDescription.contains("rating: Int = 0"))
-    }
-
-    @Test("Sample refuses what it can't write, where the problem is", arguments: refused)
-    func refusesWhatItCannotWriteWhereTheProblemIs(_ sample: Refused) {
-        let (_, diagnostics) = expand(sample.source)
-
-        let expected = ["\(sample.line):\(sample.column): understudy.error: @Sample: \(sample.message)"]
-        #expect(diagnostics == expected)
-    }
-
-    /// The `sample(...)` function in an expanded file, if the macro wrote one.
-    private func sampleFunction(in file: Syntax) -> FunctionDeclSyntax? {
-        file.tokens(viewMode: .sourceAccurate)
-            .first { token in
-                token.tokenKind == .identifier("sample") && token.parent?.is(FunctionDeclSyntax.self) == true
-            }?
-            .parent?.as(FunctionDeclSyntax.self)
-    }
-
-    /// Expands the macros in `source`, and gives the expanded file and each diagnostic as
-    /// "line:column: source: message", where the source is "understudy.error" for an error with
-    /// Understudy's identifier.
-    private func expand(_ source: String) -> (Syntax, [String]) {
-        let file = Parser.parse(source: source)
-        let context = BasicMacroExpansionContext(
-            sourceFiles: [file: .init(moduleName: "TestModule", fullFilePath: "test.swift")]
-        )
-        let expanded = file.expand(
-            macroSpecs: Self.macros,
-            contextGenerator: { syntax in
-                BasicMacroExpansionContext(sharingWith: context, lexicalContext: syntax.allMacroLexicalContexts())
-            },
-            indentationWidth: .spaces(4)
-        )
-        let diagnostics = context.diagnostics.map { diagnostic in
-            let location = context.location(
-                for: diagnostic.position,
-                anchoredAt: diagnostic.node,
-                fileName: "test.swift"
-            )
-            let isError = diagnostic.diagnosticID == Self.understudyError && diagnostic.diagMessage.severity == .error
-            let source = isError ? "understudy.error" : "other"
-            return "\(location.line):\(location.column): \(source): \(diagnostic.message)"
-        }
-        return (expanded, diagnostics)
-    }
-
     /// The identifier of every error Understudy reports, so tools can tell its errors apart.
     private static let understudyError = MessageID(domain: "Understudy", id: "error")
 
@@ -296,4 +185,115 @@ struct SampleExpansionTests {
             column: 9
         ),
     ]
+
+    @Test("Sample accepts every struct it can write", arguments: accepted)
+    func acceptsEveryStructItCanWrite(_ sample: Accepted) {
+        let (expanded, diagnostics) = expand(sample.source)
+
+        #expect(diagnostics.isEmpty)
+        #expect(!expanded.hasError)
+        #expect(sampleFunction(in: expanded) != nil)
+    }
+
+    /// A release build must carry no `sample(...)`, and an app target must still build in release.
+    @Test("The sample is written for debug builds only")
+    func sampleIsWrittenForDebugBuildsOnly() throws {
+        let (expanded, _) = expand(
+            """
+            @Sample
+            struct Seller {
+                let name: String
+            }
+            """
+        )
+
+        let function = try #require(sampleFunction(in: expanded))
+        let clause = sequence(first: Syntax(function), next: \.parent)
+            .lazy
+            .compactMap { element in element.as(IfConfigClauseSyntax.self) }
+            .first
+        #expect(clause?.condition?.trimmedDescription == "DEBUG")
+        #expect(clause?.poundKeyword.tokenKind == .poundIf)
+    }
+
+    /// A test that imports the module without `@testable` can call the sample of a public or
+    /// package struct, and an internal struct's sample stays internal.
+    @Test("The sample is as visible as its struct", arguments: visibilities)
+    func sampleIsAsVisibleAsItsStruct(declaration: String, access: String?) throws {
+        let (expanded, _) = expand(
+            """
+            @Sample
+            \(declaration) Seller {
+                let name: String
+            }
+            """
+        )
+
+        let function = try #require(sampleFunction(in: expanded))
+        let levels = ["public", "package", "internal", "fileprivate", "private"]
+        let written = function.modifiers.first { modifier in levels.contains(modifier.name.text) }?.name.text
+        #expect(written == access)
+    }
+
+    /// Only `@SampleDefault` picks a property's sample value; another attribute's argument, such
+    /// as a property wrapper's, is not one.
+    @Test("Only @SampleDefault picks a sample value, not another attribute's argument")
+    func onlySampleDefaultPicksTheValue() throws {
+        let (expanded, _) = expand(
+            """
+            @Sample
+            struct Seller {
+                @Clamped(9) var rating: Int
+            }
+            """
+        )
+
+        let function = try #require(sampleFunction(in: expanded))
+        #expect(function.signature.trimmedDescription.contains("rating: Int = 0"))
+    }
+
+    @Test("Sample refuses what it can't write, where the problem is", arguments: refused)
+    func refusesWhatItCannotWriteWhereTheProblemIs(_ sample: Refused) {
+        let (_, diagnostics) = expand(sample.source)
+
+        let expected = ["\(sample.line):\(sample.column): understudy.error: @Sample: \(sample.message)"]
+        #expect(diagnostics == expected)
+    }
+
+    /// The `sample(...)` function in an expanded file, if the macro wrote one.
+    private func sampleFunction(in file: Syntax) -> FunctionDeclSyntax? {
+        file.tokens(viewMode: .sourceAccurate)
+            .first { token in
+                token.tokenKind == .identifier("sample") && token.parent?.is(FunctionDeclSyntax.self) == true
+            }?
+            .parent?.as(FunctionDeclSyntax.self)
+    }
+
+    /// Expands the macros in `source`, and gives the expanded file and each diagnostic as
+    /// "line:column: source: message", where the source is "understudy.error" for an error with
+    /// Understudy's identifier.
+    private func expand(_ source: String) -> (Syntax, [String]) {
+        let file = Parser.parse(source: source)
+        let context = BasicMacroExpansionContext(
+            sourceFiles: [file: .init(moduleName: "TestModule", fullFilePath: "test.swift")]
+        )
+        let expanded = file.expand(
+            macroSpecs: Self.macros,
+            contextGenerator: { syntax in
+                BasicMacroExpansionContext(sharingWith: context, lexicalContext: syntax.allMacroLexicalContexts())
+            },
+            indentationWidth: .spaces(4)
+        )
+        let diagnostics = context.diagnostics.map { diagnostic in
+            let location = context.location(
+                for: diagnostic.position,
+                anchoredAt: diagnostic.node,
+                fileName: "test.swift"
+            )
+            let isError = diagnostic.diagnosticID == Self.understudyError && diagnostic.diagMessage.severity == .error
+            let source = isError ? "understudy.error" : "other"
+            return "\(location.line):\(location.column): \(source): \(diagnostic.message)"
+        }
+        return (expanded, diagnostics)
+    }
 }
