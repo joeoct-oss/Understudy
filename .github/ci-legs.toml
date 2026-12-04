@@ -1,0 +1,243 @@
+# Which legs of the checks workflow (checks.yml) read which files, for scripts/ci-legs.py, the
+# organization's shared engine, whose docstring says how a leg is skipped. This file is their one
+# home. The first rule whose pattern matches a changed path gives the legs that read it. A path no
+# rule matches reads as every leg's: the package's sources, tests and manifests fall there on
+# purpose, as do checks.yml, scripts/ci-legs.py and this file, which decide how every leg runs.
+# `python3 -I scripts/ci-legs.py --self-check` checks the cases at the end.
+
+# The Linux leg runs the older Swift versions in the merge queue.
+older_swift_leg = "linux"
+older_swift_versions = "Swift 6.1 to 6.3"
+
+
+# Its public API check compares with the latest release, and a merge group may reuse the pass
+# on its pull request's head.
+[legs.linux]
+check = "Linux checks / Linux build and tests"
+merge_group_reuse = true
+since_latest_release = true
+
+[legs.apple]
+check = "Apple platform checks / Apple builds and tests"
+
+[legs.benchmarks]
+check = "Benchmarks / Benchmarks (Swift 6.4)"
+
+[legs.mutation]
+check = "Mutation testing / Mutation testing (Swift 6.4)"
+
+# Read by no leg: root Markdown, review tool config, and workflows and scripts no leg calls on a
+# pull request (the fast checks and SonarQube run on every pull request anyway).
+[[rules]]
+pattern = '[^/]+\.md|LICENSE|\.gitignore|\.coderabbit\.yaml|\.spi\.yml|codecov\.yml'
+legs = []
+
+[[rules]]
+pattern = '\.gitar/.*|\.coderabbit/.*'
+legs = []
+
+# The lint config and scripts: lint runs in the fast checks on every pull request. So do the
+# pull request rules and SonarQube, which read the next two settings files.
+[[rules]]
+pattern = '\.swift-format|\.swiftlint\.yml|\.swiftlint-shared\.yml|ruff\.toml|ruff-shared\.toml|pyrightconfig\.json|pyright-shared\.json|\.rumdl\.toml|\.github/pr-rules\.toml|sonar-project\.properties'
+legs = []
+
+[[rules]]
+pattern = '(Tests|Benchmarks)/\.swiftlint\.yml'
+legs = []
+
+[[rules]]
+pattern = 'scripts/(lint|lint-tools|format|bootstrap)\.sh|scripts/fix-swift-style\.py'
+legs = []
+
+[[rules]]
+pattern = '\.github/(dependabot\.yml|zizmor\.yml|pull_request_template\.md|assets/.*)'
+legs = []
+
+[[rules]]
+pattern = '\.github/workflows/(branch-name|pr-rules|codeql|codeql-swift|security-alerts|stress|release|cache|delete-unused-claude-branches|publish-github-text|reviewer-approvals|auto-merge|pr-type-label|move-board-status|branch-created)\.yml'
+legs = []
+
+[[rules]]
+pattern = 'scripts/(check-pr-rules\.py|post-security-alerts\.sh|release-notes\.sh|sonar-scan\.sh|check-doc-examples\.py|delete-unused-claude-branches\.py|publish-github-text\.py|check-reviewer-approvals\.py|auto-merge\.sh|set-pr-type-label\.sh)'
+legs = []
+
+# One leg each.
+[[rules]]
+pattern = '\.github/workflows/ci\.yml|\.github/api-breakage-allowlist\.txt|Swift5Mode/.*'
+legs = ["linux"]
+
+[[rules]]
+pattern = 'scripts/(check-coverage|check-generated-code)\.sh'
+legs = ["linux"]
+
+# The DocC catalog: only the Linux leg's docs job builds it, and the fast checks compare its
+# examples with the guide tests on every pull request.
+[[rules]]
+pattern = 'Sources/Understudy/Understudy\.docc/.*|scripts/build-docs\.sh'
+legs = ["linux"]
+
+# The Apple leg installs Tuist at the version .mise.toml pins.
+[[rules]]
+pattern = '\.github/workflows/apple\.yml|ApplePlatforms/.*|scripts/install-tuist\.sh|\.mise\.toml'
+legs = ["apple"]
+
+[[rules]]
+pattern = '\.github/workflows/benchmarks\.yml|scripts/benchmark\.sh'
+legs = ["benchmarks"]
+
+[[rules]]
+pattern = '\.github/workflows/mutation\.yml|scripts/mutate\.py'
+legs = ["mutation"]
+
+# The generated code budget (Linux) and the benchmarks both build these.
+[[rules]]
+pattern = 'Benchmarks/.*|Tools/.*|scripts/compare-expansions\.sh'
+legs = ["linux", "benchmarks"]
+
+# Paths and the legs that read them, which --self-check checks. "*" is every leg.
+
+[[cases]]
+paths = ["CHANGELOG.md", ".gitignore"]
+legs = []
+
+[[cases]]
+paths = ["README.md", "LICENSE", ".gitar/review/rules.md", ".coderabbit.yaml"]
+legs = []
+
+[[cases]]
+paths = [".coderabbit/instructions/swift-style.md", ".coderabbit/pre-merge-checks/pr-title.md"]
+legs = []
+
+[[cases]]
+paths = [".swiftlint.yml", ".swiftlint-shared.yml", ".swift-format", "scripts/lint.sh"]
+legs = []
+
+[[cases]]
+paths = ["scripts/bootstrap.sh", "scripts/fix-swift-style.py"]
+legs = []
+
+[[cases]]
+paths = ["Tests/.swiftlint.yml", "Benchmarks/.swiftlint.yml"]
+legs = []
+
+[[cases]]
+paths = ["ruff.toml", "pyrightconfig.json", ".rumdl.toml", ".github/zizmor.yml"]
+legs = []
+
+[[cases]]
+paths = ["ruff-shared.toml", "pyright-shared.json"]
+legs = []
+
+[[cases]]
+paths = ["docs/guide.md"]
+legs = ["*"]
+
+[[cases]]
+paths = ["Sources/Understudy/Spy.swift"]
+legs = ["*"]
+
+[[cases]]
+paths = ["Tests/UnderstudyTests/SpyTests.swift"]
+legs = ["*"]
+
+[[cases]]
+paths = ["Package.resolved"]
+legs = ["*"]
+
+[[cases]]
+paths = [".github/workflows/checks.yml"]
+legs = ["*"]
+
+[[cases]]
+paths = ["scripts/ci-legs.py"]
+legs = ["*"]
+
+[[cases]]
+paths = [".github/workflows/apple.yml"]
+legs = ["apple"]
+
+[[cases]]
+paths = ["ApplePlatforms/Tuist.swift"]
+legs = ["apple"]
+
+[[cases]]
+paths = [".github/workflows/ci.yml", "Swift5Mode/Package.swift"]
+legs = ["linux"]
+
+[[cases]]
+paths = [".github/workflows/codeql.yml", "scripts/sonar-scan.sh"]
+legs = []
+
+[[cases]]
+paths = [".github/workflows/codeql-swift.yml"]
+legs = []
+
+[[cases]]
+paths = [".github/workflows/delete-unused-claude-branches.yml", "scripts/delete-unused-claude-branches.py"]
+legs = []
+
+[[cases]]
+paths = ["Sources/Understudy/Understudy.docc/Articles/Guide.md", "scripts/build-docs.sh"]
+legs = ["linux"]
+
+[[cases]]
+paths = ["Sources/Understudy/Understudy.docc/Resources/step.swift"]
+legs = ["linux"]
+
+[[cases]]
+paths = ["scripts/check-doc-examples.py"]
+legs = []
+
+[[cases]]
+paths = [".github/workflows/publish-github-text.yml", "scripts/publish-github-text.py"]
+legs = []
+
+[[cases]]
+paths = [".github/workflows/reviewer-approvals.yml", "scripts/check-reviewer-approvals.py"]
+legs = []
+
+[[cases]]
+paths = [".github/workflows/auto-merge.yml", "scripts/auto-merge.sh"]
+legs = []
+
+[[cases]]
+paths = [".github/workflows/pr-type-label.yml", "scripts/set-pr-type-label.sh"]
+legs = []
+
+[[cases]]
+paths = [".github/workflows/move-board-status.yml"]
+legs = []
+
+[[cases]]
+paths = [".github/workflows/branch-created.yml"]
+legs = []
+
+[[cases]]
+paths = ["scripts/mutate.py"]
+legs = ["mutation"]
+
+[[cases]]
+paths = ["Benchmarks/generated-code-budget.txt"]
+legs = ["linux", "benchmarks"]
+
+[[cases]]
+paths = ["Sources/a.md/x.swift"]
+legs = ["*"]
+
+[[cases]]
+paths = ["<new release tag>", "CHANGELOG.md"]
+legs = ["linux"]
+
+
+[[cases]]
+paths = [".mise.toml", "scripts/install-tuist.sh"]
+legs = ["apple"]
+
+[[cases]]
+paths = [".github/pr-rules.toml", "sonar-project.properties"]
+legs = []
+
+[[cases]]
+paths = [".github/ci-legs.toml"]
+legs = ["*"]
