@@ -400,8 +400,8 @@ jobs:
     with:
       skip-tests: ${{ needs.fast.outputs.linux == 'false' }}
       # Swift 6.4, the lowest versions and the Swift 5 mode are enough in the queue: 6.1 to 6.3
-      # would only repeat them (Yousef, 2026-12-04). They still run by hand and from the release
-      # workflow.
+      # would only repeat them (Yousef, 2026-12-04). They run only by hand, or from the release
+      # workflow for a push to main that skipped the queue.
       older-swift: false
 
   # Uploads the coverage the Swift 6.4 Linux job measured, on a pull request and in the merge
