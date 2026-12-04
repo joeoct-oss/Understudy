@@ -4,6 +4,10 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ## Unreleased
 
+### Added
+
+- `UnderstudyHTTP`: `StubEncodingFailed`, the error a stub helper throws when the value it was given doesn't encode, with the encoder's error and the line of the test that wrote the stub. When a route's answer throws it, such as `willAnswer { request in throw StubEncodingFailed(error) }`, the `StubServer` fails the request with `URLError(.badServerResponse)` and fails the test at that line, at `verify()` or when the server goes away, instead of answering it as a network error. Any other error a route throws is still its answer. A helper of the test's own that builds a stub can throw it too ([`StubEncodingFailed.swift`](Sources/UnderstudyHTTP/Responses/StubEncodingFailed.swift)).
+
 ### Changed
 
 - Breaking: every product now needs iOS 16, macOS 13, tvOS 16 or watchOS 9 (visionOS 1 and Linux don't change), where it needed iOS 13, macOS 10.15, tvOS 13 or watchOS 6. `TestClock` and `UnderstudyHTTP` already needed these versions, so their `@available` marks are gone, and a test that uses them no longer needs its own `@available` or `#available`: a suite can hold a `TestClock` or a `StubServer` as a stored property. A project whose test target deploys below these versions raises its own minimum, or stays on 1.2. This is the one break of the 1.x promise that platforms keep working, and the README's promise names it ([`Package.swift`](Package.swift)).
