@@ -1,34 +1,48 @@
 #!/usr/bin/env bash
 #
 #  sonar-scan.sh
-#  Understudy
+#  engineering-standards
 #
 #  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
 #  Copyright © 2026 Yousef Mohamed. MIT License.
 #
-
+# This is a shared file. Its home is engineering-standards' sonar/ folder, and each repository
+# that SonarQube Cloud analyzes holds an unchanged copy at scripts/sonar-scan.sh, so change it
+# only in engineering-standards.
+#
 # Runs SonarQube Cloud's analysis and waits for its quality gate: exits non-zero when the gate
-# fails, so the checks workflow runs no test after it. The rules, the gate and the server-side
-# settings (exclusions, the coverage and duplication exclusions, the Python version and the ignored
-# issues) come from the organization's shared settings, applied to SonarQube Cloud from outside
-# this repository; this script passes only what the scanner alone can take.
+# fails. The rules, the gate and the server-side settings (exclusions, the coverage and
+# duplication exclusions, the Python version and the ignored issues) come from the organization's
+# shared settings, applied to SonarQube Cloud from engineering-standards. What only the scanner
+# can take is in the repository's own sonar-project.properties, which the scanner reads by
+# itself: the organization, the project key, and the sources and tests kept apart.
 # - The scanner comes from SonarSource's download site at a pinned version, and both the download
 #   and the scanner jar in it are checked against their SHA-256.
-# - The version Sonar records is the newest version in CHANGELOG.md (scripts/release-notes.sh), so
-#   the release commit itself starts a new version and new code on main is everything after it. A
-#   pull request is always compared with main.
-# - Needs SONAR_TOKEN. Pull requests from forks get no secrets, so they stop here. Dependabot's
-#   pull requests get the Dependabot secrets instead of the Actions secrets, so SONAR_TOKEN is in
-#   both.
+# - The version Sonar records is the newest released version in CHANGELOG.md, the first
+#   `## X.Y.Z - YYYY-MM-DD` heading, so the release commit itself starts a new version and new
+#   code on main is everything after it. With no release yet, no version is passed and new code
+#   on main is everything since the first analysis. A pull request is always compared with main.
+# - Needs SONAR_TOKEN and Java 17 or later (on GitHub's Ubuntu runners). Pull requests from forks
+#   get no secrets, so they stop here. Dependabot's pull requests get the Dependabot secrets
+#   instead of the Actions secrets, so SONAR_TOKEN is in both.
+#
+# Usage: SONAR_TOKEN=... scripts/sonar-scan.sh
+
 set -euo pipefail
+
+cd "$(dirname "$0")/.." || exit 1
 
 scanner_version="8.5.0.16571"
 scanner_sha256="900b76db8a0efb845ed45d7a44b522bda05c8059bcaa6864c9e969de3a8c05f9"
 zip_sha256="4d0e8b2631974c90427a4085dd6ca8be7e3587de2055a69a96d020941e3a629e"
 binaries="https://binaries.sonarsource.com/Distribution/sonar-scanner-cli"
 
+if [[ ! -f sonar-project.properties ]]; then
+    echo "::error::sonar-project.properties is missing; it names the project and its sources." >&2
+    exit 1
+fi
 if [[ -z "${SONAR_TOKEN:-}" ]]; then
-    echo "::error::SONAR_TOKEN is not set. A pull request from a fork gets no secrets, so a maintainer pushes its branch to this repository to run the checks."
+    echo "::error::SONAR_TOKEN is not set. A pull request from a fork gets no secrets, so a maintainer pushes its branch to this repository to run the checks." >&2
     exit 1
 fi
 
@@ -51,7 +65,7 @@ if ! echo "$scanner_sha256  $jar" | sha256sum --check --status 2> /dev/null; the
             echo "::error::Couldn't download the SonarQube scanner from binaries.sonarsource.com." >&2
             exit 1
         fi
-        echo "::warning::The scanner download failed. Retrying in $delay seconds."
+        echo "::warning::The scanner download failed. Retrying in $delay seconds." >&2
         sleep "$delay"
     done
     echo "$zip_sha256  $zip" | sha256sum --check --status
@@ -59,21 +73,17 @@ if ! echo "$scanner_sha256  $jar" | sha256sum --check --status 2> /dev/null; the
     echo "$scanner_sha256  $jar" | sha256sum --check --status
 fi
 
-version=$(scripts/release-notes.sh "$work_dir/release-notes.md")
+version="$(sed -n -E 's/^## ([0-9]+\.[0-9]+\.[0-9]+) - [0-9]{4}-[0-9]{2}-[0-9]{2}[[:space:]]*$/\1/p' \
+    CHANGELOG.md 2> /dev/null | head -n 1)"
+version_argument=()
+if [[ -n "$version" ]]; then
+    version_argument=(-Dsonar.projectVersion="$version")
+fi
 
-# - Sources and tests are kept apart, so the rules check the package's code, and the tests are
-#   judged by their own rules and by review (the shared rules). Benchmarks/Tests is test code too;
-#   the server's exclusions take it out of the sources.
-# - .github stays out: zizmor, in CI's fast checks, alone owns the workflows' security, so a
-#   finding is raised and silenced in one place (Yousef, 2026-11-30); actionlint owns their syntax.
-# - The project's "automatic configuration" setting stays off in Sonar: when on, it replaces these
-#   paths with its own.
+# The project's "automatic configuration" setting stays off in Sonar: when on, it replaces the
+# paths in sonar-project.properties with its own. An empty list expands to nothing under set -u
+# in the Mac's bash 3.2, as spelled.
 java -jar "$jar" \
-    -Dsonar.organization=joeoct-oss \
-    -Dsonar.projectKey=joeoct-oss_Understudy \
-    -Dsonar.sources=Sources,Package.swift,scripts,Tools,Benchmarks \
-    -Dsonar.tests=Tests,Benchmarks/Tests \
-    -Dsonar.sourceEncoding=UTF-8 \
-    -Dsonar.projectVersion="$version" \
+    ${version_argument[@]+"${version_argument[@]}"} \
     -Dsonar.qualitygate.wait=true \
     -Dsonar.qualitygate.timeout=300
