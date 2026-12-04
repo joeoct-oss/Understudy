@@ -19,9 +19,11 @@ import UnderstudyHTTP
 /// the code under test sent.
 @Suite("Routes answer and record requests")
 struct RoutingTests {
+    // Swift Testing makes a new suite instance for each test, so no test shares this with another.
+    let server = StubServer()
+
     @Test("A route answers a request through a real session with its status, headers and body")
     func routeAnswersARequestThroughARealSession() async throws {
-        let server = StubServer()
         let headers = ["X-Request-Count": "1"]
         server.route(.get, "/me").willReturn(.data(Data("hello".utf8), status: 201, headers: headers))
 
@@ -34,7 +36,6 @@ struct RoutingTests {
 
     @Test("A request is recorded with its method, URL, headers and body")
     func requestIsRecordedWithItsBody() async throws {
-        let server = StubServer()
         let signUpRoute = server.route(.post, "/users")
         signUpRoute.willReturn(.status(201))
 
@@ -59,7 +60,6 @@ struct RoutingTests {
 
     @Test("Queued answers come in order, then the standing answer")
     func queuedAnswersComeInOrder() async throws {
-        let server = StubServer()
         let profileRoute = server.route(.get, "/me")
         profileRoute.willReturn(.status(200))
         profileRoute.willGiveNext(.success(.status(401)), then: .success(.status(202)))
@@ -77,7 +77,6 @@ struct RoutingTests {
 
     @Test("An answer by condition picks a request by its headers")
     func answerByConditionPicksOnHeaders() async throws {
-        let server = StubServer()
         let profileRoute = server.route(.get, "/me")
         profileRoute.willReturn(.status(401), when: { request in request.bearerToken == "old" })
         profileRoute.willReturn(.json(User(name: "Ana")), when: { request in request.bearerToken == "new" })
@@ -104,7 +103,6 @@ struct RoutingTests {
 
     @Test("A thrown error reaches the session as that URLError")
     func thrownErrorReachesTheSessionAsURLError() async {
-        let server = StubServer()
         server.route(.get, "/me").willThrow(URLError(.notConnectedToInternet))
 
         let error = await fetchError("https://api.example.com/me", through: server.session())
@@ -114,7 +112,6 @@ struct RoutingTests {
 
     @Test("Asking again for a route gives the same spy, and a host's route is matched first")
     func routesAreFoundByMethodPathAndHost() async throws {
-        let server = StubServer()
         let anyHostRoute = server.route(.get, "/status")
         let apiHostRoute = server.route(.get, "/status", host: "api.example.com")
         anyHostRoute.willReturn(.status(200))
@@ -132,7 +129,6 @@ struct RoutingTests {
 
     @Test("A path with a trailing slash is a route of its own")
     func trailingSlashIsItsOwnRoute() async throws {
-        let server = StubServer()
         server.route(.get, "/users").willReturn(.status(200))
         server.route(.get, "/users/").willReturn(.status(201))
         let session = server.session()
@@ -146,7 +142,6 @@ struct RoutingTests {
 
     @Test("A body stream that fails to read fails the request before any route sees it")
     func failingBodyStreamFailsTheRequest() async {
-        let server = StubServer()
         let uploadRoute = server.route(.post, "/upload")
         uploadRoute.willReturn(.status(204))
         let missingFile = FileManager.default.temporaryDirectory.appendingPathComponent("no-such-body-\(UUID())")
@@ -173,17 +168,17 @@ struct RoutingTests {
     func unmatchedRequestFailsTheTestAndTheRequest() async {
         let serverSite = #_sourceLocation
         await withKnownIssue {
-            let server = StubServer(sourceLocation: serverSite)
-            server.route(.get, "/me").willReturn(.status(200))
-            server.route(.post, "/oauth/token", host: "auth.example.com").willReturn(.status(200))
+            let reportingServer = StubServer(sourceLocation: serverSite)
+            reportingServer.route(.get, "/me").willReturn(.status(200))
+            reportingServer.route(.post, "/oauth/token", host: "auth.example.com").willReturn(.status(200))
 
-            let error = await fetchError("https://api.example.com/missing", through: server.session())
+            let error = await fetchError("https://api.example.com/missing", through: reportingServer.session())
 
             #expect(error?.code == .unsupportedURL)
             let routes = "Routes: GET /me, POST auth.example.com/oauth/token."
             let problems = ["GET https://api.example.com/… matched no route. \(routes)"]
-            #expect(server.verify() == problems)
-            #expect(server.verify().isEmpty)
+            #expect(reportingServer.verify() == problems)
+            #expect(reportingServer.verify().isEmpty)
         } matching: { issue in
             issue.sourceLocation == serverSite
         }
@@ -193,15 +188,15 @@ struct RoutingTests {
     func reportLeavesOutPathAndQueryValues() async {
         let serverSite = #_sourceLocation
         await withKnownIssue {
-            let server = StubServer(sourceLocation: serverSite)
+            let reportingServer = StubServer(sourceLocation: serverSite)
             let address = "https://api.example.com:8443/reset/secret-token?page=2&token=secret"
 
-            let error = await fetchError(address, through: server.session())
+            let error = await fetchError(address, through: reportingServer.session())
 
             #expect(error?.code == .unsupportedURL)
             let reported = "GET https://api.example.com:8443/…/…?page=…&token=…"
             let problems = ["\(reported) matched no route. The server has no routes."]
-            #expect(server.verify() == problems)
+            #expect(reportingServer.verify() == problems)
         } matching: { issue in
             issue.sourceLocation == serverSite
         }
@@ -212,8 +207,8 @@ struct RoutingTests {
         let serverSite = #_sourceLocation
         let problems = ["GET https://api.example.com/… matched no route. The server has no routes."]
         await withKnownIssue {
-            let server = StubServer(sourceLocation: serverSite)
-            let error = await fetchError("https://api.example.com/missing", through: server.session())
+            let reportingServer = StubServer(sourceLocation: serverSite)
+            let error = await fetchError("https://api.example.com/missing", through: reportingServer.session())
             #expect(error?.code == .unsupportedURL)
         } matching: { issue in
             issue.sourceLocation == serverSite && issue.comments.map(\.rawValue) == problems
@@ -224,7 +219,6 @@ struct RoutingTests {
     func routeWithNoAnswerFailsTheTestAndTheRequest() async {
         let routeSite = #_sourceLocation
         await withKnownIssue {
-            let server = StubServer()
             let profileRoute = server.route(.get, "/me", sourceLocation: routeSite)
             profileRoute.willReturn(.status(200), when: { request in request.bearerToken == "token" })
 
@@ -240,7 +234,6 @@ struct RoutingTests {
 
     @Test("A route's unmet expectation fails the test where it is verified")
     func unmetRouteExpectationFailsAtItsLine() async throws {
-        let server = StubServer()
         let profileRoute = server.route(.get, "/me")
         profileRoute.willReturn(.status(200))
         _ = try await fetch("https://api.example.com/me", through: server.session())

@@ -1,10 +1,10 @@
 # Builds and tests the package on Linux.
 # - The checks workflow (checks.yml) calls it on pull requests to main and their merge groups in
-#   main's merge queue once its fast checks and SonarQube Cloud's quality gate passed; drafts are
-#   skipped until they are ready for review. A pull request or merge group that needs none of
-#   these checks, or whose checks already passed on the same files (skip-tests input, decided by
-#   scripts/ci-legs.py from .github/ci-legs.toml, the one home of the skip rules), skips them,
-#   and the gate reports a pass.
+#   main's merge queue once its fast checks and SonarQube Cloud's quality gate passed, drafts
+#   included. A pull request or merge group that needs none of these checks, or whose checks
+#   already passed on the same files (skip-tests input, decided by scripts/ci-legs.py from
+#   .github/ci-legs.toml, the one home of the skip rules), skips them, and the gate reports a
+#   pass.
 # - The release workflow (release.yml) calls it on a push to main only when the merge queue didn't
 #   already pass it on that commit, before it publishes: the queue merges the exact commit it
 #   tested, so main isn't tested again (Yousef, 2026-11-29).
@@ -69,7 +69,7 @@ permissions: {}
 jobs:
   coverage:
     name: Tests and coverage (Swift 6.4)
-    if: ${{ !github.event.pull_request.draft && !inputs.skip-tests }}
+    if: ${{ !inputs.skip-tests }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -109,7 +109,7 @@ jobs:
 
   budget:
     name: Generated code budget (Swift 6.4)
-    if: ${{ !github.event.pull_request.draft && !inputs.skip-tests }}
+    if: ${{ !inputs.skip-tests }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -156,7 +156,7 @@ jobs:
   # the longest step on the path every later check waits for.
   tsan:
     name: Thread sanitizer (Swift 6.4)
-    if: ${{ !github.event.pull_request.draft && !inputs.skip-tests }}
+    if: ${{ !inputs.skip-tests }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -215,7 +215,7 @@ jobs:
 
   lowest:
     name: Lowest versions (Swift 6.0, lowest swift-syntax)
-    if: ${{ !github.event.pull_request.draft && !inputs.skip-tests }}
+    if: ${{ !inputs.skip-tests }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -245,7 +245,7 @@ jobs:
 
   swift5:
     name: Swift 5 language mode (Swift 6.4)
-    if: ${{ !github.event.pull_request.draft && !inputs.skip-tests }}
+    if: ${{ !inputs.skip-tests }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -268,7 +268,7 @@ jobs:
 
   api:
     name: Public API kept (Swift 6.4)
-    if: ${{ !github.event.pull_request.draft && !inputs.skip-tests }}
+    if: ${{ !inputs.skip-tests }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -307,7 +307,7 @@ jobs:
 
   docs:
     name: Docs build (Swift 6.4)
-    if: ${{ !github.event.pull_request.draft && !inputs.skip-tests }}
+    if: ${{ !inputs.skip-tests }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -328,7 +328,7 @@ jobs:
   gate:
     name: Linux build and tests
     needs: [coverage, budget, tsan, swift, lowest, swift5, api, docs]
-    if: ${{ always() && !github.event.pull_request.draft }}
+    if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions: {}
