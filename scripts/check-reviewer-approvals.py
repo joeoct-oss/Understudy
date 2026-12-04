@@ -372,8 +372,8 @@ def run_status() -> None:
             try:
                 write_status(repository, decision)
             except subprocess.CalledProcessError as failure:
-                # The status only shows the decision. A run that passes starts the Auto-merge
-                # workflow, so a status GitHub refused is reported and never fails the run.
+                # The status only shows the decision, so a status GitHub refused is reported
+                # and never fails the run.
                 print(f"::warning::The status could not be set: {failure.stderr.strip()}")
             written = (decision.head, decision.state, decision.description)
             report = "\n".join(

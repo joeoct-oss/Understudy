@@ -55,11 +55,11 @@ pattern = '\.github/(dependabot\.yml|zizmor\.yml|pull_request_template\.md|asset
 legs = []
 
 [[rules]]
-pattern = '\.github/workflows/(branch-name|pr-rules|codeql|codeql-swift|security-alerts|stress|release|cache|publish-github-text|reviewer-approvals|auto-merge|pr-type-label|move-board-status|branch-created)\.yml'
+pattern = '\.github/workflows/(branch-name|pr-rules|codeql|codeql-swift|security-alerts|stress|release|cache|delete-unused-claude-branches|publish-github-text|reviewer-approvals|auto-merge|pr-type-label|move-board-status|branch-created)\.yml'
 legs = []
 
 [[rules]]
-pattern = 'scripts/(check-pr-rules\.py|post-security-alerts\.sh|release-notes\.sh|sonar-scan\.sh|check-doc-examples\.py|publish-github-text\.py|check-reviewer-approvals\.py|auto-merge\.sh|set-pr-type-label\.sh)'
+pattern = 'scripts/(check-pr-rules\.py|post-security-alerts\.sh|release-notes\.sh|sonar-scan\.sh|check-doc-examples\.py|delete-unused-claude-branches\.py|publish-github-text\.py|check-reviewer-approvals\.py|auto-merge\.sh|set-pr-type-label\.sh)'
 legs = []
 
 # One leg each.
@@ -171,6 +171,10 @@ legs = []
 
 [[cases]]
 paths = [".github/workflows/codeql-swift.yml"]
+legs = []
+
+[[cases]]
+paths = [".github/workflows/delete-unused-claude-branches.yml", "scripts/delete-unused-claude-branches.py"]
 legs = []
 
 [[cases]]
