@@ -22,6 +22,12 @@ struct ConcurrencyTests {
     // How many servers answer at once in the parallel test.
     private static let parallelServers = 200
 
+    // How many rounds of requests share one session in the busy session test, and how many
+    // requests each round sends at once. Enough that, before #146 was fixed, a run on Linux often
+    // crashed.
+    private static let busySessionRounds = 20
+    private static let requestsPerRound = 200
+
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("Servers in parallel each get only their own requests")
     func twoServersInParallelDoNotSeeEachOther() async throws {
@@ -169,6 +175,36 @@ struct ConcurrencyTests {
     }
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("Requests on one busy session, a third of them cancelled at once, each end answered or cancelled")
+    func busySessionWithCancelledRequests() async {
+        let server = StubServer()
+        server.route(.get, "/me").willReturn(.status(204))
+        let session = server.session()
+        // `var` because each round adds whether every request in it ended answered or cancelled.
+        var roundsEndedCleanly: [Bool] = []
+        for _ in 0..<Self.busySessionRounds {
+            let endedCleanly = await withTaskGroup(of: Bool.self) { group in
+                for requestNumber in 0..<Self.requestsPerRound {
+                    group.addTask {
+                        let request = Task {
+                            await endsAnsweredOrCancelled("https://api.example.com/me", through: session)
+                        }
+                        if requestNumber.isMultiple(of: 3) {
+                            request.cancel()
+                        }
+                        return await request.value
+                    }
+                }
+                return await group.allSatisfy { ended in ended }
+            }
+            roundsEndedCleanly.append(endedCleanly)
+        }
+
+        #expect(roundsEndedCleanly.count == Self.busySessionRounds)
+        #expect(roundsEndedCleanly.allSatisfy { endedCleanly in endedCleanly })
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A delayed answer comes only once the test clock reaches it, and cancelling fails it as cancelled")
     func delayRunsOnTheTestClock() async throws {
         let clock = TestClock()
@@ -205,5 +241,17 @@ struct ConcurrencyTests {
     func delayedAnswerKeepsItsDelay() {
         #expect(StubResponse.status(204).delayed(by: .seconds(30)).delay == .seconds(30))
         #expect(StubResponse.status(204).delay == nil)
+    }
+}
+
+/// Whether a request to `address` through `session` ends answered with 204 or fails as cancelled,
+/// and with nothing else, such as another error.
+@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+private func endsAnsweredOrCancelled(_ address: String, through session: URLSession) async -> Bool {
+    do {
+        let reply = try await fetch(address, through: session)
+        return reply.status == 204
+    } catch {
+        return (error as? URLError)?.code == .cancelled
     }
 }
