@@ -7,6 +7,7 @@
 //
 
 import Foundation
+// Probe for the Review gate; this pull request is never merged.
 
 /// Keeps the order of calls across several spies, under names the test picks, so a test can check
 /// that one thing happened before another:
