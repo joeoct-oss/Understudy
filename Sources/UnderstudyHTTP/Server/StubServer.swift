@@ -44,8 +44,8 @@ import Understudy
 ///
 /// When the code under test cancels a request a route holds with `holdNextCall()`, the request
 /// fails as cancelled at once and no longer keeps the server alive. An answer that throws
-/// ``StubEncodingFailed`` after its request was cancelled is still reported while the server is
-/// alive. The hold is still the
+/// ``StubEncodingFailed`` after its request was cancelled is still reported: at ``verify()`` or
+/// when the server goes away, or at once if the server is already gone. The hold is still the
 /// test's: resuming it later changes nothing for the cancelled request.
 ///
 /// Conformances:
@@ -162,12 +162,17 @@ public final class StubServer: @unchecked Sendable {
             return .failure(URLError(.unsupportedURL))
         }
         // Holds the server weakly, so a route's answer still running after its request was
-        // cancelled can report a broken stub without keeping the server alive.
+        // cancelled can report a broken stub without keeping the server alive. Once the server is
+        // gone, the issue is recorded at once: the route's task carries the test's context.
         let reportBrokenStub: @Sendable (StubEncodingFailed) -> Void = { [weak self] encodingFailure in
-            self?.recordProblem(
-                "\(key)'s answer for \(request) didn't encode: \(encodingFailure.underlyingError)",
-                at: encodingFailure.sourceLocation
-            )
+            // Names only the masked request, not the route's path, which a test could write a
+            // credential into; the report's line already points at the stub.
+            let message = "The answer for \(request) didn't encode: \(encodingFailure.underlyingError)"
+            guard let server = self else {
+                Issue.record(Comment(rawValue: message), sourceLocation: encodingFailure.sourceLocation)
+                return
+            }
+            server.recordProblem(message, at: encodingFailure.sourceLocation)
         }
         do {
             let response = try await routeAnswer(of: matched.route, to: request, reportingBrokenStub: reportBrokenStub)
