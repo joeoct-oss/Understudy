@@ -15,39 +15,37 @@
 # queue, which squashes and tests each entry on top of the latest main, so auto-merge here means
 # the pull request joins the queue once its checks and reviews pass.
 # - On for a pull request from a branch of this repo, opened by a member or collaborator, that is
-#   ready for review and has no "hold" label. Outsiders' pull requests are left exactly as they
-#   are, auto-merge included: the workflow doesn't run this for a fork, and an author with any
-#   other association is left for Yousef.
-# - A Dependabot pull request gets it only for a patch or minor update, as fetch-metadata reads
-#   it. A major update, or one it couldn't read, waits for Yousef.
+#   ready for review, has no "hold" label, and whose head commit both review bots approved
+#   (Yousef, 2026-12-04). Outsiders' pull requests are left exactly as they are, auto-merge
+#   included: the workflow doesn't run this for a fork, and an author with any other association
+#   is left for Yousef. A closed pull request, and one into a branch other than the default, are
+#   left alone too.
+# - Both approvals come first because the merge queue's required Reviewer approvals check fails
+#   an entry without them: a pull request that joined earlier was dropped, which turned
+#   auto-merge off, and a second workflow had to turn it back on. scripts/check-reviewer-approvals.py
+#   decides, for the head commit this run read, so the verdict and the commit auto-merge is set
+#   at are the same.
+# - A Dependabot pull request gets it only for a patch or minor update, read from its first
+#   commit, which must be Dependabot's and verified, the way fetch-metadata reads it. A major
+#   update, or one that couldn't be read, waits for Yousef.
 # - A pull request whose description's "Merge method" section asks for a merge commit waits for
 #   Yousef too: the queue only squashes.
-# - Off when none of that holds and it was on, so a draft, a "hold" label or a new major update
-#   stops a merge that was set up earlier.
-# - After a Reviewer approvals run that a review started, the Auto-merge after approvals workflow
-#   runs this again with AFTER_APPROVALS=true, only when both review bots approved the commit that
-#   run was for and it is still the head. The merge queue drops a pull request that joined it
-#   before both approvals, which turns auto-merge off, so this turns it back on. That run leaves
-#   alone a closed pull request, one into a branch other than the default, and one that qualifies
-#   with auto-merge already on. Any other it decides as above for the pull request as it is now,
-#   turning auto-merge off for one that doesn't qualify: the two workflows share a concurrency
-#   group, which keeps only the newest waiting run, so this run may take the place of an
-#   Auto-merge run that a push, a "hold" label or a draft started. It turns auto-merge on only
-#   at the commit both bots approved (EVENT_HEAD_SHA): a newer head waits for its own approvals
-#   run, which turns it on then.
-#   With no fetch-metadata there, a Dependabot update's kind is read from its first commit, which
-#   must be Dependabot's and verified, the way fetch-metadata reads it.
+# - Off when none of that holds and it was on, so a draft, a "hold" label, a new major update or
+#   a push that leaves the head without both approvals stops a merge that was set up earlier. A
+#   draft, a "hold" label, a major update and a merge commit also take the pull request out of
+#   the queue. A missing approval doesn't: a push takes it out by itself, and the Reviewer
+#   approvals workflow's "Leave the merge queue" job does after a withdrawn approval.
+# - Every run decides from the pull request as it is when the run reads it, whatever started the
+#   run: a push, a label, a draft, an edit or a review. The workflow's concurrency group keeps
+#   only its newest waiting run, so a run may take another's place, and any of them reaches the
+#   same decision.
 #
 # Every write uses GH_TOKEN, Yousef's own token: a merge made with the workflow's own token
 # would start no workflows, so main's push checks would never run.
 #
-# Usage: scripts/auto-merge.sh   reads PULL_REQUEST_NUMBER, for Dependabot UPDATE_TYPE (empty
-#                                when it couldn't be read), and EVENT_HEAD_SHA (the head the
-#                                event was for) for Dependabot and for AFTER_APPROVALS=true; the
-#                                rest it reads from the pull request as it is now.
-#                                AFTER_APPROVALS=true makes it the run after a Reviewer approvals
-#                                run passed for the head, and then EVENT_HEAD_SHA is the commit
-#                                both bots approved.
+# Usage: scripts/auto-merge.sh   reads PULL_REQUEST_NUMBER; the rest it reads from the pull
+#                                request as it is now. It runs scripts/check-reviewer-approvals.py
+#                                from the same folder, with Python 3.12.
 # Environment: GITHUB_REPOSITORY (owner/name), GH_TOKEN, GITHUB_STEP_SUMMARY (optional)
 
 set -euo pipefail
@@ -55,6 +53,7 @@ set -euo pipefail
 repo="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY must be owner/name}"
 : "${GH_TOKEN:?GH_TOKEN must be set}"
 summary_file="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+script_folder="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # GraphQL, whose $id is a GraphQL variable that gh fills from -f id=..., not a shell one.
 # shellcheck disable=SC2016
 queue_entry_query='query($id: ID!) { node(id: $id) { ... on PullRequest { mergeQueueEntry { id } } } }'
@@ -101,6 +100,16 @@ is_managed() {
         OWNER | MEMBER | COLLABORATOR) return 0 ;;
         *) return 1 ;;
     esac
+}
+
+# Whether both review bots approved this head commit, as scripts/check-reviewer-approvals.py
+# reads it now: 0 when both did, 1 when one didn't or the head moved since this run read it, so
+# a newer head is never taken for an approved one, and 2 when the reviews couldn't be read. Its
+# report goes to this run's log and summary.
+both_bots_approved() {
+    local number="$1" head_sha="$2"
+    PULL_REQUEST_NUMBER="$number" REQUIRED_HEAD_SHA="$head_sha" \
+        python3 -I "$script_folder/check-reviewer-approvals.py"
 }
 
 wants_auto_merge() {
@@ -204,20 +213,26 @@ undo_if_held() {
     fi
 }
 
+# Turns auto-merge off if it is on. Fails when GitHub refuses.
+turn_off() {
+    local number="$1" url="$2" auto_merge_on="$3"
+    if [[ "$auto_merge_on" != "true" ]]; then
+        note "#$number: auto-merge stays off ($reason)."
+        return 0
+    fi
+    if gh pr merge --disable-auto "$url"; then
+        note "#$number: auto-merge off ($reason)."
+    else
+        note_error "#$number: turning auto-merge off failed ($reason)."
+        return 1
+    fi
+}
+
 # Turns auto-merge off if it is on, and takes the pull request out of the merge queue. Leaving
 # the queue is tried even when turning auto-merge off fails, and the run still fails then.
 turn_off_and_leave_queue() {
     local number="$1" url="$2" node_id="$3" auto_merge_on="$4" disable_failed=0
-    if [[ "$auto_merge_on" == "true" ]]; then
-        if gh pr merge --disable-auto "$url"; then
-            note "#$number: auto-merge off ($reason)."
-        else
-            disable_failed=1
-            note_error "#$number: turning auto-merge off failed ($reason)."
-        fi
-    else
-        note "#$number: auto-merge stays off ($reason)."
-    fi
+    turn_off "$number" "$url" "$auto_merge_on" || disable_failed=1
     leave_merge_queue "$node_id" "$number"
     return "$disable_failed"
 }
@@ -227,7 +242,7 @@ set_auto_merge() {
     local url="https://github.com/$repo/pull/$number"
     # The pull request as it is now, not as the event saw it: a run can wait behind an earlier
     # one for the same pull request, and a "hold" label or a draft added meanwhile must win.
-    local state auto_merge_on head_sha node_id after_approvals="${AFTER_APPROVALS:-false}"
+    local state auto_merge_on head_sha node_id
     state=$(gh api "repos/$repo/pulls/$number")
     AUTHOR=$(jq -r '.user.login' <<< "$state")
     AUTHOR_ASSOCIATION=$(jq -r '.author_association' <<< "$state")
@@ -245,51 +260,56 @@ set_auto_merge() {
         note "#$number: left alone, its author isn't a member or collaborator of this repo."
         return 0
     fi
-    if [[ "$after_approvals" == "true" ]]; then
-        if [[ "$(jq -r '.state' <<< "$state")" != "open" ]]; then
-            note "#$number: left alone after the approvals, it is no longer open."
-            return 0
-        fi
-        if [[ "$(jq -r '.base.ref == .base.repo.default_branch' <<< "$state")" != "true" ]]; then
-            note "#$number: left alone after the approvals, it doesn't go into the default branch."
-            return 0
-        fi
-        if [[ "$AUTHOR" == "dependabot[bot]" && -z "${UPDATE_TYPE:-}" ]]; then
-            UPDATE_TYPE=$(read_dependabot_update_type "$number")
-        fi
-        if wants_auto_merge && [[ "$auto_merge_on" == "true" ]]; then
-            note "#$number: auto-merge was already on when both bots approved."
-            return 0
-        fi
+    if [[ "$(jq -r '.state' <<< "$state")" != "open" ]]; then
+        note "#$number: left alone, it is no longer open."
+        return 0
     fi
-    if wants_auto_merge; then
-        if [[ "$head_sha" != "${EVENT_HEAD_SHA:-}" &&
-            ("$AUTHOR" == "dependabot[bot]" || "$after_approvals" == "true") ]]; then
-            # A Dependabot UPDATE_TYPE was read for the event's head, and after the approvals
-            # EVENT_HEAD_SHA is the commit both bots approved. A newer head gets its own runs,
-            # and its own approvals run turns auto-merge on, so this run turns nothing on.
-            note "#$number: left as it is, its head moved since this run started."
-            return 0
-        fi
-        # The merge queue squashes; --squash only says so to gh.
-        if gh pr merge --auto --squash --match-head-commit "$head_sha" "$url"; then
-            note "#$number: auto-merge on ($reason)."
-            undo_if_held "$number" "$url" "$node_id"
-        elif [[ "$(gh api "repos/$repo/pulls/$number" \
-            --jq '.mergeable_state == "clean" and .draft == false
-                  and (any(.labels[]; .name == "hold") | not)')" == "true" ]]; then
-            # GitHub won't set auto-merge on a pull request that can already merge, as after a
-            # "hold" label comes off once the checks have passed. Adding it to the queue now is
-            # the same, and only at the commit this run judged, if it is still not a draft or on
-            # hold.
-            gh pr merge --squash --match-head-commit "$head_sha" "$url"
-            note "#$number: added to the merge queue, since it could already merge ($reason)."
-            undo_if_held "$number" "$url" "$node_id"
-        else
-            return 1
-        fi
-    else
+    if [[ "$(jq -r '.base.ref == .base.repo.default_branch' <<< "$state")" != "true" ]]; then
+        note "#$number: left alone, it doesn't go into the default branch."
+        return 0
+    fi
+    if [[ "$AUTHOR" == "dependabot[bot]" ]]; then
+        UPDATE_TYPE=$(read_dependabot_update_type "$number")
+    fi
+    if ! wants_auto_merge; then
         turn_off_and_leave_queue "$number" "$url" "$node_id" "$auto_merge_on"
+        return
+    fi
+    local approvals=0
+    both_bots_approved "$number" "$head_sha" || approvals=$?
+    if [[ "$approvals" == 1 ]]; then
+        # Not taken out of the queue here: a push does that by itself, and after a withdrawn
+        # approval the Reviewer approvals workflow's "Leave the merge queue" job does.
+        reason="both review bots haven't approved its head commit ${head_sha:0:7}"
+        turn_off "$number" "$url" "$auto_merge_on"
+        return
+    fi
+    if [[ "$approvals" != 0 ]]; then
+        # The reviews couldn't be read, so this run knows nothing: auto-merge stays as it is,
+        # and the run fails so it can be run again.
+        note_error "#$number: left as it is, the approvals could not be read."
+        return 1
+    fi
+    if [[ "$auto_merge_on" == "true" ]]; then
+        note "#$number: auto-merge stays on ($reason, and both bots approved ${head_sha:0:7})."
+        return 0
+    fi
+    # The merge queue squashes; --squash only says so to gh.
+    if gh pr merge --auto --squash --match-head-commit "$head_sha" "$url"; then
+        note "#$number: auto-merge on ($reason, and both bots approved ${head_sha:0:7})."
+        undo_if_held "$number" "$url" "$node_id"
+    elif [[ "$(gh api "repos/$repo/pulls/$number" \
+        --jq '.mergeable_state == "clean" and .draft == false
+              and (any(.labels[]; .name == "hold") | not)')" == "true" ]]; then
+        # GitHub won't set auto-merge on a pull request that can already merge, as after a
+        # "hold" label comes off once the checks have passed. Adding it to the queue now is
+        # the same, and only at the commit this run judged, if it is still not a draft or on
+        # hold.
+        gh pr merge --squash --match-head-commit "$head_sha" "$url"
+        note "#$number: added to the merge queue, since it could already merge ($reason)."
+        undo_if_held "$number" "$url" "$node_id"
+    else
+        return 1
     fi
 }
 

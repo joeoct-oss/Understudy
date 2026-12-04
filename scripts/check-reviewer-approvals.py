@@ -43,10 +43,12 @@ is the one home for these rules:
   the new head's own run decides.
 - Main's check runs the copy of this script on the pull request's base branch, so a pull
   request can't change the rule that holds it.
-- The Auto-merge after approvals workflow runs main's copy too, with no argument, after a run
-  that a review started, with REQUIRED_HEAD_SHA set to the commit that run was for. It passes
-  only when that commit is the head this run reads and both bots approved it, so its verdict and
-  that commit are the same read.
+- scripts/auto-merge.sh, which the Auto-merge workflow runs from main, runs main's copy too,
+  with no argument and REQUIRED_HEAD_SHA set to the head commit it read. It passes only when
+  that commit is the head this run reads and both bots approved it, so its verdict and that
+  commit are the same read. It exits with 1 when an approval is missing or the head moved, and
+  with 2 when the pull request or its reviews couldn't be read, so auto-merge is turned off only
+  on a verdict.
 
 It reads the pull request, its reviews and the check runs on its head commit through the API, and
 runs no code from them. With --status it also writes the one commit status.
@@ -90,6 +92,9 @@ POLL_SECONDS = 15
 # The review states that set a reviewer's standing. COMMENTED and PENDING don't.
 DECIDING_STATES = {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}
 GITHUB_CLI = shutil.which("gh") or "gh"
+# The exit status when the pull request or its reviews couldn't be read. A missing approval
+# exits with 1.
+READ_FAILED = 2
 
 
 def standing(reviews: list[dict[str, Any]], login: str, head_commit: str) -> tuple[bool, str]:
@@ -298,8 +303,12 @@ def run() -> None:
     number = pull_request_number()
     repository = os.environ["GITHUB_REPOSITORY"]
     # The reviews are read before the head, so they are never older than the head they meet.
-    reviews = pull_request_reviews(repository, number)
-    current_head = head_commit(repository, number)
+    try:
+        reviews = pull_request_reviews(repository, number)
+        current_head = head_commit(repository, number)
+    except subprocess.CalledProcessError as failure:
+        print(f"::error::#{number} or its reviews could not be read: {failure.stderr.strip()}", file=sys.stderr)
+        sys.exit(READ_FAILED)
     required_head = os.environ.get("REQUIRED_HEAD_SHA", "")
     if required_head and required_head != current_head:
         sys.exit(f"The head of #{number} is {current_head[:7]}, not {required_head[:7]}, the commit this run checks.")
@@ -314,9 +323,9 @@ def run() -> None:
     write_summary(report)
     if not passed:
         print(
-            "::error::Gitar and CodeRabbit must both approve the head commit. A pull request the "
-            "merge queue dropped joins it again once both have, through the Auto-merge after "
-            "approvals workflow.",
+            "::error::Gitar and CodeRabbit must both approve the head commit. The Auto-merge "
+            "workflow turns auto-merge on once both have, and the pull request joins the merge "
+            "queue then.",
             file=sys.stderr,
         )
         sys.exit(1)
@@ -347,8 +356,8 @@ def run_status() -> None:
             try:
                 write_status(repository, decision)
             except subprocess.CalledProcessError as failure:
-                # The status only shows the decision. The run's own result starts the auto-merge
-                # check, so a status GitHub refused is reported and never fails the run.
+                # The status only shows the decision. A run that passes starts the Auto-merge
+                # workflow, so a status GitHub refused is reported and never fails the run.
                 print(f"::warning::The status could not be set: {failure.stderr.strip()}")
             written = (decision.head, decision.state, decision.description)
             report = "\n".join(
