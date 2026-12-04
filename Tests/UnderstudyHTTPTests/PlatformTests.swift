@@ -19,9 +19,11 @@ import UnderstudyHTTP
 /// bodies, and redirects. Each test pins what a test sees on both.
 @Suite("Bodies and redirects on every platform")
 struct PlatformTests {
+    // Swift Testing makes a new suite instance for each test, so no test shares this with another.
+    let server = StubServer()
+
     @Test("A body sent as a stream is recorded in full")
     func postBodyIsRecordedFromTheStream() async throws {
-        let server = StubServer()
         let route = server.route(.post, "/upload")
         route.willReturn(.status(204))
         // `var` because the method and body stream are set after it is made.
@@ -36,7 +38,6 @@ struct PlatformTests {
 
     @Test("An upload's body is recorded on Apple platforms, and is empty on Linux")
     func uploadBodyIsRecordedOnApple() async throws {
-        let server = StubServer()
         let route = server.route(.put, "/avatar")
         route.willReturn(.status(204))
         // `var` because the method is set after it is made.
@@ -55,7 +56,6 @@ struct PlatformTests {
 
     @Test("A 302 reaches the client as a plain response, on every platform")
     func aThreeHundredIsAPlainResponse() async throws {
-        let server = StubServer()
         let headers = ["Location": "https://api.example.com/new"]
         server.route(.get, "/old").willReturn(.data(Data(), status: 302, headers: headers))
 
@@ -67,7 +67,6 @@ struct PlatformTests {
 
     @Test("A configuration's sessions reach the server, for code that builds its own session")
     func configurationReachesTheServer() async throws {
-        let server = StubServer()
         server.route(.get, "/me").willReturn(.status(204))
 
         let session = URLSession(configuration: server.configuration())
@@ -78,7 +77,6 @@ struct PlatformTests {
 
     @Test("A request reaches its route with its URL as sent: host case, default port, path and query order")
     func requestReachesItsRouteAsSent() async throws {
-        let server = StubServer()
         let route = server.route(.get, "/v2/me")
         route.willReturn(.status(204))
         let address = "https://API.example.com:443/v2/me?b=2&a=1"

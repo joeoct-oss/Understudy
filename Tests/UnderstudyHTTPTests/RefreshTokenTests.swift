@@ -19,12 +19,18 @@ import UnderstudyHTTP
     /// store.
     @Suite("Testing a refresh-token flow end to end")
     struct RefreshTokenTests {
+        // Swift Testing makes a new suite instance for each test, so no test shares these with
+        // another.
+        let server = StubServer()
+        let tokenStore = TokenStoreSpy()
+        let apiClient: APIClient
+
+        init() {
+            apiClient = APIClient(session: server.session(), tokenStore: tokenStore)
+        }
+
         @Test("Three requests that get a 401 share one refresh, then retry with the new token", .verifiesMocks)
         func refreshTokenRace() async throws {
-            let server = StubServer()
-            let tokenStore = TokenStoreSpy()
-            let apiClient = APIClient(session: server.session(), tokenStore: tokenStore)
-
             let profileRoute = server.route(.get, "/me")
             profileRoute.willReturn(.unauthorized(.invalidToken), when: { request in request.bearerToken == "old" })
             profileRoute.willReturn(.json(User(name: "Ana")), when: { request in request.bearerToken == "new" })
@@ -52,9 +58,6 @@ import UnderstudyHTTP
 
         @Test("A 401 for the new token while it is being saved starts a refresh of its own, saved after the first")
         func refusedNewTokenDuringSaveRefreshesAgain() async throws {
-            let server = StubServer()
-            let tokenStore = TokenStoreSpy()
-            let apiClient = APIClient(session: server.session(), tokenStore: tokenStore)
             let profileRoute = server.route(.get, "/me")
             profileRoute.willReturn(.unauthorized(.invalidToken), when: { request in request.bearerToken != "newest" })
             profileRoute.willReturn(.json(User(name: "Ana")), when: { request in request.bearerToken == "newest" })
@@ -86,9 +89,6 @@ import UnderstudyHTTP
 
         @Test("A refresh the server refuses fails every request that waited on it, and clears the tokens")
         func failedRefreshFailsEveryWaitingRequest() async throws {
-            let server = StubServer()
-            let tokenStore = TokenStoreSpy()
-            let apiClient = APIClient(session: server.session(), tokenStore: tokenStore)
             let profileRoute = server.route(.get, "/me")
             profileRoute.willReturn(.unauthorized(.invalidToken))
             let tokenRoute = server.route(.post, "/oauth/token")
@@ -113,8 +113,6 @@ import UnderstudyHTTP
 
         @Test("A refresh whose answer doesn't decode signs out every request that waited on it")
         func undecodableRefreshSignsOutEveryWaitingRequest() async throws {
-            let server = StubServer()
-            let apiClient = APIClient(session: server.session(), tokenStore: TokenStoreSpy())
             let profileRoute = server.route(.get, "/me")
             profileRoute.willReturn(.unauthorized(.invalidToken))
             let heldRefresh = server.route(.post, "/oauth/token").holdNextCall()
@@ -135,12 +133,11 @@ import UnderstudyHTTP
 
         @Test("A refresh token with form characters reaches the token endpoint whole")
         func refreshTokenWithFormCharactersArrivesWhole() async throws {
-            let server = StubServer()
             let formToken = "r+1&scope=admin%2F="
-            let apiClient = APIClient(
+            let formTokenClient = APIClient(
                 session: server.session(),
                 tokens: Tokens(access: "old", refresh: formToken),
-                tokenStore: TokenStoreSpy()
+                tokenStore: tokenStore
             )
             let profileRoute = server.route(.get, "/me")
             profileRoute.willReturn(.unauthorized(.invalidToken), when: { request in request.bearerToken == "old" })
@@ -148,7 +145,7 @@ import UnderstudyHTTP
             let tokenRoute = server.route(.post, "/oauth/token")
             tokenRoute.willReturn(.oauthToken(access: "new"))
 
-            _ = try await apiClient.currentUser()
+            _ = try await formTokenClient.currentUser()
 
             let sent = try #require(tokenRoute.calls.first?.oauthTokenRequest)
             #expect(sent == OAuthTokenRequest(grant: .refreshToken(formToken)))
@@ -156,8 +153,6 @@ import UnderstudyHTTP
 
         @Test("A retry that gets a 401 again stops, after two requests")
         func retryThatGets401AgainStops() async throws {
-            let server = StubServer()
-            let apiClient = APIClient(session: server.session(), tokenStore: TokenStoreSpy())
             let profileRoute = server.route(.get, "/me")
             profileRoute.willReturn(.status(401))
             server.route(.post, "/oauth/token").willReturn(.oauthToken(access: "new"))
@@ -171,9 +166,7 @@ import UnderstudyHTTP
 
         @Test("A server error reaches the client as its own error")
         func mapsAServerErrorToAppError() async {
-            let server = StubServer()
             server.route(.get, "/me").willReturn(.status(503))
-            let apiClient = APIClient(session: server.session(), tokenStore: TokenStoreSpy())
 
             await #expect(throws: APIError.serviceUnavailable) {
                 try await apiClient.currentUser()
@@ -186,7 +179,6 @@ import UnderstudyHTTP
 
         @Test("A route's met expectation passes under .verifiesMocks", .verifiesMocks)
         func verifiesMocksPassesAMetRoute() async throws {
-            let server = StubServer()
             let profileRoute = server.route(.get, "/me")
             profileRoute.willReturn(.status(200))
 
@@ -206,8 +198,8 @@ import UnderstudyHTTP
 
             try await withKnownIssue(isIntermittent: true) {
                 try await VerifiesMocks.verifiesMocks.provideScope(for: test, testCase: Test.Case.current) {
-                    let server = StubServer()
-                    server.route(.get, "/me").expect(times: 1)
+                    let scopedServer = StubServer()
+                    scopedServer.route(.get, "/me").expect(times: 1)
                 }
             } matching: { issue in
                 recorded(issue)
