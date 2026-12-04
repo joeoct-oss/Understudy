@@ -45,8 +45,8 @@ import Understudy
 /// When the code under test cancels a request a route holds with `holdNextCall()`, the request
 /// fails as cancelled at once and no longer keeps the server alive. An answer that throws
 /// ``StubEncodingFailed`` after its request was cancelled is still reported: at ``verify()`` or
-/// when the server goes away, or at once if the server is already gone. The hold is still the
-/// test's: resuming it later changes nothing for the cancelled request.
+/// when the server goes away, or, once the server is gone, when that answer finishes. The hold is
+/// still the test's: resuming it later changes nothing for the cancelled request.
 ///
 /// Conformances:
 /// - `@unchecked Sendable`, so the tasks that answer requests can reach it from any thread: every
@@ -75,12 +75,9 @@ public final class StubServer: @unchecked Sendable {
     /// ``route(_:_:host:sourceLocation:)`` adds each new route's key.
     private var routeOrder: [RouteKey] = []
 
-    /// What went wrong and where it is reported, oldest first. `var` because requests add
-    /// problems; only ``recordProblem(_:at:)`` adds.
-    private var problems: [(message: String, site: SourceLocation)] = []
-
-    /// How many of ``problems`` have been reported. `var` because each report moves it on.
-    private var reportedCount = 0
+    /// What went wrong and where it is reported. A route's answer still running after its
+    /// request was cancelled holds it, not the server.
+    private let problemLog = ProblemLog()
 
     /// Creates a server with no routes, whose delayed answers wait on `clock`.
     public init(clock: any Clock<Duration> = ContinuousClock(), sourceLocation: SourceLocation = #_sourceLocation) {
@@ -142,14 +139,7 @@ public final class StubServer: @unchecked Sendable {
     /// for, and each answer whose stub didn't encode.
     @discardableResult
     public func verify() -> [String] {
-        lock.lock()
-        let unreported = problems[reportedCount...]
-        reportedCount = problems.count
-        lock.unlock()
-        for problem in unreported {
-            Issue.record(Comment(rawValue: problem.message), sourceLocation: problem.site)
-        }
-        return unreported.map(\.message)
+        problemLog.report()
     }
 
     /// What the server answers `request`: its route's answer, after the answer's delay, or the
@@ -158,21 +148,17 @@ public final class StubServer: @unchecked Sendable {
     /// `URLError(.badServerResponse)` and is reported at the line that wrote the stub.
     func answer(_ request: RecordedRequest) async -> Result<StubResponse, any Error> {
         guard let (key, matched) = matchingRoute(for: request) else {
-            recordProblem("\(request) matched no route. \(routeList())", at: site)
+            problemLog.record("\(request) matched no route. \(routeList())", at: site)
             return .failure(URLError(.unsupportedURL))
         }
-        // Holds the server weakly, so a route's answer still running after its request was
-        // cancelled can report a broken stub without keeping the server alive. Once the server is
-        // gone, the issue is recorded at once: the route's task carries the test's context.
-        let reportBrokenStub: @Sendable (StubEncodingFailed) -> Void = { [weak self] encodingFailure in
+        // Holds the problem log, not the server, so a route's answer still running after its
+        // request was cancelled can report a broken stub without keeping the server alive. Once
+        // the server is gone, the log reports it when the route's task lets go of it.
+        let reportBrokenStub: @Sendable (StubEncodingFailed) -> Void = { [problemLog] encodingFailure in
             // Names only the masked request, not the route's path, which a test could write a
             // credential into; the report's line already points at the stub.
             let message = "The answer for \(request) didn't encode: \(encodingFailure.underlyingError)"
-            guard let server = self else {
-                Issue.record(Comment(rawValue: message), sourceLocation: encodingFailure.sourceLocation)
-                return
-            }
-            server.recordProblem(message, at: encodingFailure.sourceLocation)
+            problemLog.record(message, at: encodingFailure.sourceLocation)
         }
         do {
             let response = try await routeAnswer(of: matched.route, to: request, reportingBrokenStub: reportBrokenStub)
@@ -181,7 +167,7 @@ public final class StubServer: @unchecked Sendable {
             }
             return .success(response)
         } catch is NoAnswerScripted {
-            recordProblem("\(key) has no answer for \(request)", at: matched.site)
+            problemLog.record("\(key) has no answer for \(request)", at: matched.site)
             return .failure(URLError(.resourceUnavailable))
         } catch {
             return .failure(error)
@@ -213,13 +199,6 @@ public final class StubServer: @unchecked Sendable {
         }
         let names = routeOrder.map(\.description)
         return names.isEmpty ? "The server has no routes." : "Routes: \(names.joined(separator: ", "))."
-    }
-
-    /// Keeps `message`, to report at `problemSite`.
-    private func recordProblem(_ message: String, at problemSite: SourceLocation) {
-        lock.lock()
-        problems.append((message, problemSite))
-        lock.unlock()
     }
 }
 
