@@ -20,8 +20,8 @@ reports, one rule at a time and in this order, since a fix moves the places the 
   have one space inside");
 - `no_end_of_line_comment`: a comment at the end of a line of code moves to its own line above
   it, at the code's indent (Layout, "A comment goes on its own line above the code it explains").
-  A comment stays where it is, for a person to move, when moving it could break the code: after
-  a `/*` or `*/` on its line, even one in a string, or after the closing quotes of a multiline
+  A comment stays where it is, for a person to move, when moving it could break the code: on a
+  line that holds a `/*` or `*/`, even one in a string, or after the closing quotes of a multiline
   string;
 - `blank_line_before_member_with_body` and `blank_line_between_member_groups`: a blank line goes
   in where the rule asks for one.
@@ -100,10 +100,11 @@ def move_end_of_line_comments(source: str, places: Places) -> str:
         # On a line with a `"""`, such as a closing `"""#)`, the line above may be in the string,
         # so the comment stays.
         closes_string = '"""' in code
-        # A `/*` or `*/` before the `//` can mean the `//` is inside a block comment, or that the
-        # line above is. One line can't tell which, since block comments nest and a quote inside
-        # one hides nothing, so every such line stays, even when the mark is in a string.
-        has_block_comment_mark = any(mark in code for mark in BLOCK_COMMENT_MARKS)
+        # A `/*` or `*/` on the line, before or after the `//`, can mean the `//` is inside a
+        # block comment, or that the line above is. One line can't tell which, since block
+        # comments nest and a quote inside one hides nothing, so every such line stays, even when
+        # the mark is in a string.
+        has_block_comment_mark = any(mark in text for mark in BLOCK_COMMENT_MARKS)
         stays = directive or closes_string or has_block_comment_mark
         if not text.startswith("//", index) or not code.strip() or stays:
             continue
@@ -205,6 +206,7 @@ def comment_cases() -> list[str]:
         ('/* start\n   " */ let count = 1 /* " // note */', 2, 28, "a `//` after quotes inside block comments"),
         ('let marker = "*/"  // note', 1, 20, "a comment after a string that holds `*/`"),
         ("/* one */ let count = 1  // note", 1, 26, "a comment after a block comment closed on its line"),
+        ("/*\nlet count = 1 // note */", 2, 15, "a `//` before the `*/` that closes a block comment"),
     ]
     for text, line, column, case in unmoved:
         if move_end_of_line_comments(text, [(line, column)]) != text:
@@ -244,7 +246,8 @@ def find_swiftlint() -> str | None:
     if not from_environment:
         return shutil.which("swiftlint")
     if Path(from_environment).is_file():
-        return from_environment
+        # The full path, since a bare file name would be looked up on the PATH when it runs.
+        return str(Path(from_environment).absolute())
     return shutil.which(from_environment)
 
 
