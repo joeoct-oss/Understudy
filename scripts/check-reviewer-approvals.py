@@ -12,8 +12,8 @@
 Gitar and CodeRabbit are the reviewers that approve a merge, and a pull request stays blocked
 until both have. Main's ruleset can ask for a number of approvals but can't name the reviewers,
 so this script, run as the required "Reviewer approvals" check when main's merge queue tests the
-pull request, and as "Reviewer approvals so far" on the pull request itself, is the one home for
-these rules:
+pull request, and to set the "Reviewer approvals so far" status on the pull request's head commit,
+is the one home for these rules:
 
 - Each reviewer in REQUIRED_REVIEWERS must approve. A reviewer is matched by its bot login and
   by GitHub's own Bot account type, which no person's account can have.
@@ -23,43 +23,41 @@ these rules:
   not from the event that started it. Main's ruleset also dismisses approvals on each push.
 - A person's approval never stands in for a bot's.
 - The run summary says, for each reviewer, whether it approved, and if not, what it did last.
-- With --wait, as "Reviewer approvals so far" runs it, the check stays pending until both bots
-  have finished reviewing the head commit, and only then passes or fails (Yousef, 2026-12-01). A
-  bot has finished when its own check run on the head commit, the newest of that name from its
-  app, has completed, or when it has no such check run there but has reviewed that commit, so a
-  check run that never appears can't hold back the run that a review starts, nor the requeue
-  that follows it. A failure before that would say a bot hadn't approved while it was still
-  reviewing, and Gitar's CI analysis would post a "CI failed" comment that is wrong by the time
-  it is read. It reads the head commit again each time it looks, and stops with nothing to
-  decide, passing, once a push has replaced the commit it waited for, since that push's own run
-  decides. A run started for a commit that a push had already replaced (EVENT_HEAD_SHA, the
-  commit of the event that started it) stops the same way before it waits, so it never polls
-  the new head beside that head's own run.
-  A head commit both bots already approved passes at once, without waiting, so the Auto-merge
-  after approvals run that a passing run starts is never held back. A draft stops with nothing
-  to decide, passing, since neither bot reviews one (Yousef, 2026-12-04), and so does a pull
-  request turned into a draft while it waits: the run that marking it ready starts decides. The
-  workflow skips the job on a draft, so this is for one that became a draft after the run began.
-  A read from GitHub that fails while it waits, such as a brief outage or a rate limit, counts
-  as one more minute of waiting rather than a failure, so the run never turns red early; the
-  first read and the last, at the deadline, still fail on an error.
-  After WAIT_LIMIT_SECONDS it fails, naming the bot still reviewing.
+- With --status it sets one commit status, "Reviewer approvals so far", on the head commit, and
+  the run itself passes (Yousef, 2026-12-04). Each push, each review and each completed bot
+  check run runs it again, and the status changes in place, so the pull request shows one line
+  for it. The status is pending
+  while either bot is still reviewing the head commit, success once both approved it, and
+  failure only when both finished and one didn't approve. A bot has finished when its own check
+  run on the head commit, the newest of that name from its app, has completed, or when it has no
+  such check run there but has reviewed that commit. It replaces a job that waited up to 30
+  minutes and was cancelled by each review, which the pull request then listed as a failing
+  check.
+  It reads the reviews again after each write, so a review that landed meanwhile is never lost
+  behind an older status. The workflow also runs it when a bot's own check run completes, since
+  a bot can finish after its last review or without a new one. A bot's review can also arrive a
+  moment before its check run completes, so while a bot that has reviewed the head commit still
+  has its check run going, it looks again every POLL_SECONDS for up to SETTLE_LIMIT_SECONDS.
+  A draft gets no status, since neither bot reviews one, and a run started for a commit a push
+  has replaced (EVENT_HEAD_SHA, the commit of the event that started it) writes nothing, since
+  the new head's own run decides.
 - Main's check runs the copy of this script on the pull request's base branch, so a pull
   request can't change the rule that holds it.
-- The Auto-merge after approvals workflow runs main's copy too, without --wait, after a "so far"
-  run passed, with REQUIRED_HEAD_SHA set to the commit that run was for. It passes only when that
-  commit is the head this run reads and both bots approved it, so its verdict and that commit are
-  the same read.
+- The Auto-merge after approvals workflow runs main's copy too, with no argument, after a run
+  that a review started, with REQUIRED_HEAD_SHA set to the commit that run was for. It passes
+  only when that commit is the head this run reads and both bots approved it, so its verdict and
+  that commit are the same read.
 
-It only reads the pull request, its reviews and the check runs on its head commit through the API,
-and runs no code from them.
+It reads the pull request, its reviews and the check runs on its head commit through the API, and
+runs no code from them. With --status it also writes the one commit status.
 Python 3.12 and the GitHub CLI, both on the runner.
 
 Usage: check-reviewer-approvals.py               reads GH_TOKEN, GITHUB_REPOSITORY and
                                                  PULL_REQUEST_NUMBER, and REQUIRED_HEAD_SHA
                                                  when set
-       check-reviewer-approvals.py --wait        the same, after both bots finished reviewing;
-                                                 also reads EVENT_HEAD_SHA when set
+       check-reviewer-approvals.py --status      sets the commit status instead of deciding;
+                                                 also reads EVENT_HEAD_SHA, GITHUB_SERVER_URL
+                                                 and GITHUB_RUN_ID when set
        check-reviewer-approvals.py --self-check  runs its own cases and exits
 """
 
@@ -69,7 +67,7 @@ import shutil
 import subprocess
 import sys
 import time
-from typing import Any
+from typing import Any, NamedTuple
 
 # Each required reviewer's login, and the name the summary gives it.
 REQUIRED_REVIEWERS = {
@@ -82,10 +80,13 @@ REVIEW_CHECKS = {
     "coderabbitai[bot]": ("coderabbitai", "CodeRabbit"),
     "gitar-bot[bot]": ("gitar-bot", "Gitar"),
 }
-# How long --wait waits for both bots, and how often it looks. Gitar has taken up to about 16
-# minutes to finish a review.
-WAIT_LIMIT_SECONDS = 30 * 60
-POLL_SECONDS = 60
+# The commit status --status sets, and the longest description GitHub takes for one.
+STATUS_CONTEXT = "Reviewer approvals so far"
+DESCRIPTION_LIMIT = 140
+# How long --status keeps looking while a bot that has reviewed the head commit still has its own
+# check run going, and how often it looks.
+SETTLE_LIMIT_SECONDS = 2 * 60
+POLL_SECONDS = 15
 # The review states that set a reviewer's standing. COMMENTED and PENDING don't.
 DECIDING_STATES = {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}
 GITHUB_CLI = shutil.which("gh") or "gh"
@@ -188,82 +189,87 @@ def latest_review_checks(repository: str, commit: str) -> dict[str, dict[str, An
     return latest
 
 
-def wait_for_reviews(repository: str, number: str, checked_head: str) -> str:
-    """Waits until both bots have finished reviewing checked_head, the head commit.
+class Decision(NamedTuple):
+    """What one read of the pull request says its status should be."""
 
-    Returns "reviewed" once both have, "replaced" when a push replaced checked_head, before or
-    while it waited, and "draft" for a draft or a pull request turned into one while it waited,
-    since neither bot reviews a draft. Exits with a failure when WAIT_LIMIT_SECONDS pass first. A
-    read from GitHub that fails while it waits counts as one more minute of waiting; the first
-    read and the last one, at the deadline, still fail the run.
+    head: str
+    draft: bool
+    state: str
+    description: str
+    lines: list[str]
+    settling: bool
+
+
+def missing_approvals(reviews: list[dict[str, Any]], head: str) -> list[str]:
+    """The names of the required reviewers that haven't approved the head commit."""
+    return [name for login, name in REQUIRED_REVIEWERS.items() if not standing(reviews, login, head)[0]]
+
+
+def commit_status(missing: list[str], reviewing: list[str], head: str) -> tuple[str, str]:
+    """(state, description) of the status for the head commit.
+
+    missing names the reviewers that haven't approved it, and reviewing those still reviewing it.
     """
-    state = head_state(github_object(f"repos/{repository}/pulls/{number}"), checked_head)
-    deadline = time.monotonic() + WAIT_LIMIT_SECONDS
-    while state == "reviewable":
-        last_look = time.monotonic() >= deadline
-        reviewing = look_at_reviews(repository, number, checked_head, last_look=last_look)
-        if not reviewing:
-            return "reviewed"
-        names = " and ".join(reviewing)
-        if last_look:
-            if head_commit(repository, number) != checked_head:
-                return "replaced"
-            minutes = WAIT_LIMIT_SECONDS // 60
-            sys.exit(f"{names} hadn't finished reviewing {checked_head[:7]} after {minutes} minutes.")
-        print(f"Waiting for {names} to finish reviewing {checked_head[:7]}.", flush=True)
-        time.sleep(POLL_SECONDS)
-        state = read_head_state(repository, number, checked_head)
-    return state
+    if not missing:
+        return "success", f"CodeRabbit and Gitar approved {head[:7]}."
+    if reviewing:
+        return "pending", f"Waiting for {' and '.join(reviewing)} to finish reviewing {head[:7]}."
+    return "failure", f"{' and '.join(missing)} finished reviewing {head[:7]} without approving it."
 
 
-def head_state(pull_request: dict[str, Any], checked_head: str) -> str:
-    """Says "replaced" when a push replaced checked_head, "draft" for a draft, else "reviewable"."""
-    if pull_request["head"]["sha"] != checked_head:
-        return "replaced"
-    if pull_request.get("draft"):
-        return "draft"
-    return "reviewable"
-
-
-def read_head_state(repository: str, number: str, checked_head: str) -> str:
-    """head_state of the pull request as it is now. A failed read keeps the wait going."""
-    try:
-        pull_request = github_object(f"repos/{repository}/pulls/{number}")
-    except subprocess.CalledProcessError as error:
-        report_failed_read(error)
-        return "reviewable"
-    return head_state(pull_request, checked_head)
-
-
-def look_at_reviews(repository: str, number: str, commit: str, *, last_look: bool) -> list[str]:
-    """The names still reviewing the commit. A failed read during the wait counts as both.
-
-    A failed read while the bots review is one more minute of waiting, not a verdict; only the
-    last look, at the deadline, lets the error fail the run.
-    """
-    try:
-        return reviewers_still_reviewing(repository, number, commit)
-    except subprocess.CalledProcessError as error:
-        if last_look:
-            raise
-        report_failed_read(error)
-        return list(REQUIRED_REVIEWERS.values())
-
-
-def reviewers_still_reviewing(repository: str, number: str, commit: str) -> list[str]:
-    """The names of the required reviewers that haven't finished reviewing the commit, read now."""
-    reviewed = frozenset(
-        (submitted.get("user") or {}).get("login", "")
-        for submitted in pull_request_reviews(repository, number)
-        if submitted.get("commit_id") == commit
+def reviewed_logins(reviews: list[dict[str, Any]], commit: str) -> frozenset[str]:
+    """The logins that posted a review of the commit."""
+    return frozenset(
+        (submitted.get("user") or {}).get("login", "") for submitted in reviews if submitted.get("commit_id") == commit
     )
-    return still_reviewing(latest_review_checks(repository, commit), reviewed)
 
 
-def report_failed_read(error: subprocess.CalledProcessError) -> None:
-    """Notes a read from GitHub that failed during the wait, which looks again a minute later."""
-    reason = (error.stderr or "").strip().splitlines()[-1:] or [f"exit code {error.returncode}"]
-    print(f"::warning::A read from GitHub failed ({reason[0]}); looking again in a minute.", flush=True)
+def still_settling(reviewing: list[str], reviewed: frozenset[str]) -> bool:
+    """Whether a bot that has reviewed the head commit still has its own check run going.
+
+    Its review has already started this run, so this run looks again shortly rather than leave
+    the status pending until the check run's own run sets it.
+    """
+    return any(name in reviewing for login, name in REQUIRED_REVIEWERS.items() if login in reviewed)
+
+
+def read_decision(repository: str, number: str) -> Decision:
+    """Reads the pull request, its reviews and the bots' check runs once, and decides the status."""
+    # The reviews are read before the head, so they are never older than the head they meet.
+    reviews = pull_request_reviews(repository, number)
+    pull_request = github_object(f"repos/{repository}/pulls/{number}")
+    head = pull_request["head"]["sha"]
+    lines = verdict(reviews, head)[1]
+    missing = missing_approvals(reviews, head)
+    reviewed = reviewed_logins(reviews, head)
+    reviewing = still_reviewing(latest_review_checks(repository, head), reviewed) if missing else []
+    state, description = commit_status(missing, reviewing, head)
+    settling = still_settling(reviewing, reviewed)
+    return Decision(head, bool(pull_request.get("draft")), state, description, lines, settling)
+
+
+def write_status(repository: str, decision: Decision) -> None:
+    """Sets the commit status on the head commit the decision was read for."""
+    arguments = [
+        GITHUB_CLI,
+        "api",
+        "--method",
+        "POST",
+        f"repos/{repository}/statuses/{decision.head}",
+        "--silent",
+        "-f",
+        f"state={decision.state}",
+        "-f",
+        f"context={STATUS_CONTEXT}",
+        "-f",
+        f"description={decision.description[:DESCRIPTION_LIMIT]}",
+    ]
+    server = os.environ.get("GITHUB_SERVER_URL", "")
+    run_id = os.environ.get("GITHUB_RUN_ID", "")
+    if server and run_id.isdigit():
+        arguments += ["-f", f"target_url={server}/{repository}/actions/runs/{run_id}"]
+    # The arguments are this script's own: a fixed API path, a SHA GitHub gave and its own words.
+    subprocess.run(arguments, check=True, capture_output=True, text=True)
 
 
 def pull_request_reviews(repository: str, number: str) -> list[dict[str, Any]]:
@@ -279,44 +285,25 @@ def write_summary(text: str) -> None:
             summary.write(text + "\n")
 
 
-def run(*, wait: bool) -> None:
-    """Checks the reviews of the pull request the environment names, and exits with the verdict.
-
-    With wait, a head commit both bots already approved passes at once, so the requeue that
-    follows a passing run is never held back; otherwise it first waits until both bots have
-    finished reviewing the head commit, then decides. A draft, or a head commit a push replaced,
-    ends the run with nothing to decide.
-    """
+def pull_request_number() -> str:
+    """The pull request the environment names, checked to be a number."""
     number = os.environ["PULL_REQUEST_NUMBER"]
     if not number.isdigit():
         sys.exit(f"PULL_REQUEST_NUMBER isn't a number: {number!r}")
+    return number
+
+
+def run() -> None:
+    """Checks the reviews of the pull request the environment names, and exits with the verdict."""
+    number = pull_request_number()
     repository = os.environ["GITHUB_REPOSITORY"]
     # The reviews are read before the head, so they are never older than the head they meet.
     reviews = pull_request_reviews(repository, number)
     current_head = head_commit(repository, number)
     required_head = os.environ.get("REQUIRED_HEAD_SHA", "")
-    if not wait and required_head and required_head != current_head:
+    if required_head and required_head != current_head:
         sys.exit(f"The head of #{number} is {current_head[:7]}, not {required_head[:7]}, the commit this run checks.")
-    event_head = os.environ.get("EVENT_HEAD_SHA", "")
-    if wait and event_head and event_head != current_head:
-        print(f"A push replaced {event_head[:7]}, the head commit this run was for; the run for the new head decides.")
-        return
     passed, lines = verdict(reviews, current_head)
-    if wait and not passed:
-        waited_for = current_head
-        outcome = wait_for_reviews(repository, number, waited_for)
-        if outcome == "replaced":
-            print(f"A push replaced the head commit of #{number}; the run for the new head decides.")
-            return
-        if outcome == "draft":
-            print(f"#{number} is a draft, which neither bot reviews; the run that marking it ready starts decides.")
-            return
-        reviews = pull_request_reviews(repository, number)
-        current_head = head_commit(repository, number)
-        if waited_for != current_head:
-            print(f"A push replaced the head commit of #{number}; the run for the new head decides.")
-            return
-        passed, lines = verdict(reviews, current_head)
     heading = (
         "Both review bots approved the head commit."
         if passed
@@ -327,13 +314,58 @@ def run(*, wait: bool) -> None:
     write_summary(report)
     if not passed:
         print(
-            "::error::Gitar and CodeRabbit must both approve the head commit. On the pull "
-            "request this check runs again after each review; a pull request the merge queue "
-            "dropped joins it again once both have, through the Auto-merge after approvals "
-            "workflow.",
+            "::error::Gitar and CodeRabbit must both approve the head commit. A pull request the "
+            "merge queue dropped joins it again once both have, through the Auto-merge after "
+            "approvals workflow.",
             file=sys.stderr,
         )
         sys.exit(1)
+
+
+def run_status() -> None:
+    """Sets the "Reviewer approvals so far" status of the pull request the environment names.
+
+    It writes the status, then reads again, and stops once a read matches what it last wrote and
+    no bot that has reviewed the head commit still has its check run going.
+    """
+    number = pull_request_number()
+    repository = os.environ["GITHUB_REPOSITORY"]
+    event_head = os.environ.get("EVENT_HEAD_SHA", "")
+    deadline = time.monotonic() + SETTLE_LIMIT_SECONDS
+    written: tuple[str, str, str] | None = None
+    while True:
+        decision = read_decision(repository, number)
+        if decision.draft:
+            print(f"#{number} is a draft, which neither bot reviews, so it gets no status.")
+            return
+        if event_head and decision.head != event_head:
+            print(
+                f"A push replaced {event_head[:7]}, the head commit this run was for; the run for the new head decides."
+            )
+            return
+        if (decision.head, decision.state, decision.description) != written:
+            try:
+                write_status(repository, decision)
+            except subprocess.CalledProcessError as failure:
+                # The status only shows the decision. The run's own result starts the auto-merge
+                # check, so a status GitHub refused is reported and never fails the run.
+                print(f"::warning::The status could not be set: {failure.stderr.strip()}")
+            written = (decision.head, decision.state, decision.description)
+            report = "\n".join(
+                [
+                    f"### Reviewer approvals so far: #{number}",
+                    "",
+                    f"{decision.state}: {decision.description}",
+                    "",
+                    *decision.lines,
+                ]
+            )
+            print(report, flush=True)
+            write_summary(report)
+            continue
+        if not decision.settling or time.monotonic() >= deadline:
+            return
+        time.sleep(POLL_SECONDS)
 
 
 HEAD = "a" * 40
@@ -341,7 +373,7 @@ OLD = "b" * 40
 
 
 def check_run(app: str, status: str = "completed") -> dict[str, Any]:
-    """A check run as the API returns it, with only the fields the wait reads."""
+    """A check run as the API returns it, with only the fields the status reads."""
     return {"app": {"slug": app}, "status": status}
 
 
@@ -464,22 +496,47 @@ WAIT_CASES = [
 ]
 
 
-# (the pull request as the API returns it, the head commit the run waits for, its state, promise)
-HEAD_STATE_CASES = [
-    ({"head": {"sha": HEAD}, "draft": False}, HEAD, "reviewable", "a ready pull request at that head is reviewable"),
-    ({"head": {"sha": HEAD}, "draft": True}, HEAD, "draft", "a draft at that head has nothing to decide"),
-    ({"head": {"sha": HEAD}, "draft": True}, OLD, "replaced", "a replaced head comes before a draft"),
+# (reviewers that haven't approved, reviewers still reviewing, the status's state, promise)
+STATUS_CASES = [
+    ([], [], "success", "both approvals set the status to success"),
+    (["CodeRabbit"], ["CodeRabbit"], "pending", "a bot still reviewing keeps the status pending"),
+    (
+        ["CodeRabbit", "Gitar"],
+        ["Gitar"],
+        "pending",
+        "one bot finished without approving stays pending while the other reviews",
+    ),
+    (["CodeRabbit"], [], "failure", "the status fails only once both finished and one didn't approve"),
 ]
+
+# (reviewers still reviewing, logins with a review of the head commit, whether to look again,
+#  promise)
+SETTLING_CASES = [
+    (["CodeRabbit"], frozenset({RABBIT}), True, "a bot that reviewed while its check run is going is looked at again"),
+    (["CodeRabbit"], frozenset({GITAR}), False, "a bot that hasn't reviewed yet starts its own run when it does"),
+    ([], frozenset({RABBIT, GITAR}), False, "nothing is looked at again once both finished"),
+]
+
+
+def status_failures() -> int:
+    """Runs the cases for the commit status, and returns how many failed."""
+    failures = 0
+    for missing, reviewing, expected_state, promise in STATUS_CASES:
+        found_state, description = commit_status(missing, reviewing, HEAD)
+        if found_state != expected_state or len(description) > DESCRIPTION_LIMIT:
+            failures += 1
+            print(f"FAIL: {promise}: expected {expected_state}, got {found_state}: {description}", file=sys.stderr)
+    for reviewing, reviewed, expected_settling, promise in SETTLING_CASES:
+        found_settling = still_settling(reviewing, reviewed)
+        if found_settling != expected_settling:
+            failures += 1
+            print(f"FAIL: {promise}: expected {expected_settling}, got {found_settling}", file=sys.stderr)
+    return failures
 
 
 def self_check() -> None:
     """Runs the script's own cases, and exits with a failure when one fails."""
-    failures = 0
-    for pull_request, checked_head, expected_state, promise in HEAD_STATE_CASES:
-        found_state = head_state(pull_request, checked_head)
-        if found_state != expected_state:
-            failures += 1
-            print(f"FAIL: {promise}: expected {expected_state}, got {found_state}", file=sys.stderr)
+    failures = status_failures()
     for latest_checks, reviewed, expected_reviewing, promise in WAIT_CASES:
         found_reviewing = still_reviewing(latest_checks, reviewed)
         if found_reviewing != expected_reviewing:
@@ -496,7 +553,7 @@ def self_check() -> None:
         print("FAIL: the summary says why each reviewer is missing", *lines, sep="\n  ", file=sys.stderr)
     if failures:
         sys.exit(1)
-    print(f"All {len(CASES) + len(WAIT_CASES) + len(HEAD_STATE_CASES) + 1} cases pass.")
+    print(f"All {len(CASES) + len(WAIT_CASES) + len(STATUS_CASES) + len(SETTLING_CASES) + 1} cases pass.")
 
 
 def main() -> None:
@@ -504,10 +561,12 @@ def main() -> None:
     arguments = sys.argv[1:]
     if arguments == ["--self-check"]:
         self_check()
-    elif arguments in ([], ["--wait"]):
-        run(wait=arguments == ["--wait"])
+    elif arguments == ["--status"]:
+        run_status()
+    elif not arguments:
+        run()
     else:
-        sys.exit("Usage: check-reviewer-approvals.py [--wait | --self-check]")
+        sys.exit("Usage: check-reviewer-approvals.py [--status | --self-check]")
 
 
 if __name__ == "__main__":
