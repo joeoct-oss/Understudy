@@ -20,9 +20,9 @@ reports, one rule at a time and in this order, since a fix moves the places the 
   have one space inside");
 - `no_end_of_line_comment`: a comment at the end of a line of code moves to its own line above
   it, at the code's indent (Layout, "A comment goes on its own line above the code it explains").
-  A comment stays where it is, for a person to move, when moving it could break the code: inside
-  a block comment, on a line that closes a block comment opened earlier, or after the closing
-  quotes of a multiline string;
+  A comment stays where it is, for a person to move, when moving it could break the code: after
+  a `/*` or `*/` on its line, even one in a string, or after the closing quotes of a multiline
+  string;
 - `blank_line_before_member_with_body` and `blank_line_between_member_groups`: a blank line goes
   in where the rule asks for one.
 
@@ -42,7 +42,6 @@ Usage: python3 -I scripts/fix-swift-style.py                     fixes every fil
 
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -50,8 +49,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 Places = list[tuple[int, int]]
-# A string literal on one line, so a `/*` or `*/` inside it isn't taken for a comment's.
-STRING_LITERAL = re.compile(r'"(?:\\.|[^"\\])*"')
+# The marks that open and close a block comment.
+BLOCK_COMMENT_MARKS = ("/*", "*/")
 
 
 def utf16_index(text: str, column: int) -> int:
@@ -101,14 +100,11 @@ def move_end_of_line_comments(source: str, places: Places) -> str:
         # On a line with a `"""`, such as a closing `"""#)`, the line above may be in the string,
         # so the comment stays.
         closes_string = '"""' in code
-        # A `//` inside an open `/* ... */` belongs to that comment, so moving it would split it.
-        # Both look at the code without its string literals, whose text can hold either mark.
-        bare = STRING_LITERAL.sub('""', code)
-        in_block_comment = bare.rfind("/*") > bare.rfind("*/")
-        # A line that closes a block comment opened on an earlier line has that comment above it,
-        # so a comment moved up would land inside it.
-        closes_block_comment = bare.count("*/") > bare.count("/*")
-        stays = directive or closes_string or in_block_comment or closes_block_comment
+        # A `/*` or `*/` before the `//` can mean the `//` is inside a block comment, or that the
+        # line above is. One line can't tell which, since block comments nest and a quote inside
+        # one hides nothing, so every such line stays, even when the mark is in a string.
+        has_block_comment_mark = any(mark in code for mark in BLOCK_COMMENT_MARKS)
+        stays = directive or closes_string or has_block_comment_mark
         if not text.startswith("//", index) or not code.strip() or stays:
             continue
         indent = text[: len(text) - len(text.lstrip())]
@@ -205,16 +201,14 @@ def comment_cases() -> list[str]:
         ('    """#  // the end', 1, 11, 'a comment after a raw closing `"""#`'),
         ('    """)  // the end', 1, 10, 'a comment after a closing `""")`'),
         ("/* opened\n   closed */ let count = 1  // note", 2, 29, "a comment on a block comment's closing line"),
+        ("let count = 1 /* outer /* inner */ // note */", 1, 36, "a `//` inside a nested block comment"),
+        ('/* start\n   " */ let count = 1 /* " // note */', 2, 28, "a `//` after quotes inside block comments"),
+        ('let marker = "*/"  // note', 1, 20, "a comment after a string that holds `*/`"),
+        ("/* one */ let count = 1  // note", 1, 26, "a comment after a block comment closed on its line"),
     ]
     for text, line, column, case in unmoved:
         if move_end_of_line_comments(text, [(line, column)]) != text:
             problems.append(f"{case} stays where it is")
-    in_string = move_end_of_line_comments('let marker = "*/"  // note', [(1, 20)])
-    if in_string != '// note\nlet marker = "*/"':
-        problems.append(f"a comment after a string that holds `*/` moves: got {in_string!r}")
-    after_closed = move_end_of_line_comments("/* one */ let count = 1  // note", [(1, 26)])
-    if after_closed != "// note\n/* one */ let count = 1":
-        problems.append(f"a comment after a block comment closed on its own line moves: got {after_closed!r}")
     return problems
 
 
