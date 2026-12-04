@@ -43,7 +43,9 @@ import Understudy
 /// test gave it.
 ///
 /// When the code under test cancels a request a route holds with `holdNextCall()`, the request
-/// fails as cancelled at once and no longer keeps the server alive. The hold is still the
+/// fails as cancelled at once and no longer keeps the server alive. An answer that throws
+/// ``StubEncodingFailed`` only after its request was cancelled is not reported: nothing waits for
+/// that answer any more, and the stub reached no one. The hold is still the
 /// test's: resuming it later changes nothing for the cancelled request.
 ///
 /// Conformances:

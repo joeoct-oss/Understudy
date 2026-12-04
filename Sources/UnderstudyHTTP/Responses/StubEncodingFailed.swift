@@ -13,10 +13,10 @@ import Testing
 /// of the test that wrote the stub.
 ///
 /// At the top of a test, it stops the test at the `try` that wrote the stub. Inside a route's
-/// answer, such as `willAnswer { request in try .json(profile) }`, the ``StubServer`` doesn't
-/// answer it as a network error: it fails the request with `URLError(.badServerResponse)` and
-/// fails the test at ``sourceLocation``, at ``StubServer/verify()`` or when the server goes away.
-/// Any other error a route throws is still the route's answer.
+/// answer, such as `willAnswer { request in try .json(profile) }`, the ``StubServer`` fails the
+/// request with `URLError(.badServerResponse)` and also fails the test at ``sourceLocation``, at
+/// ``StubServer/verify()`` or when the server goes away, so a broken stub is never mistaken for a
+/// scripted network failure. Any other error a route throws is still the route's answer.
 ///
 /// A helper of the test's own that builds a stub can throw it too, with its caller's line:
 ///
