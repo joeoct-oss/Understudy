@@ -22,6 +22,12 @@ struct ConcurrencyTests {
     // How many servers answer at once in the parallel test.
     private static let parallelServers = 200
 
+    // How many rounds of requests share one session in the busy session test, and how many
+    // requests each round sends at once. Enough that, before #146 was fixed, a run on Linux often
+    // crashed.
+    private static let busySessionRounds = 20
+    private static let requestsPerRound = 200
+
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("Servers in parallel each get only their own requests")
     func twoServersInParallelDoNotSeeEachOther() async throws {
@@ -166,6 +172,37 @@ struct ConcurrencyTests {
             #expect(status == 200)
         }
         #expect(profileRoute.callCount == 1)
+    }
+
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    @Test("Requests on one busy session, a third of them cancelled at once, each end answered or cancelled")
+    func busySessionWithCancelledRequests() async {
+        let server = StubServer()
+        server.route(.get, "/me").willReturn(.status(204))
+        let session = server.session()
+        // `var` because each round adds whether every request in it ended answered or cancelled.
+        var roundsEndedCleanly: [Bool] = []
+        for _ in 0..<Self.busySessionRounds {
+            let endedCleanly = await withTaskGroup(of: Bool.self) { group in
+                for requestNumber in 0..<Self.requestsPerRound {
+                    group.addTask {
+                        let request = Task {
+                            await fetchError("https://api.example.com/me", through: session)
+                        }
+                        if requestNumber.isMultiple(of: 3) {
+                            request.cancel()
+                        }
+                        let errorCode = await request.value?.code
+                        return errorCode == nil || errorCode == .cancelled
+                    }
+                }
+                return await group.allSatisfy { ended in ended }
+            }
+            roundsEndedCleanly.append(endedCleanly)
+        }
+
+        #expect(roundsEndedCleanly.count == Self.busySessionRounds)
+        #expect(roundsEndedCleanly.allSatisfy { endedCleanly in endedCleanly })
     }
 
     @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)

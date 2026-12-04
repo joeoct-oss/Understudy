@@ -24,6 +24,11 @@ import Foundation
 /// ``startLoading()`` while an attempt is under way, as a task resumed twice makes on Linux,
 /// keeps that attempt, so the request is recorded and answered once.
 ///
+/// On Linux, every callback runs on the queue the loading system runs the session's task on, the
+/// one it calls ``startLoading()`` and ``stopLoading()`` on. The callbacks there look the task up
+/// in its session's list of tasks, which that queue alone may read or change, so a callback from
+/// another thread can read the list while another task is added or removed, and crash.
+///
 /// Not `Sendable`: the loading system makes and calls it. The task it starts reaches it only as a
 /// plain `URLProtocol`, to give back the answer, so the task captures no slot type.
 @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
@@ -52,14 +57,20 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
     }
 
     /// Records the request in its canonical form and starts the task that answers it, unless an
-    /// attempt is already under way. A body that can't be read fails the request without reaching
-    /// the server.
+    /// attempt is already under way or the session's task has already ended. A body that can't be
+    /// read fails the request without reaching the server.
     override func startLoading() {
+        // On Linux, a task cancelled just as it is resumed can be stopped and failed before it is
+        // started. Its session has dropped it by then, so it gets no answer.
+        guard !hasEnded(task) else {
+            return
+        }
         let canonical = Self.canonicalRequest(for: request)
         let reading = Result { try RecordedRequest(canonical) }
         let slot = Slot.key - 1
         let loading = LoadingRequest(loading: self)
         let attemptGate = DeliveryGate()
+        let taskQueue = workQueue(of: task)
         // The gate and the task are stored under the lock. The task may start a callback before
         // the lock is released, but a stop, even one from inside that callback, waits on the lock,
         // so it always finds both.
@@ -75,7 +86,7 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
         gate = attemptGate
         answering = Task {
             let outcome = await answer(reading, inSlot: slot)
-            deliver(outcome, for: canonical.url, through: loading.loading, gate: attemptGate)
+            give(outcome, for: canonical.url, through: loading, gate: attemptGate, on: taskQueue)
         }
     }
 
@@ -152,6 +163,62 @@ private func answer(
         await ServerRegistry.shared.answer(recorded, inSlot: slot)
     case .failure(let error):
         .failure(error)
+    }
+}
+
+/// Whether `task` was cancelled or has finished, so its session no longer takes callbacks for it.
+private func hasEnded(_ task: URLSessionTask?) -> Bool {
+    switch task?.state {
+    case .canceling, .completed:
+        true
+    case .running, .suspended, nil:
+        false
+    @unknown default:
+        false
+    }
+}
+
+/// The queue the loading system runs `task` on, or `nil` where it has none to find.
+///
+/// On Linux, Foundation keeps the queue in the task's `workQueue` property, which it doesn't make
+/// public, so this reads it by reflection, and gives `nil` if a later Foundation renames it.
+/// Apple's loading system takes callbacks from any thread, so there it is always `nil`.
+private func workQueue(of task: URLSessionTask?) -> DispatchQueue? {
+    #if canImport(FoundationNetworking)
+        guard let task else {
+            return nil
+        }
+        // `var` because the search moves from the task's own class up to each superclass in turn.
+        var classMirror: Mirror? = Mirror(reflecting: task)
+        while let currentMirror = classMirror {
+            let queue = currentMirror.children.first { child in child.label == "workQueue" }
+            if let workQueue = queue?.value as? DispatchQueue {
+                return workQueue
+            }
+            classMirror = currentMirror.superclassMirror
+        }
+        return nil
+    #else
+        return nil
+    #endif
+}
+
+/// Gives `loading`'s session `outcome` on `taskQueue`, the queue the loading system runs the
+/// session's task on, or on the calling thread where there is none.
+@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+private func give(
+    _ outcome: Result<StubResponse, any Error>,
+    for url: URL?,
+    through loading: LoadingRequest,
+    gate: DeliveryGate,
+    on taskQueue: DispatchQueue?
+) {
+    guard let taskQueue else {
+        deliver(outcome, for: url, through: loading.loading, gate: gate)
+        return
+    }
+    taskQueue.async {
+        deliver(outcome, for: url, through: loading.loading, gate: gate)
     }
 }
 
