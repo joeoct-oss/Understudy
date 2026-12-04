@@ -5,7 +5,9 @@
 # purpose, as do checks.yml, scripts/ci-legs.py and this file, which decide how every leg runs.
 # `python3 -I scripts/ci-legs.py --self-check` checks the cases at the end.
 
-# The Linux leg runs the older Swift versions in the merge queue.
+# The leg that would run the older Swift versions in the merge queue. The shared engine needs these
+# keys, but checks.yml no longer runs those versions there (Yousef, 2026-12-04), so its summary
+# line about them doesn't apply.
 older_swift_leg = "linux"
 older_swift_versions = "Swift 6.1 to 6.3"
 

@@ -20,10 +20,9 @@
 #   the path every later check waits for (Yousef, 2026-11-27). The same job checks that two runs
 #   of the macros write the same code.
 # - Swift 6.1, 6.2 and 6.3: every test, warnings as errors, with the committed Package.resolved.
-#   In the merge queue (older-swift input), from the release workflow and on a manual run, never
-#   on a pull request: it tests the lowest and the newest version, which almost always covers the
-#   ones in between, and the queue tests the rest before the merge (Yousef, 2026-11-29). They run
-#   in the queue even when the other jobs reuse a pass, since no pull request ran them.
+#   From the release workflow and on a manual run only (older-swift input), never on a pull
+#   request or in the merge queue: the lowest and the newest version, with the Swift 5 mode, cover
+#   the ones in between, so running them there only repeats those (Yousef, 2026-12-04).
 # - Lowest versions: Swift 6.0, the tools version in Package.swift, with the lowest swift-syntax
 #   Package.swift allows (read from Package.swift, its one home).
 # - Swift 5 language mode: the package's tests built as a Swift 5 mode project builds them

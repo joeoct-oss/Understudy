@@ -32,9 +32,9 @@
 #    merged code); the release check; and
 #    the full Apple platform checks beside the Linux checks, not after them, since the pull
 #    request already proved Linux. The Linux checks reuse the pull request head's pass when the
-#    files they read are the same, but always run Swift 6.1, 6.2 and 6.3 when the change touches
-#    a file they read, since no pull request runs those. The coverage goes to Codecov as main's,
-#    since this commit becomes main.
+#    files they read are the same. Swift 6.1, 6.2 and 6.3 don't run there: Swift 6.4, the lowest
+#    versions and the Swift 5 mode already cover them (Yousef, 2026-12-04). The coverage goes to
+#    Codecov as main's, since this commit becomes main.
 # Push to main, about 2 minutes: SonarQube's analysis of main, so pull requests are compared with
 #    it, and the release workflow, which publishes a new CHANGELOG version only after it confirmed
 #    the Linux and Apple checks passed on this same commit in the merge queue, or ran them itself
@@ -102,7 +102,6 @@ jobs:
     outputs:
       linux: ${{ steps.changes.outputs.linux }}
       apple: ${{ steps.changes.outputs.apple }}
-      older-swift: ${{ steps.changes.outputs.older-swift }}
       benchmarks: ${{ steps.changes.outputs.benchmarks }}
       mutation: ${{ steps.changes.outputs.mutation }}
     steps:
@@ -164,7 +163,9 @@ jobs:
       # a pinned commit that isn't in its action's repository, an action with a known
       # vulnerability, and a version comment that doesn't match its commit.
       - name: zizmor
-        if: ${{ !cancelled() && github.event_name != 'merge_group' && steps.install-tools.outcome == 'success' }}
+        if: >-
+          ${{ !cancelled() && github.event_name != 'merge_group'
+          && steps.install-tools.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: zizmor --persona=auditor --format=github .github
@@ -172,7 +173,9 @@ jobs:
       # The Python in scripts/ and Benchmarks/, by the shared rules ruff.toml extends: lint, then
       # format. Both run, so one run reports both.
       - name: Ruff
-        if: ${{ !cancelled() && github.event_name != 'merge_group' && steps.install-tools.outcome == 'success' }}
+        if: >-
+          ${{ !cancelled() && github.event_name != 'merge_group'
+          && steps.install-tools.outcome == 'success' }}
         run: |
           status=0
           ruff check --output-format=github . || status=1
@@ -181,12 +184,16 @@ jobs:
 
       # The Python's types, by pyright in the shared mode pyrightconfig.json extends.
       - name: pyright
-        if: ${{ !cancelled() && github.event_name != 'merge_group' && steps.install-tools.outcome == 'success' }}
+        if: >-
+          ${{ !cancelled() && github.event_name != 'merge_group'
+          && steps.install-tools.outcome == 'success' }}
         run: pyright
 
       # The Markdown, by the rules in .rumdl.toml.
       - name: Markdown lint
-        if: ${{ !cancelled() && github.event_name != 'merge_group' && steps.install-tools.outcome == 'success' }}
+        if: >-
+          ${{ !cancelled() && github.event_name != 'merge_group'
+          && steps.install-tools.outcome == 'success' }}
         run: rumdl check --no-cache --output-format=github .
 
       # Checks every tracked shell script, wherever it sits, with the runner's ShellCheck, the same
@@ -392,7 +399,10 @@ jobs:
     uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository] actionlint refuses $/
     with:
       skip-tests: ${{ needs.fast.outputs.linux == 'false' }}
-      older-swift: ${{ github.event_name == 'merge_group' && needs.fast.outputs.older-swift != 'false' }}
+      # Swift 6.4, the lowest versions and the Swift 5 mode are enough in the queue: 6.1 to 6.3
+      # would only repeat them (Yousef, 2026-12-04). They still run by hand and from the release
+      # workflow.
+      older-swift: false
 
   # Uploads the coverage the Swift 6.4 Linux job measured, on a pull request and in the merge
   # queue, once SonarQube passed, so a run stopped early starts no upload. The merge
