@@ -36,12 +36,15 @@ the group, on either side or on the base since the pull request forked (Yousef, 
 leg with `runs_with` runs whenever one of the legs it names runs, such as a build whose products
 those legs test.
 
-The older Swift versions run only in the merge queue, so a pass reused there doesn't cover them:
-`older-swift` is true when the leg the settings name for them reads a file the change touches,
-whether or not it reuses a pass.
+A repository may name older Swift versions that no pull request runs, and the leg whose reads
+decide them (both settings optional). A pass reused for that leg doesn't cover them, so
+`older-swift` is true when the leg reads a file the change touches, whether or not it reuses a
+pass; the repository's own workflow decides where they run. A repository that names none gets
+no `older-swift` output and no line about them.
 
-Writes `<leg>=true|false` and `older-swift=true|false` lines to GITHUB_OUTPUT and a table of the
-decisions to GITHUB_STEP_SUMMARY, when those are set. Python 3.12, nothing else.
+Writes `<leg>=true|false` lines, and `older-swift=true|false` when the settings name older
+versions, to GITHUB_OUTPUT and a table of the decisions to GITHUB_STEP_SUMMARY, when those are
+set. Python 3.12, nothing else.
 
 This is a shared file. Its home is engineering-standards' workflows/ folder, and each repository
 holds an unchanged copy at scripts/ci-legs.py, so change it only in engineering-standards.
@@ -72,8 +75,8 @@ from typing import Any
 
 SETTINGS_FILE = ".github/ci-legs.toml"
 SETTINGS_HELP = """.github/ci-legs.toml holds, in this order:
-- older_swift_leg: the leg whose reads decide `older-swift`, and older_swift_versions: the
-  versions it names in the run summary, such as "Swift 6.1 to 6.3".
+- Optionally, both or neither: older_swift_leg, the leg whose reads decide `older-swift`, and
+  older_swift_versions, the versions it names in the run summary, such as "Swift 6.1 to 6.3".
 - [legs.<name>], one table per leg in output order: check, the check run's name as GitHub writes
   it, and optionally never_reused, merge_group_reuse and since_latest_release (true or false), and
   runs_with (a list of legs).
@@ -119,8 +122,8 @@ class Settings:
 
     legs: dict[str, Leg]
     rules: list[tuple[re.Pattern[str], frozenset[str]]]
-    older_swift_leg: str
-    older_swift_versions: str
+    older_swift_leg: str | None
+    older_swift_versions: str | None
     cases: list[tuple[list[str], frozenset[str]]] = field(default_factory=list)
 
     @property
@@ -230,7 +233,9 @@ def parse_settings(text: str) -> Settings:
         leg_names(list(leg.runs_with), legs, f"[legs.{name}] runs_with")
     older_leg = data.get("older_swift_leg")
     versions = data.get("older_swift_versions")
-    if older_leg not in legs or not isinstance(versions, str) or not versions:
+    if (older_leg is not None or versions is not None) and (
+        older_leg not in legs or not isinstance(versions, str) or not versions
+    ):
         message = f"{SETTINGS_FILE}: older_swift_leg must name a leg, and older_swift_versions the versions"
         raise SettingsError(message)
     cases = []
@@ -240,7 +245,8 @@ def parse_settings(text: str) -> Settings:
             message = f"{SETTINGS_FILE}: case {number} needs a list of paths"
             raise SettingsError(message)
         cases.append((paths, leg_names(entry.get("legs"), legs, f"case {number}'s legs")))
-    return Settings(legs, parse_rules(data.get("rules"), legs), str(older_leg), versions, cases)
+    older = str(older_leg) if older_leg is not None else None
+    return Settings(legs, parse_rules(data.get("rules"), legs), older, versions, cases)
 
 
 def legs_reading(path: str, settings: Settings) -> frozenset[str]:
@@ -489,7 +495,8 @@ def run(settings: Settings) -> tuple[dict[str, tuple[bool, str]], bool]:
 
     pull_request_head = merge_group_pull_request_head(repo, token)
     decisions = decide(changed, History(earlier_commits(head, base), passed, delta, pull_request_head), settings)
-    return decisions, settings.older_swift_leg in legs_for(changed, settings)
+    older_leg = settings.older_swift_leg
+    return decisions, older_leg is not None and older_leg in legs_for(changed, settings)
 
 
 def merge_group_pull_request_head(repo: str, token: str) -> str:
@@ -530,11 +537,12 @@ def report(decisions: dict[str, tuple[bool, str]], older_swift: bool, settings: 
     for leg, (runs, reason) in decisions.items():
         lines.append(f"| {leg} | {'yes' if runs else 'skipped'} | {reason} |")
         print(f"{leg}: {'runs' if runs else 'skipped'}, {reason}")
-    versions = settings.older_swift_versions
-    lines.append(f"\n{versions} in the merge queue: {'yes' if older_swift else 'skipped'}.")
-    print(f"older-swift: {'runs' if older_swift else 'skipped'} in the merge queue")
     outputs = [f"{leg}={str(runs).lower()}" for leg, (runs, _) in decisions.items()]
-    outputs.append(f"older-swift={str(older_swift).lower()}")
+    versions = settings.older_swift_versions
+    if versions is not None:
+        lines.append(f"\n{versions}: {'needed' if older_swift else 'not needed'}.")
+        print(f"older-swift: {'needed' if older_swift else 'not needed'}")
+        outputs.append(f"older-swift={str(older_swift).lower()}")
     for name, text in (("GITHUB_OUTPUT", outputs), ("GITHUB_STEP_SUMMARY", lines)):
         if os.environ.get(name):
             with pathlib.Path(os.environ[name]).open("a", encoding="utf-8") as out:
@@ -724,6 +732,7 @@ BAD_SETTINGS = [
     (SAMPLE_SETTINGS.replace('legs = ["linux", "benchmarks"]', 'legs = ["windows"]'), "a rule naming an unknown leg"),
     (SAMPLE_SETTINGS.replace("'Benchmarks/.*'", "'Benchmarks/(.*'"), "a pattern that doesn't compile"),
     (SAMPLE_SETTINGS.replace('older_swift_leg = "linux"', 'older_swift_leg = "windows"'), "an unknown older Swift leg"),
+    (SAMPLE_SETTINGS.replace('older_swift_versions = "Swift 6.1 to 6.3"', ""), "an older Swift leg without versions"),
     (SAMPLE_SETTINGS.replace("never_reused = true", 'never_reused = "yes"'), "a switch that isn't true or false"),
     (SAMPLE_SETTINGS.replace('runs_with = ["apple"]', 'runs_with = ["windows"]'), "runs_with naming an unknown leg"),
 ]
@@ -820,8 +829,16 @@ def self_check() -> int:
     ]
     if not merge_change_counts():
         failures.append(("a base merge that changes a file and a later one that undoes it",))
+    without_older = SAMPLE_SETTINGS.replace('older_swift_leg = "linux"', "").replace(
+        'older_swift_versions = "Swift 6.1 to 6.3"', ""
+    )
+    try:
+        if parse_settings(without_older).older_swift_leg is not None:
+            failures.append(("settings without older Swift versions", "named an older Swift leg"))
+    except SettingsError as error:
+        failures.append(("settings without older Swift versions", str(error)))
     total = len(SAMPLE.cases) + len(FLOW_CASES) + len(GROUP_CASES) + len(GROUP_BRANCHES)
-    total += len(BAD_SETTINGS) + 1 + 4 + 7 + 1
+    total += len(BAD_SETTINGS) + 1 + 4 + 7 + 1 + 1
     settings_path = pathlib.Path(SETTINGS_FILE)
     if settings_path.is_file():
         try:
