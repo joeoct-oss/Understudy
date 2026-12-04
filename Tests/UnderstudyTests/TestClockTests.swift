@@ -19,7 +19,6 @@ struct TestClockTests {
     // rather than a thousand tests competing for threads: the release gate for `advance`.
     private static let hopRuns = 1_000
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A sleep wakes only when the clock reaches its deadline", .timeLimit(.minutes(1)))
     func sleeperWakesOnlyAtItsDeadline() async throws {
         let clock = TestClock()
@@ -37,7 +36,6 @@ struct TestClockTests {
         #expect(clock.now == TestClock.Instant(offset: .seconds(5)))
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test(
         "Sleeps wake in deadline order in one advance, a sleep that follows a sleep included",
         .timeLimit(.minutes(1))
@@ -56,7 +54,6 @@ struct TestClockTests {
         #expect(log.calls == expected)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A sleep until a deadline the clock has reached returns without an advance", .timeLimit(.minutes(1)))
     func sleepAlreadyDueReturnsAtOnce() async throws {
         let clock = TestClock()
@@ -68,7 +65,6 @@ struct TestClockTests {
         #expect(clock.now == TestClock.Instant(offset: .seconds(5)))
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test(
         "A woken sleep reads its own deadline as the clock's time, not the end of the advance",
         .timeLimit(.minutes(1))
@@ -88,7 +84,6 @@ struct TestClockTests {
         #expect(clock.now == TestClock.Instant(offset: .seconds(10)))
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test(
         "A cancelled sleep throws CancellationError, whether it was cancelled before or while it waited",
         .timeLimit(.minutes(1))
@@ -116,7 +111,6 @@ struct TestClockTests {
         }
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("Sleeps with the same deadline wake in the order they started", .timeLimit(.minutes(1)))
     func sleepsWithTheSameDeadlineWakeInTheOrderTheyStarted() async throws {
         let clock = TestClock()
@@ -138,7 +132,6 @@ struct TestClockTests {
         #expect(log.calls == expected)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("Cancelling one sleep leaves the others asleep until their deadline", .timeLimit(.minutes(1)))
     func cancellingOneSleepLeavesTheOthersAsleep() async throws {
         let clock = TestClock()
@@ -166,7 +159,6 @@ struct TestClockTests {
         #expect(log.calls == expected)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("Running the clock finishes every sleep, and leaves it at the last deadline", .timeLimit(.minutes(1)))
     func runFinishesEveryWaitingSleep() async throws {
         let clock = TestClock()
@@ -180,7 +172,6 @@ struct TestClockTests {
         #expect(clock.now == TestClock.Instant(offset: .seconds(5)))
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("Main-actor code that sleeps on the clock wakes inside the advance", .timeLimit(.minutes(1)))
     func mainActorSleeperWakes() async throws {
         let clock = TestClock()
@@ -194,7 +185,6 @@ struct TestClockTests {
         #expect(log.calls == expected)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("The test clock goes where code asks for any clock, in place of the real one", .timeLimit(.minutes(1)))
     func clockIsUsableAsAnyClock() async throws {
         let clock = TestClock()
@@ -206,7 +196,6 @@ struct TestClockTests {
         #expect(try await message == Reminder.message)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test(
         "Woken work that hops across actors and the main actor between sleeps wakes at each deadline",
         .serialized,
@@ -225,7 +214,6 @@ struct TestClockTests {
         #expect(wokeAt.calls == expected)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test(
         "A woken task that sleeps again only after the advance returned still counts from when it woke",
         .timeLimit(.minutes(1))
@@ -247,7 +235,6 @@ struct TestClockTests {
         #expect(clock.now == TestClock.Instant(offset: .seconds(5)))
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test(
         "A woken task that hasn't slept again reads the clock's time once the next advance has ended",
         .timeLimit(.minutes(1))
@@ -269,7 +256,6 @@ struct TestClockTests {
         #expect(readAt.calls == expected)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A woken task's time never goes back when it sleeps until an instant already passed", .timeLimit(.minutes(1)))
     func wokenTaskTimeNeverGoesBack() async throws {
         let clock = TestClock()
@@ -284,7 +270,6 @@ struct TestClockTests {
         #expect(wokeAt.calls == expected)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test(
         "Advancing by a duration from a task the clock woke moves on from the clock's time",
         .timeLimit(.minutes(1))
@@ -303,7 +288,6 @@ struct TestClockTests {
         #expect(clock.now == TestClock.Instant(offset: .seconds(6)))
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test(
         "A sleep that another task starts during an advance is woken when its deadline falls inside it",
         .timeLimit(.minutes(1))
@@ -324,7 +308,6 @@ struct TestClockTests {
         #expect(wokenInsideTheAdvance == expected)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("Advancing to an instant in the past leaves the clock where it is", .timeLimit(.minutes(1)))
     func advanceToThePastDoesNothing() async {
         let clock = TestClock()
@@ -335,7 +318,6 @@ struct TestClockTests {
         #expect(clock.now == TestClock.Instant(offset: .seconds(5)))
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("The clock moves by exactly what the test asks for, and instants measure it", .timeLimit(.minutes(1)))
     func clockMovesByExactlyWhatTheTestAsks() async {
         let clock = TestClock()
@@ -350,7 +332,6 @@ struct TestClockTests {
 }
 
 /// The code under test in the tests above: it waits on whatever clock it is given.
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 private struct Reminder {
     static let message = "Time's up"
 
@@ -380,7 +361,6 @@ private actor Outbox {
     }
 }
 
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 private func nap(on clock: TestClock, for delay: Duration, logging name: String, to log: Spy<String, Void>)
     async throws
 {
@@ -389,13 +369,11 @@ private func nap(on clock: TestClock, for delay: Duration, logging name: String,
 }
 
 /// Sleeps until 10, then until 30, logging each wake.
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 private func napTwice(on clock: TestClock, log: Spy<String, Void>) async throws {
     try await nap(on: clock, for: .seconds(10), logging: "first, at 10", to: log)
     try await nap(on: clock, for: .seconds(20), logging: "first, at 30", to: log)
 }
 
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 private func napThenReadTheTime(on clock: TestClock, for delay: Duration, to wokeAt: Spy<TestClock.Instant, Void>)
     async throws
 {
@@ -403,14 +381,12 @@ private func napThenReadTheTime(on clock: TestClock, for delay: Duration, to wok
     wokeAt(clock.now)
 }
 
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 private func napInALoop(on clock: TestClock, times: Int, to log: Spy<String, Void>) async throws {
     for round in 1...times {
         try await nap(on: clock, for: .seconds(1), logging: "round \(round)", to: log)
     }
 }
 
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 @MainActor
 private func napOnTheMainActor(on clock: TestClock, to log: Spy<String, Void>) async throws {
     try await clock.sleep(for: .seconds(1))
@@ -420,7 +396,6 @@ private func napOnTheMainActor(on clock: TestClock, to log: Spy<String, Void>) a
 
 /// Sleeps a second at a time, and after each wake hops to two actors and the main actor before
 /// the next sleep.
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 private func napAndHop(on clock: TestClock, times: Int, to wokeAt: Spy<TestClock.Instant, Void>) async throws {
     let inbox = Inbox()
     let outbox = Outbox()
@@ -435,7 +410,6 @@ private func napAndHop(on clock: TestClock, times: Int, to wokeAt: Spy<TestClock
 
 /// Sleeps a second, then waits behind `gate`, which the test opens only after its advance has
 /// returned, then sleeps another second.
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 private func napPastTheAdvance(
     on clock: TestClock,
     behind gate: Spy<Int, Void>,
@@ -448,7 +422,6 @@ private func napPastTheAdvance(
 
 /// Sleeps a second, waits behind `gate`, which the test opens only after two advances have
 /// returned, then reads the time without sleeping again.
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 private func napWaitThenReadTheTime(
     on clock: TestClock,
     behind gate: Spy<Int, Void>,
@@ -460,7 +433,6 @@ private func napWaitThenReadTheTime(
 }
 
 /// Sleeps until 3, then until 2, which has passed, reading the time after each.
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 private func napUntilThreeThenTwo(on clock: TestClock, to wokeAt: Spy<TestClock.Instant, Void>) async throws {
     try await clock.sleep(until: TestClock.Instant(offset: .seconds(3)))
     wokeAt(clock.now)
@@ -469,7 +441,6 @@ private func napUntilThreeThenTwo(on clock: TestClock, to wokeAt: Spy<TestClock.
 }
 
 /// Sleeps one second, waits at the gate while the test advances, then advances by one second.
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 private func napThenAdvance(on clock: TestClock, behind gate: Spy<Int, Void>) async throws {
     try await clock.sleep(for: .seconds(1))
     await gate.respond(to: 1)
@@ -477,7 +448,6 @@ private func napThenAdvance(on clock: TestClock, behind gate: Spy<Int, Void>) as
 }
 
 /// Sleeps until 1, then signals the listener, which the clock never woke.
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 private func napThenSignal(on clock: TestClock, with signal: AsyncStream<Void>.Continuation) async throws {
     try await clock.sleep(for: .seconds(1))
     signal.yield()
@@ -485,7 +455,6 @@ private func napThenSignal(on clock: TestClock, with signal: AsyncStream<Void>.C
 }
 
 /// Waits for the signal, then sleeps two seconds on the clock.
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 private func napOnSignal(
     on clock: TestClock,
     from signals: AsyncStream<Void>,

@@ -20,7 +20,7 @@ It has four tools, in three products:
 
 ## Install
 
-Understudy needs Swift 6.0 or later and runs on Apple platforms (iOS 13, macOS 10.15, tvOS 13, watchOS 6, visionOS 1) and Linux. Its one dependency is swift-syntax 602 or later, which SwiftPM picks for you.
+Understudy needs Swift 6.0 or later and runs on Apple platforms (iOS 16, macOS 13, tvOS 16, watchOS 9, visionOS 1) and Linux. Its one dependency is swift-syntax 602 or later, which SwiftPM picks for you.
 
 Add the package, then add `Understudy` to your **test targets**. Your shipped code never depends on it.
 
@@ -81,7 +81,7 @@ The macro writes the function's body and a spy named after it: `productSpy`. Bec
 
 ## Network
 
-To test the code that talks to `URLSession` itself, add `UnderstudyHTTP` to your test target, next to `Understudy`. It needs iOS 16, macOS 13, tvOS 16 or watchOS 9 at run time, like `TestClock`, and runs on Linux. Your network layer takes a `URLSession` (or a `URLSessionConfiguration`) instead of using `URLSession.shared`, and the test gives it the server's:
+To test the code that talks to `URLSession` itself, add `UnderstudyHTTP` to your test target, next to `Understudy`. It runs on every platform the package does, Linux included. Your network layer takes a `URLSession` (or a `URLSessionConfiguration`) instead of using `URLSession.shared`, and the test gives it the server's:
 
 ```swift
 import Testing

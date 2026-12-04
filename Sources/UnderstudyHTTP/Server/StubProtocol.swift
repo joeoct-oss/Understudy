@@ -31,7 +31,6 @@ import Foundation
 ///
 /// Not `Sendable`: the loading system makes and calls it. The task it starts reaches it only as a
 /// plain `URLProtocol`, to give back the answer, so the task captures no slot type.
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 final class StubProtocol<Slot: ServerSlot>: URLProtocol {
     /// Guards ``answering`` and ``gate``.
     private let lock = NSLock()
@@ -153,7 +152,6 @@ private struct LoadingRequest: @unchecked Sendable {
 
 /// The answer of the server in `slot` for the request `reading` recorded, or the error that
 /// reading its body failed with.
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 private func answer(
     _ reading: Result<RecordedRequest, any Error>,
     inSlot slot: Int
@@ -190,7 +188,6 @@ private func workQueue(of task: URLSessionTask) -> DispatchQueue? {
 
 /// Gives `loading`'s session `outcome` on `taskQueue`, the queue the loading system runs the
 /// session's task on, or on a global queue where there is none, as on Apple platforms.
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 private func give(
     _ outcome: Result<StubResponse, any Error>,
     for url: URL?,
@@ -206,7 +203,6 @@ private func give(
 
 /// Gives `loading`'s session `outcome`: the response and its body, or the error, each callback
 /// through `gate`, so none runs once the attempt is stopped, even from inside an earlier one.
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 private func deliver(
     _ outcome: Result<StubResponse, any Error>,
     for url: URL?,

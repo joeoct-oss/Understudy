@@ -28,7 +28,6 @@ struct ConcurrencyTests {
     private static let busySessionRounds = 20
     private static let requestsPerRound = 200
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("Servers in parallel each get only their own requests")
     func twoServersInParallelDoNotSeeEachOther() async throws {
         let answered = try await withThrowingTaskGroup(of: Bool.self) { group in
@@ -49,7 +48,6 @@ struct ConcurrencyTests {
         #expect(answered.allSatisfy { isOwnAnswer in isOwnAnswer })
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("Servers made and dropped one after another each answer only their own requests")
     func serversMadeOneAfterAnotherAnswerOnlyTheirOwn() async throws {
         // `var` because each server adds whether it answered its own request.
@@ -65,7 +63,6 @@ struct ConcurrencyTests {
         #expect(ownAnswers.allSatisfy { isOwnAnswer in isOwnAnswer })
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A request for a server that is gone fails as a host that can't be reached, even once newer servers run")
     func requestForAGoneServerFails() async {
         let session = StubServer().session()
@@ -81,7 +78,6 @@ struct ConcurrencyTests {
         #expect(errorCodes == cannotConnect)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A held request waits until the test resumes it, and other routes still answer")
     func heldRequestWaitsUntilResumed() async throws {
         let server = StubServer()
@@ -108,7 +104,6 @@ struct ConcurrencyTests {
         #expect(finished.calls == finishedStatuses)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("Cancelling the session's task fails a held request as cancelled")
     func cancellingTheTaskCancelsTheStub() async throws {
         let server = StubServer()
@@ -127,7 +122,6 @@ struct ConcurrencyTests {
         #expect(error?.code == .cancelled)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A cancelled held request leaves nothing to report")
     func cancelledHeldRequestLeavesNothingToReport() async {
         let server = StubServer()
@@ -147,7 +141,6 @@ struct ConcurrencyTests {
         #expect(problems.isEmpty)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A task resumed twice is answered once, by the call it first made")
     func taskResumedTwiceIsAnsweredOnce() async {
         let server = StubServer()
@@ -174,7 +167,6 @@ struct ConcurrencyTests {
         #expect(profileRoute.callCount == 1)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("Requests on one busy session, a third of them cancelled at once, each end answered or cancelled")
     func busySessionWithCancelledRequests() async {
         let server = StubServer()
@@ -204,7 +196,6 @@ struct ConcurrencyTests {
         #expect(roundsEndedCleanly.allSatisfy { endedCleanly in endedCleanly })
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A delayed answer comes only once the test clock reaches it, and cancelling fails it as cancelled")
     func delayRunsOnTheTestClock() async throws {
         let clock = TestClock()
@@ -236,7 +227,6 @@ struct ConcurrencyTests {
         #expect(await cancelled.value?.code == .cancelled)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A delayed answer keeps its delay, and an answer has none until it is given one")
     func delayedAnswerKeepsItsDelay() {
         #expect(StubResponse.status(204).delayed(by: .seconds(30)).delay == .seconds(30))
@@ -246,7 +236,6 @@ struct ConcurrencyTests {
 
 /// Whether a request to `address` through `session` ends answered with 204 or fails as cancelled,
 /// and with nothing else, such as another error.
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 private func endsAnsweredOrCancelled(_ address: String, through session: URLSession) async -> Bool {
     do {
         let reply = try await fetch(address, through: session)

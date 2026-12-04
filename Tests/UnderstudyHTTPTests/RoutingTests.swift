@@ -19,7 +19,6 @@ import UnderstudyHTTP
 /// the code under test sent.
 @Suite("Routes answer and record requests")
 struct RoutingTests {
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A route answers a request through a real session with its status, headers and body")
     func routeAnswersARequestThroughARealSession() async throws {
         let server = StubServer()
@@ -33,7 +32,6 @@ struct RoutingTests {
         #expect(reply.headers["X-Request-Count"] == "1")
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A request is recorded with its method, URL, headers and body")
     func requestIsRecordedWithItsBody() async throws {
         let server = StubServer()
@@ -59,7 +57,6 @@ struct RoutingTests {
         #expect(recorded.description == "POST https://api.example.com/…?invite=…")
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("Queued answers come in order, then the standing answer")
     func queuedAnswersComeInOrder() async throws {
         let server = StubServer()
@@ -78,7 +75,6 @@ struct RoutingTests {
         #expect(statuses == expectedStatuses)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("An answer by condition picks a request by its headers")
     func answerByConditionPicksOnHeaders() async throws {
         let server = StubServer()
@@ -106,7 +102,6 @@ struct RoutingTests {
         #expect(accepted.headers["Content-Type"] == "application/json")
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A thrown error reaches the session as that URLError")
     func thrownErrorReachesTheSessionAsURLError() async {
         let server = StubServer()
@@ -117,7 +112,6 @@ struct RoutingTests {
         #expect(error?.code == .notConnectedToInternet)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("Asking again for a route gives the same spy, and a host's route is matched first")
     func routesAreFoundByMethodPathAndHost() async throws {
         let server = StubServer()
@@ -136,7 +130,6 @@ struct RoutingTests {
         #expect(onOtherHost.status == 200)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A path with a trailing slash is a route of its own")
     func trailingSlashIsItsOwnRoute() async throws {
         let server = StubServer()
@@ -151,7 +144,6 @@ struct RoutingTests {
         #expect(slashed.status == 201)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A body stream that fails to read fails the request before any route sees it")
     func failingBodyStreamFailsTheRequest() async {
         let server = StubServer()
@@ -169,7 +161,6 @@ struct RoutingTests {
         #expect(uploadRoute.callCount == 0)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A method reads as its uppercased name, whatever case it was written in")
     func methodsReadAsUppercasedNames() {
         let methods: [HTTPMethod] = [.put, .patch, .delete, .head, .options, HTTPMethod(rawValue: "get")]
@@ -178,7 +169,6 @@ struct RoutingTests {
         #expect(methods.map(\.description) == methodNames)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A request no route matches fails with a URLError and fails the test at the server's line")
     func unmatchedRequestFailsTheTestAndTheRequest() async {
         let serverSite = #_sourceLocation
@@ -199,7 +189,6 @@ struct RoutingTests {
         }
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A report never shows a request's path or query values, only the path's shape and the query's names")
     func reportLeavesOutPathAndQueryValues() async {
         let serverSite = #_sourceLocation
@@ -218,7 +207,6 @@ struct RoutingTests {
         }
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A server that goes away reports what it found at the end of the test")
     func serverReportsWhenItGoesAway() async {
         let serverSite = #_sourceLocation
@@ -232,7 +220,6 @@ struct RoutingTests {
         }
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A route with no answer scripted fails the request and the test at the route's line")
     func routeWithNoAnswerFailsTheTestAndTheRequest() async {
         let routeSite = #_sourceLocation
@@ -251,7 +238,6 @@ struct RoutingTests {
         }
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A route's unmet expectation fails the test where it is verified")
     func unmetRouteExpectationFailsAtItsLine() async throws {
         let server = StubServer()
