@@ -20,7 +20,8 @@
 #   skips a test target whose inputs already passed, and the module cache gives swift-syntax and
 #   the macros prebuilt, from the binaries the Build cache workflow (cache.yml) makes on main. A
 #   full run, every target from its sources, when the change touches a file the hashes can't see:
-#   this workflow, the checks workflow, ApplePlatforms/Tuist.swift or scripts/install-tuist.sh.
+#   this workflow, the checks workflow, ApplePlatforms/Tuist.swift, scripts/install-tuist.sh or
+#   .mise.toml, which pins Tuist.
 #   Tuist signs in with GitHub's OIDC token, so no secret; a run with no token runs the plain
 #   build. On main, the plain xcodebuild from source, so nothing a cache holds reaches a run that
 #   gates a release. Tuist's caches don't exist for `swift test`, so the
@@ -143,7 +144,8 @@ jobs:
           echo "tuist=true" >> "$GITHUB_OUTPUT"
           git fetch --quiet --no-tags --depth=1 origin "$BASE_SHA"
           unseen=$(git diff --name-only "$BASE_SHA" HEAD -- .github/workflows/apple.yml \
-            .github/workflows/checks.yml ApplePlatforms/Tuist.swift scripts/install-tuist.sh)
+            .github/workflows/checks.yml ApplePlatforms/Tuist.swift scripts/install-tuist.sh \
+            .mise.toml)
           if [[ -n "$unseen" ]]; then
             echo "Full run: the change touches files the hashes can't see:"
             echo "$unseen"
@@ -152,7 +154,7 @@ jobs:
 
       - name: Install Tuist
         if: ${{ steps.mode.outputs.tuist == 'true' }}
-        run: scripts/install-tuist.sh
+        run: scripts/install-tuist.sh "$RUNNER_TEMP/tuist"
 
       # The local proxy Xcode's compilation cache talks to, signed in to Tuist.
       - name: Set up Tuist's cache

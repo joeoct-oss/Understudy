@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 #
 #  format.sh
-#  Understudy
+#  engineering-standards
 #
 #  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
 #  Copyright © 2026 Yousef Mohamed. MIT License.
+#
+# This is a shared file. Its home is engineering-standards' swift/ folder, and each Swift
+# repository holds an unchanged copy at scripts/format.sh, so change it only in
+# engineering-standards.
 #
 # Fixes what the lint tools can fix, before a commit, by the organization's shared Swift style
 # rules: `swift format` rewrites the layout (.swift-format), then scripts/fix-swift-style.py, an
@@ -12,8 +16,8 @@
 # the fixes neither tool can make, at the places SwiftLint's rules report, so strings are never
 # touched: `{}` back to `{ }`, end-of-line comments moved above their code, and the blank lines
 # between members. The fixer's own header says which comments it leaves for a person to move.
-# Then `swiftlint lint --fix` applies SwiftLint's own fixes. Last, shfmt rewrites the shell
-# scripts to the layout in .editorconfig, with no layout flag so that it reads that file. Run
+# Then `swiftlint lint --fix` applies SwiftLint's own fixes. Last, shfmt rewrites every tracked
+# shell script to the layout in .editorconfig, with no layout flag so that it reads that file. Run
 # scripts/lint.sh afterwards for what is left to fix by hand. The tools are the versions pinned
 # in .mise.toml; scripts/bootstrap.sh installs them.
 #
@@ -22,7 +26,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.." || exit 1
-# shellcheck source=scripts/lint-tools.sh
+# shellcheck source=lint-tools.sh source-path=SCRIPTDIR
 source scripts/lint-tools.sh
 
 find_swiftlint
@@ -39,4 +43,10 @@ echo "==> swiftlint lint --fix"
 "$SWIFTLINT" lint --fix --quiet
 
 echo "==> shfmt --write"
-"$SHFMT" --write "${SHELL_PATHS[@]}"
+scripts=()
+while IFS= read -r script; do
+    scripts+=("$script")
+done < <(shell_files)
+if [[ "${#scripts[@]}" -gt 0 ]]; then
+    "$SHFMT" --write "${scripts[@]}"
+fi

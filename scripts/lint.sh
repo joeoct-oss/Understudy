@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 #
 #  lint.sh
-#  Understudy
+#  engineering-standards
 #
 #  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
 #  Copyright © 2026 Yousef Mohamed. MIT License.
+#
+# This is a shared file. Its home is engineering-standards' swift/ folder, and each Swift
+# repository holds an unchanged copy at scripts/lint.sh, so change it only in
+# engineering-standards.
 #
 # Checks every Swift file against the organization's shared Swift style rules with the two tools
 # that enforce them, as each rule's owner tag says: swift-format (.swift-format) for layout, and
@@ -14,8 +18,10 @@
 # `{}`, and the shared rules ask for `{ }` (Layout, "Empty braces have one space inside"), so its
 # "remove 1 space" finding at the space inside `{ }` is dropped. SwiftLint's `empty_braces_spaced`
 # rule catches `{}` instead.
-# The shell scripts in scripts/ are checked by shfmt against the layout in .editorconfig; any
-# change it would make fails, with the diff. shfmt gets no layout flag, so that it reads that file.
+# Where the repository keeps a SwiftLint baseline, .swiftlint-baseline.json, the findings it
+# records are left out, as SwiftLint's --baseline does; a new finding still fails.
+# Every tracked shell script is checked by shfmt against the layout in .editorconfig; any change
+# it would make fails, with the diff. shfmt gets no layout flag, so that it reads that file.
 # Runs in the cloud while working, and in CI's fast checks. scripts/format.sh fixes what the
 # tools can fix.
 #
@@ -28,7 +34,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.." || exit 1
-# shellcheck source=scripts/lint-tools.sh
+# shellcheck source=lint-tools.sh source-path=SCRIPTDIR
 source scripts/lint-tools.sh
 
 part=all
@@ -88,7 +94,12 @@ fi
 if [[ "$part" == all || "$part" == swiftlint ]]; then
     find_swiftlint
     echo "==> swiftlint lint"
-    output="$("$SWIFTLINT" lint --strict --quiet 2>&1)" || failed=1
+    baseline=()
+    if [[ -f .swiftlint-baseline.json ]]; then
+        baseline=(--baseline .swiftlint-baseline.json)
+    fi
+    # Spelled so that an empty list expands to nothing under set -u in the Mac's bash 3.2.
+    output="$("$SWIFTLINT" lint --strict --quiet ${baseline[@]+"${baseline[@]}"} 2>&1)" || failed=1
     if [[ -n "$output" ]]; then
         echo "$output" >&2
     fi
@@ -103,7 +114,13 @@ if [[ "$part" == all || "$part" == shfmt ]]; then
     find_shfmt
     echo "==> shfmt --diff"
     # No layout flag, so that shfmt reads .editorconfig. It exits non-zero on a diff or a parse error.
-    "$SHFMT" --diff "${SHELL_PATHS[@]}" || failed=1
+    scripts=()
+    while IFS= read -r script; do
+        scripts+=("$script")
+    done < <(shell_files)
+    if [[ "${#scripts[@]}" -gt 0 ]]; then
+        "$SHFMT" --diff "${scripts[@]}" || failed=1
+    fi
 fi
 
 if [[ "$failed" -ne 0 ]]; then
