@@ -3,9 +3,10 @@
 # each rule there names its owner, and the comments below name the heading and rule each setting
 # enforces. swift-format (.swift-format) owns layout.
 # - Each repository holds this file as .swiftlint-shared.yml, unchanged. Its own .swiftlint.yml
-#   starts with `parent_config: .swiftlint-shared.yml`, then adds only its own paths (`included`,
-#   `excluded`), its own custom rules, and nested .swiftlint.yml files for folders with other size
-#   limits.
+#   starts with `parent_config: .swiftlint-shared.yml`, then adds only `strict: true` and its own
+#   paths (`included`, `excluded`). It holds no rule and no rule setting: every repository lints by
+#   the same rules. The .swiftlint.yml in its test and benchmark folders is an unchanged copy of
+#   swiftlint-tests.yml, the shared size limits for those folders.
 # - A child setting replaces this file's setting of the same name, a custom rule included, so a
 #   shared rule changes where the organization keeps this file, then in every copy, never in one
 #   repository alone.
@@ -62,8 +63,9 @@ line_length:
 # The shared rules, Files and names: "A file, type body or function body past the size limits in
 # `.swiftlint.yml` is split by job". These are the limits for sources. Counted in lines of code:
 # blank lines and comment-only lines count toward neither a file nor a body.
-# A repository raises them for a folder such as Tests/ in a nested .swiftlint.yml there, so
-# SwiftLint runs with no `--config`, which would make it skip those nested files.
+# swiftlint-tests.yml holds the limits for tests and benchmarks. A repository copies it into those
+# folders as a nested .swiftlint.yml, so SwiftLint runs with no `--config`, which would make it
+# skip those nested files.
 file_length:
     warning: 250
     ignore_comment_only_lines: true
@@ -453,10 +455,11 @@ custom_rules:
     # The shared rules, Layout: "A comment goes on its own line above the code it explains, never
     # at the end of a line of code". The match is the `//` after code on the same line; a `//`
     # inside a string or a comment line isn't one. A `// swiftlint:disable:this` directive stays
-    # on its line. The plugin's hook moves a reported comment above its code by itself.
+    # on its line, and a `//` with a `*/` after it on the line is text inside a block comment.
+    # The shared fixer (fix-swift-style.py) moves a reported comment above its code by itself.
     no_end_of_line_comment:
         name: 'no_end_of_line_comment'
-        regex: '(?<=^[ \t]{0,40}[^ \t/*\n][^\n]{0,200}[ \t])//(?![ \t]*swiftlint:)'
+        regex: '(?<=^[ \t]{0,40}[^ \t/*\n][^\n]{0,200}[ \t])//(?![ \t]*swiftlint:)(?![^\n]*\*/)'
         match_kinds:
             - comment
             - doccomment
@@ -687,9 +690,10 @@ custom_rules:
         message: 'Use `static let`, or a computed `static var`.'
         severity: error
 
-    # The shared rules, Values: "No stored static or global `var`". A global is a declaration at the
-    # start of a line, since swift-format indents every member. A global inside `#if` is indented
-    # too, and a regex can't tell it from a member, so review checks that case.
+    # The shared rules, Values: "No stored static or global `var`". The rule matches only a `var`
+    # that starts at column 1, which is a global, since swift-format indents every member. It
+    # misses a global inside `#if`: swift-format indents that one too, and a regex can't tell it
+    # from a member, so review checks that case.
     no_global_var:
         name: 'no_global_var'
         regex: |-
@@ -728,6 +732,21 @@ custom_rules:
             - doccomment
             - string
         message: 'Return a new value from a non-mutating function instead.'
+        severity: error
+
+    # Waypoint's example app is main actor by default, so `@MainActor` there is noise. The rule
+    # names the example's folders, which only Waypoint has, so it checks nothing anywhere else.
+    no_main_actor_in_example:
+        name: 'no_main_actor_in_example'
+        regex: '(?<!Task \{ )@MainActor\b'
+        excluded_match_kinds:
+            - comment
+            - doccomment
+            - string
+        included:
+            - '/Example/WaypointExample/'
+            - '/Example/WaypointExampleTests/'
+        message: 'Remove `@MainActor`: the example app is main actor by default.'
         severity: error
 
     # The shared rules, Files and names: "A file that imports SwiftUI, UIKit or AppKit doesn't also
