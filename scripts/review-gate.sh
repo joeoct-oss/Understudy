@@ -29,8 +29,8 @@
 # - Left exactly as it is: a pull request from a fork or by an outsider, as scripts/auto-merge.sh
 #   leaves them, and one that is closed or doesn't go into the default branch.
 # - Every run decides from the pull request as it is when the run reads it, whatever started the
-#   run. The workflow's concurrency group keeps only its newest waiting run, and any run reaches
-#   the same decision.
+#   run. A push or an opening runs in a concurrency group of its own, so a run a check or the
+#   label started never takes the place of the run that holds a pushed head as a draft.
 #
 # Every write uses GH_TOKEN, Yousef's own token: a pull request marked ready with the workflow's own
 # token would start no workflows, so Reviewer approvals and Auto-merge wouldn't run for it.
@@ -107,6 +107,10 @@ hold_as_draft() {
 
 gate() {
     local number="${PULL_REQUEST_NUMBER:?PULL_REQUEST_NUMBER must be set}"
+    if [[ ! "$number" =~ ^[1-9][0-9]*$ ]]; then
+        echo "PULL_REQUEST_NUMBER isn't a pull request number: $number" >&2
+        return 1
+    fi
     local pushed="${PUSHED:-false}"
     local url="https://github.com/$repo/pull/$number"
     local state draft has_label head_sha

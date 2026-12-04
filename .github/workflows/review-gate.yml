@@ -6,15 +6,16 @@
 # - An author asks for review with the review-when-green label instead of marking the pull request
 #   ready. A push to a pull request that is ready turns it back into a draft until that push
 #   passes too.
-# - It runs when the quick build's check run completes, which follows the fast checks, so a pull
-#   request is marked ready as soon as they pass, while SonarQube and the tests still run. Every
-#   check run on the repository starts a run, and only that one runs the job; the rest skip it,
-#   which takes no runner. A Checks run that completes starts one too, in case that check run's
-#   own event was missed.
+# - The Checks workflow's "Start the Review gate" job starts it (workflow_dispatch) once the fast
+#   checks and the quick build passed, so a pull request is marked ready while SonarQube and the
+#   tests still run. GitHub starts no workflow for a check run GitHub Actions made, so a dispatch
+#   is the signal. A Checks run that completes starts it too, for a run whose dispatch failed,
+#   such as Dependabot's, whose token can only read.
 # - It also runs on a push, an opening and the label being added, so the pull request is turned
 #   into a draft at once, or marked ready when its head already passed.
-# - It runs on pull_request_target, check_run and workflow_run, so the file and script come from
-#   main, never from the pull request, and nothing from the pull request is checked out or run.
+# - It runs on pull_request_target, workflow_dispatch and workflow_run, so the file and script come
+#   from main, never from the pull request, and nothing from the pull request is checked out or
+#   run. A dispatch names only a pull request number, which the script checks is a number.
 #   GitHub blocks pull_request_target in a public repository unless an Actions policy allows it;
 #   the repository's policy "Allow pull_request_target for auto-merge and type label" names this
 #   file (Settings, Actions, Policies), and must list each of the three events, or the runs they
@@ -24,9 +25,13 @@
 #   starts Reviewer approvals and Auto-merge, which a change made with the workflow's own token
 #   wouldn't. It lives in the "github-text-publisher" environment, which only main and
 #   publish/** branches may use; on all three triggers the run is on main, so it may.
-# - The concurrency group is on the job, not the workflow, so a run whose job is skipped never
-#   joins it. The group keeps only its newest waiting run, and every run decides from the pull
-#   request as it is then, so the run that is kept reaches the decision the dropped one would.
+# - The concurrency groups are on the job, not the workflow, so a run whose job is skipped never
+#   joins one. A group keeps only its newest waiting run, so a push or an opening has a group of
+#   its own: only such a run turns a ready pull request into a draft, and a run a check or the
+#   label started must never take its place. Runs in one group reach the same decision, since
+#   each decides from the pull request as it is then. Runs in the two groups may overlap, and
+#   still agree: each reads the head as it is now, only a draft is marked ready, and only after
+#   its current head passed, and marking it ready reads the head again.
 # Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkout
 # keeps no token and holds only the script the job runs, and the job's own token can only read;
 # the secret does the writing. The script reads the check runs with the secret, which a public
@@ -38,8 +43,12 @@ on:
   pull_request_target:
     branches: [main]
     types: [opened, reopened, synchronize, labeled]
-  check_run:
-    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pull-request:
+        description: The number of the pull request to hold as a draft or mark ready
+        required: true
+        type: string
   # zizmor: ignore[dangerous-triggers] nothing from the pull request is checked out or run
   workflow_run:
     workflows: [Checks]
@@ -51,24 +60,23 @@ jobs:
   gate:
     name: Review gate
     # This repository's own pull requests only: a push, an opening or the review-when-green
-    # label, the quick build completing on a pull request's head, or a Checks run for a
-    # pull request completing. A fork's pull request is named by neither of the last two.
+    # label, a dispatch once the quick build passed, or a Checks run for a pull request
+    # completing. A fork's pull request is named by neither of the last two.
     if: >-
       github.event_name == 'pull_request_target'
       && github.event.pull_request.head.repo.full_name == github.repository
       && (github.event.action != 'labeled' || github.event.label.name == 'review-when-green')
-      || github.event_name == 'check_run'
-      && github.event.check_run.app.slug == 'github-actions'
-      && github.event.check_run.name == 'Build (Swift 6.4)'
-      && github.event.check_run.pull_requests[0].number
+      || github.event_name == 'workflow_dispatch'
       || github.event_name == 'workflow_run'
       && github.event.workflow_run.event == 'pull_request'
       && github.event.workflow_run.head_repository.full_name == github.repository
       && github.event.workflow_run.pull_requests[0].number
     concurrency:
       group: >-
-        review-gate-${{ github.event.pull_request.number
-        || github.event.check_run.pull_requests[0].number
+        review-gate-${{ github.event_name == 'pull_request_target'
+        && github.event.action != 'labeled' && 'push-' || '' }}${{
+        github.event.pull_request.number
+        || inputs.pull-request
         || github.event.workflow_run.pull_requests[0].number }}
       cancel-in-progress: false
     environment:
@@ -93,7 +101,7 @@ jobs:
           GH_TOKEN: ${{ secrets.YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN }}
           PULL_REQUEST_NUMBER: >-
             ${{ github.event.pull_request.number
-            || github.event.check_run.pull_requests[0].number
+            || inputs.pull-request
             || github.event.workflow_run.pull_requests[0].number }}
           PUSHED: >-
             ${{ github.event_name == 'pull_request_target' && github.event.action != 'labeled' }}

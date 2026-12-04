@@ -18,7 +18,8 @@
 # 2. "SonarQube Cloud quality gate": scripts/sonar-scan.sh analyzes the code with the
 #    organization's shared Sonar rules and waits for the gate (bugs, security, code quality,
 #    duplication and reviewed hotspots on new code). Then the release check (release.yml).
-#    Beside it, "Build (Swift 6.4)" builds the package and its tests, for the Review gate.
+#    Beside it, "Build (Swift 6.4)" builds the package and its tests, and then "Start the Review
+#    gate" starts the Review gate.
 # 3. The Linux checks (ci.yml) the change needs. They measure the coverage once; the Codecov job
 #    below uploads it.
 # 4. Once the Linux checks passed, the benchmarks (benchmarks.yml) and mutation testing of the
@@ -311,6 +312,34 @@ jobs:
       - name: Build the package and its tests, with warnings as errors
         if: needs.fast.outputs.linux != 'false'
         run: swift build --build-tests -Xswiftc -warnings-as-errors
+
+  # Starts the Review gate (review-gate.yml) for this pull request once the fast checks and the
+  # quick build passed. GitHub starts no workflow for a check run or a workflow run that GitHub
+  # Actions made, so nothing else tells the gate at this point; a workflow_dispatch made with the
+  # job's own token is the one such event that starts a workflow. The gate runs main's script,
+  # which reads the pull request and its checks itself, so it decides the same whoever starts it.
+  # A job of its own, so the token that may start workflows never shares a runner with the pull
+  # request's code. A Dependabot run's token can only read: the gate then runs when the Checks
+  # run completes.
+  ask-for-review:
+    name: Start the Review gate
+    needs: [fast, build]
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      actions: write # starts the Review gate workflow on the default branch
+    steps:
+      - name: Start the Review gate for this pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if ! gh workflow run review-gate.yml --repo "$GITHUB_REPOSITORY" --ref "$DEFAULT_BRANCH" \
+            -f pull-request="$PULL_REQUEST_NUMBER"; then
+            echo "::warning::The Review gate couldn't be started; it runs when the Checks run completes."
+          fi
 
   sonar:
     name: SonarQube Cloud quality gate
