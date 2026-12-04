@@ -4,8 +4,9 @@
 # own paths. swift-format (.swift-format, also shared) owns layout. scripts/lint.sh runs both,
 # and scripts/format.sh fixes what they can fix.
 # - `strict: true` is set here because SwiftLint takes it from this file, not the shared one.
-# - Tests/.swiftlint.yml and Benchmarks/.swiftlint.yml raise the size limits for their folders, so
-#   SwiftLint runs with no `--config`, which would make it skip those nested files.
+# - Tests/.swiftlint.yml and Benchmarks/.swiftlint.yml are unchanged copies of the organization's
+#   shared size limits for tests and benchmarks, so SwiftLint runs with no `--config`, which
+#   would make it skip those nested files.
 # - No baseline: every rule holds for all the code, so a finding is fixed, never recorded.
 # - The version is pinned in .mise.toml: an upgrade that changes the rules is its own PR.
 

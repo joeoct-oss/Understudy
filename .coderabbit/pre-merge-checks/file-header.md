@@ -23,4 +23,4 @@ Fail if an added or renamed .swift file doesn't open with this header, with the 
 //
 ```
 
-A .sh or .py file has the same lines as # comments, right after its #!/usr/bin/env line. Source fixtures inside string literals in tests are not files and need no header. Pass otherwise. Name each file whose header is missing or wrong.
+A .sh or .py file has the same lines as # comments, right after its #!/usr/bin/env line. scripts/fix-swift-style.py is an unchanged copy of the organization's shared fixer, so its header names that file's home and is not checked. Source fixtures inside string literals in tests are not files and need no header. Pass otherwise. Name each file whose header is missing or wrong.

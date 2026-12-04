@@ -7,7 +7,8 @@
 #  Copyright © 2026 Yousef Mohamed. MIT License.
 #
 # Fixes what the lint tools can fix, before a commit, by the organization's shared Swift style
-# rules: `swift format` rewrites the layout (.swift-format), then scripts/fix-swift-style.py makes
+# rules: `swift format` rewrites the layout (.swift-format), then scripts/fix-swift-style.py, an
+# unchanged copy of the organization's shared fixer that takes SwiftLint from $SWIFTLINT, makes
 # the fixes neither tool can make, at the places SwiftLint's rules report, so strings are never
 # touched: `{}` back to `{ }`, end-of-line comments moved above their code, and the blank lines
 # between members. Then `swiftlint lint --fix` applies SwiftLint's own fixes. Last, shfmt rewrites
@@ -31,7 +32,7 @@ echo "==> swift format format"
 swift format format --in-place --recursive --parallel "${LINT_PATHS[@]}"
 
 echo "==> Fixes neither tool makes"
-python3 -I scripts/fix-swift-style.py "$SWIFTLINT"
+SWIFTLINT="$SWIFTLINT" python3 -I scripts/fix-swift-style.py
 
 echo "==> swiftlint lint --fix"
 "$SWIFTLINT" lint --fix --quiet
