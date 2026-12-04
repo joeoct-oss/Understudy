@@ -36,8 +36,10 @@ these rules:
   commit of the event that started it) stops the same way before it waits, so it never polls
   the new head beside that head's own run.
   A head commit both bots already approved passes at once, without waiting, so the Auto-merge
-  after approvals run that a passing run starts is never held back. A draft decides at once,
-  since neither bot reviews one, and so does a pull request turned into a draft while it waits.
+  after approvals run that a passing run starts is never held back. A draft stops with nothing
+  to decide, passing, since neither bot reviews one (Yousef, 2026-12-04), and so does a pull
+  request turned into a draft while it waits: the run that marking it ready starts decides. The
+  workflow skips the job on a draft, so this is for one that became a draft after the run began.
   A read from GitHub that fails while it waits, such as a brief outage or a rate limit, counts
   as one more minute of waiting rather than a failure, so the run never turns red early; the
   first read and the last, at the deadline, still fail on an error.
@@ -186,14 +188,14 @@ def latest_review_checks(repository: str, commit: str) -> dict[str, dict[str, An
     return latest
 
 
-def wait_for_reviews(repository: str, number: str, checked_head: str) -> str | None:
-    """Waits until both bots have finished reviewing checked_head, the head commit, and returns it.
+def wait_for_reviews(repository: str, number: str, checked_head: str) -> str:
+    """Waits until both bots have finished reviewing checked_head, the head commit.
 
-    Returns None when a push replaced checked_head, before or while it waited, and exits with a
-    failure when WAIT_LIMIT_SECONDS pass first. A draft returns at once, since neither bot reviews
-    one, and so does a pull request turned into a draft while it waits. A read from GitHub that
-    fails while it waits counts as one more minute of waiting; the first read and the last one,
-    at the deadline, still fail the run.
+    Returns "reviewed" once both have, "replaced" when a push replaced checked_head, before or
+    while it waited, and "draft" for a draft or a pull request turned into one while it waited,
+    since neither bot reviews a draft. Exits with a failure when WAIT_LIMIT_SECONDS pass first. A
+    read from GitHub that fails while it waits counts as one more minute of waiting; the first
+    read and the last one, at the deadline, still fail the run.
     """
     state = head_state(github_object(f"repos/{repository}/pulls/{number}"), checked_head)
     deadline = time.monotonic() + WAIT_LIMIT_SECONDS
@@ -201,17 +203,17 @@ def wait_for_reviews(repository: str, number: str, checked_head: str) -> str | N
         last_look = time.monotonic() >= deadline
         reviewing = look_at_reviews(repository, number, checked_head, last_look=last_look)
         if not reviewing:
-            return checked_head
+            return "reviewed"
         names = " and ".join(reviewing)
         if last_look:
             if head_commit(repository, number) != checked_head:
-                return None
+                return "replaced"
             minutes = WAIT_LIMIT_SECONDS // 60
             sys.exit(f"{names} hadn't finished reviewing {checked_head[:7]} after {minutes} minutes.")
         print(f"Waiting for {names} to finish reviewing {checked_head[:7]}.", flush=True)
         time.sleep(POLL_SECONDS)
         state = read_head_state(repository, number, checked_head)
-    return None if state == "replaced" else checked_head
+    return state
 
 
 def head_state(pull_request: dict[str, Any], checked_head: str) -> str:
@@ -282,7 +284,8 @@ def run(*, wait: bool) -> None:
 
     With wait, a head commit both bots already approved passes at once, so the requeue that
     follows a passing run is never held back; otherwise it first waits until both bots have
-    finished reviewing the head commit, then decides.
+    finished reviewing the head commit, then decides. A draft, or a head commit a push replaced,
+    ends the run with nothing to decide.
     """
     number = os.environ["PULL_REQUEST_NUMBER"]
     if not number.isdigit():
@@ -300,9 +303,13 @@ def run(*, wait: bool) -> None:
         return
     passed, lines = verdict(reviews, current_head)
     if wait and not passed:
-        waited_for = wait_for_reviews(repository, number, current_head)
-        if waited_for is None:
+        waited_for = current_head
+        outcome = wait_for_reviews(repository, number, waited_for)
+        if outcome == "replaced":
             print(f"A push replaced the head commit of #{number}; the run for the new head decides.")
+            return
+        if outcome == "draft":
+            print(f"#{number} is a draft, which neither bot reviews; the run that marking it ready starts decides.")
             return
         reviews = pull_request_reviews(repository, number)
         current_head = head_commit(repository, number)
@@ -457,9 +464,22 @@ WAIT_CASES = [
 ]
 
 
+# (the pull request as the API returns it, the head commit the run waits for, its state, promise)
+HEAD_STATE_CASES = [
+    ({"head": {"sha": HEAD}, "draft": False}, HEAD, "reviewable", "a ready pull request at that head is reviewable"),
+    ({"head": {"sha": HEAD}, "draft": True}, HEAD, "draft", "a draft at that head has nothing to decide"),
+    ({"head": {"sha": HEAD}, "draft": True}, OLD, "replaced", "a replaced head comes before a draft"),
+]
+
+
 def self_check() -> None:
     """Runs the script's own cases, and exits with a failure when one fails."""
     failures = 0
+    for pull_request, checked_head, expected_state, promise in HEAD_STATE_CASES:
+        found_state = head_state(pull_request, checked_head)
+        if found_state != expected_state:
+            failures += 1
+            print(f"FAIL: {promise}: expected {expected_state}, got {found_state}", file=sys.stderr)
     for latest_checks, reviewed, expected_reviewing, promise in WAIT_CASES:
         found_reviewing = still_reviewing(latest_checks, reviewed)
         if found_reviewing != expected_reviewing:
@@ -476,7 +496,7 @@ def self_check() -> None:
         print("FAIL: the summary says why each reviewer is missing", *lines, sep="\n  ", file=sys.stderr)
     if failures:
         sys.exit(1)
-    print(f"All {len(CASES) + len(WAIT_CASES) + 1} cases pass.")
+    print(f"All {len(CASES) + len(WAIT_CASES) + len(HEAD_STATE_CASES) + 1} cases pass.")
 
 
 def main() -> None:

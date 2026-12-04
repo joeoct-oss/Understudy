@@ -21,7 +21,7 @@
 #   reviewing, and Gitar's CI analysis posted a "CI failed" comment that was wrong by the time it
 #   was read. A push ends the wait for the commit it replaced, since its own run decides, and a
 #   run started for a commit a push had already replaced ends before it waits; either way it
-#   passes with no verdict. A turn to draft also ends the wait, and the run decides. A head
+#   passes with no verdict. A turn to draft also ends the wait, with no verdict. A head
 #   commit both bots already approved passes at once, so the Auto-merge after approvals run that
 #   a passing run starts is never held back by the wait.
 # - The queue doesn't look at reviews again once it has tested an entry, so when a review leaves
@@ -36,8 +36,9 @@
 #   a change to the script is still tested. A pull request that adds the script fails this
 #   check, since its base has no copy yet.
 # - Closing a pull request cancels its run still going, and the run for the close does nothing.
-# - Drafts run too, and "so far" decides at once, failing until both bots have reviewed, which
-#   they do once it is ready.
+# - On a draft, "so far" is skipped (Yousef, 2026-12-04): neither bot reviews a draft, so a
+#   decision there was always a failure, on every pull request opened as a draft. Marking it
+#   ready starts the run that waits for both bots. The other jobs run on a draft as before.
 # Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkouts
 # keep no token and hold only the script, and the decision jobs may only read the pull request.
 # "So far" also reads the check runs on its head commit, which a public repository lets any
@@ -113,7 +114,9 @@ jobs:
   # The same decision on the pull request, to show where it stands. Not required.
   reviewer-approvals-so-far:
     name: Reviewer approvals so far
-    if: github.event_name != 'merge_group' && github.event.action != 'closed'
+    if: >-
+      github.event_name != 'merge_group' && github.event.action != 'closed'
+      && !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     # The script waits up to 30 minutes for the bots, then decides.
     timeout-minutes: 35
