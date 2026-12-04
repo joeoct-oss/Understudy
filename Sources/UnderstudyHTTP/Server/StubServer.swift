@@ -44,8 +44,8 @@ import Understudy
 ///
 /// When the code under test cancels a request a route holds with `holdNextCall()`, the request
 /// fails as cancelled at once and no longer keeps the server alive. An answer that throws
-/// ``StubEncodingFailed`` only after its request was cancelled is not reported: nothing waits for
-/// that answer any more, and the stub reached no one. The hold is still the
+/// ``StubEncodingFailed`` after its request was cancelled is still reported while the server is
+/// alive. The hold is still the
 /// test's: resuming it later changes nothing for the cancelled request.
 ///
 /// Conformances:
@@ -161,8 +161,16 @@ public final class StubServer: @unchecked Sendable {
             recordProblem("\(request) matched no route. \(routeList())", at: site)
             return .failure(URLError(.unsupportedURL))
         }
+        // Holds the server weakly, so a route's answer still running after its request was
+        // cancelled can report a broken stub without keeping the server alive.
+        let reportBrokenStub: @Sendable (StubEncodingFailed) -> Void = { [weak self] encodingFailure in
+            self?.recordProblem(
+                "\(key)'s answer for \(request) didn't encode: \(encodingFailure.underlyingError)",
+                at: encodingFailure.sourceLocation
+            )
+        }
         do {
-            let response = try await routeAnswer(of: matched.route, to: request)
+            let response = try await routeAnswer(of: matched.route, to: request, reportingBrokenStub: reportBrokenStub)
             if let delay = response.delay {
                 try await clock.sleep(for: delay)
             }
@@ -170,12 +178,6 @@ public final class StubServer: @unchecked Sendable {
         } catch is NoAnswerScripted {
             recordProblem("\(key) has no answer for \(request)", at: matched.site)
             return .failure(URLError(.resourceUnavailable))
-        } catch let encodingFailure as StubEncodingFailed {
-            recordProblem(
-                "\(key)'s answer for \(request) didn't encode: \(encodingFailure.underlyingError)",
-                at: encodingFailure.sourceLocation
-            )
-            return .failure(URLError(.badServerResponse))
         } catch {
             return .failure(error)
         }
@@ -237,14 +239,23 @@ struct RouteKey: Hashable, Sendable, CustomStringConvertible {
 }
 
 /// `route`'s answer to `request`, or `CancellationError` as soon as the task that asks is
-/// cancelled. The route answers in a task of its own that holds only the route, so a call the
-/// test holds, which waits until the test resumes it, never keeps the server alive once its
-/// request is cancelled.
-private func routeAnswer(of route: StubServer.Route, to request: RecordedRequest) async throws -> StubResponse {
+/// cancelled. The route answers in a task of its own that holds only the route and
+/// `reportBrokenStub`, so a call the test holds, which waits until the test resumes it, never
+/// keeps the server alive once its request is cancelled. An answer that throws
+/// ``StubEncodingFailed`` goes to `reportBrokenStub`, even after the request was cancelled, and
+/// fails the request with `URLError(.badServerResponse)`.
+private func routeAnswer(
+    of route: StubServer.Route,
+    to request: RecordedRequest,
+    reportingBrokenStub reportBrokenStub: @escaping @Sendable (StubEncodingFailed) -> Void
+) async throws -> StubResponse {
     let outcome = RouteOutcome()
     Task {
         do {
             outcome.finish(.success(try await route.respond(to: request)))
+        } catch let encodingFailure as StubEncodingFailed {
+            reportBrokenStub(encodingFailure)
+            outcome.finish(.failure(URLError(.badServerResponse)))
         } catch {
             outcome.finish(.failure(error))
         }
