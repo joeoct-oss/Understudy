@@ -12,7 +12,7 @@
             @Step {
                 Add the package, then add the `Understudy` product to your test target only.
 
-                The first time Xcode builds the tests, it asks you to trust Understudy's macros: choose **Trust & Enable**. A CI machine can't answer, so pass `-skipMacroValidation` to `xcodebuild test` there. It skips only that prompt. `swift test` never asks.
+                The first time Xcode builds the tests, it asks you to trust Understudy's macros: choose **Trust & Enable**. A CI machine can't answer, so pass `-skipMacroValidation` to `xcodebuild test` there, or after `--` to `tuist test`, as in `tuist test -- -skipMacroValidation`. It skips only that prompt. `swift test` never asks.
 
                 @Code(name: "Package.swift", file: "first-double-01-package.swift")
             }
