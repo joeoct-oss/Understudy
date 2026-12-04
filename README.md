@@ -39,6 +39,16 @@ targets: [
 ]
 ```
 
+### Building with xcodebuild
+
+Understudy's spies come from Swift macros, and Xcode builds a package's macros only once someone trusts them. On your own Mac, Xcode asks once: choose **Trust & Enable**. A CI machine can't answer that prompt, so `xcodebuild` stops with "Macro ... must be enabled before it can be used". In CI, pass `-skipMacroValidation`:
+
+```sh
+xcodebuild test -scheme App -destination 'platform=iOS Simulator,name=iPhone 16' -skipMacroValidation
+```
+
+With Tuist, pass it after `--`: `tuist test -- -skipMacroValidation`. The flag only skips the trust prompt; your code is still compiled and tested as usual. `swift build` and `swift test` never ask, so SwiftPM and Linux builds need nothing.
+
 To use `@Sample`, add `UnderstudySamples` to the target that declares your structs, even an app target. See [Documentation](#documentation).
 
 ## Quick start

@@ -36,6 +36,10 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 - `UnderstudyHTTP` on Linux: a test with many requests on one `StubServer` session, some of them cancelled, could crash in FoundationNetworking (`URLSession.behaviour(for:)`), a SEGV or "Trying to access a behaviour for a task that in not in the registry". The stub gave the session its answer from the thread that worked it out, while Linux's `URLSession` reads and changes its list of tasks only on the task's own queue, so a lookup could race another task being added or removed. The stub now answers on that queue. It also no longer starts a request whose task was already cancelled, which Linux can stop and drop before it starts. Apple platforms don't change.
 
+### Documentation
+
+- The README's Install section and the tutorial's first step now say that `xcodebuild` in CI needs `-skipMacroValidation`, since Xcode builds a package's macros only after someone trusts them once, and a CI machine can't. `swift build` and `swift test` don't need it. Nothing in the package changes.
+
 ## 1.2.0 - 2026-11-30
 
 A new product, `UnderstudyHTTP`, for testing the code that talks to `URLSession` itself, such as a network layer and its refresh-token logic, against a stub server per test whose routes are spies, with no network and no global state. `Understudy` and `UnderstudySamples` don't change, so no test needs to change.
