@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 #
 #  fix-swift-style.py
-#  Understudy
+#  engineering-standards
 #
 #  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
 #  Copyright © 2026 Yousef Mohamed. MIT License.
@@ -9,9 +9,12 @@
 
 """Fixes the shared Swift style rules that swift-format and `swiftlint --fix` can't fix.
 
-scripts/format.sh runs it after `swift format format` and before `swiftlint lint --fix`. Each fix
-runs on the places one SwiftLint rule reports, one rule at a time and in this order, since a fix
-moves the places the next rule reports:
+This is a shared file. Its home is engineering-standards' swift/ folder, and each Swift repository
+holds an unchanged copy at scripts/fix-swift-style.py, so change it only in engineering-standards.
+
+A repository's format script runs it after `swift format format` and before
+`swiftlint lint --fix`, from the repository root. Each fix runs on the places one SwiftLint rule
+reports, one rule at a time and in this order, since a fix moves the places the next rule reports:
 
 - `empty_braces_spaced`: `{}`, which swift-format writes, becomes `{ }` (Layout, "Empty braces
   have one space inside");
@@ -22,13 +25,21 @@ moves the places the next rule reports:
 
 The places come from SwiftLint's JSON report, so a `//` or `{}` in a string or a comment is never
 touched, and a place that no longer points at what its rule reports is left alone. The engineering
-standards plugin's Swift hook makes the same fixes in a Claude Code session.
+standards plugin's Swift hook runs the repository's copy on each Swift file a Claude Code session
+writes.
 
-Usage: python3 -I scripts/fix-swift-style.py <swiftlint>
-       python3 -I scripts/fix-swift-style.py --self-check
+It runs the SwiftLint that $SWIFTLINT names, or else the one on the PATH, and reads file names
+from stdin, never from its arguments, so no argument reaches a command it runs.
+
+Usage: python3 -I scripts/fix-swift-style.py                     fixes every file SwiftLint lints
+       python3 -I scripts/fix-swift-style.py --files-from-stdin  fixes only the files named on
+                                                                 stdin, one a line
+       python3 -I scripts/fix-swift-style.py --self-check        runs the fixes' own cases
 """
 
 import json
+import os
+import shutil
 import subprocess
 import sys
 from collections.abc import Callable
@@ -86,7 +97,11 @@ def move_end_of_line_comments(source: str, places: Places) -> str:
         closes_string = '"""' in code
         # A `//` inside an open `/* ... */` belongs to that comment, so moving it would split it.
         in_block_comment = code.rfind("/*") > code.rfind("*/")
-        if not text.startswith("//", index) or not code.strip() or directive or closes_string or in_block_comment:
+        # A line that closes a block comment opened on an earlier line has that comment above it,
+        # so a comment moved up would land inside it.
+        closes_block_comment = code.count("*/") > code.count("/*")
+        stays = directive or closes_string or in_block_comment or closes_block_comment
+        if not text.startswith("//", index) or not code.strip() or stays:
             continue
         indent = text[: len(text) - len(text.lstrip())]
         lines[line - 1 : line] = [indent + text[index:], code]
@@ -113,14 +128,26 @@ FIXES: list[tuple[str, Callable[[str, Places], str]]] = [
 ]
 
 
-def rule_places(swiftlint: str, rule: str) -> dict[str, Places]:
+def rule_places(swiftlint: str, rule: str, files: list[str]) -> dict[str, Places]:
     """Returns the (line, column) of each finding of one SwiftLint rule, by file.
+
+    Args:
+        swiftlint: the SwiftLint to run.
+        rule: the one rule to report.
+        files: the files to lint, or none for every file the repository's settings include.
+
+    Returns:
+        The places by file path, as SwiftLint names the file.
 
     Raises:
         RuntimeError: SwiftLint failed or its report isn't JSON.
     """
+    arguments = [swiftlint, "lint", "--quiet", "--lenient", "--reporter", "json", "--only-rule", rule]
+    if files:
+        # A named file the repository's settings exclude stays excluded.
+        arguments += ["--force-exclude", *files]
     result = subprocess.run(
-        [swiftlint, "lint", "--quiet", "--lenient", "--reporter", "json", "--only-rule", rule],
+        arguments,
         capture_output=True,
         text=True,
         check=False,
@@ -145,16 +172,39 @@ def rule_places(swiftlint: str, rule: str) -> dict[str, Places]:
     return places
 
 
-def fix_all(swiftlint: str) -> None:
+def fix_all(swiftlint: str, files: list[str]) -> None:
     """Runs each fix in FIXES on every file its rule reports, and prints the count per file."""
     for rule, fix in FIXES:
-        for name, places in rule_places(swiftlint, rule).items():
+        for name, places in rule_places(swiftlint, rule, files).items():
             path = Path(name)
             source = path.read_text(encoding="utf-8")
             fixed = fix(source, places)
             if fixed != source:
                 path.write_text(fixed, encoding="utf-8")
                 print(f"{rule}: {name}: {len(places)}")
+
+
+def comment_cases() -> list[str]:
+    """Runs the cases for the comment mover and returns what failed."""
+    problems: list[str] = []
+    moved = move_end_of_line_comments('    let limit = 3  // the limit\nlet url = "a//b"', [(1, 20), (2, 12)])
+    if moved != '    // the limit\n    let limit = 3\nlet url = "a//b"':
+        problems.append(f"an end-of-line comment moves above its code: got {moved!r}")
+    # Each comment here stays where it is: moving it would split a block comment or a string.
+    unmoved = [
+        ("let count = 1  /* see // note */", 1, 23, "a `//` inside a block comment"),
+        ('    """  // the end', 1, 10, 'a comment after a closing `"""`'),
+        ('    """#  // the end', 1, 11, 'a comment after a raw closing `"""#`'),
+        ('    """)  // the end', 1, 10, 'a comment after a closing `""")`'),
+        ("/* opened\n   closed */ let count = 1  // note", 2, 29, "a comment on a block comment's closing line"),
+    ]
+    for text, line, column, case in unmoved:
+        if move_end_of_line_comments(text, [(line, column)]) != text:
+            problems.append(f"{case} stays where it is")
+    after_closed = move_end_of_line_comments("/* one */ let count = 1  // note", [(1, 26)])
+    if after_closed != "// note\n/* one */ let count = 1":
+        problems.append(f"a comment after a block comment closed on its own line moves: got {after_closed!r}")
+    return problems
 
 
 def self_check() -> int:
@@ -167,19 +217,7 @@ def self_check() -> int:
         problems.append(f"`{{}}` becomes `{{ }}` and a line past the end is skipped: got {braces!r}")
     if space_empty_braces("let a = b", [(1, 5)]) != "let a = b":
         problems.append("a place that isn't `{}` is left alone")
-    moved = move_end_of_line_comments('    let limit = 3  // the limit\nlet url = "a//b"', [(1, 20), (2, 12)])
-    if moved != '    // the limit\n    let limit = 3\nlet url = "a//b"':
-        problems.append(f"an end-of-line comment moves above its code: got {moved!r}")
-    # Each comment here stays where it is: moving it would split a block comment or a string.
-    unmoved = [
-        ("let count = 1  /* see // note */", 23, "a `//` inside a block comment"),
-        ('    """  // the end', 10, 'a comment after a closing `"""`'),
-        ('    """#  // the end', 11, 'a comment after a raw closing `"""#`'),
-        ('    """)  // the end', 10, 'a comment after a closing `""")`'),
-    ]
-    for text, column, case in unmoved:
-        if move_end_of_line_comments(text, [(1, column)]) != text:
-            problems.append(f"{case} stays where it is")
+    problems += comment_cases()
     spaced = add_blank_lines_after("let name: String\nfunc load() {\n}\n\nfunc save() {", [(1, 1), (4, 1)])
     if spaced != "let name: String\n\nfunc load() {\n}\n\nfunc save() {":
         problems.append(f"a blank line goes in once: got {spaced!r}")
@@ -191,15 +229,32 @@ def self_check() -> int:
     return 0
 
 
+def find_swiftlint() -> str | None:
+    """Returns the SwiftLint to run: the file $SWIFTLINT names, or else the PATH's."""
+    from_environment = os.environ.get("SWIFTLINT")
+    if from_environment and Path(from_environment).is_file():
+        return from_environment
+    return shutil.which("swiftlint")
+
+
 def main() -> int:
     """Parses the arguments and runs."""
-    if sys.argv[1:] == ["--self-check"]:
+    arguments = sys.argv[1:]
+    if arguments == ["--self-check"]:
         return self_check()
-    if len(sys.argv[1:]) != 1:
-        print("usage: scripts/fix-swift-style.py <swiftlint> | --self-check", file=sys.stderr)
+    if arguments not in ([], ["--files-from-stdin"]):
+        print("usage: scripts/fix-swift-style.py [--files-from-stdin | --self-check]", file=sys.stderr)
+        return 2
+    swiftlint = find_swiftlint()
+    if swiftlint is None:
+        print("error: SwiftLint wasn't found. Set SWIFTLINT to its path, or put it on the PATH.", file=sys.stderr)
+        return 1
+    files = [name for name in sys.stdin.read().splitlines() if name.strip()] if arguments else []
+    if arguments and not files:
+        print("error: --files-from-stdin got no file name on stdin.", file=sys.stderr)
         return 2
     try:
-        fix_all(sys.argv[1])
+        fix_all(swiftlint, files)
     except (RuntimeError, OSError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
