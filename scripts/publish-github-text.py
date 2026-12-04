@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 #
 #  publish-github-text.py
-#  Understudy
+#  engineering-standards
 #
-#  Created by Yousef Mohamed youseef.elserwey@gmail.com.
+#  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
 #  Copyright © 2026 Yousef Mohamed. MIT License.
 #
 
@@ -50,10 +50,14 @@ the clean one. It is the one home for these rules:
   line in the same commit. Nothing else may be in the folder.
 - The run summary links each published item as it goes.
 
-The same file is in every repo that publishes this way: a change lands in Understudy first and
-is copied to the others. It needs Python 3.12, git and the GitHub CLI (gh).
+The same file is in every repository that publishes this way. This is a shared file. Its home is
+engineering-standards' scripts/ folder, and each repository holds an unchanged copy at
+scripts/publish-github-text.py, so change it only in engineering-standards. It needs Python 3.12,
+git and the GitHub CLI (gh).
 
-Usage: publish-github-text.py               reads YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN,
+Usage: publish-github-text.py               reads TEXT_PUBLISHER_TOKEN (the project's
+                                            text publisher token, which the workflow
+                                            maps from its own secret),
                                             GITHUB_REPOSITORY, PUSHED_BY (who started the run),
                                             and TEXT_COMMIT (the pushed commit) with
                                             PUSHED_BRANCH (the pushed branch), or REQUEST (one
@@ -186,12 +190,22 @@ COMMANDS = {
         {**LABEL_FLAGS, "--add-reviewer": LOGIN_LIST, "--remove-reviewer": LOGIN_LIST, "--base": BRANCH_NAME},
     ),
     ("pr", "ready"): ([ISSUE_NUMBER], {"--undo": None}),
-    # Squash only, and never a message of its own: GitHub builds it from the signed commits.
-    # No --delete-branch here: the head could be the pushed branch this run deletes, and the
-    # repo deletes a merged head itself; a branch is deleted through gh api, which is checked.
+    # A merge commit or a squash, named on the line, with or without --auto; the repository's own
+    # settings say which methods it allows, and GitHub refuses any other. --subject sets the
+    # commit's title, the pull request title followed by "(#<number>)", in place of GitHub's
+    # "Merge pull request #n from <branch>"; its body stays GitHub's. No --delete-branch here: the
+    # head could be the pushed branch this run deletes, and the repository deletes a merged head
+    # itself; a branch is deleted through gh api, which is checked.
     ("pr", "merge"): (
         [ISSUE_NUMBER],
-        {"--squash": None, "--auto": None, "--disable-auto": None, "--match-head-commit": COMMIT_SHA},
+        {
+            "--merge": None,
+            "--squash": None,
+            "--auto": None,
+            "--disable-auto": None,
+            "--match-head-commit": COMMIT_SHA,
+            "--subject": ONE_LINE,
+        },
     ),
     ("pr", "close"): ([ISSUE_NUMBER], {}),
     ("pr", "reopen"): ([ISSUE_NUMBER], {}),
@@ -309,12 +323,8 @@ def parse_command(path: str, number: int, line: str, allow_input: bool = True) -
         words = [*words, "--method", check_api(path, number, positionals[0], pairs, allow_input)]
     elif command == ("api",):
         check_api(path, number, positionals[0], pairs, allow_input)
-    if (
-        command == ("pr", "merge")
-        and all(name != "--squash" for name, _ in pairs)
-        and all(name != "--disable-auto" for name, _ in pairs)
-    ):
-        raise PublishError(f"{path} line {number}: gh pr merge needs --squash")
+    if command == ("pr", "merge") and all(name not in ("--merge", "--squash", "--disable-auto") for name, _ in pairs):
+        raise PublishError(f"{path} line {number}: gh pr merge needs --merge or --squash")
     return words
 
 
@@ -378,7 +388,7 @@ def check_keys(path: str, kind: str, fields: dict[str, str]) -> None:
 def check_head(path: str, fields: dict[str, str]) -> None:
     """A pull request's head must be a work branch: never main, a release, publish/ or claude/."""
     head = fields["head"]
-    if not WORK_BRANCH.match(head) or TOOL_PREFIX.match(head):
+    if not WORK_BRANCH.match(head) or TOOL_PREFIX.match(head) or head.startswith("release/"):
         raise PublishError(
             f"{path} head {head!r} isn't a work branch named by the branch rule, <type>/<issue number>-<plain words>"
         )
@@ -460,6 +470,29 @@ def input_files(words: list[str]) -> list[str]:
     """The --input files of a checked gh api command."""
     parts = api_parts(words)
     return parts[2] if parts else []
+
+
+def file_mode_errors(entries: list[tuple[str, str]]) -> list[str]:
+    """Every file in the text commit's folder must be a plain file, never a link.
+
+    gh reads an --input file from the working tree, so a link would send a file of the runner's
+    instead. entries are the (mode, path) pairs git ls-tree lists.
+    """
+    return [
+        f"{path} isn't a plain file (mode {mode}); the folder holds only plain text files"
+        for mode, path in entries
+        if mode not in ("100644", "100755")
+    ]
+
+
+def file_modes(commit: str, paths: list[str]) -> list[tuple[str, str]]:
+    """The (mode, path) of each of paths in commit's tree."""
+    entries: list[tuple[str, str]] = []
+    for line in git("ls-tree", "-z", commit, "--", *paths).split("\0"):
+        if line:
+            meta, path = line.split("\t", 1)
+            entries.append((meta.split()[0], path))
+    return entries
 
 
 def input_file_errors(commands: list[list[str]], published_paths: set[str]) -> list[str]:
@@ -634,6 +667,10 @@ def is_ancestor(older: str, newer: str) -> bool:
         check=False,
         capture_output=True,
     )
+    # 1 means "not an ancestor"; anything else is git failing, such as a commit it doesn't have.
+    if result.returncode not in (0, 1):
+        detail = result.stderr.decode("utf-8", "replace").strip()
+        raise PublishError(f"git couldn't compare {older[:12]} with {newer[:12]}: {detail}")
     return result.returncode == 0
 
 
@@ -688,11 +725,19 @@ def move_head(github: GitHub, fields: dict[str, str], work_commit: str) -> str:
     return action
 
 
-def post_pull_request(github: GitHub, fields: dict[str, str], body: str, work_commit: str) -> tuple[str, list[str]]:
-    """Opens or updates the pull request; returns what was done and any later errors."""
+def post_pull_request(
+    github: GitHub, fields: dict[str, str], body: str, work_commit: str, report: Callable[[str], None]
+) -> list[str]:
+    """Opens or updates the pull request from head into base; returns any later errors.
+
+    It gives the pull request's link to `report` as soon as it exists, so a failed assignee or
+    reviewer request after it still shows it.
+    """
     action = move_head(github, fields, work_commit)
     head = fields["head"]
-    pulls = github.request("GET", f"/pulls?state=open&head={github.owner}:{head}")
+    base = fields.get("base", "main")
+    # The head and the base both, so a message for another base never edits this one's text.
+    pulls = github.request("GET", f"/pulls?state=open&head={github.owner}:{head}&base={base}")
     if pulls:
         number = pulls[0]["number"]
         pull = github.request("PATCH", f"/pulls/{number}", {"title": fields["title"], "body": body})
@@ -705,13 +750,15 @@ def post_pull_request(github: GitHub, fields: dict[str, str], body: str, work_co
                 "title": fields["title"],
                 "body": body,
                 "head": head,
-                "base": fields.get("base", "main"),
+                "base": base,
                 "draft": fields.get("draft", "true") == "true",
             },
         )
         number = pull["number"]
         verb = "Opened"
-    warnings = []
+    head_note = {"keep": "head unchanged", "create": f"made {head}", "fast-forward": f"moved {head}"}[action]
+    report(f"{verb} pull request [#{number}]({pull['html_url']}) ({head_note})")
+    warnings: list[str] = []
     if fields.get("assignees"):
         github.request("POST", f"/issues/{number}/assignees", {"assignees": logins(fields["assignees"])})
     reviewers = [
@@ -723,8 +770,7 @@ def post_pull_request(github: GitHub, fields: dict[str, str], body: str, work_co
         )
     if reviewers:
         github.request("POST", f"/pulls/{number}/requested_reviewers", {"reviewers": reviewers})
-    head_note = {"keep": "head unchanged", "create": f"made {head}", "fast-forward": f"moved {head}"}[action]
-    return f"{verb} pull request [#{number}]({pull['html_url']}) ({head_note})", warnings
+    return warnings
 
 
 def post_issue(github: GitHub, fields: dict[str, str], body: str) -> tuple[str, list[str]]:
@@ -748,6 +794,10 @@ def post_comment(github: GitHub, fields: dict[str, str], body: str) -> tuple[str
         comment = github.request("POST", f"/pulls/{number}/comments/{fields['reply-to']}/replies", {"body": body})
         return f"Replied on #{number}: {comment['html_url']}", []
     if fields.get("edit"):
+        # GitHub edits a comment by its id alone, so check it is on the issue the message names.
+        current = github.request("GET", f"/issues/comments/{fields['edit']}")
+        if not current["issue_url"].endswith(f"/issues/{number}"):
+            raise PublishError(f"comment {fields['edit']} isn't on #{number}; it is on {current['html_url']}")
         comment = github.request("PATCH", f"/issues/comments/{fields['edit']}", {"body": body})
         return f"Edited a comment on #{number}: {comment['html_url']}", []
     comment = github.request("POST", f"/issues/{number}/comments", {"body": body})
@@ -818,12 +868,10 @@ def publish(github: GitHub, path: str, message: Message, work_commit: str | None
     if kind == "pull-request":
         if work_commit is None:
             raise PublishError("a pull request needs a text commit to take its work from")
-        line, warnings = post_pull_request(github, fields, body, work_commit)
-    elif kind == "issue":
-        line, warnings = post_issue(github, fields, body)
+        warnings = post_pull_request(github, fields, body, work_commit, lambda line: summary.write(f"- {path}: {line}"))
     else:
-        line, warnings = post_comment(github, fields, body)
-    summary.write(f"- {path}: {line}")
+        line, warnings = post_issue(github, fields, body) if kind == "issue" else post_comment(github, fields, body)
+        summary.write(f"- {path}: {line}")
     for warning in warnings:
         print(f"::warning::{path}: {warning}")
 
@@ -956,7 +1004,7 @@ def run_request(token: str, request: str) -> int:
 
 def run() -> int:
     """Publishes what the push or the manual run asks for."""
-    token = os.environ.get("YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN", "")
+    token = os.environ.get("TEXT_PUBLISHER_TOKEN", "")
     pushed_by = os.environ.get("PUSHED_BY", "")
     request = os.environ.get("REQUEST")
     if request is not None:
@@ -964,7 +1012,10 @@ def run() -> int:
         if errors:
             raise PublishError(errors[0])
         if not token:
-            raise PublishError("the YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN secret is missing")
+            raise PublishError(
+                "the TEXT_PUBLISHER_TOKEN variable is empty: the workflow maps the project's text "
+                "publisher secret into it"
+            )
         return run_request(token, request)
     return run_text_commit(token, pushed_by, os.environ["TEXT_COMMIT"], os.environ["PUSHED_BRANCH"])
 
@@ -997,8 +1048,8 @@ def run_text_commit(token: str, pushed_by: str, text_commit: str, branch: str) -
     """
     if not token:
         raise PublishError(
-            "the YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN secret is missing. Yousef makes it; "
-            "see the workflow file's comment."
+            "the TEXT_PUBLISHER_TOKEN variable is empty: the workflow maps the project's text "
+            "publisher secret into it. Yousef makes it; see the workflow file's comment."
         )
     github = GitHub(token, os.environ["GITHUB_REPOSITORY"])
     summary = Summary()
@@ -1038,6 +1089,10 @@ def publish_text_commit(github: GitHub, pushed_by: str, text_commit: str, branch
     if errors is None:
         print(f"{text_commit} changes no file under {TEXT_FOLDER}, so it isn't a text commit.")
         return
+    if errors:
+        raise PublishError(errors[0])
+    text_paths = [path for path in changed_paths(text_commit) if path.startswith(TEXT_FOLDER)]
+    errors = file_mode_errors(file_modes(text_commit, text_paths))
     if errors:
         raise PublishError(errors[0])
     # Every message is read and checked before anything is published or moved.
@@ -1135,6 +1190,11 @@ def head_rule_cases() -> list[Case]:
         ("a claude/ head fails", errors_of("kind: pull-request\ntitle: Work\nhead: claude/1-work\n---\nText\n"), 1),
         ("a publish/ head fails", errors_of("kind: pull-request\ntitle: Work\nhead: publish/1-work\n---\nText\n"), 1),
         (
+            "a release/ head fails, even one named like work",
+            errors_of("kind: pull-request\ntitle: Work\nhead: release/92-clock-hop\n---\nText\n"),
+            1,
+        ),
+        (
             "a head the branch rule doesn't name fails",
             errors_of("kind: pull-request\ntitle: Work\nhead: release/1.2\n---\nText\n"),
             1,
@@ -1231,6 +1291,9 @@ def allowed_command_cases() -> list[Case]:
         "gh pr ready 12 --undo",
         "gh pr merge 12 --squash --auto",
         "gh pr merge 12 --squash --match-head-commit " + "a" * 40,
+        "gh pr merge 12 --merge --auto",
+        "gh pr merge 12 --merge --auto --subject 'Check the pull request rules (#12)'",
+        "gh pr merge 12 --merge --match-head-commit " + "a" * 40,
         "gh pr merge 12 --disable-auto",
         "gh pr close 12",
         "gh issue edit 128 --add-label ci --title 'A new title'",
@@ -1250,11 +1313,11 @@ def allowed_command_cases() -> list[Case]:
 # gh command lines the allowlist refuses, as (case name, line), for refused_command_cases.
 REFUSED_COMMANDS = (
     ("not gh", "git push origin main"),
-    ("a command not listed", "gh repo delete joeoct-oss/Understudy --yes"),
+    ("a command not listed", "gh repo delete joeoct-oss/some-repository --yes"),
     ("another repo", "gh pr merge 12 --squash --repo someone/else"),
     ("a body from the runner", "gh pr edit 12 --body-file /etc/passwd"),
-    ("a merge message", "gh pr merge 12 --squash --subject 'Mine'"),
-    ("a merge without squash", "gh pr merge 12 --merge"),
+    ("a merge commit body", "gh pr merge 12 --merge --body 'Mine'"),
+    ("an auto-merge that names no method", "gh pr merge 12 --auto"),
     ("a merge that deletes its head", "gh pr merge 12 --squash --delete-branch"),
     ("a close that deletes its head", "gh pr close 12 --delete-branch"),
     ("a shell trick as the number", "gh pr ready '12; rm -rf /'"),
@@ -1345,6 +1408,8 @@ def input_file_cases() -> list[Case]:
     """Which input files the folder may hold, and which a gh message needs the commit to carry."""
     return [
         ("a json input file passes", text_errors([".github/text-to-publish/rule.json"]), 0),
+        ("a plain input file passes", file_mode_errors([("100644", ".github/text-to-publish/rule.json")]), 0),
+        ("a linked input file fails", file_mode_errors([("120000", ".github/text-to-publish/rule.json")]), 1),
         (
             "a file that is neither a message nor an input fails",
             text_errors([".github/text-to-publish/run.sh"]),

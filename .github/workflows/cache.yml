@@ -127,7 +127,7 @@ jobs:
           persist-credentials: false
 
       - name: Install Tuist
-        run: scripts/install-tuist.sh
+        run: scripts/install-tuist.sh "$RUNNER_TEMP/tuist"
 
       # The local proxy Xcode's compilation cache talks to, signed in to Tuist.
       - name: Set up Tuist's cache

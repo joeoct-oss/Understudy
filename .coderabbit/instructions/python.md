@@ -16,5 +16,7 @@ Understudy's own rules:
 
 - Scripts use only the standard library and run with `python3 -I` on the CI runner's Python.
 - The file header names the file, Understudy, "Created by Yousef Mohamed" and the MIT copyright
-  line. The one exception is scripts/fix-swift-style.py, an unchanged copy of the organization's
-  shared fixer, whose header names its shared home (see the file-header pre-merge check).
+  line. The exception is a shared file, whose header or docstring says "This is a shared file":
+  an unchanged copy of one of the organization's shared scripts, such as
+  scripts/fix-swift-style.py, whose header names its shared home (see the file-header pre-merge
+  check).

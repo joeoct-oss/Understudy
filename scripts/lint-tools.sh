@@ -1,18 +1,25 @@
 #!/usr/bin/env bash
 #
 #  lint-tools.sh
-#  Understudy
+#  engineering-standards
 #
 #  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
 #  Copyright © 2026 Yousef Mohamed. MIT License.
 #
-# Shared by scripts/lint.sh and scripts/format.sh, which source it. The SwiftLint, shfmt and
-# swift-format versions and the sha256s of the release files live in .mise.toml, their one home,
-# which scripts/bootstrap.sh installs from. find_swiftlint uses the pinned version from mise where
-# it is installed (the Mac), and otherwise installs it into .tools/ (git-ignored) from the GitHub
-# release, with the sha256 checked. check_swift_format stops when the toolchain's
+# This is a shared file. Its home is engineering-standards' swift/ folder, and each Swift
+# repository holds an unchanged copy at scripts/lint-tools.sh, so change it only in
+# engineering-standards. It names no repository: what differs comes from the repository's own
+# .mise.toml and .swiftlint.yml.
+#
+# Shared by scripts/lint.sh, scripts/format.sh and scripts/bootstrap.sh, which source it. The
+# SwiftLint, shfmt and swift-format versions and the sha256s of the release files live in the
+# repository's .mise.toml, their one home: the versions under [tools], the rest under [env] as
+# PIN_ keys, the same names in every repository. find_swiftlint uses the pinned version from mise
+# where it is installed (the Mac), and otherwise installs it into .tools/ (git-ignored) from the
+# GitHub release, with the sha256 checked. check_swift_format stops when the toolchain's
 # `swift format` isn't the pinned major and minor, because two versions can format the same file
-# two ways. Waypoint pins the same versions in its .mise.toml; an upgrade updates both.
+# two ways. Every repository pins the same versions, which engineering-standards' daily drift
+# check compares.
 # - SwiftLint comes from $SWIFTLINT; on a Mac, from mise, so the copy scripts/bootstrap.sh
 #   installs is the one that runs; on Linux, from .tools/bin/swiftlint, installed and checked
 #   against its sha256 when missing. mise is never asked on Linux.
@@ -21,7 +28,9 @@
 #   macOS arm64), so the default path always runs a checked binary. It gets no layout or simplify
 #   flag, only --diff or --write: it reads its settings from .editorconfig only then, and a flag
 #   such as -i or -s makes it ignore that file.
-# - The linted paths are LINT_PATHS; shfmt checks SHELL_PATHS.
+# - The Swift paths both tools check are LINT_PATHS, the `included:` list of .swiftlint.yml, so a
+#   folder is named once. shell_files prints the shell scripts shfmt checks: every tracked .sh
+#   file.
 
 set -euo pipefail
 
@@ -37,11 +46,35 @@ pinned() {
     printf '%s\n' "$value"
 }
 
-# shellcheck disable=SC2034 # Read by scripts/lint.sh and scripts/format.sh, which source this file.
-LINT_PATHS=(Sources Tests Tools Benchmarks ApplePlatforms Swift5Mode Package.swift)
-SWIFT_FORMAT_VERSION="$(pinned UNDERSTUDY_SWIFT_FORMAT)"
-# shellcheck disable=SC2034 # Read by scripts/lint.sh and scripts/format.sh, which source this file.
-SHELL_PATHS=(scripts)
+# Prints each entry of the top-level `included:` list in .swiftlint.yml, one a line, without
+# quotes or a comment after it, and prints nothing when there is none. Bash only, for the same
+# reason as pinned.
+swiftlint_included() {
+    local line entry inside=0
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        if [[ "$line" =~ ^included:[[:space:]]*$ ]]; then
+            inside=1
+        elif [[ "$inside" -eq 1 && "$line" =~ ^[[:space:]]+-[[:space:]]+(.*)$ ]]; then
+            entry="${BASH_REMATCH[1]%%#*}"
+            entry="${entry%"${entry##*[![:space:]]}"}"
+            entry="${entry#[\"\']}"
+            entry="${entry%[\"\']}"
+            printf '%s\n' "$entry"
+        elif [[ "$inside" -eq 1 && -n "$line" && ! "$line" =~ ^[[:space:]]*# ]]; then
+            return
+        fi
+    done < .swiftlint.yml
+}
+
+LINT_PATHS=()
+while IFS= read -r included; do
+    LINT_PATHS+=("$included")
+done < <(swiftlint_included)
+if [[ "${#LINT_PATHS[@]}" -eq 0 ]]; then
+    echo "error: .swiftlint.yml has no included: list to name the Swift paths." >&2
+    exit 1
+fi
+SWIFT_FORMAT_VERSION="$(pinned PIN_SWIFT_FORMAT)"
 SWIFTLINT_VERSION="$(pinned swiftlint)"
 SHFMT_VERSION="$(pinned shfmt)"
 
@@ -52,11 +85,11 @@ install_swiftlint() {
     case "$(uname -m)" in
         x86_64)
             arch="amd64"
-            checksum="$(pinned UNDERSTUDY_SWIFTLINT_LINUX_AMD64_SHA256)"
+            checksum="$(pinned PIN_SWIFTLINT_LINUX_AMD64_SHA256)"
             ;;
         aarch64 | arm64)
             arch="arm64"
-            checksum="$(pinned UNDERSTUDY_SWIFTLINT_LINUX_ARM64_SHA256)"
+            checksum="$(pinned PIN_SWIFTLINT_LINUX_ARM64_SHA256)"
             ;;
         *)
             echo "error: no SwiftLint Linux release for $(uname -m)." >&2
@@ -145,15 +178,15 @@ install_shfmt() {
     case "$(uname -s)-$(uname -m)" in
         Linux-x86_64)
             platform="linux_amd64"
-            checksum="$(pinned UNDERSTUDY_SHFMT_LINUX_AMD64_SHA256)"
+            checksum="$(pinned PIN_SHFMT_LINUX_AMD64_SHA256)"
             ;;
         Linux-aarch64 | Linux-arm64)
             platform="linux_arm64"
-            checksum="$(pinned UNDERSTUDY_SHFMT_LINUX_ARM64_SHA256)"
+            checksum="$(pinned PIN_SHFMT_LINUX_ARM64_SHA256)"
             ;;
         Darwin-arm64)
             platform="darwin_arm64"
-            checksum="$(pinned UNDERSTUDY_SHFMT_DARWIN_ARM64_SHA256)"
+            checksum="$(pinned PIN_SHFMT_DARWIN_ARM64_SHA256)"
             ;;
         *)
             echo "error: no pinned shfmt release for $(uname -s) $(uname -m); set SHFMT to a shfmt $SHFMT_VERSION binary." >&2
@@ -199,4 +232,10 @@ find_shfmt() {
         echo "error: shfmt $found found, .mise.toml pins v$SHFMT_VERSION." >&2
         exit 1
     fi
+}
+
+# Prints every tracked shell script, one a line, for shfmt. git runs on the host, never in the
+# Swift image, since only the shfmt part calls this.
+shell_files() {
+    git ls-files -- '*.sh'
 }

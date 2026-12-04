@@ -3,7 +3,8 @@
 #   main's merge queue once its fast checks and SonarQube Cloud's quality gate passed; drafts are
 #   skipped until they are ready for review. A pull request or merge group that needs none of
 #   these checks, or whose checks already passed on the same files (skip-tests input, decided by
-#   scripts/ci-legs.py, the one home of the skip rules), skips them, and the gate reports a pass.
+#   scripts/ci-legs.py from .github/ci-legs.toml, the one home of the skip rules), skips them,
+#   and the gate reports a pass.
 # - The release workflow (release.yml) calls it on a push to main only when the merge queue didn't
 #   already pass it on that commit, before it publishes: the queue merges the exact commit it
 #   tested, so main isn't tested again (Yousef, 2026-11-29).

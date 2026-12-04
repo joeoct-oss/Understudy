@@ -34,10 +34,11 @@
 #    it, and the release workflow, which publishes a new CHANGELOG version only after it confirmed
 #    the Linux and Apple checks passed on this same commit in the merge queue, or ran them itself
 #    for a push that skipped the queue. The Build cache workflow (cache.yml) runs beside it.
-# - Each leg runs only when the change needs it, by the rules in scripts/ci-legs.py, their one
-#   home (Yousef, 2026-11-27), which reads a merge group as it reads a pull request, from its base
-#   on main. A pull request that changes only Markdown at the root or config, or a merge from main
-#   that brings only those, runs stages 1 and 2 and skips the tests. A change to the DocC catalog
+# - Each leg runs only when the change needs it, by the rules in .github/ci-legs.toml, their one
+#   home (Yousef, 2026-11-27), read by scripts/ci-legs.py, which reads a merge group as it
+#   reads a pull request, from its base on main. A pull request that changes only Markdown at
+#   the root or config, or a merge from main that brings only those, runs stages 1 and 2 and
+#   skips the tests. A change to the DocC catalog
 #   or scripts/build-docs.sh runs the Linux checks, which build the docs. A skipped Linux or Apple
 #   leg still reports its gate as a pass, so it can merge.
 # - CodeRabbit, CodeQL and Gitar are apps outside this workflow, and each gates the merge itself
@@ -234,10 +235,10 @@ jobs:
           scripts/lint.sh --swiftlint-only || status=1
           exit "$status"
 
-      # Which legs the run needs. The skip rules live only in scripts/ci-legs.py's docstring. It
-      # reads earlier check runs, the latest release and a merge group's pull request with the
-      # token, hence checks: read and pull-requests: read. On a push to main it names every
-      # leg, but no leg's job runs on a push.
+      # Which legs the run needs. The skip rules live only in .github/ci-legs.toml, which
+      # scripts/ci-legs.py reads. It reads earlier check runs, the latest release and a merge
+      # group's pull request with the token, hence checks: read and pull-requests: read. On a
+      # push to main it names every leg, but no leg's job runs on a push.
       - name: Check the leg rules
         if: ${{ !cancelled() }}
         run: python3 -I scripts/ci-legs.py --self-check
