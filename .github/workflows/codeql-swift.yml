@@ -1,24 +1,36 @@
-# Scans the Swift in Sources/ with CodeQL every night on main (Yousef, 2026-11-29), with the
-# organization's shared CodeQL rules, read like codeql.yml reads them (its header says how, and how
-# to try a rules change with shared-rules-ref). Its runs always have the secret. CodeQL reads Swift only on macOS and a scan takes 15 to 25 minutes, so no
-# pull request or merge group waits for it: a Swift alert is found after the merge, within a day,
-# and the Security alerts workflow (security-alerts.yml) posts it to Slack #security within 2
-# hours of the scan. codeql.yml scans the Python scripts on every pull request.
+# Scans the Swift in Sources/ with CodeQL on every pull request to main, drafts included, and on
+# every push to main (Yousef, 2026-12-04), with the organization's shared CodeQL rules, read like
+# codeql.yml reads them (its header says how, and how to try a rules change with
+# shared-rules-ref). A fork's pull request has no secrets, so it scans with security-extended, as
+# codeql.yml does. Main and each pull request have the same Swift configuration, so code scanning
+# compares them: without it every pull request's CodeQL check reported "1 configuration not
+# found" and couldn't tell which Swift alerts the pull request adds.
+# - CodeQL reads Swift only on macOS and a scan takes 12 to 25 minutes, so nothing waits for it:
+#   the required CodeQL gate (codeql.yml) reads the Python scan only, and the merge queue doesn't
+#   run this one. A new Swift alert of high severity or higher turns the pull request's CodeQL
+#   check red, and the Security alerts workflow (security-alerts.yml) posts main's alerts to
+#   Slack #security.
+# - A newer push to a pull request cancels the scan still running for it, and so does closing it.
+#   On main a newer scan waits rather than cancelling one halfway.
 # - Every day at 3:00 AM Cairo time (cron reads UTC, so 01:00 UTC; 4:00 AM in Cairo during Egypt's
-#   summer time). A night when main didn't change since the last scan that passed is skipped, so
-#   a change to the shared rules reaches this scan once main moves, or by a run by hand on main,
-#   which always scans.
-# - By hand from the Actions tab on any branch, for a pull request that touches risky code: a run
-#   on another branch always scans, and its results go to that branch.
+#   summer time), for a change to the shared rules. A night when main didn't change since the last
+#   scan that passed is skipped, so a rules change reaches this scan once main moves, or by a run
+#   by hand on main, which always scans.
+# - By hand from the Actions tab on any branch: a run on another branch always scans, and its
+#   results go to that branch.
 # - Xcode 16.0, the first with Swift 6.0, the tools version in Package.swift, and inside the
 #   versions CodeQL supports (5.4 to 6.3). CodeQL reads only the code it sees compiled, so the
 #   package's own targets are built under its build tracer from a clean build folder.
-# - It gates nothing. GitHub keeps the alerts in code scanning, beside the other languages'.
 # Hardening as in ci.yml: standard GitHub-hosted runners only, actions pinned to a full commit SHA,
 # the checkout keeps no token, and each job gets only the permissions it uses.
 name: CodeQL Swift
 
 on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, closed]
+  push:
+    branches: [main]
   schedule:
     - cron: "0 1 * * *"
   workflow_dispatch:
@@ -32,14 +44,17 @@ on:
 
 permissions: {}
 
-# One scan of a branch at a time; a newer one waits rather than cancelling a scan halfway.
+# One scan of a pull request or branch at a time. On a pull request a newer push, or the close,
+# cancels the scan still running; elsewhere a newer scan waits rather than cancelling one halfway.
 concurrency:
-  group: codeql-swift-${{ github.ref }}
-  cancel-in-progress: false
+  group: codeql-swift-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changed:
     name: Did main change since the last scan
+    # The close's own run only cancels the scan still running.
+    if: github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -83,6 +98,9 @@ jobs:
       security-events: write # uploads the scan's results
     env:
       DEVELOPER_DIR: /Applications/Xcode_16.0.app/Contents/Developer
+      FROM_FORK: >-
+        ${{ github.event_name == 'pull_request'
+        && github.event.pull_request.head.repo.full_name != github.repository }}
       SHARED_RULES_REF: ${{ inputs.shared-rules-ref || 'main' }}
     steps:
       - name: Check out
@@ -90,10 +108,11 @@ jobs:
         with:
           persist-credentials: false
 
-      # Before the scan, so a missing or revoked secret fails with its name.
+      # Before the scan, so a missing or revoked secret fails with its name. A fork's pull request
+      # passes, since it reads no rules.
       - name: Check that the shared CodeQL rules can be read
         env:
-          CONFIG_READ_TOKEN: ${{ secrets.ENGINEERING_STANDARDS_CODEQL_CONFIG_READ_TOKEN }} # zizmor: ignore[secrets-outside-env] read-only, one private repository; codeql.yml's Dependabot runs need the repository secret
+          CONFIG_READ_TOKEN: ${{ secrets.ENGINEERING_STANDARDS_CODEQL_CONFIG_READ_TOKEN }} # zizmor: ignore[secrets-outside-env] read-only, one private repository; Dependabot's copy can't live in an environment
         run: scripts/check-shared-codeql-rules.sh
 
       - name: Set up CodeQL
@@ -101,8 +120,13 @@ jobs:
         with:
           languages: swift
           build-mode: manual
-          config-file: joeoct-oss/engineering-standards/quality/codeql-config.yml@${{ env.SHARED_RULES_REF }}
+          # The shared rules; on a fork's pull request, the suite they start from, as in codeql.yml.
+          config-file: >-
+            ${{ env.FROM_FORK != 'true'
+            && format('joeoct-oss/engineering-standards/quality/codeql-config.yml@{0}', env.SHARED_RULES_REF)
+            || '' }}
           external-repository-token: ${{ secrets.ENGINEERING_STANDARDS_CODEQL_CONFIG_READ_TOKEN }} # zizmor: ignore[secrets-outside-env] as above
+          queries: ${{ env.FROM_FORK == 'true' && 'security-extended' || '' }}
 
       - name: Build the package for CodeQL
         run: |

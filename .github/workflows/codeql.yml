@@ -24,9 +24,9 @@
 #   on Mondays at 6:00 AM Cairo time for queries added since the last push (cron reads UTC, so
 #   04:00 UTC; 7:00 AM in Cairo during Egypt's summer time). It also scans each merge group in
 #   main's merge queue, so CodeQL gate reports on that commit.
-# - The Swift in Sources/ is scanned every night on main, and by hand on any branch
-#   (codeql-swift.yml), since CodeQL reads Swift only on macOS and a scan takes 15 to 25 minutes
-#   (Yousef, 2026-11-29).
+# - The Swift in Sources/ is scanned on every pull request and push to main by codeql-swift.yml
+#   (Yousef, 2026-12-04), on macOS, where a scan takes 12 to 25 minutes, so this gate doesn't
+#   wait for it.
 # Hardening as in ci.yml: free GitHub-hosted runners, actions pinned to a full commit SHA, the
 # checkout keeps no token, and each job gets only the permissions it uses.
 name: CodeQL
@@ -134,8 +134,8 @@ jobs:
             exit 1
           fi
           # Only the Python scan's alerts count: an alert left open from the workflow scan this
-          # workflow ran before zizmor owned workflow security, or from the nightly Swift scan,
-          # isn't this scan's to judge.
+          # workflow ran before zizmor owned workflow security, or from the Swift scan
+          # (codeql-swift.yml), which this gate doesn't wait for, isn't this scan's to judge.
           blocking='.[] | select(.most_recent_instance.category == "/language:python")
             | select(.rule.security_severity_level == "high"
             or .rule.security_severity_level == "critical" or .rule.severity == "error")
