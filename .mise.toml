@@ -1,8 +1,9 @@
 # Developer tool versions for Understudy: the one place they are written. CI's fast checks and the
 # cloud environment install them with mise, scripts/bootstrap.sh installs SwiftLint on a Mac, and
 # scripts/lint-tools.sh reads the SwiftLint and shfmt versions, so CI, a Mac and a cloud session run
-# the same versions. mise.lock holds each tool's download URL and sha256 for every platform below,
-# and mise installs only what the lock holds. Upgrading a tool changes its version here and runs
+# the same versions. mise.lock holds each release binary's download URL and sha256 for every
+# platform below, pyright's npm lock under .mise/locks holds its packages' sha512 integrity, and
+# mise installs only what the locks hold. Upgrading a tool changes its version here and runs
 # `mise lock` in the same commit; a checksum in [env] changes with its version, from the release's
 # own checksums.
 # swift-format is not listed: it ships with the Swift toolchain as `swift format`.
