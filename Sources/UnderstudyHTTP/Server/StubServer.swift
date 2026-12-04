@@ -33,10 +33,14 @@ import Understudy
 ///
 /// A request no route matches, and a request a route has no answer for, fail the request with a
 /// `URLError` and fail the test: at ``verify()``, or when the server goes away at the end of the
-/// test. Keep the server for as long as the test sends requests to it. A report names a request
-/// by its method, scheme, host and port, with each part of its path shown as `…` and only the
-/// names of its query items, so a credential in a path or a query never reaches the test
-/// results. The route a request had no answer from is named by the path the test gave it.
+/// test. Keep the server for as long as the test sends requests to it. A route's answer that
+/// throws ``StubEncodingFailed``, because a stub it builds doesn't encode, fails the request with
+/// `URLError(.badServerResponse)` and the test at the line that wrote the stub.
+///
+/// A report names a request by its method, scheme, host and port, with each part of its path
+/// shown as `…` and only the names of its query items, so a credential in a path or a query never
+/// reaches the test results. The route a request had no answer from is named by the path the
+/// test gave it.
 ///
 /// When the code under test cancels a request a route holds with `holdNextCall()`, the request
 /// fails as cancelled at once and no longer keeps the server alive. The hold is still the
@@ -132,8 +136,8 @@ public final class StubServer: @unchecked Sendable {
     }
 
     /// Reports, as a Swift Testing issue, every problem not reported yet, each where it belongs,
-    /// and gives them back: each request no route matched, and each request a route had no answer
-    /// for.
+    /// and gives them back: each request no route matched, each request a route had no answer
+    /// for, and each answer whose stub didn't encode.
     @discardableResult
     public func verify() -> [String] {
         lock.lock()
@@ -147,7 +151,9 @@ public final class StubServer: @unchecked Sendable {
     }
 
     /// What the server answers `request`: its route's answer, after the answer's delay, or the
-    /// error the route throws. A request no route matches fails with `URLError(.unsupportedURL)`.
+    /// error the route throws. A request no route matches fails with `URLError(.unsupportedURL)`,
+    /// and an answer that throws ``StubEncodingFailed`` fails it with
+    /// `URLError(.badServerResponse)` and is reported at the line that wrote the stub.
     func answer(_ request: RecordedRequest) async -> Result<StubResponse, any Error> {
         guard let (key, matched) = matchingRoute(for: request) else {
             recordProblem("\(request) matched no route. \(routeList())", at: site)
@@ -162,6 +168,12 @@ public final class StubServer: @unchecked Sendable {
         } catch is NoAnswerScripted {
             recordProblem("\(key) has no answer for \(request)", at: matched.site)
             return .failure(URLError(.resourceUnavailable))
+        } catch let encodingFailure as StubEncodingFailed {
+            recordProblem(
+                "\(key)'s answer for \(request) didn't encode: \(encodingFailure.underlyingError)",
+                at: encodingFailure.sourceLocation
+            )
+            return .failure(URLError(.badServerResponse))
         } catch {
             return .failure(error)
         }
