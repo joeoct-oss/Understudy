@@ -106,10 +106,11 @@ ATTRIBUTION = [
     # claude.ai.example.com or one that only ends in the name, such as not-claude.ai, passes. A
     # link's user information is skipped, so the host after an "@" is the one that counts, and a
     # path on another host, such as example.com/claude.ai/docs, isn't the site. A link with no
-    # scheme, such as //claude.ai/code, is the site too.
+    # scheme, such as //claude.ai/code, is the site too, but not a // inside another link's path.
     re.compile(
         r"(?<![\w.@/-])([\w-]+\.)*claude\.ai/"
-        r"|(https?:)?//([^\s/@]*@)?([\w-]+\.)*claude\.ai(?![\w@-]|\.\w)",
+        r"|https?://([^\s/@]*@)?([\w-]+\.)*claude\.ai(?![\w@-]|\.\w)"
+        r"|(?<![\w.@/:-])//([^\s/@]*@)?([\w-]+\.)*claude\.ai(?![\w@-]|\.\w)",
         re.IGNORECASE,
     ),
     # The hidden credit comment at the top of a generated body.
@@ -456,15 +457,14 @@ def base_file(base: str, path: str) -> str | None:
     """The file at path in the base commit, or None when the base commit has no such file.
 
     Raises:
-        subprocess.CalledProcessError: git can't read the base commit itself, so a failed read is
-            never taken for a missing file.
+        subprocess.CalledProcessError: git can't read the base commit or its trees, so a failed read
+            is never taken for a missing file.
     """
-    found = subprocess.run([GIT, "cat-file", "-e", f"{base}:{path}"], check=False, capture_output=True)
-    if found.returncode == 0:
-        return git("show", f"{base}:{path}")
-    # The commit must be there, so only a file it lacks reads the pull request's copy.
-    git("cat-file", "-e", f"{base}^{{commit}}")
-    return None
+    # A tree listing that succeeds and names nothing is the only proof the file is missing; a
+    # listing that fails, such as for a tree git doesn't have, raises.
+    if not git("ls-tree", "--name-only", base, "--", path).strip():
+        return None
+    return git("show", f"{base}:{path}")
 
 
 def added_lines(patch: str) -> list[tuple[int, str]]:
@@ -644,6 +644,7 @@ LONGER_HOST = "See https://claude" + ".ai.example.com/docs and https://notclaude
 HYPHENATED_HOST = "See https://not-claude" + ".ai/docs and docs.not-claude" + ".ai/x"
 BARE_SUBDOMAIN_PATH = "See www.claude" + ".ai/x"
 SCHEME_RELATIVE_LINK = "See [session](//claude" + ".ai/code/session_01ABC)"
+DOUBLE_SLASH_PATH = "See [docs](https://example.com//claude" + ".ai/docs)"
 USER_INFO_LINK = "See https://reader@claude" + ".ai"
 OTHER_HOST_USER_INFO = "See https://claude" + ".ai@example.com/docs"
 OTHER_HOST_PATH = "See https://example.com/claude" + ".ai/docs and example.com/www.claude" + ".ai/x"
@@ -894,6 +895,7 @@ def title_and_host_cases() -> list[Case]:
         ("a hyphenated host name passes", attribution_errors(HYPHENATED_HOST, "", [], {}), 0),
         ("a subdomain path fails", attribution_errors(BARE_SUBDOMAIN_PATH, "", [], {}), 1),
         ("a link with no scheme fails", attribution_errors(SCHEME_RELATIVE_LINK, "", [], {}), 1),
+        ("a // in another link's path passes", attribution_errors(DOUBLE_SLASH_PATH, "", [], {}), 0),
         ("a link with user information fails", attribution_errors(USER_INFO_LINK, "", [], {}), 1),
         (
             "user information naming the site passes",
