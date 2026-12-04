@@ -107,7 +107,7 @@ if [[ "$part" == all || "$part" == shfmt ]]; then
 fi
 
 if [[ "$failed" -ne 0 ]]; then
-    echo "error: lint failed. scripts/format.sh fixes the layout findings; .swiftlint.yml names each rule." >&2
+    echo "error: lint failed. scripts/format.sh fixes the layout findings it can; .swiftlint.yml names each rule." >&2
     exit 1
 fi
 echo "==> Lint passed"
