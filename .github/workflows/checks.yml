@@ -106,10 +106,13 @@ jobs:
       # The lint tools, at the versions .mise.toml pins: actionlint, zizmor, Ruff, rumdl and
       # pyright. mise itself is the release .mise.toml's [env] names, read with sed since mise
       # isn't installed yet, downloaded over HTTPS only and checked against its sha256. mise then
-      # installs each tool only from the URL and sha256 mise.lock holds (--locked), and checks the
-      # GitHub release attestations where a tool publishes them, so nothing unpinned runs. The
-      # token, read-only, is for those attestations and GitHub's release API.
+      # installs each tool only from what its lock holds (--locked): mise.lock's URL and sha256 for
+      # the release binaries, and pyright's npm lock under .mise/locks with sha512 integrity. It
+      # checks the GitHub release attestations where a tool publishes them, so nothing unpinned
+      # runs. The token, read-only, is for those attestations and GitHub's release API. The steps
+      # that run these tools skip when this one fails, so its error is the one the run shows.
       - name: Install the lint tools
+        id: install-tools
         env:
           MISE_GITHUB_TOKEN: ${{ github.token }}
         run: |
@@ -149,7 +152,7 @@ jobs:
       # a pinned commit that isn't in its action's repository, an action with a known
       # vulnerability, and a version comment that doesn't match its commit.
       - name: zizmor
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.install-tools.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: zizmor --persona=auditor --format=github .github
@@ -157,7 +160,7 @@ jobs:
       # The Python in scripts/ and Benchmarks/, by the shared rules ruff.toml extends: lint, then
       # format. Both run, so one run reports both.
       - name: Ruff
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.install-tools.outcome == 'success' }}
         run: |
           status=0
           ruff check --output-format=github . || status=1
@@ -166,12 +169,12 @@ jobs:
 
       # The Python's types, by pyright in the shared mode pyrightconfig.json extends.
       - name: pyright
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.install-tools.outcome == 'success' }}
         run: pyright
 
       # The Markdown, by the rules in .rumdl.toml.
       - name: Markdown lint
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.install-tools.outcome == 'success' }}
         run: rumdl check --no-cache --output-format=github .
 
       # Checks every tracked shell script, wherever it sits, with the runner's ShellCheck, the same
