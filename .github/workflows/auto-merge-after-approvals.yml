@@ -3,14 +3,14 @@
 # and CodeRabbit have both approved; the queue's required "Reviewer approvals" check then fails,
 # the queue drops it, and that turns auto-merge off. A later approval started nothing, so the
 # pull request waited for someone to queue it by hand.
-# - It waits for all the reviews, not each one: it starts when a Reviewer approvals run that a
-#   review started has finished, and its job runs only when that run passed. "Reviewer approvals
-#   so far" passes when both bots approved the head commit, or with no verdict when a push
-#   replaced the commit it was for. A first job runs scripts/check-reviewer-approvals.py, which
-#   reads the head and the reviews once, and the job that sets auto-merge runs only when that
-#   head is still the commit the run was for and both bots approved it. So a passing run with no
-#   verdict never joins the concurrency group below, even when a push brought the same commit
-#   back, and never takes the place of an Auto-merge run that a push, a label or a draft started.
+# - It starts when a Reviewer approvals run that a review started has finished, and its job runs
+#   only when that run passed. Such a run passes after every review, whatever the reviews say:
+#   it only sets the "Reviewer approvals so far" status. So a first job runs
+#   scripts/check-reviewer-approvals.py, which reads the head and the reviews once, and the job
+#   that sets auto-merge runs only when that head is still the commit the run was for and both
+#   bots approved it. So a run after a review that left an approval missing never joins the
+#   concurrency group below, even when a push brought the same commit back, and never takes the
+#   place of an Auto-merge run that a push, a label or a draft started.
 #   Any other review, a comment or a run that failed skips both jobs, which takes no runner.
 # - scripts/auto-merge.sh, run with AFTER_APPROVALS=true, then decides exactly as an Auto-merge
 #   run would for the pull request as it is now: on for the pull requests Auto-merge covers, off

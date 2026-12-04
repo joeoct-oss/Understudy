@@ -24,8 +24,8 @@
 #   Yousef too: the queue only squashes.
 # - Off when none of that holds and it was on, so a draft, a "hold" label or a new major update
 #   stops a merge that was set up earlier.
-# - After a "Reviewer approvals so far" run passes, the Auto-merge after approvals workflow runs
-#   this again with AFTER_APPROVALS=true, only when both review bots approved the commit that
+# - After a Reviewer approvals run that a review started, the Auto-merge after approvals workflow
+#   runs this again with AFTER_APPROVALS=true, only when both review bots approved the commit that
 #   run was for and it is still the head. The merge queue drops a pull request that joined it
 #   before both approvals, which turns auto-merge off, so this turns it back on. That run leaves
 #   alone a closed pull request, one into a branch other than the default, and one that qualifies
