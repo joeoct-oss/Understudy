@@ -60,7 +60,8 @@ public struct StubResponse: Sendable, Equatable {
     /// - Throws: ``StubEncodingFailed``, with the encoder's error and `sourceLocation`, when
     ///   `value` doesn't encode, such as a `Double.nan`. At the top of a test it stops the test at
     ///   this line; inside a route's answer, the ``StubServer`` fails the request with
-    ///   `URLError(.badServerResponse)` and also reports it at `sourceLocation`.
+    ///   `URLError(.badServerResponse)`, unless the code under test already cancelled it, and
+    ///   either way reports it at `sourceLocation`.
     public static func json(
         _ value: some Encodable,
         status: Int = 200,

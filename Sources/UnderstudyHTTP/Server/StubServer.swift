@@ -45,8 +45,8 @@ import Understudy
 /// When the code under test cancels a request a route holds with `holdNextCall()`, the request
 /// fails as cancelled at once and no longer keeps the server alive. An answer that throws
 /// ``StubEncodingFailed`` after its request was cancelled is still reported: at ``verify()`` or
-/// when the server goes away, or, once the server is gone, when that answer finishes. The hold is
-/// still the test's: resuming it later changes nothing for the cancelled request.
+/// when the server goes away, or, once the server is gone, as soon as that answer throws. The
+/// hold is still the test's: resuming it later changes nothing for the cancelled request.
 ///
 /// Conformances:
 /// - `@unchecked Sendable`, so the tasks that answer requests can reach it from any thread: every
@@ -87,9 +87,10 @@ public final class StubServer: @unchecked Sendable {
         ServerRegistry.shared.place(self, inSlot: slot)
     }
 
-    /// Reports every problem not reported yet, at the test that made it, and frees the slot.
+    /// Reports every problem not reported yet, at the test that made it, has each later one
+    /// reported as it comes, and frees the slot.
     deinit {
-        verify()
+        problemLog.close()
         ServerRegistry.shared.releaseSlot(slot)
     }
 
@@ -153,12 +154,10 @@ public final class StubServer: @unchecked Sendable {
         }
         // Holds the problem log, not the server, so a route's answer still running after its
         // request was cancelled can report a broken stub without keeping the server alive. Once
-        // the server is gone, the log reports it when the route's task lets go of it.
+        // the server is gone, the log reports it at once. The report names neither the request
+        // nor the route, which a test could write a credential into; its line points at the stub.
         let reportBrokenStub: @Sendable (StubEncodingFailed) -> Void = { [problemLog] encodingFailure in
-            // Names only the masked request, not the route's path, which a test could write a
-            // credential into; the report's line already points at the stub.
-            let message = "The answer for \(request) didn't encode: \(encodingFailure.underlyingError)"
-            problemLog.record(message, at: encodingFailure.sourceLocation)
+            problemLog.record(encodingFailure.description, at: encodingFailure.sourceLocation)
         }
         do {
             let response = try await routeAnswer(of: matched.route, to: request, reportingBrokenStub: reportBrokenStub)

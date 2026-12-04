@@ -11,8 +11,8 @@ import Testing
 
 /// What went wrong in a ``StubServer``'s requests and where each problem is reported, oldest
 /// first. It is kept apart from the server so that a route's answer still running after its
-/// request was cancelled can add a problem without keeping the server alive. Whatever is not
-/// reported yet when the last holder lets go is reported then.
+/// request was cancelled can add a problem without keeping the server alive. The server closes
+/// it when it goes away, and from then on each new problem is reported at once.
 ///
 /// Conformances:
 /// - `@unchecked Sendable`, so the tasks that answer requests can reach it from any thread: every
@@ -27,17 +27,28 @@ final class ProblemLog: @unchecked Sendable {
     /// How many of ``problems`` have been reported. `var` because each report moves it on.
     private var reportedCount = 0
 
-    /// Reports every problem not reported yet, such as one a route's answer added after its
-    /// server went away.
-    deinit {
-        report()
-    }
+    /// Whether the server is gone, so no later ``report()`` would come. `var` because
+    /// ``close()`` sets it.
+    private var isClosed = false
 
-    /// Keeps `message`, to report at `problemSite`.
+    /// Keeps `message`, to report at `problemSite`, or reports it at once if the log is closed.
     func record(_ message: String, at problemSite: SourceLocation) {
         lock.lock()
         problems.append((message, problemSite))
+        let reportsNow = isClosed
         lock.unlock()
+        if reportsNow {
+            report()
+        }
+    }
+
+    /// Reports every problem not reported yet and has each later one reported as it comes, for
+    /// a server that is going away while a route's answer may still be running.
+    func close() {
+        lock.lock()
+        isClosed = true
+        lock.unlock()
+        report()
     }
 
     /// Reports, as a Swift Testing issue, every problem not reported yet, each at its own site,

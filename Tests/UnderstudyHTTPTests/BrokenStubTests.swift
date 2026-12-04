@@ -33,7 +33,7 @@ struct BrokenStubTests {
             let error = await fetchError("https://api.example.com/me", through: server.session())
 
             #expect(error?.code == .badServerResponse)
-            let problems = ["The answer for GET https://api.example.com/… didn't encode: UnencodableProfile()"]
+            let problems = ["The stub response didn't encode: UnencodableProfile()"]
             #expect(server.verify() == problems)
         } matching: { issue in
             issue.sourceLocation == stubSite
