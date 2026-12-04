@@ -13,9 +13,12 @@ import Understudy
 /// happen, and what happened that nobody expected, as test issues.
 @Suite("Strict spies")
 struct StrictSpyTests {
+    // Swift Testing makes a new suite instance for each test, so no test shares these with another.
+    let spy = Spy<Int, Void>()
+    let loader = ThrowingSpy<String, Int>(returning: 0)
+
     @Test("verify reports nothing when every expectation is met, in any order")
     func verifyReportsNothingWhenEveryExpectationIsMet() {
-        let spy = Spy<Int, Void>()
         spy.expect(1)
         spy.expect(2, times: 2)
 
@@ -29,8 +32,6 @@ struct StrictSpyTests {
 
     @Test("An expectation of a number of calls with no matcher counts every call")
     func expectationWithNoMatcherCountsEveryCall() throws {
-        let spy = Spy<Int, Void>()
-        let loader = ThrowingSpy<String, Int>(returning: 0)
         spy.expect(times: 2)
         loader.expect(times: 1)
 
@@ -44,7 +45,6 @@ struct StrictSpyTests {
 
     @Test("verify reports missing, extra and unexpected calls")
     func verifyReportsMissingExtraAndUnexpectedCalls() throws {
-        let loader = ThrowingSpy<String, Int>(returning: 0)
         loader.expect("a")
         loader.expect("b")
 
@@ -67,8 +67,6 @@ struct StrictSpyTests {
 
     @Test("A spy with no expectations stays lenient")
     func spyWithNoExpectationsStaysLenient() {
-        let spy = Spy<Int, Void>()
-
         spy(1)
         let problems = spy.verify()
 
@@ -77,8 +75,6 @@ struct StrictSpyTests {
 
     @Test("expectNoCalls reports every call")
     func expectNoCallsReportsEveryCall() throws {
-        let spy = Spy<Int, Void>()
-        let loader = ThrowingSpy<String, Int>(returning: 0)
         spy.expectNoCalls()
         loader.expectNoCalls()
 
@@ -100,28 +96,28 @@ struct StrictSpyTests {
     @Test("Expectations can match inputs that aren't Equatable")
     func expectationsCanMatchInputsThatAreNotEquatable() throws {
         let save = Spy<(path: String, force: Bool), Void>()
-        let loader = ThrowingSpy<(path: String, force: Bool), Int>(returning: 0)
+        let pathAndForceLoader = ThrowingSpy<(path: String, force: Bool), Int>(returning: 0)
         save.expect { request in request.force }
-        loader.expect(times: 2) { request in !request.force }
+        pathAndForceLoader.expect(times: 2) { request in !request.force }
 
         save((path: "a", force: true))
-        _ = try loader((path: "b", force: false))
-        _ = try loader((path: "c", force: false))
-        let problems = save.verify() + loader.verify()
+        _ = try pathAndForceLoader((path: "b", force: false))
+        _ = try pathAndForceLoader((path: "c", force: false))
+        let problems = save.verify() + pathAndForceLoader.verify()
 
         #expect(problems.isEmpty)
     }
 
     @Test("A throwing spy's expectation with a matcher reports a call count it didn't get")
     func throwingSpyExpectationReportsShortfall() throws {
-        let loader = ThrowingSpy<(path: String, force: Bool), Int>(returning: 0)
-        loader.expect(times: 2) { request in !request.force }
+        let pathAndForceLoader = ThrowingSpy<(path: String, force: Bool), Int>(returning: 0)
+        pathAndForceLoader.expect(times: 2) { request in !request.force }
 
-        _ = try loader((path: "b", force: false))
+        _ = try pathAndForceLoader((path: "b", force: false))
         // `var` because `withKnownIssue`'s body sets it.
         var problems: [String] = []
         withKnownIssue {
-            problems = loader.verify()
+            problems = pathAndForceLoader.verify()
         }
 
         let expected = ["expected 2 calls with a matching input, got 1 call"]
