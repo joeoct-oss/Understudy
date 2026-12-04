@@ -25,8 +25,11 @@
 # 4. Once the Linux checks passed, the benchmarks (benchmarks.yml) and mutation testing of the
 #    changed sources (mutation.yml), which aren't required. The Apple platform checks (apple.yml)
 #    report their gate as a pass with no macOS job: they run in the merge queue.
-# Merge queue, about 8 minutes: the fast checks; SonarQube's gate passes without an analysis (it
-#    passed on the pull request, and main's push analyses the merged code); the release check; and
+# Merge queue, about 7 minutes: of the fast checks, only which later legs the change needs; no lint,
+#    format or tool check runs there, since the deeper Linux and Apple checks build and test the
+#    merged code, and the push to main runs the fast checks again (Yousef, 2026-12-04). SonarQube's
+#    gate passes without an analysis (it passed on the pull request, and main's push analyses the
+#    merged code); the release check; and
 #    the full Apple platform checks beside the Linux checks, not after them, since the pull
 #    request already proved Linux. The Linux checks reuse the pull request head's pass when the
 #    files they read are the same, but always run Swift 6.1, 6.2 and 6.3 when the change touches
@@ -87,7 +90,8 @@ concurrency:
 jobs:
   fast:
     name: Fast checks
-    # Every other job needs this one, so a close runs nothing.
+    # Every other job needs this one, so a close runs nothing. In the merge queue only the leg
+    # decision runs: every lint, format and tool step skips there (Yousef, 2026-12-04).
     if: ${{ github.event.action != 'closed' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -118,6 +122,7 @@ jobs:
       # runs. The token, read-only, is for those attestations and GitHub's release API. The steps
       # that run these tools skip when this one fails, so its error is the one the run shows.
       - name: Install the lint tools
+        if: github.event_name != 'merge_group'
         id: install-tools
         env:
           MISE_GITHUB_TOKEN: ${{ github.token }}
@@ -148,6 +153,7 @@ jobs:
 
       # Checks workflow syntax, expressions and, through the runner's shellcheck, every run script.
       - name: actionlint
+        if: github.event_name != 'merge_group'
         run: actionlint -color
 
       # Checks the workflows and dependabot.yml for security mistakes: unpinned actions and images,
@@ -158,7 +164,7 @@ jobs:
       # a pinned commit that isn't in its action's repository, an action with a known
       # vulnerability, and a version comment that doesn't match its commit.
       - name: zizmor
-        if: ${{ !cancelled() && steps.install-tools.outcome == 'success' }}
+        if: ${{ !cancelled() && github.event_name != 'merge_group' && steps.install-tools.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: zizmor --persona=auditor --format=github .github
@@ -166,7 +172,7 @@ jobs:
       # The Python in scripts/ and Benchmarks/, by the shared rules ruff.toml extends: lint, then
       # format. Both run, so one run reports both.
       - name: Ruff
-        if: ${{ !cancelled() && steps.install-tools.outcome == 'success' }}
+        if: ${{ !cancelled() && github.event_name != 'merge_group' && steps.install-tools.outcome == 'success' }}
         run: |
           status=0
           ruff check --output-format=github . || status=1
@@ -175,12 +181,12 @@ jobs:
 
       # The Python's types, by pyright in the shared mode pyrightconfig.json extends.
       - name: pyright
-        if: ${{ !cancelled() && steps.install-tools.outcome == 'success' }}
+        if: ${{ !cancelled() && github.event_name != 'merge_group' && steps.install-tools.outcome == 'success' }}
         run: pyright
 
       # The Markdown, by the rules in .rumdl.toml.
       - name: Markdown lint
-        if: ${{ !cancelled() && steps.install-tools.outcome == 'success' }}
+        if: ${{ !cancelled() && github.event_name != 'merge_group' && steps.install-tools.outcome == 'success' }}
         run: rumdl check --no-cache --output-format=github .
 
       # Checks every tracked shell script, wherever it sits, with the runner's ShellCheck, the same
@@ -188,21 +194,21 @@ jobs:
       # CodeRabbit doesn't run it. It follows `source`, so a script is checked with what the file it
       # sources defines.
       - name: ShellCheck
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && github.event_name != 'merge_group' }}
         run: git ls-files -z -- '*.sh' | xargs -0 shellcheck --external-sources
 
       # Checks the layout of the shell scripts with shfmt, against .editorconfig, and prints the
       # diff that scripts/format.sh would apply. .mise.toml is the one home for shfmt's version and
       # sha256, and scripts/lint-tools.sh installs it into .tools/ over HTTPS.
       - name: Shell format
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && github.event_name != 'merge_group' }}
         run: scripts/lint.sh --shfmt-only
 
       # Every example in the DocC catalog must be one a guide test compiles
       # (Tests/UnderstudyTests/Guides/), so the guides can't drift from the API. The rules live in
       # the script's docstring; its own cases run first.
       - name: Docs examples in the guide tests
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && github.event_name != 'merge_group' }}
         run: |
           python3 -I scripts/check-doc-examples.py --self-check
           python3 -I scripts/check-doc-examples.py
@@ -211,13 +217,13 @@ jobs:
       # limit of a test run. They need no Swift, so they run here and not in the mutation job,
       # which only runs when Sources/ changed.
       - name: Mutation script cases
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && github.event_name != 'merge_group' }}
         run: python3 -I scripts/mutate.py --self-check
 
       # The cases of scripts/fix-swift-style.py, which scripts/format.sh runs to make the style
       # fixes neither swift-format nor SwiftLint makes. They need no Swift.
       - name: Swift style fix cases
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && github.event_name != 'merge_group' }}
         run: python3 -I scripts/fix-swift-style.py --self-check
 
       # The organization's shared Swift style rules, checked by swift-format and SwiftLint
@@ -229,7 +235,7 @@ jobs:
       # toolchain's SourceKit. The image mounts the checkout read-only, so nothing it runs can
       # change what the host runs next.
       - name: Lint
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && github.event_name != 'merge_group' }}
         env:
           IMAGE: swift:6.4.3@sha256:e0f67c4120502628d4ced5058df25d334332e21501ae1a0797fd0c0a96486e79
         # Both tools run even when the first fails, so one run shows every finding.
@@ -245,7 +251,7 @@ jobs:
       # group's pull request with the token, hence checks: read and pull-requests: read. On a
       # push to main it names every leg, but no leg's job runs on a push.
       - name: Check the leg rules
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && github.event_name != 'merge_group' }}
         run: python3 -I scripts/ci-legs.py --self-check
 
       - name: Which checks the change needs
