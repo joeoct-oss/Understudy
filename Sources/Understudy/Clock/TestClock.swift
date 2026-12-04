@@ -45,7 +45,6 @@ import Foundation
 /// - `Clock`, so it goes wherever the code under test asks for an `any Clock<Duration>`.
 /// - `@unchecked Sendable`, which `Clock` needs, so the test and the code under test can share
 ///   it across tasks and actors: every stored value is read and written only under `lock`.
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 public final class TestClock: Clock, @unchecked Sendable {
     /// A point in the test clock's time: how far it is from zero.
     ///

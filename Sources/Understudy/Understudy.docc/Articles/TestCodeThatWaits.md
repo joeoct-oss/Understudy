@@ -88,7 +88,6 @@ What `advance` promises:
 
 The clock's limits:
 
-- **It needs macOS 13, iOS 16, tvOS 16 or watchOS 9**, where Swift's `Clock` arrived. The rest of the package keeps its older floor.
 - **It only helps code that takes a clock.** Code that calls `Task.sleep(for:)` directly still waits for real; change it to `clock.sleep(for:)` with the clock as a parameter.
 - **Another package's `TestClock`.** A widely used clocks package has a type with the same name. A test target that imports both writes `Understudy.TestClock`.
 

@@ -45,7 +45,6 @@ import Understudy
 /// Conformances:
 /// - `@unchecked Sendable`, so the tasks that answer requests can reach it from any thread: every
 ///   stored value is read and written under `lock`, or is a `Sendable` constant.
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 public final class StubServer: @unchecked Sendable {
     /// A route's spy.
     public typealias Route = ThrowingSpy<RecordedRequest, StubResponse>
@@ -227,7 +226,6 @@ struct RouteKey: Hashable, Sendable, CustomStringConvertible {
 /// cancelled. The route answers in a task of its own that holds only the route, so a call the
 /// test holds, which waits until the test resumes it, never keeps the server alive once its
 /// request is cancelled.
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 private func routeAnswer(of route: StubServer.Route, to request: RecordedRequest) async throws -> StubResponse {
     let outcome = RouteOutcome()
     Task {
@@ -250,7 +248,6 @@ private func routeAnswer(of route: StubServer.Route, to request: RecordedRequest
 /// Conformances:
 /// - `@unchecked Sendable`, so the route's task and the waiting task can both reach it: every
 ///   stored value is read and written under `lock`.
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 private final class RouteOutcome: @unchecked Sendable {
     /// Guards every stored value below.
     private let lock = NSLock()

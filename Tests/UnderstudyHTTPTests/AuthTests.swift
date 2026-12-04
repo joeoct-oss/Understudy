@@ -34,7 +34,6 @@ struct AuthTests {
         Data(text.utf8).base64EncodedString()
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("Authorization reads Bearer and Basic in any case, and any other scheme as sent")
     func authorizationParsesBearerAndBasicInAnyCase() {
         let schemes = ["bearer", "Bearer", "BEARER"]
@@ -56,7 +55,6 @@ struct AuthTests {
         #expect(request(authorization: "Bearer").bearerToken == "")
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("Cookies and form fields read as names and decoded values")
     func cookiesAndFormFieldsRead() {
         let cookieHeader = ["Cookie": "session=abc; theme = dark; flag"]
@@ -76,7 +74,6 @@ struct AuthTests {
         #expect(request().formBody.isEmpty)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A token request reads each grant, and the client from a Basic header or the body")
     func oauthTokenRequestReadsEachGrant() {
         let refresh = request(body: "grant_type=refresh_token&refresh_token=first&scope=profile")
@@ -112,7 +109,6 @@ struct AuthTests {
         #expect(request(body: "name=Ana").oauthTokenRequest == nil)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("Token and error answers carry the standard's fields, status and caching headers")
     func oauthResponsesMatchTheStandard() throws {
         let token = StubResponse.oauthToken(access: "new", refresh: "second", expiresIn: 3_600, scope: "profile")
@@ -140,7 +136,6 @@ struct AuthTests {
         #expect(codes.map { code in StubResponse.oauthError(code).status } == badRequests)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("An invalid client is challenged with Basic, and no other token error is challenged")
     func invalidClientIsChallengedWithBasic() {
         let clientError = StubResponse.oauthError(.invalidClient)
@@ -154,7 +149,6 @@ struct AuthTests {
         #expect(otherChallenges == noChallenges)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A bearer error description drops the characters a challenge can't hold")
     func bearerDescriptionDropsCharactersAChallengeCantHold() {
         let refused = StubResponse.unauthorized(.insufficientScope, description: "needs \"admin\" \\ São\n")
@@ -163,7 +157,6 @@ struct AuthTests {
         #expect(refused.headers["WWW-Authenticate"] == challenge)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("Basic client credentials are form-decoded: a plus is a space, and %2B a plus")
     func basicClientCredentialsAreFormDecoded() {
         let basicHeader = ["Authorization": "Basic \(base64("app+one:my%2Bsecret"))"]
@@ -173,7 +166,6 @@ struct AuthTests {
         #expect(sent.oauthTokenRequest?.clientSecret == "my+secret")
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A refused bearer token answers with its status and WWW-Authenticate challenge")
     func bearerRefusalsCarryTheirChallenge() {
         let expired = StubResponse.unauthorized(.invalidToken)
@@ -189,7 +181,6 @@ struct AuthTests {
         #expect(malformed.status == 400)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A JSON answer that doesn't encode fails the test at its line and has an empty body")
     func jsonThatDoesNotEncodeFailsTheTest() {
         let answerSite = #_sourceLocation

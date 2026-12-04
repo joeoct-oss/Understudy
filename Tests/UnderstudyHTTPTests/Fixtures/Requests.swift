@@ -28,7 +28,6 @@ struct Reply {
 }
 
 /// What `session` answers for a request to `address`.
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 func fetch(
     _ address: String,
     through session: URLSession,
@@ -50,7 +49,6 @@ func fetch(
 }
 
 /// The `URLError` a request to `address` fails with, or `nil` when it doesn't fail with one.
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 func fetchError(_ address: String, through session: URLSession) async -> URLError? {
     do {
         _ = try await fetch(address, through: session)

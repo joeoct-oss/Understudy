@@ -41,7 +41,6 @@ struct TestCodeThatWaitsGuide {
         #expect(page == 1)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("Greets by name once the test clock passes the delay", .timeLimit(.minutes(1)))
     func greetsAfterTheDelay() async throws {
         let clock = TestClock()
@@ -94,7 +93,6 @@ private final class FeedScreen {
 /// Conformances:
 /// - `Sendable`, so a test can call it from `async let`: its one stored value is a clock, and
 ///   every `Clock` is `Sendable`.
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 private final class Greeter: Sendable {
     private let clock: any Clock<Duration>
 

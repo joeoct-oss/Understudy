@@ -8,6 +8,14 @@ import PackageDescription
 // of each test. CI runs it with the package's Package.resolved (the "Swift 5 language mode" job).
 let package = Package(
     name: "Swift5Mode",
+    // The package's own platforms, so the tests build on a Mac too. CI builds it on Linux only.
+    platforms: [
+        .iOS(.v16),
+        .macOS(.v13),
+        .tvOS(.v16),
+        .watchOS(.v9),
+        .visionOS(.v1),
+    ],
     dependencies: [.package(name: "Understudy", path: "..")],
     targets: [
         .testTarget(
