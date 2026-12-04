@@ -55,7 +55,10 @@
 #   GitHub's newer $/ form, which actionlint doesn't accept yet, so each call ignores that finding.
 # - The branch name check stays in its own workflow: it runs no package code and is the same file
 #   in every repo.
-# - Drafts are skipped until they are ready for review. A newer push cancels the run still going
+# - Drafts run every check too (Yousef, 2026-12-04): the Review gate (review-gate.yml) keeps a
+#   pull request a draft until these checks pass on its head, so the review bots, which skip
+#   drafts, never spend a review on a head that fails them. Marking a pull request ready starts no
+#   run, since its head's checks have already run. A newer push cancels the run still going
 #   for the same PR, and so does closing it: the close starts a run in the PR's group whose jobs
 #   all skip, which stops the old one with every job in it (Yousef, 2026-11-28). Runs on main and
 #   in the merge queue are never cancelled: each merge group has its own group, by commit.
@@ -67,7 +70,7 @@ name: Checks
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review, closed]
+    types: [opened, synchronize, reopened, closed]
   push:
     branches: [main]
   merge_group:
@@ -82,8 +85,8 @@ concurrency:
 jobs:
   fast:
     name: Fast checks
-    # Every other job needs this one, so a draft or a close runs nothing.
-    if: ${{ !github.event.pull_request.draft && github.event.action != 'closed' }}
+    # Every other job needs this one, so a close runs nothing.
+    if: ${{ github.event.action != 'closed' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -323,7 +326,7 @@ jobs:
       older-swift: ${{ github.event_name == 'merge_group' && needs.fast.outputs.older-swift != 'false' }}
 
   # Uploads the coverage the Swift 6.4 Linux job measured, on a pull request and in the merge
-  # queue, once SonarQube passed, so a draft or a run stopped early starts no upload. The merge
+  # queue, once SonarQube passed, so a run stopped early starts no upload. The merge
   # queue's upload is marked as main's, since the queue fast-forwards main to that commit; when its
   # Linux checks reused the pull request's pass there is no report, and Codecov keeps main's last
   # one. Codecov only reports the numbers; scripts/check-coverage.sh in that job is the gate, so
