@@ -4,6 +4,10 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ## Unreleased
 
+### Added
+
+- `UnderstudyHTTP`: `StubEncodingFailed`, the error a stub helper throws when the value it was given doesn't encode, with the encoder's error and the line of the test that wrote the stub. When a route's answer throws it, such as `willAnswer { request in throw StubEncodingFailed(error) }`, the `StubServer` fails the request with `URLError(.badServerResponse)` and fails the test at that line, at `verify()` or when the server goes away, instead of answering it as a network error. Any other error a route throws is still its answer. A helper of the test's own that builds a stub can throw it too ([`StubEncodingFailed.swift`](Sources/UnderstudyHTTP/Responses/StubEncodingFailed.swift)).
+
 ### Changed
 
 - For contributors: the merge queue no longer runs the lint, format and tool checks of **Fast checks** a second time: they passed on the pull request, the deeper Linux and Apple checks build and test the merged code, and the push to main runs the fast checks again. In the queue, **Fast checks** only decides which later checks the change needs, so the Apple checks start about a minute sooner. The queue also no longer tests on Swift 6.1, 6.2 and 6.3: Swift 6.4, the lowest versions (Swift 6.0) and the Swift 5 language mode already cover them, so they now run only by hand, or from the release workflow for a push to main that skipped the merge queue ([`.github/workflows/checks.yml`](.github/workflows/checks.yml), [`.github/workflows/ci.yml`](.github/workflows/ci.yml)). Nothing in the package changes.
