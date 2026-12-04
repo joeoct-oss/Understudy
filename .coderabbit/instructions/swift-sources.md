@@ -37,6 +37,11 @@ Understudy's own rules, each an inline should-fix finding (major severity):
     one file per type, with no folders while they stay this small.
   - `Sources/UnderstudyHTTP/`: `Server/` (`StubServer`, its protocol class, its slots and its
     problem log); `Requests/` and `Responses/` (`RecordedRequest`, its methods, cookies and form
-    fields, and `StubResponse`); `Auth/` (`Authorization`, OAuth 2 token requests and answers, `TestJWT`).
+    fields, and `StubResponse` with `StubEncodingFailed`); `Auth/` (`Authorization`, OAuth 2 token
+    requests and answers, `TestJWT`).
+- A helper that can fail throws: no function records a Swift Testing issue and then returns a
+  made-up value, such as an empty body or a fallback token. A stub helper whose value doesn't
+  encode throws `StubEncodingFailed` with its caller's `sourceLocation`. `Issue.record` stays
+  for assertions, which report and go on: `expect`, `verify()` and `.verifiesMocks`.
 
 Not flagged: a plain `import Foundation`.
