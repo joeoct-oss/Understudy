@@ -1,6 +1,6 @@
 # rumdl's rules for the repo's Markdown (the root documents, the DocC catalog, the Gitar rules and
 # the pull request template), checked by the fast checks (.github/workflows/checks.yml) with
-# `rumdl check`, the version pinned there. Run `rumdl fmt` to fix what it can.
+# `rumdl check`, the version pinned in .mise.toml. Run `rumdl fmt` to fix what it can.
 [global]
 # Off: most files keep each paragraph on one line, so a line is as long as its paragraph.
 disable = ["MD013"]
