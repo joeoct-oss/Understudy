@@ -8,8 +8,9 @@
 #   5 macOS jobs at once, which the merge queue's Apple checks fill. So only a change to Sources/,
 #   Package.swift or Package.resolved is scanned, on a pull request or a push to main (Yousef,
 #   2026-12-04). A pull request that touches none of them has main's Swift, so a one-minute Linux
-#   job uploads main's latest Swift result again for its commit; a push to main that touches none
-#   isn't scanned again. A pull request with too many files to list is scanned.
+#   job uploads main's newest Swift result again for its commit, when no Swift changed on main
+#   since that result; a push to main that touches none isn't scanned again. A renamed file counts
+#   by its old path too, and a pull request with too many files to list is scanned.
 # - The required "CodeQL Swift gate" check fails a pull request with a new Swift alert of high
 #   severity or higher, or any error, as codeql.yml's CodeQL gate does for the Python: auto-merge
 #   would otherwise merge before a scan that gates nothing had finished (Yousef, 2026-12-04).
@@ -20,9 +21,10 @@
 # - A newer push to a pull request cancels the scan still running for it, and so does closing it.
 #   On main a newer scan waits rather than cancelling one halfway.
 # - Every day at 3:00 AM Cairo time (cron reads UTC, so 01:00 UTC; 4:00 AM in Cairo during Egypt's
-#   summer time), for a change to the shared rules. A night when main didn't change since the last
-#   scan that passed is skipped, so a rules change reaches this scan once main moves, or by a run
-#   by hand on main, which always scans.
+#   summer time), for a change to the shared rules. A night when main's newest Swift result is
+#   from main's current commit is skipped, so a rules change reaches this scan once main moves, or
+#   by a run by hand on main, which always scans. A push that skipped the scan, or a scan that
+#   failed, leaves main's Swift result behind its commit, so that night scans.
 # - By hand from the Actions tab on any branch: a run on another branch always scans, and its
 #   results go to that branch.
 # - Xcode 16.0, the first with Swift 6.0, the tools version in Package.swift, and inside the
@@ -67,15 +69,23 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      actions: read # the last successful scan's commit
       contents: read # the files a pull request or push changed
+      security-events: read # the commit of main's newest Swift result
     outputs:
       scan: ${{ steps.last.outputs.scan }}
       # full scans on macOS; reuse uploads main's latest Swift result again, on Linux.
       mode: ${{ steps.last.outputs.mode }}
+      # In reuse mode, "<analysis id> <commit>" of main's Swift result the pull request gets.
+      reuse-analysis: ${{ steps.last.outputs.reuse-analysis }}
     steps:
-      # The newest run of this workflow on main that passed, before this one. Its commit was
-      # scanned, or was skipped for being the same as one scanned before.
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A pull request or push is scanned when it touches Swift. A pull request that doesn't reuses
+      # main's newest Swift result when no Swift changed on main since. The nightly compares main
+      # with the commit of main's newest Swift result, which only a scan that passed uploads.
       - name: Compare with the last scan that passed
         id: last
         env:
@@ -89,12 +99,13 @@ jobs:
         shell: bash
         run: |
           echo "mode=full" >> "$GITHUB_OUTPUT"
-          # Whether the commits from $1 to $2 touch the Swift the scan reads. A list that can't be
-          # read, or that GitHub cuts at 300 files, counts as touching it.
+          # Whether the commits from $1 to $2 touch the Swift the scan reads, by a file's path or,
+          # for a renamed file, its old path. A list that can't be read, or that GitHub cuts at 300
+          # files, counts as touching it.
           touches_swift() {
             local files
             if ! files=$(gh api "repos/$GH_REPO/compare/$1...$2" \
-              --jq 'if (.files | length) >= 300 then "Sources/ (too many files to list)" else .files[].filename end'); then
+              --jq 'if (.files | length) >= 300 then "Sources/ (too many files to list)" else .files[] | .filename, (.previous_filename // empty) end'); then
               echo "The changed files couldn't be listed, so the Swift is scanned."
               return 0
             fi
@@ -102,10 +113,23 @@ jobs:
           }
           if [[ "$EVENT" == "pull_request" ]]; then
             echo "scan=true" >> "$GITHUB_OUTPUT"
-            if ! touches_swift "$PR_BASE" "$PR_HEAD"; then
-              echo "This pull request touches no Swift the scan reads, so it reuses main's latest Swift result."
-              echo "mode=reuse" >> "$GITHUB_OUTPUT"
+            if touches_swift "$PR_BASE" "$PR_HEAD"; then
+              exit 0
             fi
+            # Main's newest Swift result stands for this pull request only when no Swift changed
+            # between its commit and the pull request's base, such as after a scan on main failed
+            # or is still running. Otherwise, or when it can't be read, the pull request is scanned.
+            if ! result=$(scripts/main-swift-result.sh) || [[ -z "$result" ]]; then
+              echo "Main's newest Swift result couldn't be read, so the Swift is scanned."
+              exit 0
+            fi
+            if touches_swift "${result#* }" "$PR_BASE"; then
+              echo "The Swift changed on main after its newest Swift result, from ${result#* }, so the Swift is scanned."
+              exit 0
+            fi
+            echo "This pull request touches no Swift the scan reads, so it reuses main's Swift result from ${result#* }."
+            echo "mode=reuse" >> "$GITHUB_OUTPUT"
+            echo "reuse-analysis=$result" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if [[ "$EVENT" == "push" ]]; then
@@ -122,13 +146,16 @@ jobs:
             echo "scan=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          last=$(gh api "repos/$GH_REPO/actions/workflows/codeql-swift.yml/runs?branch=main&status=success&per_page=1" \
-            --jq '.workflow_runs[0].head_sha // ""')
+          # A result that can't be read counts as none, so the night scans.
+          last=""
+          if result=$(scripts/main-swift-result.sh); then
+            last=${result#* }
+          fi
           if [[ "$last" == "$GITHUB_SHA" ]]; then
             echo "Main is still at $GITHUB_SHA, which the last scan saw, so tonight's scan is skipped."
             echo "scan=false" >> "$GITHUB_OUTPUT"
           else
-            echo "Main moved from ${last:-no earlier scan} to $GITHUB_SHA, so it is scanned."
+            echo "Main's newest Swift result is from ${last:-no commit}, not $GITHUB_SHA, so it is scanned."
             echo "scan=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -157,22 +184,17 @@ jobs:
         with:
           persist-credentials: false
 
-      # Main's newest Swift result from this job, which a pull request that touches no Swift
-      # would get again from a scan.
+      # The Swift result of main's that the first job chose: no Swift changed between its commit
+      # and the pull request's base, so a scan of this pull request would find the same.
       - name: Fetch main's latest Swift result
         if: env.MODE == 'reuse'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          REUSE_ANALYSIS: ${{ needs.changed.outputs.reuse-analysis }}
         shell: bash
         run: |
-          analysis=$(gh api "repos/$GH_REPO/code-scanning/analyses?ref=refs/heads/main&tool_name=CodeQL&per_page=100" \
-            --jq '[.[] | select(.category == "/language:swift")][0] | "\(.id) \(.commit_sha)"')
-          if [[ -z "$analysis" || "$analysis" == "null null" ]]; then
-            echo "::error::Main has no Swift result to reuse. Run this workflow by hand on main."
-            exit 1
-          fi
-          read -r analysis_id commit <<< "$analysis"
+          read -r analysis_id commit <<< "$REUSE_ANALYSIS"
           echo "Reusing main's Swift result $analysis_id, from $commit."
           gh api --header "Accept: application/sarif+json" \
             "repos/$GH_REPO/code-scanning/analyses/$analysis_id" > "$RUNNER_TEMP/swift.sarif"
