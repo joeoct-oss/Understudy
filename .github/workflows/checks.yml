@@ -103,37 +103,43 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Checks workflow syntax, expressions and, through the runner's shellcheck, every run script.
-      # The download follows HTTPS only and is checked against its checksum.
-      - name: actionlint
-        env:
-          VERSION: 1.7.12
-          SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
-        run: |
-          archive="$RUNNER_TEMP/actionlint.tar.gz"
-          curl -fsSL --proto '=https' --tlsv1.2 -o "$archive" \
-            "https://github.com/rhysd/actionlint/releases/download/v$VERSION/actionlint_${VERSION}_linux_amd64.tar.gz"
-          echo "$SHA256  $archive" | sha256sum --check --strict
-          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
-          "$RUNNER_TEMP/actionlint" -color
-
-      # The lint tools that come from PyPI, into one virtual environment: zizmor for the workflows,
-      # Ruff for the Python and rumdl for the Markdown. Each is a single wheel with no dependencies,
-      # installed only with the sha256 below, so nothing unpinned runs. An upgrade changes the
-      # version and the sha256 of its manylinux x86_64 wheel together.
+      # The lint tools, at the versions .mise.toml pins: actionlint, zizmor, Ruff, rumdl and
+      # pyright. mise itself is the release .mise.toml's [env] names, read with sed since mise
+      # isn't installed yet, downloaded over HTTPS only and checked against its sha256. mise then
+      # installs each tool only from the URL and sha256 mise.lock holds (--locked), and checks the
+      # GitHub release attestations where a tool publishes them, so nothing unpinned runs. The
+      # token, read-only, is for those attestations and GitHub's release API.
       - name: Install the lint tools
-        if: ${{ !cancelled() }}
         env:
-          TOOLS: |
-            zizmor==1.33.1 --hash=sha256:49eb92a95347e7da58c3123e4d5b297dbb6fe8ecc328e9db68df14c08e25e151
-            ruff==0.17.5 --hash=sha256:40ca8afaac309b41a5b2e09e4e7beb1f824826b93c25697c4d74f573324fba4e
-            rumdl==0.3.4 --hash=sha256:506f3bf60a5cf7b659cfb1c97f86103b0fe671d40a8ca499114f3486a9bd6530
+          MISE_GITHUB_TOKEN: ${{ github.token }}
         run: |
-          python3 -m venv "$RUNNER_TEMP/lint-tools"
-          printf '%s' "$TOOLS" > "$RUNNER_TEMP/lint-tools.txt"
-          "$RUNNER_TEMP/lint-tools/bin/pip" install --quiet --no-deps --require-hashes --only-binary=:all: \
-            -r "$RUNNER_TEMP/lint-tools.txt"
-          echo "$RUNNER_TEMP/lint-tools/bin" >> "$GITHUB_PATH"
+          pinned() {
+            local value
+            value="$(sed -n "s/^$1 *= *\"\(.*\)\"/\1/p" .mise.toml | head -n 1)"
+            if [[ -z "$value" ]]; then
+              echo "::error::.mise.toml pins no $1."
+              exit 1
+            fi
+            printf '%s\n' "$value"
+          }
+          version="$(pinned UNDERSTUDY_MISE_VERSION)"
+          checksum="$(pinned UNDERSTUDY_MISE_LINUX_X64_SHA256)"
+          mkdir -p "$RUNNER_TEMP/mise-bin"
+          curl -fsSL --proto '=https' --tlsv1.2 -o "$RUNNER_TEMP/mise-bin/mise" \
+            "https://github.com/jdx/mise/releases/download/v$version/mise-v$version-linux-x64"
+          echo "$checksum  $RUNNER_TEMP/mise-bin/mise" | sha256sum --check --strict
+          chmod 755 "$RUNNER_TEMP/mise-bin/mise"
+          export PATH="$RUNNER_TEMP/mise-bin:$PATH"
+          mise trust --yes .mise.toml
+          mise install --locked actionlint zizmor ruff rumdl npm:pyright
+          {
+            echo "$RUNNER_TEMP/mise-bin"
+            echo "$HOME/.local/share/mise/shims"
+          } >> "$GITHUB_PATH"
+
+      # Checks workflow syntax, expressions and, through the runner's shellcheck, every run script.
+      - name: actionlint
+        run: actionlint -color
 
       # Checks the workflows and dependabot.yml for security mistakes: unpinned actions and images,
       # broad or unexplained permissions, script injection, kept credentials, cache poisoning,
@@ -158,27 +164,10 @@ jobs:
           ruff format --check --diff . || status=1
           exit "$status"
 
-      # The Python's types, by pyright in the mode pyrightconfig.json sets. The npm registry's
-      # tarball is self-contained and runs on the runner's Node; it is checked against its checksum
-      # first, so nothing unpinned runs. Dependabot can't see it: an upgrade changes the version
-      # and the sha256 together.
+      # The Python's types, by pyright in the mode pyrightconfig.json sets.
       - name: pyright
         if: ${{ !cancelled() }}
-        env:
-          VERSION: 1.1.414
-          SHA256: bf5f473f6167c0d14175492c3263d783b4489a6956e1c06c18e15228e3a3fa42
-        run: |
-          if ! node --version; then
-            echo "::error::pyright needs Node, which the runner image no longer has."
-            exit 1
-          fi
-          archive="$RUNNER_TEMP/pyright.tgz"
-          curl -fsSL --proto '=https' --tlsv1.2 -o "$archive" \
-            "https://registry.npmjs.org/pyright/-/pyright-$VERSION.tgz"
-          echo "$SHA256  $archive" | sha256sum --check --strict
-          mkdir "$RUNNER_TEMP/pyright"
-          tar -xzf "$archive" -C "$RUNNER_TEMP/pyright"
-          node "$RUNNER_TEMP/pyright/package/index.js"
+        run: pyright
 
       # The Markdown, by the rules in .rumdl.toml.
       - name: Markdown lint
