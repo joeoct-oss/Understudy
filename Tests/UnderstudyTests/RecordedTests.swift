@@ -13,41 +13,39 @@ import Understudy
 /// by hand or by `@GenerateSpies`.
 @Suite("Recorded properties")
 struct RecordedTests {
+    // Swift Testing makes a new suite instance for each test, so no test shares this with another.
+    private let handSession = HandSession()
+
     @Test("A Recorded property keeps its gets and sets")
     func recordedPropertyKeepsItsGetsAndSets() {
-        let session = HandSession()
-
-        let first = session.user
-        session.user = "bo"
-        let second = session.user
+        let first = handSession.user
+        handSession.user = "bo"
+        let second = handSession.user
 
         let expectedSets = ["bo"]
         #expect(first == "ana")
         #expect(second == "bo")
-        #expect(session.$user.sets == expectedSets)
-        #expect(session.$user.getCount == 2)
+        #expect(handSession.$user.sets == expectedSets)
+        #expect(handSession.$user.getCount == 2)
     }
 
     @Test("A Recorded property answers what the test scripts")
     func recordedPropertyAnswersWhatTheTestScripts() {
-        let session = HandSession()
+        handSession.$user.willReturn("bo")
 
-        session.$user.willReturn("bo")
-
-        #expect(session.user == "bo")
-        #expect(session.$user.sets.isEmpty)
+        #expect(handSession.user == "bo")
+        #expect(handSession.$user.sets.isEmpty)
     }
 
     @Test("Resetting a Recorded property forgets its gets and sets and keeps its value")
     func recordedPropertyForgetsItsGetsAndSetsOnReset() {
-        let session = HandSession()
-        session.user = "bo"
+        handSession.user = "bo"
 
-        session.$user.reset()
+        handSession.$user.reset()
 
-        #expect(session.$user.sets.isEmpty)
-        #expect(session.$user.getCount == 0)
-        #expect(session.user == "bo")
+        #expect(handSession.$user.sets.isEmpty)
+        #expect(handSession.$user.getCount == 0)
+        #expect(handSession.user == "bo")
     }
 
     @Test("A Recorded property works inside a generated double")
