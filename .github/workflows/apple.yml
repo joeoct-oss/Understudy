@@ -5,10 +5,11 @@
 # - The checks workflow (checks.yml) calls it on pull requests to main and their merge groups in
 #   main's merge queue; drafts are skipped until they are ready for review. Every job runs in the
 #   merge queue, beside the Linux checks. A pull request, and a merge group that needs none of
-#   these checks (decided by scripts/ci-legs.py, the one home of the skip rules), passes the
-#   skip-tests input: every job is skipped and the gate reports a pass, so a pull request uses no
-#   macOS job (Yousef, 2026-11-29). The release workflow (release.yml) calls it on a push to main
-#   only when the merge queue didn't already pass it on that commit, before it publishes.
+#   these checks (decided by scripts/ci-legs.py from .github/ci-legs.toml, the one home of the
+#   skip rules), passes the skip-tests input: every job is skipped and the gate reports a pass,
+#   so a pull request uses no macOS job (Yousef, 2026-11-29). The release workflow (release.yml)
+#   calls it on a push to main only when the merge queue didn't already pass it on that commit,
+#   before it publishes.
 # - "Apple builds and tests" is its one gate: it passes only when every job below passed.
 # - Newest Xcode: every test on macOS, warnings as errors, with the committed Package.resolved.
 # - iOS simulator: the package's tests (ApplePlatforms/Package.swift) run on an iOS simulator from
