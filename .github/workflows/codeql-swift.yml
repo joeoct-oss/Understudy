@@ -116,15 +116,16 @@ jobs:
             if touches_swift "$PR_BASE" "$PR_HEAD"; then
               exit 0
             fi
-            # Main's newest Swift result stands for this pull request only when no Swift changed
-            # between its commit and the pull request's base, such as after a scan on main failed
-            # or is still running. Otherwise, or when it can't be read, the pull request is scanned.
+            # Main's newest Swift result stands for this pull request only when the Swift is the
+            # same at its commit and at the pull request's base: not after a scan on main failed or
+            # while one is still running, nor when main's result is newer than the base. Otherwise, or when it can't be read, the pull request is scanned.
             if ! result=$(scripts/main-swift-result.sh) || [[ -z "$result" ]]; then
               echo "Main's newest Swift result couldn't be read, so the Swift is scanned."
               exit 0
             fi
-            if touches_swift "${result#* }" "$PR_BASE"; then
-              echo "The Swift changed on main after its newest Swift result, from ${result#* }, so the Swift is scanned."
+            # Both ways, since main may have moved past the pull request's base since its result.
+            if touches_swift "${result#* }" "$PR_BASE" || touches_swift "$PR_BASE" "${result#* }"; then
+              echo "The Swift differs between main's newest Swift result, from ${result#* }, and this pull request's base, so the Swift is scanned."
               exit 0
             fi
             echo "This pull request touches no Swift the scan reads, so it reuses main's Swift result from ${result#* }."
