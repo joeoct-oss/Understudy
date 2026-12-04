@@ -17,9 +17,9 @@
 # - Only JoeOCT91 can start it: the job's condition and the script both check, so a fork, a
 #   bot or anyone else gets nothing. A push runs this file as it is on the pushed commit, so it
 #   works on a branch before it is on main; a manual run uses main's.
-# - The Auto-merge workflows (auto-merge.yml and auto-merge-after-approvals.yml) also use the
-#   token, from main only, to set auto-merge and take a pull request out of the merge queue; they
-#   run no code from the pull request.
+# - The Auto-merge workflow (auto-merge.yml) also uses the token, from main only, to set
+#   auto-merge and take a pull request out of the merge queue; it runs no code from the pull
+#   request.
 # - YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN holds "Yousef - Understudy text publisher", a
 #   fine-grained personal access token of Yousef's: owner joeoct-oss, the Understudy repos only,
 #   Actions, Administration, Contents, Issues, Pull requests and Workflows set to read and write,

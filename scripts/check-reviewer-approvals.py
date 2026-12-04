@@ -43,10 +43,12 @@ is the one home for these rules:
   the new head's own run decides.
 - Main's check runs the copy of this script on the pull request's base branch, so a pull
   request can't change the rule that holds it.
-- The Auto-merge after approvals workflow runs main's copy too, with no argument, after a run
-  that a review started, with REQUIRED_HEAD_SHA set to the commit that run was for. It passes
-  only when that commit is the head this run reads and both bots approved it, so its verdict and
-  that commit are the same read.
+- scripts/auto-merge.sh, which the Auto-merge workflow runs from main, runs main's copy too,
+  with no argument and REQUIRED_HEAD_SHA set to the head commit it read. It passes only when
+  that commit is the head this run reads and both bots approved it, so its verdict and that
+  commit are the same read. It exits with 3 when an approval is missing or the head moved, and
+  with any other status when it couldn't decide, as after a failed call or an answer from GitHub
+  it can't read, so auto-merge is turned off only on a verdict.
 
 It reads the pull request, its reviews and the check runs on its head commit through the API, and
 runs no code from them. With --status it also writes the one commit status.
@@ -90,6 +92,11 @@ POLL_SECONDS = 15
 # The review states that set a reviewer's standing. COMMENTED and PENDING don't.
 DECIDING_STATES = {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}
 GITHUB_CLI = shutil.which("gh") or "gh"
+# The exit status of a verdict that the head commit isn't approved by both bots, or isn't the
+# commit REQUIRED_HEAD_SHA names. Only this status is a verdict: any other failure, such as a
+# failed call or an answer from GitHub this script can't read, ends with another status, so a
+# caller never takes it for a missing approval.
+NOT_APPROVED = 3
 
 
 def standing(reviews: list[dict[str, Any]], login: str, head_commit: str) -> tuple[bool, str]:
@@ -147,12 +154,22 @@ def github_object(path: str) -> dict[str, Any]:
 def github_list(path: str) -> list[dict[str, Any]]:
     """Every item of a paginated API list, the pages joined into one."""
     pages = json.loads(github_output(path, paginate=True))
-    return [item for page in pages for item in page]
+    # Anything but lists of objects isn't the list GitHub documents. It must stop the run, not
+    # pass for an empty list, which would read as "no review yet".
+    if not isinstance(pages, list) or not all(isinstance(page, list) for page in pages):
+        raise TypeError(f"GitHub answered {path} with something other than a list.")
+    items = [item for page in pages for item in page]
+    if not all(isinstance(item, dict) for item in items):
+        raise TypeError(f"GitHub answered {path} with a list that holds something other than objects.")
+    return items
 
 
 def head_commit(repository: str, number: str) -> str:
     """The SHA of the pull request's head commit."""
-    return github_object(f"repos/{repository}/pulls/{number}")["head"]["sha"]
+    commit = github_object(f"repos/{repository}/pulls/{number}")["head"]["sha"]
+    if not isinstance(commit, str) or not commit:
+        raise TypeError(f"GitHub named no head commit for #{number}.")
+    return commit
 
 
 def still_reviewing(latest_checks: dict[str, dict[str, Any] | None], reviewed: frozenset[str]) -> list[str]:
@@ -302,7 +319,11 @@ def run() -> None:
     current_head = head_commit(repository, number)
     required_head = os.environ.get("REQUIRED_HEAD_SHA", "")
     if required_head and required_head != current_head:
-        sys.exit(f"The head of #{number} is {current_head[:7]}, not {required_head[:7]}, the commit this run checks.")
+        print(
+            f"The head of #{number} is {current_head[:7]}, not {required_head[:7]}, the commit this run checks.",
+            file=sys.stderr,
+        )
+        sys.exit(NOT_APPROVED)
     passed, lines = verdict(reviews, current_head)
     heading = (
         "Both review bots approved the head commit."
@@ -314,12 +335,12 @@ def run() -> None:
     write_summary(report)
     if not passed:
         print(
-            "::error::Gitar and CodeRabbit must both approve the head commit. A pull request the "
-            "merge queue dropped joins it again once both have, through the Auto-merge after "
-            "approvals workflow.",
+            "::error::Gitar and CodeRabbit must both approve the head commit. The Auto-merge "
+            "workflow turns auto-merge on once both have, and the pull request joins the merge "
+            "queue then.",
             file=sys.stderr,
         )
-        sys.exit(1)
+        sys.exit(NOT_APPROVED)
 
 
 def run_status() -> None:
@@ -347,8 +368,8 @@ def run_status() -> None:
             try:
                 write_status(repository, decision)
             except subprocess.CalledProcessError as failure:
-                # The status only shows the decision. The run's own result starts the auto-merge
-                # check, so a status GitHub refused is reported and never fails the run.
+                # The status only shows the decision. A run that passes starts the Auto-merge
+                # workflow, so a status GitHub refused is reported and never fails the run.
                 print(f"::warning::The status could not be set: {failure.stderr.strip()}")
             written = (decision.head, decision.state, decision.description)
             report = "\n".join(
