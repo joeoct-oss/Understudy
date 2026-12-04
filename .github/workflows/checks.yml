@@ -18,6 +18,7 @@
 # 2. "SonarQube Cloud quality gate": scripts/sonar-scan.sh analyzes the code with the
 #    organization's shared Sonar rules and waits for the gate (bugs, security, code quality,
 #    duplication and reviewed hotspots on new code). Then the release check (release.yml).
+#    Beside it, "Build (Swift 6.4)" builds the package and its tests, for the Review gate.
 # 3. The Linux checks (ci.yml) the change needs. They measure the coverage once; the Codecov job
 #    below uploads it.
 # 4. Once the Linux checks passed, the benchmarks (benchmarks.yml) and mutation testing of the
@@ -56,8 +57,8 @@
 # - The branch name check stays in its own workflow: it runs no package code and is the same file
 #   in every repo.
 # - Drafts run every check too (Yousef, 2026-12-04): the Review gate (review-gate.yml) keeps a
-#   pull request a draft until these checks pass on its head, so the review bots, which skip
-#   drafts, never spend a review on a head that fails them. Marking a pull request ready starts no
+#   pull request a draft until its fast checks and the quick build pass on its head, so the
+#   review bots, which skip drafts, never spend a review on a head that doesn't lint or build. Marking a pull request ready starts no
 #   run, since its head's checks have already run. A newer push cancels the run still going
 #   for the same PR, and so does closing it: the close starts a run in the PR's group whose jobs
 #   all skip, which stops the old one with every job in it (Yousef, 2026-11-28). Runs on main and
@@ -277,6 +278,39 @@ jobs:
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: moderate
+
+  # A quick build of the package and its tests on a pull request, beside the SonarQube analysis,
+  # so the Review gate (review-gate.yml) can start the review bots once the code is formatted,
+  # linted and builds, without waiting for the analysis or the tests (Yousef, 2026-12-04). The
+  # Linux checks build it again with every test; this job gates nothing else. A change that no
+  # Linux check reads skips the build and passes, as the Linux checks' gate does.
+  build:
+    name: Build (Swift 6.4)
+    needs: fast
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    container:
+      image: swift:6.4.3@sha256:e0f67c4120502628d4ced5058df25d334332e21501ae1a0797fd0c0a96486e79
+    steps:
+      - name: Check out
+        if: needs.fast.outputs.linux != 'false'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Restore the build cache
+        if: needs.fast.outputs.linux != 'false'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build
+          key: swift-6.4.3-${{ hashFiles('Package.swift', 'Package.resolved') }}
+
+      - name: Build the package and its tests, with warnings as errors
+        if: needs.fast.outputs.linux != 'false'
+        run: swift build --build-tests -Xswiftc -warnings-as-errors
 
   sonar:
     name: SonarQube Cloud quality gate

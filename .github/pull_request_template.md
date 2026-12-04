@@ -6,8 +6,8 @@ is missing, or while "What changed and why", "Merge method" or "Tests" still hol
 template's text. Write "not needed, because ..." instead of deleting a section or a line. The
 comments can stay; they don't show on the page.
 Open the pull request as a draft and ask for review with the review-when-green label, not the
-Ready for review button: the Review gate marks it ready once its checks pass on the head, and
-turns it back into a draft on each push until that push passes (scripts/review-gate.sh).
+Ready for review button: the Review gate marks it ready once the head is formatted, linted and
+builds, and turns it back into a draft on each push until that push does (scripts/review-gate.sh).
 -->
 
 Closes <owner/repo>#<issue>

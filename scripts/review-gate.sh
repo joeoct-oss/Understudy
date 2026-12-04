@@ -13,10 +13,11 @@
 #
 # CodeRabbit and Gitar can't wait for CI, but both skip drafts and start reviewing when a draft is
 # marked ready. So a pull request stays a draft until its head is green, and the bots never spend
-# a review on a head whose lint or build fails.
+# a review on a head that isn't formatted, linted and building.
 # - Green: every check in REQUIRED_CHECKS passed on the head commit, in its latest run by GitHub
-#   Actions. They are the lint, the SonarQube analysis and the Linux build and tests. The
-#   benchmarks and mutation testing aren't required, so they don't hold the review.
+#   Actions: the fast checks (format and lint among them) and the quick build of the package and
+#   its tests. The SonarQube analysis, the tests and the rest run beside the review and still
+#   hold the merge.
 # - A draft with the review-when-green label is marked ready once its head is green. The label is
 #   how the author asks for review, so a draft that is unfinished on purpose is never marked
 #   ready, and Auto-merge never merges one. Once marked, the head is read again: a push that
@@ -48,8 +49,7 @@ label="review-when-green"
 # The check runs a head must pass before review, by the names GitHub lists them under.
 REQUIRED_CHECKS=(
     "Fast checks"
-    "SonarQube Cloud quality gate"
-    "Linux checks / Linux build and tests"
+    "Build (Swift 6.4)"
 )
 # GitHub Actions' app, so a check run another app names the same can't stand in for one.
 actions_app_id=15368
