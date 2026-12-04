@@ -19,7 +19,10 @@ reports, one rule at a time and in this order, since a fix moves the places the 
 - `empty_braces_spaced`: `{}`, which swift-format writes, becomes `{ }` (Layout, "Empty braces
   have one space inside");
 - `no_end_of_line_comment`: a comment at the end of a line of code moves to its own line above
-  it, at the code's indent (Layout, "A comment goes on its own line above the code it explains");
+  it, at the code's indent (Layout, "A comment goes on its own line above the code it explains").
+  A comment stays where it is, for a person to move, when moving it could break the code: inside
+  a block comment, on a line that closes a block comment opened earlier, or after the closing
+  quotes of a multiline string;
 - `blank_line_before_member_with_body` and `blank_line_between_member_groups`: a blank line goes
   in where the rule asks for one.
 
@@ -28,8 +31,8 @@ touched, and a place that no longer points at what its rule reports is left alon
 standards plugin's Swift hook runs the repository's copy on each Swift file a Claude Code session
 writes.
 
-It runs the SwiftLint that $SWIFTLINT names, or else the one on the PATH, and reads file names
-from stdin, never from its arguments, so no argument reaches a command it runs.
+It runs the SwiftLint that $SWIFTLINT names, or the one on the PATH when it is unset, and reads
+file names from stdin, never from its arguments, so no argument reaches a command it runs.
 
 Usage: python3 -I scripts/fix-swift-style.py                     fixes every file SwiftLint lints
        python3 -I scripts/fix-swift-style.py --files-from-stdin  fixes only the files named on
@@ -39,6 +42,7 @@ Usage: python3 -I scripts/fix-swift-style.py                     fixes every fil
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -46,6 +50,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 Places = list[tuple[int, int]]
+# A string literal on one line, so a `/*` or `*/` inside it isn't taken for a comment's.
+STRING_LITERAL = re.compile(r'"(?:\\.|[^"\\])*"')
 
 
 def utf16_index(text: str, column: int) -> int:
@@ -96,10 +102,12 @@ def move_end_of_line_comments(source: str, places: Places) -> str:
         # so the comment stays.
         closes_string = '"""' in code
         # A `//` inside an open `/* ... */` belongs to that comment, so moving it would split it.
-        in_block_comment = code.rfind("/*") > code.rfind("*/")
+        # Both look at the code without its string literals, whose text can hold either mark.
+        bare = STRING_LITERAL.sub('""', code)
+        in_block_comment = bare.rfind("/*") > bare.rfind("*/")
         # A line that closes a block comment opened on an earlier line has that comment above it,
         # so a comment moved up would land inside it.
-        closes_block_comment = code.count("*/") > code.count("/*")
+        closes_block_comment = bare.count("*/") > bare.count("/*")
         stays = directive or closes_string or in_block_comment or closes_block_comment
         if not text.startswith("//", index) or not code.strip() or stays:
             continue
@@ -201,6 +209,9 @@ def comment_cases() -> list[str]:
     for text, line, column, case in unmoved:
         if move_end_of_line_comments(text, [(line, column)]) != text:
             problems.append(f"{case} stays where it is")
+    in_string = move_end_of_line_comments('let marker = "*/"  // note', [(1, 20)])
+    if in_string != '// note\nlet marker = "*/"':
+        problems.append(f"a comment after a string that holds `*/` moves: got {in_string!r}")
     after_closed = move_end_of_line_comments("/* one */ let count = 1  // note", [(1, 26)])
     if after_closed != "// note\n/* one */ let count = 1":
         problems.append(f"a comment after a block comment closed on its own line moves: got {after_closed!r}")
@@ -230,11 +241,17 @@ def self_check() -> int:
 
 
 def find_swiftlint() -> str | None:
-    """Returns the SwiftLint to run: the file $SWIFTLINT names, or else the PATH's."""
+    """Returns the SwiftLint to run: the one $SWIFTLINT names, or the PATH's when it is unset.
+
+    $SWIFTLINT is a file's path or a command on the PATH. One that names neither gives None, never
+    another SwiftLint, so a wrong setting is reported and not replaced.
+    """
     from_environment = os.environ.get("SWIFTLINT")
-    if from_environment and Path(from_environment).is_file():
+    if not from_environment:
+        return shutil.which("swiftlint")
+    if Path(from_environment).is_file():
         return from_environment
-    return shutil.which("swiftlint")
+    return shutil.which(from_environment)
 
 
 def main() -> int:
@@ -247,7 +264,9 @@ def main() -> int:
         return 2
     swiftlint = find_swiftlint()
     if swiftlint is None:
-        print("error: SwiftLint wasn't found. Set SWIFTLINT to its path, or put it on the PATH.", file=sys.stderr)
+        named = os.environ.get("SWIFTLINT")
+        reason = f"SWIFTLINT names {named!r}, which isn't a file or a command" if named else "it isn't on the PATH"
+        print(f"error: SwiftLint wasn't found: {reason}.", file=sys.stderr)
         return 1
     files = [name for name in sys.stdin.read().splitlines() if name.strip()] if arguments else []
     if arguments and not files:

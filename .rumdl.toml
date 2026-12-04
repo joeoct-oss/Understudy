@@ -1,26 +1,29 @@
-# rumdl's rules for the repo's Markdown (the root documents, the DocC catalog, the Gitar rules and
-# the pull request template), checked by the fast checks (.github/workflows/checks.yml) with
-# `rumdl check`, the version pinned in .mise.toml. Run `rumdl fmt` to fix what it can.
+# The organization's shared rumdl rules for Markdown, the same file in every repository. This is
+# its home; each repository holds an unchanged copy as .rumdl.toml, and a rule changes here, then
+# in every copy. rumdl can't extend another file, so this one file also holds every repository's
+# ignored paths; a path a repository doesn't have changes nothing there. Run `rumdl fmt` to fix
+# what it can.
 [global]
 # Off: most files keep each paragraph on one line, so a line is as long as its paragraph.
 disable = ["MD013"]
 
-# A Gitar rule repeats its front matter title as its heading.
+# A rule file repeats its front matter title as its heading.
 [MD025]
 front-matter-title = ""
 
 [MD041]
 front-matter-title = ""
 
-# The README's centered banner, which Markdown can't center.
+# A README's centered banner, which Markdown can't center.
 [MD033]
 allowed-elements = ["p", "img"]
 
 [per-file-ignores]
-# The template opens with instructions in an HTML comment and its "Closes" line, not a heading.
+# A pull request template opens with instructions in an HTML comment and its "Closes" line, not
+# a heading.
 ".github/pull_request_template.md" = ["MD041"]
-# The banner comes before the title.
+# A banner comes before the title.
 "README.md" = ["MD041"]
-# Released entries keep their text, as scripts/check-pr-rules.py requires, so a link there to a
-# file removed since, such as CODE_STYLE.md, stays as it was written.
+# Released entries keep their text, so a link there to a file removed since stays as it was
+# written.
 "CHANGELOG.md" = ["MD057"]

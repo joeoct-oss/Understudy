@@ -1,0 +1,8 @@
+# The organization's shared actionlint settings, the same in every repository. Each repository
+# holds this file as .github/actionlint.yaml, unchanged; it changes here, then in every copy.
+# `xcode-27` is GitHub's own standard macOS runner with Xcode 27, a public preview that
+# actionlint 1.7.12 doesn't list yet, so it is named here; it is not a self-hosted runner, and no
+# repository uses one.
+self-hosted-runner:
+    labels:
+        - xcode-27

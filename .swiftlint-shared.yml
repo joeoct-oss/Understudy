@@ -455,11 +455,12 @@ custom_rules:
     # The shared rules, Layout: "A comment goes on its own line above the code it explains, never
     # at the end of a line of code". The match is the `//` after code on the same line; a `//`
     # inside a string or a comment line isn't one. A `// swiftlint:disable:this` directive stays
-    # on its line, and a `//` with a `*/` after it on the line is text inside a block comment.
-    # The shared fixer (fix-swift-style.py) moves a reported comment above its code by itself.
+    # on its line. A `//` inside a block comment after code is reported too, and is rewritten by
+    # hand. The shared fixer (fix-swift-style.py) moves every other reported comment above its
+    # code by itself.
     no_end_of_line_comment:
         name: 'no_end_of_line_comment'
-        regex: '(?<=^[ \t]{0,40}[^ \t/*\n][^\n]{0,200}[ \t])//(?![ \t]*swiftlint:)(?![^\n]*\*/)'
+        regex: '(?<=^[ \t]{0,40}[^ \t/*\n][^\n]{0,200}[ \t])//(?![ \t]*swiftlint:)'
         match_kinds:
             - comment
             - doccomment
