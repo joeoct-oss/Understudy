@@ -13,7 +13,7 @@ import Testing
 /// optional delay on the server's clock.
 ///
 /// ```swift
-/// profileRoute.willReturn(.json(User(name: "Ana")))
+/// profileRoute.willReturn(try .json(User(name: "Ana")))
 /// profileRoute.willReturn(.status(503).delayed(by: .seconds(2)))
 /// ```
 ///
@@ -56,19 +56,23 @@ public struct StubResponse: Sendable, Equatable {
     }
 
     /// A response with `value` encoded as JSON by `encoder`, and `Content-Type: application/json`.
-    /// A value that doesn't encode fails the test at `sourceLocation`, and gives an empty body.
+    ///
+    /// - Throws: ``StubEncodingFailed``, with the encoder's error and `sourceLocation`, when
+    ///   `value` doesn't encode, such as a `Double.nan`. At the top of a test it stops the test at
+    ///   this line; inside a route's answer, the ``StubServer`` fails the request with
+    ///   `URLError(.badServerResponse)`, unless the code under test already cancelled it, and
+    ///   either way reports it at `sourceLocation`.
     public static func json(
         _ value: some Encodable,
         status: Int = 200,
         encoder: JSONEncoder = JSONEncoder(),
         sourceLocation: SourceLocation = #_sourceLocation
-    ) -> Self {
+    ) throws -> Self {
         let body: Data
         do {
             body = try encoder.encode(value)
         } catch {
-            Issue.record(error, "The stub response's JSON didn't encode", sourceLocation: sourceLocation)
-            body = Data()
+            throw StubEncodingFailed(error, sourceLocation: sourceLocation)
         }
         let headers = ["Content-Type": "application/json"]
         return Self(status: status, headers: headers, body: body)

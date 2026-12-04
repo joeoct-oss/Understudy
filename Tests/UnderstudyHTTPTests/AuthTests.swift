@@ -180,18 +180,4 @@ struct AuthTests {
         )
         #expect(malformed.status == 400)
     }
-
-    @Test("A JSON answer that doesn't encode fails the test at its line and has an empty body")
-    func jsonThatDoesNotEncodeFailsTheTest() {
-        let answerSite = #_sourceLocation
-        // `var` because `withKnownIssue`'s body sets it.
-        var response = StubResponse.status(200)
-        withKnownIssue {
-            response = .json(Double.nan, sourceLocation: answerSite)
-        } matching: { issue in
-            issue.sourceLocation == answerSite
-        }
-
-        #expect(response.body.isEmpty)
-    }
 }

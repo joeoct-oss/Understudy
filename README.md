@@ -110,7 +110,7 @@ func mapsAServerErrorToAppError() async {
 }
 ```
 
-`server.route(.get, "/me")` is a `ThrowingSpy<RecordedRequest, StubResponse>`, so every spy feature works on it: `willReturn`, `willGiveNext`, `willThrow(URLError(.notConnectedToInternet))`, answers by condition with `willReturn(_:when:)`, `holdNextCall()`, `nextCall(within:)`, `calls`, `expect` and `.verifiesMocks`. A route matches a method, an exact path and, optionally, a host; anything finer, such as a header or a query item, is a `when:` condition. Each server's sessions reach only that server, so tests run in parallel with no `.serialized`. A request no route matches, or one a route has no answer for, fails with a `URLError` and fails the test at the line that made the server or the route. A report names the request by its method, scheme, host and port, with each part of the path shown as `…` and only the names of its query items, so no credential in a path or a query reaches the test results; `url` on the recorded request keeps the whole URL. A held request the code under test cancels fails as cancelled at once, and doesn't keep the server alive.
+`server.route(.get, "/me")` is a `ThrowingSpy<RecordedRequest, StubResponse>`, so every spy feature works on it: `willReturn`, `willGiveNext`, `willThrow(URLError(.notConnectedToInternet))`, answers by condition with `willReturn(_:when:)`, `holdNextCall()`, `nextCall(within:)`, `calls`, `expect` and `.verifiesMocks`. A route matches a method, an exact path and, optionally, a host; anything finer, such as a header or a query item, is a `when:` condition. Each server's sessions reach only that server, so tests run in parallel with no `.serialized`. A request no route matches, or one a route has no answer for, fails with a `URLError` and fails the test at the line that made the server or the route. A report names the request by its method, scheme, host and port, with each part of the path shown as `…` and only the names of its query items, so no credential in a path or a query reaches the test results; `url` on the recorded request keeps the whole URL. A held request the code under test cancels fails as cancelled at once, and doesn't keep the server alive. `.json(_:)` throws `StubEncodingFailed` when its value doesn't encode, such as a `Double.nan`: at the top of a test it stops the test at that line, and inside a route's answer, such as `willAnswer { request in try .json(profile(for: request)) }`, the server fails the request with `URLError(.badServerResponse)`, unless the code under test already cancelled it, and either way fails the test at that line, so a broken stub is never mistaken for a scripted network failure.
 
 A refresh-token race reads as the flow it tests: three requests get a 401, one refresh is held while they wait, and each retries with the new token.
 
@@ -124,7 +124,7 @@ func refreshesOnceWhenThreeRequestsGet401() async throws {
 
     let profileRoute = server.route(.get, "/me")
     profileRoute.willReturn(.unauthorized(.invalidToken), when: { request in request.bearerToken == "old" })
-    profileRoute.willReturn(.json(User(name: "Ana")), when: { request in request.bearerToken == "new" })
+    profileRoute.willReturn(try .json(User(name: "Ana")), when: { request in request.bearerToken == "new" })
     let tokenRoute = server.route(.post, "/oauth/token")
     let heldRefresh = tokenRoute.holdNextCall()
 
@@ -172,6 +172,7 @@ From 1.0.0 on, versions follow [Semantic Versioning](https://semver.org/):
 - **The code the macros write can improve in a minor version,** as long as code that uses the double still compiles: an initializer argument can gain a default, and a requirement the macros refused can become one they write. Their error messages and fix-its can be reworded.
 - **The same toolchains keep working:** Swift 6.0 or later, in Swift 5 or Swift 6 language mode, and swift-syntax 602 or later. The swift-syntax range only grows.
 - **The same platforms keep working:** the ones under [Install](#install). The one exception is 1.3.0, which raised them from iOS 13, macOS 10.15, tvOS 13 and watchOS 6 to the versions `TestClock` and `UnderstudyHTTP` already needed; a project that deploys below them stays on 1.2.
+- **The one exception to "your tests keep compiling" is 1.3.0's `UnderstudyHTTP`,** where a stub helper that can fail now throws instead of recording an issue and answering a made-up value: `StubResponse.json(_:)` needs `try`. The compiler points to each call: add `try`, and `throws` to a test that doesn't throw yet.
 - **Bug fixes come in patch versions.** A change in behaviour your tests could notice, other than a fix, waits for a minor version and is listed in the [CHANGELOG](CHANGELOG.md).
 
 A change that would break any of this waits for 2.0.0.

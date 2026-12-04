@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import UnderstudyHTTP
 
 #if canImport(FoundationNetworking)
     import FoundationNetworking
@@ -46,6 +47,16 @@ func fetch(
     let reply = response as? HTTPURLResponse
     let replyHeaders = (reply?.allHeaderFields as? [String: String]) ?? [:]
     return Reply(body: data, status: reply?.statusCode ?? 0, headers: replyHeaders)
+}
+
+/// The `StubEncodingFailed` `makeStub` throws, or `nil` when it throws none or another error.
+func encodingFailure<Stub>(of makeStub: () throws -> Stub) -> StubEncodingFailed? {
+    do {
+        _ = try makeStub()
+        return nil
+    } catch {
+        return error as? StubEncodingFailed
+    }
 }
 
 /// The `URLError` a request to `address` fails with, or `nil` when it doesn't fail with one.

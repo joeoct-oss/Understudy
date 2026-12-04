@@ -35,8 +35,8 @@ Understudy's own rules, each an inline should-fix finding (major severity):
     global actors); `Diagnostics/` (errors and fix-its).
   - `Sources/UnderstudySamples/` and `Sources/UnderstudySamplesMacros/`: `@Sample` and its macro,
     one file per type, with no folders while they stay this small.
-  - `Sources/UnderstudyHTTP/`: `Server/` (`StubServer`, its protocol class and its slots);
-    `Requests/` and `Responses/` (`RecordedRequest`, its methods, cookies and form fields, and
-    `StubResponse`); `Auth/` (`Authorization`, OAuth 2 token requests and answers, `TestJWT`).
+  - `Sources/UnderstudyHTTP/`: `Server/` (`StubServer`, its protocol class, its slots and its
+    problem log); `Requests/` and `Responses/` (`RecordedRequest`, its methods, cookies and form
+    fields, and `StubResponse`); `Auth/` (`Authorization`, OAuth 2 token requests and answers, `TestJWT`).
 
 Not flagged: a plain `import Foundation`.

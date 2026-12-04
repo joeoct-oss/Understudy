@@ -33,7 +33,7 @@ struct BrokenStubTests {
             let error = await fetchError("https://api.example.com/me", through: server.session())
 
             #expect(error?.code == .badServerResponse)
-            let problems = ["GET /me's answer for GET https://api.example.com/… didn't encode: UnencodableProfile()"]
+            let problems = ["The stub response didn't encode: UnencodableProfile()"]
             #expect(server.verify() == problems)
         } matching: { issue in
             issue.sourceLocation == stubSite
@@ -50,6 +50,19 @@ struct BrokenStubTests {
 
         #expect(error?.code == .timedOut)
         #expect(server.verify().isEmpty)
+    }
+
+    @Test("A JSON answer whose value doesn't encode throws, with the encoder's error and the stub's line")
+    func jsonThatDoesNotEncodeThrowsAtItsLine() throws {
+        let stubSite = #_sourceLocation
+
+        let failure = encodingFailure {
+            try StubResponse.json(Double.nan, sourceLocation: stubSite)
+        }
+
+        let thrown = try #require(failure)
+        #expect(thrown.underlyingError is EncodingError)
+        #expect(thrown.sourceLocation == stubSite)
     }
 
     @Test("A broken stub's error says why it didn't encode")
