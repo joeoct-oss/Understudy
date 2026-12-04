@@ -2,8 +2,7 @@
 # in the job summary. Timings on shared runners vary by 10% or more, so they are reported, never
 # enforced, and no required check waits on this workflow.
 # - Pull requests to main, called by the checks workflow (checks.yml) once SonarQube Cloud's quality
-#   gate passed: every area but the build benchmark, which takes minutes of builds. Drafts are
-#   skipped until they are ready for review.
+#   gate passed, drafts too: every area but the build benchmark, which takes minutes of builds.
 # - A manual run: every area, and the build benchmark too when `build` is ticked. A pull request
 #   that changes the code the macros write runs it this way, and puts the numbers in its body.
 # Hardening as in ci.yml: free GitHub-hosted Linux runners only, the action pinned to a full commit
@@ -34,7 +33,6 @@ permissions: {}
 jobs:
   benchmarks:
     name: Benchmarks (Swift 6.4)
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions:

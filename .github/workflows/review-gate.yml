@@ -1,0 +1,108 @@
+# Starts CodeRabbit's and Gitar's reviews only on a head whose checks passed (Yousef, 2026-12-04):
+# it keeps a pull request a draft, which both bots skip, until its fast checks, format and lint
+# among them, and the quick build pass on its head, then marks it ready. scripts/review-gate.sh is the
+# one home for the rule; this file only starts it with the pull request's number, and the script
+# reads the rest from the pull request as it is when it runs.
+# - An author asks for review with the review-when-green label instead of marking the pull request
+#   ready. A push to a pull request that is ready turns it back into a draft until that push
+#   passes too.
+# - The Checks workflow's "Start the Review gate" job starts it (workflow_dispatch) once the fast
+#   checks and the quick build passed, so a pull request is marked ready while SonarQube and the
+#   tests still run. GitHub starts no workflow for a check run GitHub Actions made, so a dispatch
+#   is the signal. A Checks run that completes starts it too, for a run whose dispatch failed,
+#   such as Dependabot's, whose token can only read.
+# - It also runs on a push, an opening and the label being added, so the pull request is turned
+#   into a draft at once, or marked ready when its head already passed.
+# - It runs on pull_request_target, workflow_dispatch and workflow_run, so the file and script come
+#   from main, never from the pull request, and nothing from the pull request is checked out or
+#   run. A dispatch names only a pull request number, which the script checks is a number.
+#   GitHub blocks pull_request_target in a public repository unless an Actions policy allows it;
+#   the repository's policy "Allow pull_request_target for auto-merge and type label" names this
+#   file (Settings, Actions, Policies), and must list each of the three events, or the runs they
+#   start fail before they begin.
+# - YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN, Yousef's own token (see publish-github-text.yml),
+#   turns the pull request into a draft, marks it ready and adds the label, so marking it ready
+#   starts Reviewer approvals and Auto-merge, which a change made with the workflow's own token
+#   wouldn't. It lives in the "github-text-publisher" environment, which only main and
+#   publish/** branches may use; on all three triggers the run is on main, so it may.
+# - The concurrency groups are on the job, not the workflow, so a run whose job is skipped never
+#   joins one. A group keeps only its newest waiting run, so a push or an opening has a group of
+#   its own: only such a run turns a ready pull request into a draft, and a run a check or the
+#   label started must never take its place. Runs in one group reach the same decision, since
+#   each decides from the pull request as it is then. Runs in the two groups may overlap, and
+#   still agree: each reads the head as it is now, only a draft is marked ready, and only after
+#   its current head passed, and marking it ready reads the head again.
+# Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkout
+# keeps no token and holds only the script the job runs, and the job's own token can only read;
+# the secret does the writing. The script reads the check runs with the secret, which a public
+# repository lets any token read.
+name: Review gate
+
+on:
+  # zizmor: ignore[dangerous-triggers] nothing from the pull request is checked out or run
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, labeled]
+  workflow_dispatch:
+    inputs:
+      pull-request:
+        description: The number of the pull request to hold as a draft or mark ready
+        required: true
+        type: string
+  # zizmor: ignore[dangerous-triggers] nothing from the pull request is checked out or run
+  workflow_run:
+    workflows: [Checks]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  gate:
+    name: Review gate
+    # This repository's own pull requests only: a push, an opening or the review-when-green
+    # label, a dispatch once the quick build passed, or a Checks run for a pull request
+    # completing. A fork's pull request is named by neither of the last two.
+    if: >-
+      github.event_name == 'pull_request_target'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && (github.event.action != 'labeled' || github.event.label.name == 'review-when-green')
+      || github.event_name == 'workflow_dispatch'
+      || github.event_name == 'workflow_run'
+      && github.event.workflow_run.event == 'pull_request'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && github.event.workflow_run.pull_requests[0].number
+    concurrency:
+      group: >-
+        review-gate-${{ github.event_name == 'pull_request_target'
+        && github.event.action != 'labeled' && 'push-' || '' }}${{
+        github.event.pull_request.number
+        || inputs.pull-request
+        || github.event.workflow_run.pull_requests[0].number }}
+      cancel-in-progress: false
+    environment:
+      name: github-text-publisher
+      deployment: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # reads the pull request; the secret does the writing
+    steps:
+      - name: Check out main's script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: scripts/review-gate.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Hold the pull request as a draft until its checks pass
+        env:
+          GH_TOKEN: ${{ secrets.YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN }}
+          PULL_REQUEST_NUMBER: >-
+            ${{ github.event.pull_request.number
+            || inputs.pull-request
+            || github.event.workflow_run.pull_requests[0].number }}
+          PUSHED: >-
+            ${{ github.event_name == 'pull_request_target' && github.event.action != 'labeled' }}
+        run: scripts/review-gate.sh
