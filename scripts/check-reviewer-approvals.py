@@ -47,8 +47,8 @@ is the one home for these rules:
   with no argument and REQUIRED_HEAD_SHA set to the head commit it read. It passes only when
   that commit is the head this run reads and both bots approved it, so its verdict and that
   commit are the same read. It exits with 1 when an approval is missing or the head moved, and
-  with 2 when the pull request or its reviews couldn't be read, so auto-merge is turned off only
-  on a verdict.
+  with 2 when the pull request or its reviews couldn't be read, or GitHub's answer wasn't the
+  JSON it documents, so auto-merge is turned off only on a verdict.
 
 It reads the pull request, its reviews and the check runs on its head commit through the API, and
 runs no code from them. With --status it also writes the one commit status.
@@ -308,6 +308,10 @@ def run() -> None:
         current_head = head_commit(repository, number)
     except subprocess.CalledProcessError as failure:
         print(f"::error::#{number} or its reviews could not be read: {failure.stderr.strip()}", file=sys.stderr)
+        sys.exit(READ_FAILED)
+    except (json.JSONDecodeError, KeyError, TypeError) as failure:
+        # An answer that isn't the JSON GitHub documents is a failed read too, never a verdict.
+        print(f"::error::GitHub's answer for #{number} could not be read: {failure!r}", file=sys.stderr)
         sys.exit(READ_FAILED)
     required_head = os.environ.get("REQUIRED_HEAD_SHA", "")
     if required_head and required_head != current_head:
