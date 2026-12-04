@@ -187,13 +187,12 @@ struct ConcurrencyTests {
                 for requestNumber in 0..<Self.requestsPerRound {
                     group.addTask {
                         let request = Task {
-                            await fetchError("https://api.example.com/me", through: session)
+                            await endsAnsweredOrCancelled("https://api.example.com/me", through: session)
                         }
                         if requestNumber.isMultiple(of: 3) {
                             request.cancel()
                         }
-                        let errorCode = await request.value?.code
-                        return errorCode == nil || errorCode == .cancelled
+                        return await request.value
                     }
                 }
                 return await group.allSatisfy { ended in ended }
@@ -242,5 +241,17 @@ struct ConcurrencyTests {
     func delayedAnswerKeepsItsDelay() {
         #expect(StubResponse.status(204).delayed(by: .seconds(30)).delay == .seconds(30))
         #expect(StubResponse.status(204).delay == nil)
+    }
+}
+
+/// Whether a request to `address` through `session` ends answered with 204 or fails as cancelled,
+/// and with nothing else, such as another error.
+@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+private func endsAnsweredOrCancelled(_ address: String, through session: URLSession) async -> Bool {
+    do {
+        let reply = try await fetch(address, through: session)
+        return reply.status == 204
+    } catch {
+        return (error as? URLError)?.code == .cancelled
     }
 }

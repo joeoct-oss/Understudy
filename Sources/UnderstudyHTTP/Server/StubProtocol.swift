@@ -70,7 +70,7 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
         let slot = Slot.key - 1
         let loading = LoadingRequest(loading: self)
         let attemptGate = DeliveryGate()
-        let taskQueue = workQueue(of: task)
+        let taskQueue = task.flatMap(workQueue(of:))
         // The gate and the task are stored under the lock. The task may start a callback before
         // the lock is released, but a stop, even one from inside that callback, waits on the lock,
         // so it always finds both.
@@ -168,14 +168,8 @@ private func answer(
 
 /// Whether `task` was cancelled or has finished, so its session no longer takes callbacks for it.
 private func hasEnded(_ task: URLSessionTask?) -> Bool {
-    switch task?.state {
-    case .canceling, .completed:
-        true
-    case .running, .suspended, nil:
-        false
-    @unknown default:
-        false
-    }
+    let state = task?.state
+    return state == .canceling || state == .completed
 }
 
 /// The queue the loading system runs `task` on, or `nil` where it has none to find.
@@ -183,28 +177,19 @@ private func hasEnded(_ task: URLSessionTask?) -> Bool {
 /// On Linux, Foundation keeps the queue in the task's `workQueue` property, which it doesn't make
 /// public, so this reads it by reflection, and gives `nil` if a later Foundation renames it.
 /// Apple's loading system takes callbacks from any thread, so there it is always `nil`.
-private func workQueue(of task: URLSessionTask?) -> DispatchQueue? {
+private func workQueue(of task: URLSessionTask) -> DispatchQueue? {
     #if canImport(FoundationNetworking)
-        guard let task else {
-            return nil
-        }
-        // `var` because the search moves from the task's own class up to each superclass in turn.
-        var classMirror: Mirror? = Mirror(reflecting: task)
-        while let currentMirror = classMirror {
-            let queue = currentMirror.children.first { child in child.label == "workQueue" }
-            if let workQueue = queue?.value as? DispatchQueue {
-                return workQueue
-            }
-            classMirror = currentMirror.superclassMirror
-        }
-        return nil
+        let taskMirror = Mirror(reflecting: task)
+        let classMirrors = sequence(first: taskMirror, next: \.superclassMirror)
+        let queue = classMirrors.lazy.flatMap(\.children).first { child in child.label == "workQueue" }
+        return queue?.value as? DispatchQueue
     #else
         return nil
     #endif
 }
 
 /// Gives `loading`'s session `outcome` on `taskQueue`, the queue the loading system runs the
-/// session's task on, or on the calling thread where there is none.
+/// session's task on, or on a global queue where there is none, as on Apple platforms.
 @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 private func give(
     _ outcome: Result<StubResponse, any Error>,
@@ -213,11 +198,8 @@ private func give(
     gate: DeliveryGate,
     on taskQueue: DispatchQueue?
 ) {
-    guard let taskQueue else {
-        deliver(outcome, for: url, through: loading.loading, gate: gate)
-        return
-    }
-    taskQueue.async {
+    let deliveryQueue = taskQueue ?? DispatchQueue.global()
+    deliveryQueue.async {
         deliver(outcome, for: url, through: loading.loading, gate: gate)
     }
 }
