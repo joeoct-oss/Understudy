@@ -105,10 +105,11 @@ ATTRIBUTION = [
     # or the same with a full stop after it) fails, while a longer host such as
     # claude.ai.example.com or one that only ends in the name, such as not-claude.ai, passes. A
     # link's user information is skipped, so the host after an "@" is the one that counts, and a
-    # path on another host, such as example.com/claude.ai/docs, isn't the site.
+    # path on another host, such as example.com/claude.ai/docs, isn't the site. A link with no
+    # scheme, such as //claude.ai/code, is the site too.
     re.compile(
         r"(?<![\w.@/-])([\w-]+\.)*claude\.ai/"
-        r"|https?://([^\s/@]*@)?([\w-]+\.)*claude\.ai(?![\w@-]|\.\w)",
+        r"|(https?:)?//([^\s/@]*@)?([\w-]+\.)*claude\.ai(?![\w@-]|\.\w)",
         re.IGNORECASE,
     ),
     # The hidden credit comment at the top of a generated body.
@@ -451,6 +452,21 @@ def git(*args: str) -> str:
     return output.decode("utf-8", "replace")
 
 
+def base_file(base: str, path: str) -> str | None:
+    """The file at path in the base commit, or None when the base commit has no such file.
+
+    Raises:
+        subprocess.CalledProcessError: git can't read the base commit itself, so a failed read is
+            never taken for a missing file.
+    """
+    found = subprocess.run([GIT, "cat-file", "-e", f"{base}:{path}"], check=False, capture_output=True)
+    if found.returncode == 0:
+        return git("show", f"{base}:{path}")
+    # The commit must be there, so only a file it lacks reads the pull request's copy.
+    git("cat-file", "-e", f"{base}^{{commit}}")
+    return None
+
+
 def added_lines(patch: str) -> list[tuple[int, str]]:
     """The lines a -U0 patch of one file adds, each with its line number in the new file.
 
@@ -504,17 +520,15 @@ def run() -> int:
     body = os.environ.get("PR_BODY", "")
     base = os.environ["BASE_SHA"]
     head = os.environ["HEAD_SHA"]
-    # The base's settings, as for the template, so a pull request can't turn off a rule it breaks.
-    try:
-        settings_text = git("show", f"{base}:{SETTINGS}")
-    except subprocess.CalledProcessError:
+    # The base's settings and template, so a pull request can't turn off a rule it breaks. Only a
+    # base that has no such file yet, as when a repository first adds it, reads the pull request's.
+    settings_text = base_file(base, SETTINGS)
+    if settings_text is None:
         settings_text = Path(SETTINGS).read_text(encoding="utf-8")
     rules = parse_rules(settings_text)
-    try:
-        template = git("show", f"{base}:{TEMPLATE}")
-    except subprocess.CalledProcessError:
-        with open(TEMPLATE, encoding="utf-8") as file:
-            template = file.read()
+    template = base_file(base, TEMPLATE)
+    if template is None:
+        template = Path(TEMPLATE).read_text(encoding="utf-8")
     changed = [f for f in git("diff", "--name-only", "-z", f"{base}...{head}").split("\0") if f]
     added, numbers = added_by_file(base, head, changed)
     messages = git("log", "--format=%B%x00", f"{base}..{head}").split("\0")
@@ -629,6 +643,7 @@ SUBDOMAIN_LINK = "See https://www.claude" + ".ai"
 LONGER_HOST = "See https://claude" + ".ai.example.com/docs and https://notclaude" + ".ai/x"
 HYPHENATED_HOST = "See https://not-claude" + ".ai/docs and docs.not-claude" + ".ai/x"
 BARE_SUBDOMAIN_PATH = "See www.claude" + ".ai/x"
+SCHEME_RELATIVE_LINK = "See [session](//claude" + ".ai/code/session_01ABC)"
 USER_INFO_LINK = "See https://reader@claude" + ".ai"
 OTHER_HOST_USER_INFO = "See https://claude" + ".ai@example.com/docs"
 OTHER_HOST_PATH = "See https://example.com/claude" + ".ai/docs and example.com/www.claude" + ".ai/x"
@@ -878,6 +893,7 @@ def title_and_host_cases() -> list[Case]:
         ("a verb in emphasis fails", attribution_errors(EMPHASIZED_VERB, "", [], {}), 1),
         ("a hyphenated host name passes", attribution_errors(HYPHENATED_HOST, "", [], {}), 0),
         ("a subdomain path fails", attribution_errors(BARE_SUBDOMAIN_PATH, "", [], {}), 1),
+        ("a link with no scheme fails", attribution_errors(SCHEME_RELATIVE_LINK, "", [], {}), 1),
         ("a link with user information fails", attribution_errors(USER_INFO_LINK, "", [], {}), 1),
         (
             "user information naming the site passes",

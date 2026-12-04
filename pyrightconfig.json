@@ -1,5 +1,4 @@
 {
   "extends": "pyright-shared.json",
-  "include": ["scripts", "Benchmarks"],
-  "exclude": ["scripts/publish-github-text.py"]
+  "include": ["scripts", "Benchmarks"]
 }
