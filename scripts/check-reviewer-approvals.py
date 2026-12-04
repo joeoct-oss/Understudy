@@ -46,9 +46,9 @@ is the one home for these rules:
 - scripts/auto-merge.sh, which the Auto-merge workflow runs from main, runs main's copy too,
   with no argument and REQUIRED_HEAD_SHA set to the head commit it read. It passes only when
   that commit is the head this run reads and both bots approved it, so its verdict and that
-  commit are the same read. It exits with 1 when an approval is missing or the head moved, and
-  with 2 when the pull request or its reviews couldn't be read, or GitHub's answer wasn't the
-  JSON it documents, so auto-merge is turned off only on a verdict.
+  commit are the same read. It exits with 3 when an approval is missing or the head moved, and
+  with any other status when it couldn't decide, as after a failed call or an answer from GitHub
+  it can't read, so auto-merge is turned off only on a verdict.
 
 It reads the pull request, its reviews and the check runs on its head commit through the API, and
 runs no code from them. With --status it also writes the one commit status.
@@ -92,9 +92,11 @@ POLL_SECONDS = 15
 # The review states that set a reviewer's standing. COMMENTED and PENDING don't.
 DECIDING_STATES = {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}
 GITHUB_CLI = shutil.which("gh") or "gh"
-# The exit status when the pull request or its reviews couldn't be read. A missing approval
-# exits with 1.
-READ_FAILED = 2
+# The exit status of a verdict that the head commit isn't approved by both bots, or isn't the
+# commit REQUIRED_HEAD_SHA names. Only this status is a verdict: any other failure, such as a
+# failed call or an answer from GitHub this script can't read, ends with another status, so a
+# caller never takes it for a missing approval.
+NOT_APPROVED = 3
 
 
 def standing(reviews: list[dict[str, Any]], login: str, head_commit: str) -> tuple[bool, str]:
@@ -152,12 +154,22 @@ def github_object(path: str) -> dict[str, Any]:
 def github_list(path: str) -> list[dict[str, Any]]:
     """Every item of a paginated API list, the pages joined into one."""
     pages = json.loads(github_output(path, paginate=True))
-    return [item for page in pages for item in page]
+    # Anything but lists of objects isn't the list GitHub documents. It must stop the run, not
+    # pass for an empty list, which would read as "no review yet".
+    if not isinstance(pages, list) or not all(isinstance(page, list) for page in pages):
+        raise TypeError(f"GitHub answered {path} with something other than a list.")
+    items = [item for page in pages for item in page]
+    if not all(isinstance(item, dict) for item in items):
+        raise TypeError(f"GitHub answered {path} with a list that holds something other than objects.")
+    return items
 
 
 def head_commit(repository: str, number: str) -> str:
     """The SHA of the pull request's head commit."""
-    return github_object(f"repos/{repository}/pulls/{number}")["head"]["sha"]
+    commit = github_object(f"repos/{repository}/pulls/{number}")["head"]["sha"]
+    if not isinstance(commit, str) or not commit:
+        raise TypeError(f"GitHub named no head commit for #{number}.")
+    return commit
 
 
 def still_reviewing(latest_checks: dict[str, dict[str, Any] | None], reviewed: frozenset[str]) -> list[str]:
@@ -303,19 +315,15 @@ def run() -> None:
     number = pull_request_number()
     repository = os.environ["GITHUB_REPOSITORY"]
     # The reviews are read before the head, so they are never older than the head they meet.
-    try:
-        reviews = pull_request_reviews(repository, number)
-        current_head = head_commit(repository, number)
-    except subprocess.CalledProcessError as failure:
-        print(f"::error::#{number} or its reviews could not be read: {failure.stderr.strip()}", file=sys.stderr)
-        sys.exit(READ_FAILED)
-    except (json.JSONDecodeError, KeyError, TypeError) as failure:
-        # An answer that isn't the JSON GitHub documents is a failed read too, never a verdict.
-        print(f"::error::GitHub's answer for #{number} could not be read: {failure!r}", file=sys.stderr)
-        sys.exit(READ_FAILED)
+    reviews = pull_request_reviews(repository, number)
+    current_head = head_commit(repository, number)
     required_head = os.environ.get("REQUIRED_HEAD_SHA", "")
     if required_head and required_head != current_head:
-        sys.exit(f"The head of #{number} is {current_head[:7]}, not {required_head[:7]}, the commit this run checks.")
+        print(
+            f"The head of #{number} is {current_head[:7]}, not {required_head[:7]}, the commit this run checks.",
+            file=sys.stderr,
+        )
+        sys.exit(NOT_APPROVED)
     passed, lines = verdict(reviews, current_head)
     heading = (
         "Both review bots approved the head commit."
@@ -332,7 +340,7 @@ def run() -> None:
             "queue then.",
             file=sys.stderr,
         )
-        sys.exit(1)
+        sys.exit(NOT_APPROVED)
 
 
 def run_status() -> None:

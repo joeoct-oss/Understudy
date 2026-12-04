@@ -103,9 +103,9 @@ is_managed() {
 }
 
 # Whether both review bots approved this head commit, as scripts/check-reviewer-approvals.py
-# reads it now: 0 when both did, 1 when one didn't or the head moved since this run read it, so
-# a newer head is never taken for an approved one, and 2 when the reviews couldn't be read. Its
-# report goes to this run's log and summary.
+# reads it now: 0 when both did, 3 when one didn't or the head moved since this run read it, so
+# a newer head is never taken for an approved one, and any other status when the script couldn't
+# decide. Its report goes to this run's log and summary.
 both_bots_approved() {
     local number="$1" head_sha="$2"
     PULL_REQUEST_NUMBER="$number" REQUIRED_HEAD_SHA="$head_sha" \
@@ -277,7 +277,7 @@ set_auto_merge() {
     fi
     local approvals=0
     both_bots_approved "$number" "$head_sha" || approvals=$?
-    if [[ "$approvals" == 1 ]]; then
+    if [[ "$approvals" == 3 ]]; then
         # Not taken out of the queue here: a push does that by itself, and after a withdrawn
         # approval the Reviewer approvals workflow's "Leave the merge queue" job does.
         reason="both review bots haven't approved its head commit ${head_sha:0:7}"
@@ -285,8 +285,8 @@ set_auto_merge() {
         return
     fi
     if [[ "$approvals" != 0 ]]; then
-        # The reviews couldn't be read, so this run knows nothing: auto-merge stays as it is,
-        # and the run fails so it can be run again.
+        # Anything but a verdict: the reviews couldn't be read, so this run knows nothing.
+        # Auto-merge stays as it is, and the run fails so it can be run again.
         note_error "#$number: left as it is, the approvals could not be read."
         return 1
     fi
