@@ -9,6 +9,8 @@
 
 [settings]
 locked = true
+# A locked install also checks the GitHub release attestations where a tool publishes them.
+locked_verify_provenance = true
 lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64"]
 
 [tools]
