@@ -19,7 +19,6 @@ import UnderstudyHTTP
 /// bodies, and redirects. Each test pins what a test sees on both.
 @Suite("Bodies and redirects on every platform")
 struct PlatformTests {
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A body sent as a stream is recorded in full")
     func postBodyIsRecordedFromTheStream() async throws {
         let server = StubServer()
@@ -35,7 +34,6 @@ struct PlatformTests {
         #expect(route.lastCall?.body == Data(repeating: 7, count: 10_000))
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("An upload's body is recorded on Apple platforms, and is empty on Linux")
     func uploadBodyIsRecordedOnApple() async throws {
         let server = StubServer()
@@ -55,7 +53,6 @@ struct PlatformTests {
         #endif
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A 302 reaches the client as a plain response, on every platform")
     func aThreeHundredIsAPlainResponse() async throws {
         let server = StubServer()
@@ -68,7 +65,6 @@ struct PlatformTests {
         #expect(reply.headers["Location"] == "https://api.example.com/new")
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A configuration's sessions reach the server, for code that builds its own session")
     func configurationReachesTheServer() async throws {
         let server = StubServer()
@@ -80,7 +76,6 @@ struct PlatformTests {
         #expect(reply.status == 204)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A request reaches its route with its URL as sent: host case, default port, path and query order")
     func requestReachesItsRouteAsSent() async throws {
         let server = StubServer()

@@ -59,7 +59,6 @@ enum OneDigit<Parent: ServerSlot>: ServerSlot {
 }
 
 /// The protocol class that sends requests to the server in `slot`.
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 func protocolClass(forSlot slot: Int) -> URLProtocol.Type {
     func protocolClass<Slot: ServerSlot>(_: Slot.Type) -> URLProtocol.Type {
         StubProtocol<Slot>.self
@@ -96,7 +95,6 @@ private func appending(_ digit: Int, to parent: any ServerSlot.Type) -> any Serv
 /// Conformances:
 /// - `@unchecked Sendable`, so every protocol instance, on any thread, can read the one
 ///   registry: every stored value is read and written under `lock`.
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 final class ServerRegistry: @unchecked Sendable {
     /// A server the registry doesn't keep alive.
     private final class WeakServer {

@@ -24,7 +24,6 @@ import Testing
 /// - `Sendable`, so a route's spy can give it to the task that answers the request: it stores
 ///   only numbers, strings and bytes.
 /// - `Equatable`, so a test can compare what a route was scripted to answer.
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 public struct StubResponse: Sendable, Equatable {
     /// The HTTP status code, such as 200.
     public let status: Int
