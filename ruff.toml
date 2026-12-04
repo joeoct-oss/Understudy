@@ -5,3 +5,7 @@
 # `ruff format` and `ruff check --fix` to apply them. pyright checks the types, by
 # pyrightconfig.json.
 extend = "ruff-shared.toml"
+# The Publish GitHub text script is a copy of engineering-standards' scripts/publish-github-text.py,
+# which doesn't meet the shared rules yet; it is fixed at its home, never here, since a copy can't
+# differ. Its own cases still run in the publish workflow (--self-check).
+extend-exclude = ["scripts/publish-github-text.py"]

@@ -24,7 +24,8 @@
 #   fine-grained personal access token of Yousef's: owner joeoct-oss, the Understudy repos only,
 #   Actions, Administration, Contents, Issues, Pull requests and Workflows set to read and write,
 #   made on 2026-11-29 and expiring on 2027-11-30. Administration could also change repo settings,
-#   so only the allowlisted ruleset calls may reach it.
+#   so only the allowlisted ruleset calls may reach it. The steps map it into
+#   TEXT_PUBLISHER_TOKEN, the name the shared script reads in every repository.
 # - The secret lives in the "github-text-publisher" environment (Settings > Environments), which
 #   only main and publish/** branches may use, so a workflow added on any other branch never gets
 #   it. The job uses the environment with deployment: false, so no deployment is recorded.
@@ -87,7 +88,7 @@ jobs:
       - name: Publish the text
         if: github.event_name == 'push'
         env:
-          YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN: ${{ secrets.YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN }}
+          TEXT_PUBLISHER_TOKEN: ${{ secrets.YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN }}
           PUSHED_BY: ${{ github.triggering_actor }}
           TEXT_COMMIT: ${{ github.sha }}
           PUSHED_BRANCH: ${{ github.ref_name }}
@@ -96,7 +97,7 @@ jobs:
       - name: Run the requested message
         if: github.event_name == 'workflow_dispatch'
         env:
-          YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN: ${{ secrets.YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN }}
+          TEXT_PUBLISHER_TOKEN: ${{ secrets.YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN }}
           PUSHED_BY: ${{ github.triggering_actor }}
           REQUEST: ${{ inputs.request }}
         run: python3 -I scripts/publish-github-text.py

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 #
 #  delete-unused-claude-branches.py
-#  Understudy
+#  engineering-standards
 #
 #  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
 #  Copyright © 2026 Yousef Mohamed. MIT License.
@@ -20,16 +20,23 @@ the one home for these rules:
   the pull request is opened from has another name.
 - It keeps a branch whose head commit is less than MINIMUM_AGE_HOURS old, so work that is still
   going isn't hit between its push and its fast-forward.
+- It reads the open pull requests again just before deleting, so a pull request opened from a
+  chosen branch while the commit times were read keeps it. A pull request opened in the seconds
+  between that read and the delete can still lose its branch; that window is accepted, since the
+  run summary names the commit to put it back from.
 - It deletes the rest with a git push that names the commit it checked, so a branch pushed to
   after the check is left alone. A delete that fails doesn't stop the others; the run then fails.
 - The run summary lists each deleted branch with its commit as it goes, so one can be put back
   from that commit.
 
-The same file is in every repo. Python 3.12 and git, nothing else.
+This is a shared file. Its home is engineering-standards' workflows/ folder, and each repository
+holds an unchanged copy at scripts/delete-unused-claude-branches.py, so change it only in
+engineering-standards. Python 3.12 and git, nothing else.
 
 Usage: delete-unused-claude-branches.py               reads GITHUB_TOKEN, GITHUB_REPOSITORY,
                                                       DRY_RUN ("true" lists and deletes nothing)
        delete-unused-claude-branches.py --self-check  runs its own cases and exits
+Any other argument prints this and exits 2, deleting nothing.
 """
 
 import base64
@@ -62,16 +69,24 @@ def deletable(
     head commit) pairs; committed_at(commit) gives a commit's time, read only for branches no
     open pull request keeps.
     """
-    kept_names = {head_branch for head_branch, _ in open_pulls}
-    kept_commits = {head_commit for _, head_commit in open_pulls}
     chosen = []
     for name, commit in sorted(branches.items()):
-        if name in kept_names or commit in kept_commits:
+        if in_use(name, commit, open_pulls):
             continue
         if now - committed_at(commit) < MINIMUM_AGE:
             continue
         chosen.append(name)
     return chosen
+
+
+def in_use(name: str, commit: str, open_pulls: list[tuple[str, str]]) -> bool:
+    """Returns whether an open pull request uses the branch, by head branch name or head commit."""
+    return any(name == head_branch or commit == head_commit for head_branch, head_commit in open_pulls)
+
+
+def still_unused(chosen: list[str], branches: dict[str, str], open_pulls: list[tuple[str, str]]) -> list[str]:
+    """Returns the chosen branches no open pull request uses on the second read, in their order."""
+    return [name for name in chosen if not in_use(name, branches[name], open_pulls)]
 
 
 def delete_if_unchanged(remote: str, name: str, commit: str, environment: dict[str, str] | None = None) -> None:
@@ -222,6 +237,8 @@ def run() -> None:
     github = GitHub(token, repository)
     branches = github.claude_branches()
     chosen = deletable(branches, github.open_pulls(), github.committed_at, datetime.now(UTC))
+    # Read again, so a pull request opened while the commit times were read keeps its branch.
+    chosen = still_unused(chosen, branches, github.open_pulls())
     print(
         f"{len(branches)} {PREFIX} branches, {len(chosen)} that no open pull request uses and "
         f"older than {MINIMUM_AGE_HOURS} hours."
@@ -366,17 +383,33 @@ def self_check() -> None:
         failures += fail("GitHub's Z times are read as UTC", NOW, parsed)
     failures += check_delete_each()
     failures += check_delete_if_unchanged()
+    kept = still_unused(
+        ["claude/thread-one", "claude/thread-two", "claude/thread-three"],
+        {"claude/thread-one": "old1", "claude/thread-two": "old2", "claude/thread-three": "old3"},
+        [("claude/thread-one", "new"), ("fix/9-thing", "old3")],
+    )
+    if kept != ["claude/thread-two"]:
+        failures += fail(
+            "a branch a pull request started using since the first read is kept", ["claude/thread-two"], kept
+        )
     if failures:
         sys.exit(1)
-    print(f"All {len(SELECTION_CASES) + 4} cases pass.")
+    print(f"All {len(SELECTION_CASES) + 5} cases pass.")
 
 
 def main() -> None:
-    """Deletes the unused branches, or runs the self-check."""
-    if sys.argv[1:] == ["--self-check"]:
+    """Runs the self-check with --self-check, the cleanup with no argument, and refuses the rest.
+
+    A refused argument exits 2 before any branch is read.
+    """
+    arguments = sys.argv[1:]
+    if arguments == ["--self-check"]:
         self_check()
-    else:
+    elif not arguments:
         run()
+    else:
+        print(__doc__, file=sys.stderr)
+        sys.exit(2)
 
 
 if __name__ == "__main__":

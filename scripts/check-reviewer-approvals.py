@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 #
 #  check-reviewer-approvals.py
-#  Understudy
+#  engineering-standards
 #
 #  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
 #  Copyright © 2026 Yousef Mohamed. MIT License.
@@ -43,16 +43,20 @@ is the one home for these rules:
   the new head's own run decides.
 - Main's check runs the copy of this script on the pull request's base branch, so a pull
   request can't change the rule that holds it.
-- scripts/auto-merge.sh, which the Auto-merge workflow runs from main, runs main's copy too,
-  with no argument and REQUIRED_HEAD_SHA set to the head commit it read. It passes only when
-  that commit is the head this run reads and both bots approved it, so its verdict and that
-  commit are the same read. It exits with 3 when an approval is missing or the head moved, and
-  with any other status when it couldn't decide, as after a failed call or an answer from GitHub
-  it can't read, so auto-merge is turned off only on a verdict.
+- A repository's auto-merge script, which its Auto-merge workflow runs from main, can run
+  main's copy too, with no argument and REQUIRED_HEAD_SHA set to the head commit it read. It
+  passes only when that commit is the head this run reads and both bots approved it, so its
+  verdict and that commit are the same read. It exits with 3 when an approval is missing or the
+  head moved, and with any other status when it couldn't decide, as after a failed call or an
+  answer from GitHub it can't read, so auto-merge is turned off only on a verdict.
 
 It reads the pull request, its reviews and the check runs on its head commit through the API, and
 runs no code from them. With --status it also writes the one commit status.
 Python 3.12 and the GitHub CLI, both on the runner.
+
+This is a shared file. Its home is engineering-standards' workflows/ folder, and each repository
+holds an unchanged copy at scripts/check-reviewer-approvals.py, so change it only in
+engineering-standards.
 
 Usage: check-reviewer-approvals.py               reads GH_TOKEN, GITHUB_REPOSITORY and
                                                  PULL_REQUEST_NUMBER, and REQUIRED_HEAD_SHA
