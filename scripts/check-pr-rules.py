@@ -104,13 +104,14 @@ ATTRIBUTION = [
     # The host must be claude.ai or one of its subdomains: a bare site link ("https://claude.ai",
     # or the same with a full stop after it) fails, while a longer host such as
     # claude.ai.example.com or one that only ends in the name, such as not-claude.ai, passes. A
-    # link's user information is skipped, so the host after an "@" is the one that counts, and a
-    # path on another host, such as example.com/claude.ai/docs, isn't the site. A link with no
-    # scheme, such as //claude.ai/code, is the site too, but not a // inside another link's path.
+    # link's user information, which ends before any "?" or "#", is skipped, so the host after an
+    # "@" is the one that counts, and a path on another host, such as example.com/claude.ai/docs,
+    # isn't the site. A link with no scheme, such as //claude.ai/code, is the site too, but not a
+    # // inside another link's path.
     re.compile(
         r"(?<![\w.@/-])([\w-]+\.)*claude\.ai/"
-        r"|https?://([^\s/@]*@)?([\w-]+\.)*claude\.ai(?![\w@-]|\.\w)"
-        r"|(?<![\w.@/:-])//([^\s/@]*@)?([\w-]+\.)*claude\.ai(?![\w@-]|\.\w)",
+        r"|https?://([^\s/?#@]*@)?([\w-]+\.)*claude\.ai(?![\w@-]|\.\w)"
+        r"|(?<![\w.@/:-])//([^\s/?#@]*@)?([\w-]+\.)*claude\.ai(?![\w@-]|\.\w)",
         re.IGNORECASE,
     ),
     # The hidden credit comment at the top of a generated body.
@@ -645,6 +646,7 @@ HYPHENATED_HOST = "See https://not-claude" + ".ai/docs and docs.not-claude" + ".
 BARE_SUBDOMAIN_PATH = "See www.claude" + ".ai/x"
 SCHEME_RELATIVE_LINK = "See [session](//claude" + ".ai/code/session_01ABC)"
 DOUBLE_SLASH_PATH = "See [docs](https://example.com//claude" + ".ai/docs)"
+QUERY_ADDRESS = "Mail https://example.com?contact=reader@claude" + ".ai or https://example.com#reader@claude" + ".ai"
 USER_INFO_LINK = "See https://reader@claude" + ".ai"
 OTHER_HOST_USER_INFO = "See https://claude" + ".ai@example.com/docs"
 OTHER_HOST_PATH = "See https://example.com/claude" + ".ai/docs and example.com/www.claude" + ".ai/x"
@@ -896,6 +898,7 @@ def title_and_host_cases() -> list[Case]:
         ("a subdomain path fails", attribution_errors(BARE_SUBDOMAIN_PATH, "", [], {}), 1),
         ("a link with no scheme fails", attribution_errors(SCHEME_RELATIVE_LINK, "", [], {}), 1),
         ("a // in another link's path passes", attribution_errors(DOUBLE_SLASH_PATH, "", [], {}), 0),
+        ("an address in another link's query passes", attribution_errors(QUERY_ADDRESS, "", [], {}), 0),
         ("a link with user information fails", attribution_errors(USER_INFO_LINK, "", [], {}), 1),
         (
             "user information naming the site passes",

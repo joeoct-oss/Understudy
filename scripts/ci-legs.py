@@ -78,7 +78,8 @@ SETTINGS_HELP = """.github/ci-legs.toml holds, in this order:
   it, and optionally never_reused, merge_group_reuse and since_latest_release (true or false), and
   runs_with (a list of legs).
 - [[rules]]: pattern, a regular expression a whole path must match, and legs, the list of legs
-  that read it. The first rule that matches wins; an empty list means no leg.
+  that read it. The first rule that matches wins; an empty list means no leg. A change to this
+  file or to scripts/ci-legs.py runs every leg, whatever the rules say.
 - [[cases]]: paths and the legs they must give, which --self-check checks. "*" stands for every
   leg, and "<new release tag>" for a release tagged on the base."""
 MAX_COMMITS = 15
@@ -96,6 +97,9 @@ FULL_SHA = re.compile(r"[0-9a-f]{40}")
 # Stands for a release tagged on the base, which a `since_latest_release` leg compares with.
 NEW_RELEASE = "<new release tag>"
 EVERY_LEG = "*"
+# The settings and the engine decide which legs run, so a change to either runs every leg, and no
+# rule in the settings can say otherwise.
+RUNS_EVERY_LEG = frozenset({SETTINGS_FILE, "scripts/ci-legs.py"})
 
 
 @dataclass(frozen=True)
@@ -241,6 +245,8 @@ def parse_settings(text: str) -> Settings:
 
 def legs_reading(path: str, settings: Settings) -> frozenset[str]:
     """Returns the legs that read the path."""
+    if path in RUNS_EVERY_LEG:
+        return settings.every_leg
     for pattern, legs in settings.rules:
         if pattern.fullmatch(path):
             return legs
@@ -619,6 +625,10 @@ pattern = '[^/]+\.md|\.gitignore'
 legs = []
 
 [[rules]]
+pattern = '\.github/ci-legs\.toml|scripts/ci-legs\.py'
+legs = []
+
+[[rules]]
 pattern = '\.github/workflows/ci\.yml'
 legs = ["linux"]
 
@@ -648,6 +658,14 @@ legs = ["linux"]
 
 [[cases]]
 paths = ["Sources/a.md/x.swift"]
+legs = ["*"]
+
+[[cases]]
+paths = [".github/ci-legs.toml"]
+legs = ["*"]
+
+[[cases]]
+paths = ["scripts/ci-legs.py"]
 legs = ["*"]
 """
 SAMPLE = parse_settings(SAMPLE_SETTINGS)
