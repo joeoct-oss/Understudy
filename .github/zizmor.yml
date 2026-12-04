@@ -1,16 +1,26 @@
-# zizmor's findings that stay, each with why it is safe. zizmor runs in the fast checks
-# (.github/workflows/checks.yml) with the auditor persona, so it reports every finding it has, and
-# any finding that isn't ignored here or by a `zizmor: ignore[...]` comment beside it fails them.
-# An ignore beside the line is preferred, since it moves with the line; this file holds the ones
-# for files that are the same in every repo, which a comment for this repo's zizmor would change.
+# The organization's shared zizmor settings, the same file in every repository. This is its home;
+# each repository holds an unchanged copy as .github/zizmor.yml, and it changes here, then in
+# every copy. They are zizmor's findings that stay, each with why it is safe. zizmor runs with the
+# auditor persona, so it reports every finding it has, and any finding that isn't ignored here or
+# by a `zizmor: ignore[...]` comment beside it fails the run. An ignore beside the line is
+# preferred, since it moves with the line; this file holds the ones for workflow files that are
+# the same in every repository, which a comment there would change. A workflow a repository
+# doesn't have changes nothing there.
 rules:
-  # A seconds-long check of the branch name: a run that a newer push makes stale costs nothing
-  # and reports on its own commit only.
-  concurrency-limits:
-    ignore:
-      - branch-name.yml
+    concurrency-limits:
+        ignore:
+            # Its publish job has its own group, per publish branch; the job before it has none
+            # on purpose, as its comment says, so a run another account started fails before
+            # joining it.
+            - publish-github-text.yml
+            # A seconds-long check of the pushed script with a read-only token: each push gets its
+            # own run, so the publish run that follows it knows which push it is for.
+            - text-commit-pushed.yml
+            # A seconds-long check of the branch name: a run that a newer push makes stale costs
+            # nothing and reports on its own commit only.
+            - branch-name.yml
 
-  # Its header says what each permission is for.
-  undocumented-permissions:
-    ignore:
-      - delete-unused-claude-branches.yml
+    # Its header says what each permission is for.
+    undocumented-permissions:
+        ignore:
+            - delete-unused-claude-branches.yml

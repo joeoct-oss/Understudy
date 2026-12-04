@@ -11,10 +11,11 @@
 # unchanged copy of the organization's shared fixer that takes SwiftLint from $SWIFTLINT, makes
 # the fixes neither tool can make, at the places SwiftLint's rules report, so strings are never
 # touched: `{}` back to `{ }`, end-of-line comments moved above their code, and the blank lines
-# between members. Then `swiftlint lint --fix` applies SwiftLint's own fixes. Last, shfmt rewrites
-# the shell scripts to the layout in .editorconfig, with no layout flag so that it reads that
-# file. Run scripts/lint.sh afterwards for what is left to fix by hand. The tools are the versions
-# pinned in .mise.toml; scripts/bootstrap.sh installs them.
+# between members. The fixer's own header says which comments it leaves for a person to move.
+# Then `swiftlint lint --fix` applies SwiftLint's own fixes. Last, shfmt rewrites the shell
+# scripts to the layout in .editorconfig, with no layout flag so that it reads that file. Run
+# scripts/lint.sh afterwards for what is left to fix by hand. The tools are the versions pinned
+# in .mise.toml; scripts/bootstrap.sh installs them.
 #
 # Usage: scripts/format.sh
 

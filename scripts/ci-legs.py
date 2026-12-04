@@ -85,7 +85,7 @@ LEG_RULES = [
     (
         (
             r"\.swift-format|\.swiftlint\.yml|\.swiftlint-shared\.yml|\.mise\.toml"
-            r"|ruff\.toml|pyrightconfig\.json|\.rumdl\.toml"
+            r"|ruff\.toml|ruff-shared\.toml|pyrightconfig\.json|pyright-shared\.json|\.rumdl\.toml"
         ),
         set(),
     ),
@@ -488,6 +488,7 @@ CLASSIFY_CASES = [
     (["scripts/bootstrap.sh", "scripts/fix-swift-style.py"], set()),
     (["Tests/.swiftlint.yml", "Benchmarks/.swiftlint.yml"], set()),
     (["ruff.toml", "pyrightconfig.json", ".rumdl.toml", ".github/zizmor.yml"], set()),
+    (["ruff-shared.toml", "pyright-shared.json"], set()),
     (["docs/guide.md"], ALL),
     (["Sources/Understudy/Spy.swift"], ALL),
     (["Tests/UnderstudyTests/SpyTests.swift"], ALL),
