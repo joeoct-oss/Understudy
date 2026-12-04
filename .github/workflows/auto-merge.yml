@@ -12,17 +12,20 @@
 #   on or taken off, a draft, a pull request marked ready or reopened, and an edit, since the
 #   description's Merge method may now ask for a merge commit. A pull request that was just
 #   opened has no approval yet, so opening one starts no run.
-# - It also runs when a Reviewer approvals run that a review started has finished and passed.
-#   Such a run passes after every review, whatever the reviews say: it only sets the "Reviewer
-#   approvals so far" status. Any other Reviewer approvals run, and one for a fork's pull
-#   request, which names no pull request, skips the job, which takes no runner.
+# - It also runs when a Reviewer approvals run that a review started has finished, whether it
+#   passed or not: that run only says a review came in, and the script reads the approvals
+#   itself before it turns anything on. So a run that failed for another reason, such as its
+#   check of a proposed script, still lets the last approval turn auto-merge on. Any other
+#   Reviewer approvals run, and one for a fork's pull request, which names no pull request,
+#   skips the job, which takes no runner.
 # - It runs on pull_request_target and workflow_run, so the file and scripts come from main,
 #   never from the pull request, and nothing from the pull request is checked out or run. That
 #   is also what lets a Dependabot pull request read the secret: on pull_request it would get
 #   neither the secret nor a token that can write. GitHub blocks pull_request_target in a public
 #   repository unless an Actions policy allows it; the repository's policy "Allow
 #   pull_request_target for auto-merge and type label" names this file (Settings, Actions,
-#   Policies).
+#   Policies). That policy lists the events this file may start on, so it must list
+#   workflow_run too, or every run a review starts fails before it begins.
 # - YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN, Yousef's own token (see publish-github-text.yml),
 #   sets auto-merge and takes a pull request out of the queue. A merge made with the workflow's
 #   own token would start no workflows, so main's push checks would never run. It lives in the
@@ -60,13 +63,12 @@ jobs:
   set:
     name: Set auto-merge
     # This repository's own pull requests only, after a change to one, or after a Reviewer
-    # approvals run that a review started and that passed.
+    # approvals run that a review started, whatever its result.
     if: >-
       github.event_name == 'pull_request_target'
       && github.event.pull_request.head.repo.full_name == github.repository
       || github.event_name == 'workflow_run'
       && github.event.workflow_run.event == 'pull_request_review'
-      && github.event.workflow_run.conclusion == 'success'
       && github.event.workflow_run.head_repository.full_name == github.repository
       && github.event.workflow_run.pull_requests[0].number
     concurrency:
