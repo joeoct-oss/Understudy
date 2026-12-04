@@ -1,19 +1,40 @@
-# Developer tool versions for Understudy: the one place they are written. scripts/bootstrap.sh
-# installs them, and scripts/lint-tools.sh reads them, so CI, a Mac and a cloud session run the
-# same versions. Upgrading a tool is a one-line change here, except where a checksum below pins its
-# download: change that checksum in the same commit, from the release's own checksums.
+# Developer tool versions for Understudy: the one place they are written. CI's fast checks and the
+# cloud environment install them with mise, scripts/bootstrap.sh installs SwiftLint on a Mac, and
+# scripts/lint-tools.sh reads the SwiftLint and shfmt versions, so CI, a Mac and a cloud session run
+# the same versions. mise.lock holds each tool's download URL and sha256 for every platform below,
+# and mise installs only what the lock holds. Upgrading a tool changes its version here and runs
+# `mise lock` in the same commit; a checksum in [env] changes with its version, from the release's
+# own checksums.
 # swift-format is not listed: it ships with the Swift toolchain as `swift format`.
+
+[settings]
+locked = true
+# A locked install also checks the GitHub release attestations where a tool publishes them.
+locked_verify_provenance = true
+lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64"]
 
 [tools]
 swiftlint = "0.65.1"
 shfmt = "3.12.0"
+actionlint = "1.7.12"
+ruff = "0.17.5"
+rumdl = "0.3.4"
+zizmor = "1.33.1"
+"npm:pyright" = "1.1.414"
+# The toolchain of a cloud session. CI's Linux jobs run in the Swift image of the same version,
+# pinned by digest, and a Mac uses Xcode's.
+swift = { version = "6.4.3", os = ["linux"] }
 
 [env]
+# mise itself, for CI and the cloud environment's setup script, which read these two lines before
+# mise is installed.
+UNDERSTUDY_MISE_VERSION = "2026.11.16"
+UNDERSTUDY_MISE_LINUX_X64_SHA256 = "06f901c1f85ba68e2d91f395e0484007caa03cc9306995a5bf6e207efea8242c"
 # The expected major.minor of the toolchain's `swift format` (Xcode on the Mac, the Swift image
 # in CI, the cloud toolchain).
 UNDERSTUDY_SWIFT_FORMAT = "6.4"
 # Checksums of the release files scripts/lint-tools.sh downloads where mise isn't installed, such
-# as CI's Linux runners and cloud sessions. Update them together with the versions above.
+# as CI's Linux runners. Update them together with the versions above.
 UNDERSTUDY_SWIFTLINT_LINUX_AMD64_SHA256 = "caeed6f4a679c35539ffaf124f6c4ab4a8416917f7d8796279dc52b74026059d"
 UNDERSTUDY_SWIFTLINT_LINUX_ARM64_SHA256 = "9ffa52f478e6d8eb485d37d14715ffac90abc81c58f3370d598bf75be05605f8"
 UNDERSTUDY_SHFMT_LINUX_AMD64_SHA256 = "d9fbb2a9c33d13f47e7618cf362a914d029d02a6df124064fff04fd688a745ea"
