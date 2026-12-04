@@ -1,0 +1,14 @@
+# Which of the pull request rules this repository turns on, for scripts/check-pr-rules.py, the
+# organization's shared check, whose docstring describes each rule. The template's sections come
+# from .github/pull_request_template.md. The Pull request rules workflow reads this file from the
+# base branch, so a pull request can't turn off a rule it breaks.
+
+# The sections that must hold text of the author's own.
+author_text_sections = ["What changed and why", "Merge method", "Tests"]
+# "## Merge method" names squash or a merge commit, never a rebase.
+merge_method = true
+# The title starts with its purpose in brackets, such as "[Fix] Stop the clock hop"; the Pull
+# request type label workflow sets the label it names.
+title_purpose = true
+# Off: a pull request here may squash, so its commits need not each tell the story.
+commit_story = false
