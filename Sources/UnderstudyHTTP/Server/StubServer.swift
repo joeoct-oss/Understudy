@@ -45,8 +45,10 @@ import Understudy
 /// When the code under test cancels a request a route holds with `holdNextCall()`, the request
 /// fails as cancelled at once and no longer keeps the server alive. An answer that throws
 /// ``StubEncodingFailed`` after its request was cancelled is still reported: at ``verify()`` or
-/// when the server goes away, or, once the server is gone, as soon as that answer throws. The
-/// hold is still the test's: resuming it later changes nothing for the cancelled request.
+/// when the server goes away, or, once the server is gone, as soon as that answer throws. Seeing
+/// the request fail as cancelled doesn't mean its answer has finished: ``verify()`` reports only
+/// what has happened so far. The hold is still the test's: resuming it later changes nothing for
+/// the cancelled request.
 ///
 /// Conformances:
 /// - `@unchecked Sendable`, so the tasks that answer requests can reach it from any thread: every

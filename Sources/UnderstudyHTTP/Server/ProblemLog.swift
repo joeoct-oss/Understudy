@@ -21,11 +21,10 @@ final class ProblemLog: @unchecked Sendable {
     /// Guards every stored value below.
     private let lock = NSLock()
 
-    /// The problems and where each is reported. `var` because ``record(_:at:)`` adds each one.
+    /// The problems not reported yet and where each is reported. `var` because
+    /// ``record(_:at:)`` adds each one and a report takes them all, so a route's answer still
+    /// running keeps no problem that was already reported.
     private var problems: [(message: String, site: SourceLocation)] = []
-
-    /// How many of ``problems`` have been reported. `var` because each report moves it on.
-    private var reportedCount = 0
 
     /// Whether the server is gone, so no later ``report()`` would come. `var` because
     /// ``close()`` sets it.
@@ -35,29 +34,34 @@ final class ProblemLog: @unchecked Sendable {
     func record(_ message: String, at problemSite: SourceLocation) {
         lock.lock()
         problems.append((message, problemSite))
-        let reportsNow = isClosed
         lock.unlock()
-        if reportsNow {
-            report()
-        }
+        reportUnreported(evenIfOpen: false)
     }
 
     /// Reports every problem not reported yet and has each later one reported as it comes, for
     /// a server that is going away while a route's answer may still be running.
     func close() {
-        lock.lock()
-        isClosed = true
-        lock.unlock()
-        report()
+        reportUnreported(evenIfOpen: false, closing: true)
     }
 
     /// Reports, as a Swift Testing issue, every problem not reported yet, each at its own site,
     /// and gives back their messages.
     @discardableResult
     func report() -> [String] {
+        reportUnreported(evenIfOpen: true)
+    }
+
+    /// Reports every problem not reported yet, each at its own site, and gives back their
+    /// messages: always when `evenIfOpen`, otherwise only once the log is closed, so an open log
+    /// keeps its problems for the server's next ``report()``. `closing` closes the log in the
+    /// same step that takes what is left, so the server's teardown reports those problems itself
+    /// and a late answer takes only its own.
+    @discardableResult
+    private func reportUnreported(evenIfOpen: Bool, closing: Bool = false) -> [String] {
         lock.lock()
-        let unreported = problems[reportedCount...]
-        reportedCount = problems.count
+        isClosed = isClosed || closing
+        let unreported = evenIfOpen || isClosed ? problems : []
+        problems.removeFirst(unreported.count)
         lock.unlock()
         for problem in unreported {
             Issue.record(Comment(rawValue: problem.message), sourceLocation: problem.site)
