@@ -1,5 +1,4 @@
 {
-  "include": ["scripts", "Benchmarks"],
-  "pythonVersion": "3.12",
-  "typeCheckingMode": "standard"
+  "extends": "pyright-shared.json",
+  "include": ["scripts", "Benchmarks"]
 }

@@ -8,7 +8,7 @@ paths:
 
 The shared Python rules come from the organization's code guidelines. Report each broken rule as
 an inline should-fix finding (major severity), never as a nitpick. Ruff and pyright run in CI's
-fast checks, with `ruff.toml` and `pyrightconfig.json`, so skip every shared rule tagged `tool:`
+fast checks, with the shared settings `ruff.toml` and `pyrightconfig.json` extend, so skip every shared rule tagged `tool:`
 that this repository runs: the tool reports it, and a passing tool wins over a finding. Check the
 rules tagged `review` and the untagged ones.
 

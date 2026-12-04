@@ -154,8 +154,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: zizmor --persona=auditor --format=github .github
 
-      # The Python in scripts/ and Benchmarks/, by the rules in ruff.toml: lint, then format. Both
-      # run, so one run reports both.
+      # The Python in scripts/ and Benchmarks/, by the shared rules ruff.toml extends: lint, then
+      # format. Both run, so one run reports both.
       - name: Ruff
         if: ${{ !cancelled() }}
         run: |
@@ -164,7 +164,7 @@ jobs:
           ruff format --check --diff . || status=1
           exit "$status"
 
-      # The Python's types, by pyright in the mode pyrightconfig.json sets.
+      # The Python's types, by pyright in the shared mode pyrightconfig.json extends.
       - name: pyright
         if: ${{ !cancelled() }}
         run: pyright
