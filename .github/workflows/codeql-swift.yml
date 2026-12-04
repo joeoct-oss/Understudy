@@ -97,6 +97,8 @@ jobs:
     if: needs.changed.outputs.scan == 'true'
     runs-on: macos-15
     timeout-minutes: 60
+    outputs:
+      sarif-id: ${{ steps.analyze.outputs.sarif-id }}
     permissions:
       contents: read
       security-events: write # uploads the scan's results
@@ -138,6 +140,7 @@ jobs:
           swift build --force-resolved-versions
 
       - name: Analyze with CodeQL
+        id: analyze
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: /language:swift
@@ -163,6 +166,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
           SCAN: ${{ needs.scan.result }}
+          SARIF_ID: ${{ needs.scan.outputs.sarif-id }}
         shell: bash
         run: |
           if [[ "$EVENT" == "merge_group" ]]; then
@@ -171,6 +175,14 @@ jobs:
           fi
           if [[ "$SCAN" != "success" ]]; then
             echo "::error::The CodeQL Swift scan didn't pass: $SCAN."
+            exit 1
+          fi
+          # The analyze action only warns when its wait for GitHub to process the upload times out,
+          # so the alerts below could still be an earlier scan's: the upload must be complete.
+          status=$(gh api "repos/$GH_REPO/code-scanning/sarifs/${SARIF_ID:?no sarif-id from the scan}" \
+            --jq '.processing_status')
+          if [[ "$status" != "complete" ]]; then
+            echo "::error::GitHub hasn't finished processing this scan's upload ($SARIF_ID): $status."
             exit 1
           fi
           blocking='.[] | select(.most_recent_instance.category == "/language:swift")

@@ -64,6 +64,9 @@ jobs:
     if: github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # One language, so the matrix's one leg sets it.
+    outputs:
+      sarif-id: ${{ steps.analyze.outputs.sarif-id }}
     permissions:
       contents: read
       security-events: write # uploads the scan's results
@@ -104,6 +107,7 @@ jobs:
           queries: ${{ env.FROM_FORK == 'true' && 'security-extended' || '' }}
 
       - name: Analyze
+        id: analyze
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: /language:${{ matrix.language }}
@@ -127,10 +131,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           SCANS: ${{ needs.analyze.result }}
+          SARIF_ID: ${{ needs.analyze.outputs.sarif-id }}
         shell: bash
         run: |
           if [[ "$SCANS" != "success" ]]; then
             echo "::error::A CodeQL scan didn't pass: $SCANS."
+            exit 1
+          fi
+          # The analyze action only warns when its wait for GitHub to process the upload times out,
+          # so the alerts below could still be an earlier scan's: the upload must be complete.
+          status=$(gh api "repos/$GH_REPO/code-scanning/sarifs/${SARIF_ID:?no sarif-id from the scan}" \
+            --jq '.processing_status')
+          if [[ "$status" != "complete" ]]; then
+            echo "::error::GitHub hasn't finished processing this scan's upload ($SARIF_ID): $status."
             exit 1
           fi
           # Only the Python scan's alerts count: an alert left open from the workflow scan this
