@@ -24,9 +24,9 @@
 #   on Mondays at 6:00 AM Cairo time for queries added since the last push (cron reads UTC, so
 #   04:00 UTC; 7:00 AM in Cairo during Egypt's summer time). It also scans each merge group in
 #   main's merge queue, so CodeQL gate reports on that commit.
-# - The Swift in Sources/ is scanned every night on main, and by hand on any branch
-#   (codeql-swift.yml), since CodeQL reads Swift only on macOS and a scan takes 15 to 25 minutes
-#   (Yousef, 2026-11-29).
+# - The Swift in Sources/ is scanned on every pull request and push to main by codeql-swift.yml
+#   (Yousef, 2026-12-04), on macOS, where a scan takes 12 to 25 minutes; its own required CodeQL
+#   Swift gate judges it, so this gate doesn't wait for it.
 # Hardening as in ci.yml: free GitHub-hosted runners, actions pinned to a full commit SHA, the
 # checkout keeps no token, and each job gets only the permissions it uses.
 name: CodeQL
@@ -64,6 +64,9 @@ jobs:
     if: github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # One language, so the matrix's one leg sets it.
+    outputs:
+      sarif-id: ${{ steps.analyze.outputs.sarif-id }}
     permissions:
       contents: read
       security-events: write # uploads the scan's results
@@ -104,6 +107,7 @@ jobs:
           queries: ${{ env.FROM_FORK == 'true' && 'security-extended' || '' }}
 
       - name: Analyze
+        id: analyze
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: /language:${{ matrix.language }}
@@ -127,15 +131,24 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           SCANS: ${{ needs.analyze.result }}
+          SARIF_ID: ${{ needs.analyze.outputs.sarif-id }}
         shell: bash
         run: |
           if [[ "$SCANS" != "success" ]]; then
             echo "::error::A CodeQL scan didn't pass: $SCANS."
             exit 1
           fi
+          # The analyze action only warns when its wait for GitHub to process the upload times out,
+          # so the alerts below could still be an earlier scan's: the upload must be complete.
+          status=$(gh api "repos/$GH_REPO/code-scanning/sarifs/${SARIF_ID:?no sarif-id from the scan}" \
+            --jq '.processing_status')
+          if [[ "$status" != "complete" ]]; then
+            echo "::error::GitHub hasn't finished processing this scan's upload ($SARIF_ID): $status."
+            exit 1
+          fi
           # Only the Python scan's alerts count: an alert left open from the workflow scan this
-          # workflow ran before zizmor owned workflow security, or from the nightly Swift scan,
-          # isn't this scan's to judge.
+          # workflow ran before zizmor owned workflow security, or from the Swift scan
+          # (codeql-swift.yml), which has its own gate, isn't this scan's to judge.
           blocking='.[] | select(.most_recent_instance.category == "/language:python")
             | select(.rule.security_severity_level == "high"
             or .rule.security_severity_level == "critical" or .rule.severity == "error")
