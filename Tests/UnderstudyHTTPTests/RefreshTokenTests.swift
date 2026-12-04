@@ -19,7 +19,6 @@ import UnderstudyHTTP
     /// store.
     @Suite("Testing a refresh-token flow end to end")
     struct RefreshTokenTests {
-        @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
         @Test("Three requests that get a 401 share one refresh, then retry with the new token", .verifiesMocks)
         func refreshTokenRace() async throws {
             let server = StubServer()
@@ -51,7 +50,6 @@ import UnderstudyHTTP
             tokenStore.saveSpy.expect(Tokens(access: "new", refresh: "second"))
         }
 
-        @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
         @Test("A 401 for the new token while it is being saved starts a refresh of its own, saved after the first")
         func refusedNewTokenDuringSaveRefreshesAgain() async throws {
             let server = StubServer()
@@ -86,7 +84,6 @@ import UnderstudyHTTP
             #expect(tokenStore.saveSpy.calls == savedInOrder)
         }
 
-        @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
         @Test("A refresh the server refuses fails every request that waited on it, and clears the tokens")
         func failedRefreshFailsEveryWaitingRequest() async throws {
             let server = StubServer()
@@ -114,7 +111,6 @@ import UnderstudyHTTP
             #expect(!tokenStore.saveSpy.wasCalled)
         }
 
-        @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
         @Test("A refresh whose answer doesn't decode signs out every request that waited on it")
         func undecodableRefreshSignsOutEveryWaitingRequest() async throws {
             let server = StubServer()
@@ -137,7 +133,6 @@ import UnderstudyHTTP
             #expect(failures == signedOut)
         }
 
-        @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
         @Test("A refresh token with form characters reaches the token endpoint whole")
         func refreshTokenWithFormCharactersArrivesWhole() async throws {
             let server = StubServer()
@@ -159,7 +154,6 @@ import UnderstudyHTTP
             #expect(sent == OAuthTokenRequest(grant: .refreshToken(formToken)))
         }
 
-        @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
         @Test("A retry that gets a 401 again stops, after two requests")
         func retryThatGets401AgainStops() async throws {
             let server = StubServer()
@@ -175,7 +169,6 @@ import UnderstudyHTTP
             #expect(profileRoute.verify().isEmpty)
         }
 
-        @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
         @Test("A server error reaches the client as its own error")
         func mapsAServerErrorToAppError() async {
             let server = StubServer()
@@ -191,7 +184,6 @@ import UnderstudyHTTP
             }
         }
 
-        @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
         @Test("A route's met expectation passes under .verifiesMocks", .verifiesMocks)
         func verifiesMocksPassesAMetRoute() async throws {
             let server = StubServer()
@@ -207,7 +199,6 @@ import UnderstudyHTTP
         // A problem the trait finds is recorded after the test's body, where no `withKnownIssue`
         // in the body sees it, so this runs its body through the trait's own scope, as Swift
         // Testing does, and reads what was recorded.
-        @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
         @Test("A route's unmet expectation is reported by .verifiesMocks when the test ends")
         func verifiesMocksReportsAnUnmetRoute() async throws {
             let test = try #require(Test.current)

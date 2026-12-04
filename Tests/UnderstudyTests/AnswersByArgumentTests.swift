@@ -16,10 +16,12 @@ struct AnswersByArgumentTests {
     // How many tasks script and call at once.
     private static let concurrentTaskCount = 1_000
 
+    // Swift Testing makes a new suite instance for each test, so no test shares these with another.
+    let spy = Spy<Int, String>(returning: "standing")
+    let throwingSpy = ThrowingSpy<Int, String>(returning: "standing")
+
     @Test("An answer for one argument answers that argument and no other")
     func answerForOneArgument() {
-        let spy = Spy<Int, String>(returning: "standing")
-
         spy.willReturn("lamp", for: 1)
         let matched = spy(1)
         let other = spy(2)
@@ -30,8 +32,6 @@ struct AnswersByArgumentTests {
 
     @Test("An answer for a condition answers every argument it accepts")
     func answerForACondition() {
-        let spy = Spy<Int, String>(returning: "standing")
-
         spy.willReturn("large", when: { productID in productID > 100 })
         let answers = [101, 5, 500].map { productID in spy(productID) }
 
@@ -41,8 +41,6 @@ struct AnswersByArgumentTests {
 
     @Test("The newest answer by argument that matches wins")
     func newestMatchingAnswerWins() {
-        let spy = Spy<Int, String>(returning: "standing")
-
         spy.willReturn("one", for: 1)
         spy.willReturn("small", when: { productID in productID < 10 })
         spy.willReturn("two", for: 2)
@@ -54,8 +52,6 @@ struct AnswersByArgumentTests {
 
     @Test("A call no answer by argument matches gets the queued answers, then the standing one")
     func unmatchedCallsGetTheQueueThenTheStandingAnswer() {
-        let spy = Spy<Int, String>(returning: "standing")
-
         spy.willReturnNext("first", then: "second")
         spy.willReturn("matched", for: 1)
         let answers = [2, 1, 3, 4].map { productID in spy(productID) }
@@ -82,7 +78,6 @@ struct AnswersByArgumentTests {
 
     @Test("Reset keeps the answers by argument")
     func resetKeepsAnswersByArgument() {
-        let spy = Spy<Int, String>(returning: "standing")
         spy.willReturn("matched", for: 1)
         _ = spy(1)
 
@@ -95,71 +90,64 @@ struct AnswersByArgumentTests {
 
     @Test("A throwing spy throws for one argument and returns for another")
     func throwingSpyAnswersByArgument() throws {
-        let spy = ThrowingSpy<Int, String>(returning: "standing")
-
-        spy.willThrow(LookupError.locked, for: 1)
-        spy.willReturn("open", for: 2)
-        spy.willThrow(LookupError.missing, when: { productID in productID > 100 })
-        spy.willReturn("cheap", when: { productID in productID < 0 })
+        throwingSpy.willThrow(LookupError.locked, for: 1)
+        throwingSpy.willReturn("open", for: 2)
+        throwingSpy.willThrow(LookupError.missing, when: { productID in productID > 100 })
+        throwingSpy.willReturn("cheap", when: { productID in productID < 0 })
 
         #expect(throws: LookupError.locked) {
-            try spy(1)
+            try throwingSpy(1)
         }
         #expect(throws: LookupError.missing) {
-            try spy(101)
+            try throwingSpy(101)
         }
-        #expect(try spy(2) == "open")
-        #expect(try spy(-1) == "cheap")
-        #expect(try spy(3) == "standing")
+        #expect(try throwingSpy(2) == "open")
+        #expect(try throwingSpy(-1) == "cheap")
+        #expect(try throwingSpy(3) == "standing")
     }
 
     @Test("A throwing spy's answers for every later call drop its answers by argument")
     func throwingEveryCallAnswersDropAnswersByArgument() throws {
-        let spy = ThrowingSpy<Int, String>(returning: "standing")
-        spy.willReturn("matched", for: 1)
-        spy.willThrow(LookupError.locked)
-        let throwing = ThrowingSpy<Int, String>(returning: "standing")
-        throwing.willReturn("matched", for: 1)
-        throwing.willAnswer { productID in "computed \(productID)" }
+        throwingSpy.willReturn("matched", for: 1)
+        throwingSpy.willThrow(LookupError.locked)
+        let computing = ThrowingSpy<Int, String>(returning: "standing")
+        computing.willReturn("matched", for: 1)
+        computing.willAnswer { productID in "computed \(productID)" }
         let returning = ThrowingSpy<Int, String>(returning: "standing")
         returning.willThrow(LookupError.missing, for: 1)
         returning.willReturn("every")
 
         #expect(throws: LookupError.locked) {
-            try spy(1)
+            try throwingSpy(1)
         }
-        #expect(try throwing(1) == "computed 1")
+        #expect(try computing(1) == "computed 1")
         #expect(try returning(1) == "every")
     }
 
     @Test("A queued result is for the calls no answer by argument names")
     func throwingQueueIsForUnmatchedCalls() throws {
-        let spy = ThrowingSpy<Int, String>(returning: "standing")
-
-        spy.willGiveNext(.success("queued"))
-        spy.willThrow(LookupError.locked, for: 1)
+        throwingSpy.willGiveNext(.success("queued"))
+        throwingSpy.willThrow(LookupError.locked, for: 1)
 
         #expect(throws: LookupError.locked) {
-            try spy(1)
+            try throwingSpy(1)
         }
-        #expect(try spy(2) == "queued")
-        #expect(try spy(3) == "standing")
+        #expect(try throwingSpy(2) == "queued")
+        #expect(try throwingSpy(3) == "standing")
     }
 
     @Test("A held call resumed with its scripted answer gets the answer by argument")
     func heldCallGetsTheAnswerByArgument() async throws {
-        let spy = Spy<Int, String>(returning: "standing")
-        let throwing = ThrowingSpy<Int, String>(returning: "standing")
         spy.willReturn("matched", for: 7)
-        throwing.willThrow(LookupError.locked, for: 7)
+        throwingSpy.willThrow(LookupError.locked, for: 7)
         let held = spy.holdNextCall()
-        let heldThrowing = throwing.holdNextCall()
+        let heldThrowing = throwingSpy.holdNextCall()
 
         let task = Task {
             await spy.respond(to: 7)
         }
         let throwingTask = Task {
-            try await throwing.respond(to: 7)
+            try await throwingSpy.respond(to: 7)
         }
         let heldInput = await held.arrived()
         let heldThrowingInput = await heldThrowing.arrived()
@@ -176,20 +164,18 @@ struct AnswersByArgumentTests {
 
     @Test("A call that isn't async leaves the hold for the next async call, with answers by argument too")
     func callThatIsNotAsyncLeavesTheHold() async throws {
-        let spy = Spy<Int, String>(returning: "standing")
-        let throwing = ThrowingSpy<Int, String>(returning: "standing")
         spy.willReturn("matched", for: 7)
-        throwing.willReturn("matched", for: 7)
+        throwingSpy.willReturn("matched", for: 7)
         let held = spy.holdNextCall()
-        let heldThrowing = throwing.holdNextCall()
+        let heldThrowing = throwingSpy.holdNextCall()
 
         let answer = spy(7)
-        let throwingAnswer = try throwing(7)
+        let throwingAnswer = try throwingSpy(7)
         let task = Task {
             await spy.respond(to: 8)
         }
         let throwingTask = Task {
-            try await throwing.respond(to: 8)
+            try await throwingSpy.respond(to: 8)
         }
         let heldInput = await held.arrived()
         let heldThrowingInput = await heldThrowing.arrived()
@@ -206,7 +192,6 @@ struct AnswersByArgumentTests {
 
     @Test("A call answered by argument still reaches the spy's watchers")
     func callAnsweredByArgumentIsWatched() {
-        let spy = Spy<Int, String>(returning: "standing")
         let order = CallOrder()
         order.watch(spy, as: "product")
         spy.willReturn("matched", for: 1)
@@ -220,7 +205,6 @@ struct AnswersByArgumentTests {
 
     @Test("Queued answers go to the calls no answer by argument names, in the order the spy records them")
     func queuedAnswersFollowTheRecordedOrder() {
-        let spy = Spy<Int, String>(returning: "standing")
         let delivered = Spy<String, Void>()
         let slowConditionStarted = DispatchSemaphore(value: 0)
         let fastCallReturned = DispatchSemaphore(value: 0)
@@ -254,8 +238,6 @@ struct AnswersByArgumentTests {
 
     @Test("A condition that reads the spy doesn't deadlock")
     func conditionMayReadTheSpy() {
-        let spy = Spy<Int, String>(returning: "standing")
-
         spy.willReturn("first call", when: { _ in spy.callCount == 0 })
         let first = spy(1)
         let second = spy(1)

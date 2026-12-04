@@ -20,7 +20,7 @@ It has four tools, in three products:
 
 ## Install
 
-Understudy needs Swift 6.0 or later and runs on Apple platforms (iOS 13, macOS 10.15, tvOS 13, watchOS 6, visionOS 1) and Linux. Its one dependency is swift-syntax 602 or later, which SwiftPM picks for you.
+Understudy needs Swift 6.0 or later and runs on Apple platforms (iOS 16, macOS 13, tvOS 16, watchOS 9, visionOS 1) and Linux. Its one dependency is swift-syntax 602 or later, which SwiftPM picks for you.
 
 Add the package, then add `Understudy` to your **test targets**. Your shipped code never depends on it.
 
@@ -81,7 +81,7 @@ The macro writes the function's body and a spy named after it: `productSpy`. Bec
 
 ## Network
 
-To test the code that talks to `URLSession` itself, add `UnderstudyHTTP` to your test target, next to `Understudy`. It needs iOS 16, macOS 13, tvOS 16 or watchOS 9 at run time, like `TestClock`, and runs on Linux. Your network layer takes a `URLSession` (or a `URLSessionConfiguration`) instead of using `URLSession.shared`, and the test gives it the server's:
+To test the code that talks to `URLSession` itself, add `UnderstudyHTTP` to your test target, next to `Understudy`. It runs on every platform the package does, Linux included. Your network layer takes a `URLSession` (or a `URLSessionConfiguration`) instead of using `URLSession.shared`, and the test gives it the server's:
 
 ```swift
 import Testing
@@ -161,7 +161,7 @@ From 1.0.0 on, versions follow [Semantic Versioning](https://semver.org/):
 - **Your tests keep compiling.** Every 1.x version keeps the public API of 1.0.0: nothing public is removed or renamed, no signature, argument label or default changes, and no protocol gains a requirement you'd have to write. [CI](.github/workflows/ci.yml) compares the `Understudy` library's public API with the latest release and fails a change that breaks this; when it runs is in the [Checks](.github/workflows/checks.yml) workflow's header.
 - **The code the macros write can improve in a minor version,** as long as code that uses the double still compiles: an initializer argument can gain a default, and a requirement the macros refused can become one they write. Their error messages and fix-its can be reworded.
 - **The same toolchains keep working:** Swift 6.0 or later, in Swift 5 or Swift 6 language mode, and swift-syntax 602 or later. The swift-syntax range only grows.
-- **The same platforms keep working:** the ones under [Install](#install).
+- **The same platforms keep working:** the ones under [Install](#install). The one exception is 1.3.0, which raised them from iOS 13, macOS 10.15, tvOS 13 and watchOS 6 to the versions `TestClock` and `UnderstudyHTTP` already needed; a project that deploys below them stays on 1.2.
 - **Bug fixes come in patch versions.** A change in behaviour your tests could notice, other than a fix, waits for a minor version and is listed in the [CHANGELOG](CHANGELOG.md).
 
 A change that would break any of this waits for 2.0.0.

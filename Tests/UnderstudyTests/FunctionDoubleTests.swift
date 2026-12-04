@@ -13,10 +13,11 @@ import Understudy
 /// what it answers, and what its initializer asks for.
 @Suite("Generated doubles of functions")
 struct FunctionDoubleTests {
+    // Swift Testing makes a new suite instance for each test, so no test shares this with another.
+    private let catalog = SpyCatalog(product: "apple")
+
     @Test("A generated requirement records its input and gives the standing answer")
     func requirementRecordsItsInputAndGivesTheStandingAnswer() {
-        let catalog = SpyCatalog(product: "apple")
-
         let name = catalog.product(id: 7)
 
         let expectedIDs = [7]
@@ -74,8 +75,6 @@ struct FunctionDoubleTests {
 
     @Test("Optional and Void answers need nothing at creation and still record calls")
     func optionalAndVoidAnswersNeedNothingAtCreation() {
-        let catalog = SpyCatalog(product: "apple")
-
         let found = catalog.search(for: "pear", limit: 3)
         catalog.refresh()
 
@@ -87,8 +86,6 @@ struct FunctionDoubleTests {
 
     @Test("Overloads get spies named with their labels")
     func overloadsGetSpiesNamedWithTheirLabels() {
-        let catalog = SpyCatalog(product: "apple")
-
         catalog.remove(id: 1)
         catalog.remove(named: "pear")
 

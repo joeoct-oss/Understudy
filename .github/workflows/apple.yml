@@ -31,8 +31,8 @@
 #   the lowest swift-syntax Package.swift allows, as the Linux lowest versions job does.
 # - CodeQL's Swift scan isn't here: it runs every night on main (codeql-swift.yml), and by hand on
 #   any branch, so no pull request or merge group waits for it (Yousef, 2026-11-29).
-# - Lowest platform versions: the package's tests (ApplePlatforms/Package.swift) built for iOS 13,
-#   tvOS 13, watchOS 6 and visionOS 1 with Xcode 16.4, so an API newer than a platform's floor
+# - Lowest platform versions: the package's tests (ApplePlatforms/Package.swift) built for iOS 16,
+#   tvOS 16, watchOS 9 and visionOS 1 with Xcode 16.4, so an API newer than a platform's floor
 #   fails here. Xcode 16 deploys back to iOS 12, so each floor is built as declared, and 16.4 is
 #   the Xcode 16 whose platforms the macos-15 runner has installed. Built only: running them needs a
 #   simulator of that version, which the runners don't have. iOS and visionOS share one job, and

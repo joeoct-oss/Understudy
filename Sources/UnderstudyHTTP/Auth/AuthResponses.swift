@@ -41,7 +41,6 @@ public enum BearerTokenError: String, Sendable {
     case insufficientScope = "insufficient_scope"
 }
 
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 extension StubResponse {
     /// A token endpoint's success (RFC 6749 §5.1): status 200, the token JSON, and
     /// `Cache-Control: no-store` with `Pragma: no-cache`. Fields left `nil` are left out.

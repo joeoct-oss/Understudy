@@ -65,7 +65,6 @@ enum APIError: Error, Equatable {
 /// An app's network layer, as the tests drive it: it sends the access token, and on a 401 it
 /// refreshes once, sharing one refresh between every request that got a 401 meanwhile, then
 /// tries again once.
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 actor APIClient {
     /// Where the API lives.
     private static let baseURL = URL(string: "https://api.example.com") ?? URL(fileURLWithPath: "/")
