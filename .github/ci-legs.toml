@@ -57,9 +57,9 @@ legs = []
 pattern = 'scripts/(check-pr-rules\.py|codeql-gate\.sh|codeql-swift-scope\.sh|main-swift-result\.sh|post-security-alerts\.sh|release-notes\.sh|sonar-scan\.sh|check-doc-examples\.py|delete-unused-claude-branches\.py|publish-github-text\.py|check-reviewer-approvals\.py|auto-merge\.sh|review-gate\.sh|set-pr-type-label\.sh)'
 legs = []
 
-# The website and its deploy workflow (site.yml): no leg reads them.
+# The website, its build script and its deploy workflow (site.yml): no leg reads them.
 [[rules]]
-pattern = 'site/.*|\.github/workflows/site\.yml'
+pattern = 'site/.*|scripts/build-site\.sh|\.github/workflows/site\.yml'
 legs = []
 
 # One leg each.
@@ -102,8 +102,12 @@ paths = ["CHANGELOG.md", ".gitignore"]
 legs = []
 
 [[cases]]
-paths = ["site/index.html", ".github/workflows/site.yml"]
+paths = ["site/index.html", "scripts/build-site.sh", ".github/workflows/site.yml"]
 legs = []
+
+[[cases]]
+paths = ["Sources/UnderstudyHTTP/UnderstudyHTTP.docc/theme-settings.json"]
+legs = ["linux"]
 
 [[cases]]
 paths = ["README.md", "LICENSE", ".gitar/review/rules.md", ".coderabbit.yaml"]

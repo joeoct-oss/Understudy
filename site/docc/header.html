@@ -1,0 +1,77 @@
+<!--
+  header.html
+  Understudy website
+
+  Created by Yousef Mohamed youseef.elserwey@gmail.com.
+  Copyright © 2026 Yousef Mohamed. MIT License.
+
+  The site's top bar above DocC's own navigation, from the approved docs boards. The site
+  build puts it in every DocC page as DocC's custom header template. DocC shows the template
+  in a shadow root, which the page's stylesheets don't reach, so its styles are here.
+-->
+<style>
+    .us-docs-top-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 16px;
+        padding: 6px 22px;
+        border-bottom: 1px solid #1e293b;
+        background: #0f172a;
+        color: #f1f5f9;
+        font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+        font-size: 14px;
+    }
+
+    .us-docs-brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        min-height: 44px;
+        color: #f1f5f9;
+        font-size: 16px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        text-decoration: none;
+    }
+
+    .us-docs-brand:hover {
+        color: #f1f5f9;
+        text-decoration: none;
+    }
+
+    .us-docs-site-nav {
+        display: flex;
+        gap: 4px;
+    }
+
+    .us-docs-site-nav a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 10px;
+        color: #94a3b8;
+        text-decoration: none;
+    }
+
+    .us-docs-site-nav a:hover,
+    .us-docs-site-nav a[aria-current="page"] {
+        color: #f1f5f9;
+        text-decoration: none;
+    }
+
+    .us-docs-top-bar :focus-visible {
+        outline: 2px solid #38bdf8;
+        outline-offset: 2px;
+    }
+</style>
+<header class="us-docs-top-bar">
+  <a class="us-docs-brand" href="/">
+    <svg width="24" height="26" viewBox="104 100 304 320" aria-hidden="true"><path d="M206 120 H386 V250 C386 330 336 380 296 380 C256 380 206 330 206 250 Z" fill="none" stroke="#38bdf8" stroke-width="22" stroke-linejoin="round" pathLength="9" stroke-dasharray="0.6 0.4"></path><path d="M126 150 H306 V280 C306 360 256 410 216 410 C176 410 126 360 126 280 Z" fill="#38bdf8" stroke="#0f172a" stroke-width="18" paint-order="stroke"></path><ellipse cx="180" cy="232" rx="26" ry="17" fill="#0f172a"></ellipse><ellipse cx="252" cy="232" rx="26" ry="17" fill="#0f172a"></ellipse></svg>
+    Understudy
+  </a>
+  <nav class="us-docs-site-nav" aria-label="Site">
+    <a href="/documentation/" aria-current="page">Documentation</a>
+    <a href="https://github.com/joeoct-oss/Understudy#network">Examples</a>
+  </nav>
+</header>

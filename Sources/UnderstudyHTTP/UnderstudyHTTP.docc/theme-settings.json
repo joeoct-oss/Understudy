@@ -1,0 +1,43 @@
+{
+    "meta": {
+        "title": "Understudy"
+    },
+    "theme": {
+        "border-radius": "12px",
+        "typography": {
+            "html-font": "\"Inter\", system-ui, -apple-system, \"Segoe UI\", sans-serif",
+            "html-font-mono": "\"JetBrains Mono\", ui-monospace, \"SF Mono\", Menlo, monospace"
+        },
+        "color": {
+            "fill": {
+                "light": "#ffffff",
+                "dark": "#0f172a"
+            },
+            "fill-secondary": {
+                "light": "#f1f5f9",
+                "dark": "#1e293b"
+            },
+            "text": {
+                "light": "#0f172a",
+                "dark": "#f1f5f9"
+            },
+            "text-tertiary": {
+                "light": "#475569",
+                "dark": "#94a3b8"
+            },
+            "link": {
+                "light": "#0369a1",
+                "dark": "#38bdf8"
+            },
+            "eyebrow": {
+                "light": "#b45309",
+                "dark": "#fbbf24"
+            },
+            "documentation-intro-fill": "#0f172a",
+            "documentation-intro-accent": {
+                "light": "#0f766e",
+                "dark": "#2dd4bf"
+            }
+        }
+    }
+}

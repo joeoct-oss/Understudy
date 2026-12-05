@@ -7,8 +7,8 @@
   Copyright © 2026 Yousef Mohamed. MIT License.
 
   The landing page, from the approved "/ (landing)" and "Landing on a phone" boards of the
-  site design canvas. Documentation and example links go to Swift Package Index and GitHub
-  until the site's own docs and examples pages are built.
+  site design canvas. Documentation links go to the site's own DocC pages; example links go
+  to the README on GitHub until the site's examples pages are built.
 -->
 <html lang="en">
   <head>
@@ -48,9 +48,9 @@
           <a href="#features">Features</a>
           <a href="#products">Products</a>
           <a href="https://github.com/joeoct-oss/Understudy#network">Examples</a>
-          <a href="https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudy">Documentation</a>
+          <a href="/documentation/understudy">Documentation</a>
         </nav>
-        <a class="us-button us-button-primary us-button-pill" href="https://swiftpackageindex.com/joeoct-oss/Understudy/tutorials/understudy/writeyourfirsttestdouble">Get started</a>
+        <a class="us-button us-button-primary us-button-pill" href="/tutorials/understudy/writeyourfirsttestdouble">Get started</a>
       </div>
     </header>
 
@@ -61,8 +61,8 @@
           <h1 id="hero-heading">Plays the part.<br><span class="landing-hero-accent">Remembers every line.</span></h1>
           <p class="us-lead">Mocks and fakes for your Swift tests, written for you. Mark what your double stands in for, and Understudy's macros record every call and answer the way your test says.</p>
           <div class="landing-actions">
-            <a class="us-button us-button-primary" href="https://swiftpackageindex.com/joeoct-oss/Understudy/tutorials/understudy/writeyourfirsttestdouble">Write your first double <span aria-hidden="true">→</span></a>
-            <a class="us-button us-button-secondary" href="https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudy">Read the documentation</a>
+            <a class="us-button us-button-primary" href="/tutorials/understudy/writeyourfirsttestdouble">Write your first double <span aria-hidden="true">→</span></a>
+            <a class="us-button us-button-secondary" href="/documentation/understudy">Read the documentation</a>
           </div>
           <div class="us-install-box">
             <code id="package-line"><span class="landing-package-quiet">.package(url:</span> <span class="landing-package-string">"https://github.com/joeoct-oss/Understudy"</span><span class="landing-package-quiet">, from:</span> <span class="landing-package-string">"1.3.0"</span><span class="landing-package-quiet">)</span></code>
@@ -97,32 +97,32 @@
         <div class="landing-card-grid">
           <article class="us-feature-card landing-feature">
             <span class="us-icon-tile" aria-hidden="true">@</span>
-            <h3><a href="https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudy/scriptaspyandreaditscalls">Spies, written for you</a></h3>
+            <h3><a href="/documentation/understudy/scriptaspyandreaditscalls">Spies, written for you</a></h3>
             <p><span class="landing-wide-text">@GenerateSpies writes a double for your protocol: functions, properties, subscripts, async and throwing calls, generics and actors.</span><span class="landing-phone-text">A double for your protocol from one macro.</span></p>
           </article>
           <article class="us-feature-card landing-feature">
             <span class="us-icon-tile" aria-hidden="true">→</span>
-            <h3><a href="https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudy/scriptanswersbyargument">Answers you script</a></h3>
+            <h3><a href="/documentation/understudy/scriptanswersbyargument">Answers you script</a></h3>
             <p><span class="landing-wide-text">willReturn, willThrow, willGiveNext, and answers by argument with when:. Give a spy an expectation and it becomes a strict mock.</span><span class="landing-phone-text">willReturn, willThrow and answers by argument.</span></p>
           </article>
           <article class="us-feature-card landing-feature">
             <span class="us-icon-tile" aria-hidden="true">✓</span>
-            <h3><a href="https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudy/checkcallsacrossdoubles">Calls you can check</a></h3>
+            <h3><a href="/documentation/understudy/checkcallsacrossdoubles">Calls you can check</a></h3>
             <p><span class="landing-wide-text">Read calls, expect a count or a range, and check order across doubles with CallOrder. Failures point at the line.</span><span class="landing-phone-text">Counts, ranges and order across doubles.</span></p>
           </article>
           <article class="us-feature-card landing-feature landing-feature-wait">
             <span class="us-icon-tile" aria-hidden="true">⏸</span>
-            <h3><a href="https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudy/testcodethatwaits">Code that waits</a></h3>
+            <h3><a href="/documentation/understudy/testcodethatwaits">Code that waits</a></h3>
             <p><span class="landing-wide-text">Hold a call and release it when the test is ready. TestClock moves time only when the test moves it.</span><span class="landing-phone-text">Held calls and a clock your test moves.</span></p>
           </article>
           <article class="us-feature-card landing-feature landing-feature-network">
             <span class="us-icon-tile" aria-hidden="true">⇄</span>
-            <h3><a href="https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudyhttp">A network with no network</a></h3>
+            <h3><a href="/documentation/understudyhttp">A network with no network</a></h3>
             <p><span class="landing-wide-text">StubServer gives a real URLSession scripted routes. Tests run in parallel, and a credential never reaches a report.</span><span class="landing-phone-text">A real URLSession with scripted routes.</span></p>
           </article>
           <article class="us-feature-card landing-feature landing-feature-samples">
             <span class="us-icon-tile" aria-hidden="true">{}</span>
-            <h3><a href="https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudysamples">Complete sample values</a></h3>
+            <h3><a href="/documentation/understudysamples">Complete sample values</a></h3>
             <p><span class="landing-wide-text">@Sample writes sample(...) for a struct, so a test passes only the values it cares about.</span><span class="landing-phone-text">@Sample writes sample(...) for a struct.</span></p>
           </article>
         </div>
@@ -141,7 +141,7 @@
               <h3>Understudy</h3>
               <span class="landing-product-subtitle">Spies and the clock</span>
               <p>@GenerateSpies writes a spy for each function and property of your protocol. TestClock moves only when your test moves it.</p>
-              <a class="us-more-link us-product-core" href="https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudy">Spies and the clock</a>
+              <a class="us-more-link us-product-core" href="/documentation/understudy">Spies and the clock</a>
             </div>
           </article>
           <article class="us-product-card landing-product-card us-product-http">
@@ -150,7 +150,7 @@
               <h3>Understudy<span class="us-product-name">HTTP</span></h3>
               <span class="landing-product-subtitle">Stub the network</span>
               <p>StubServer gives a test a real URLSession that talks to scripted routes, with no network. Each route is a spy.</p>
-              <a class="us-more-link us-product-http" href="https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudyhttp/stubserver">Stub the network</a>
+              <a class="us-more-link us-product-http" href="/documentation/understudyhttp/stubserver">Stub the network</a>
             </div>
           </article>
           <article class="us-product-card landing-product-card us-product-samples">
@@ -159,7 +159,7 @@
               <h3>Understudy<span class="us-product-name">Samples</span></h3>
               <span class="landing-product-subtitle">Make sample values</span>
               <p>@Sample writes sample(...) for a struct, so a test gets a complete value in one call and names only what it's about.</p>
-              <a class="us-more-link us-product-samples" href="https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudysamples">Make sample values</a>
+              <a class="us-more-link us-product-samples" href="/documentation/understudysamples">Make sample values</a>
             </div>
           </article>
         </div>
@@ -244,7 +244,7 @@
           <h2 id="call-to-action-heading">Write your first double</h2>
           <p><span class="landing-wide-text">Add the package, mark a class, script one answer and check one call. </span>The tutorial takes about ten minutes.</p>
           <div class="landing-actions">
-            <a class="us-button us-button-primary" href="https://swiftpackageindex.com/joeoct-oss/Understudy/tutorials/understudy/writeyourfirsttestdouble">Start the tutorial <span aria-hidden="true">→</span></a>
+            <a class="us-button us-button-primary" href="/tutorials/understudy/writeyourfirsttestdouble">Start the tutorial <span aria-hidden="true">→</span></a>
             <a class="us-button us-button-secondary" href="https://github.com/joeoct-oss/Understudy#network">Browse examples</a>
           </div>
         </div>
@@ -260,15 +260,15 @@
         </div>
         <nav aria-label="Products">
           <p class="landing-footer-heading">Products</p>
-          <a href="https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudy">Understudy</a>
-          <a href="https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudyhttp">UnderstudyHTTP</a>
-          <a href="https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudysamples">UnderstudySamples</a>
+          <a href="/documentation/understudy">Understudy</a>
+          <a href="/documentation/understudyhttp">UnderstudyHTTP</a>
+          <a href="/documentation/understudysamples">UnderstudySamples</a>
         </nav>
         <nav aria-label="Guides">
           <p class="landing-footer-heading">Guides</p>
-          <a href="https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudy/scriptanswersbyargument">Script answers by argument</a>
-          <a href="https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudy/testcodethatwaits">Test code that waits</a>
-          <a href="https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudy/checkthatamockwasused">Check that a mock was used</a>
+          <a href="/documentation/understudy/scriptanswersbyargument">Script answers by argument</a>
+          <a href="/documentation/understudy/testcodethatwaits">Test code that waits</a>
+          <a href="/documentation/understudy/checkthatamockwasused">Check that a mock was used</a>
         </nav>
         <nav aria-label="More">
           <p class="landing-footer-heading">More</p>
