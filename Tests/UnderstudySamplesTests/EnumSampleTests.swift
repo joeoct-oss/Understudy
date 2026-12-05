@@ -69,7 +69,16 @@ struct EnumSampleTests {
         #expect(list == .empty)
     }
 
-    @Test("A case that holds an optional or a list of the enum is not skipped")
+    @Test("In an indirect enum, a case with a value of another Sample type is skipped, since it may hold the enum")
+    func indirectCaseWithAnotherSampleTypeIsSkipped() {
+        let carrier = Carrier.sample()
+        let crate = Crate.sample()
+
+        #expect(carrier == .none)
+        #expect(crate.carrier == .none)
+    }
+
+    @Test("A case whose values have fixed defaults, optionals or lists is not skipped, even in an indirect enum")
     func optionalOrListOfTheEnumIsNotSkipped() {
         let folder = Folder.sample()
 
@@ -165,4 +174,24 @@ indirect enum NumberList: Equatable {
 indirect enum Folder: Equatable {
     case branch(parent: Folder?, children: [Folder])
     case leaf
+}
+
+/// An `indirect` enum whose first case holds a struct that holds the enum, so the second is its
+/// sample, and `Crate.sample()` finishes.
+///
+/// Conformances:
+/// - `Equatable`, so a test can compare its sample with the case it expects.
+@Sample
+indirect enum Carrier: Equatable {
+    case full(Crate)
+    case none
+}
+
+/// A struct that holds an enum whose first case holds the struct.
+///
+/// Conformances:
+/// - `Equatable`, so `Carrier` can be `Equatable`.
+@Sample
+struct Crate: Equatable {
+    let carrier: Carrier
 }

@@ -86,9 +86,11 @@
 /// // order.payment == .pending(since: Date(timeIntervalSince1970: 0))
 /// ```
 ///
-/// A case marked `indirect`, or one with a value that is the enum itself, such as `Self`, `Node` or
-/// `Box<Node>`, is skipped for the next case, so `sample()` always finishes. An optional or a
-/// collection of the enum is fine: it defaults to `nil` or empty.
+/// A case with a value that is the enum itself, such as `Self`, `Node` or `Box<Node>`, is skipped
+/// for the next case, so `sample()` always finishes. So is a case marked `indirect`, or any case
+/// of an `indirect enum`, with a value that needs its type's own `.sample()`, since that value may
+/// hold the enum. A value with a fixed default, an optional or a collection can't, so its case is
+/// never skipped: they default to a fixed value, `nil` or empty.
 ///
 /// Add `UnderstudySamples` to the target that declares the type, even an app target. It knows
 /// nothing about spies, and `sample(...)` and `samples(_:)` are written inside `#if DEBUG`, so a
@@ -115,10 +117,10 @@
 ///   `CaseIterable` already gives an enum's cases as a list. ``SampleDefault(_:)`` doesn't apply to
 ///   a case; give the value a default in the case instead, such as `case scheduled(days: Int = 3)`.
 /// - **An enum's sample follows the order of its cases**, so moving another case first changes it.
-/// - **An enum needs a case that doesn't hold the enum itself**. One with no case, or whose every
-///   case is `indirect` or holds the enum, is refused. The enum is found by its name, so a value
-///   that holds it under another name, such as a type alias, isn't seen, and `sample()` would
-///   never finish: give that case a default value, or put another case first.
+/// - **An enum needs a case that isn't skipped**: one with no case, or whose every case is skipped
+///   as above, is refused. In an `indirect` enum, a case is skipped even when the type of its value
+///   can't hold the enum, as the macro sees only names: give that value a default in the case, such
+///   as `case shipped(by: Carrier = .sample())`, and the case is no longer skipped.
 /// - **Every stored property needs a written type**, such as `var stock: Int = 5`.
 /// - **A type with no default and no `@Sample`**, such as a closure, stops the build at that
 ///   parameter with "has no member 'sample'". Give it one with ``SampleDefault(_:)``, such as

@@ -13,8 +13,9 @@ import SwiftSyntax
 struct SampleEnumCase {
     /// The case as code, such as `.paid(receiptNumber: "", amount: 0)`.
     let value: String
-    /// Whether building the case builds the enum again, so `sample()` must pick another case: the
-    /// case is `indirect`, or one of its values needs the enum's own `.sample()`.
+    /// Whether building the case may build the enum again, so `sample()` must pick another case:
+    /// one of its values needs the enum's own `.sample()`, or the case is stored indirectly and one
+    /// of its values needs any type's `.sample()`, which may hold the enum.
     let isRecursive: Bool
 
     /// The case `sample()` returns: the first case written that isn't recursive.
@@ -22,9 +23,10 @@ struct SampleEnumCase {
     /// - Throws: `SampleError` when the enum has no case, or when every case is recursive.
     static func sampleCase(of type: EnumDeclSyntax) throws -> SampleEnumCase {
         let enumName = plainText(of: type.name)
+        let enumIsIndirect = isIndirect(type.modifiers)
         let cases = type.memberBlock.members
             .compactMap { member in member.decl.as(EnumCaseDeclSyntax.self) }
-            .flatMap { declaration in enumCases(of: declaration, in: enumName) }
+            .flatMap { declaration in enumCases(of: declaration, in: enumName, enumIsIndirect: enumIsIndirect) }
         guard !cases.isEmpty else {
             throw SampleError("give the enum a case, because sample() returns one of its cases")
         }
@@ -42,27 +44,37 @@ struct SampleEnumCase {
         token.text.filter { character in character != "`" }
     }
 
-    /// The cases one `case` declaration lists, such as `case pending, paid(amount: Decimal)`.
-    private static func enumCases(of declaration: EnumCaseDeclSyntax, in enumName: String) -> [SampleEnumCase] {
-        let isIndirect = declaration.modifiers.contains { modifier in modifier.name.text == "indirect" }
+    /// Whether a declaration is marked `indirect`.
+    private static func isIndirect(_ modifiers: DeclModifierListSyntax) -> Bool {
+        modifiers.contains { modifier in modifier.name.text == "indirect" }
+    }
+
+    /// The cases one `case` declaration lists, such as `case pending, paid(amount: Decimal)`. A
+    /// value that needs a `.sample()` may hold the enum when the case is stored indirectly, as in
+    /// `indirect enum Carrier { case full(Crate) }` where `Crate` holds a `Carrier`, so such a case
+    /// counts as recursive. A value with a fixed default, an optional or a collection can't.
+    private static func enumCases(
+        of declaration: EnumCaseDeclSyntax,
+        in enumName: String,
+        enumIsIndirect: Bool
+    ) -> [SampleEnumCase] {
+        let caseIsIndirect = enumIsIndirect || isIndirect(declaration.modifiers)
         return declaration.elements.map { element in
-            let holdsItself =
-                element.parameterClause?.parameters.contains { parameter in
-                    parameter.defaultValue == nil && holdsTheEnum(parameter.type, named: enumName)
-                } ?? false
-            return SampleEnumCase(value: value(of: element), isRecursive: isIndirect || holdsItself)
+            let sampledValues: [EnumCaseParameterSyntax] =
+                element.parameterClause?.parameters.filter { parameter in
+                    parameter.defaultValue == nil && SampleParameter.defaultValue(of: parameter.type) == ".sample()"
+                } ?? []
+            let holdsItself = sampledValues.contains { parameter in namesTheEnum(parameter.type, named: enumName) }
+            let mayHoldItself = caseIsIndirect && !sampledValues.isEmpty
+            return SampleEnumCase(value: value(of: element), isRecursive: holdsItself || mayHoldItself)
         }
     }
 
-    /// Whether a value of this type needs the enum's own `.sample()`: its default is a `.sample()`
-    /// call, and the type names the enum or `Self`, such as `Node` or `Box<Node>`. An optional or a
-    /// collection of the enum defaults to `nil` or empty, so it doesn't. A type of the same name
-    /// inside another type, such as `Catalog.Node`, isn't the enum.
-    private static func holdsTheEnum(_ type: TypeSyntax, named enumName: String) -> Bool {
-        guard SampleParameter.defaultValue(of: type) == ".sample()" else {
-            return false
-        }
-        return type.tokens(viewMode: .sourceAccurate).contains { token in
+    /// Whether a type that needs a `.sample()` names the enum or `Self`, such as `Node` or
+    /// `Box<Node>`. A type of the same name inside another type, such as `Catalog.Node`, isn't the
+    /// enum.
+    private static func namesTheEnum(_ type: TypeSyntax, named enumName: String) -> Bool {
+        type.tokens(viewMode: .sourceAccurate).contains { token in
             guard let identifier = token.parent?.as(IdentifierTypeSyntax.self), identifier.name == token else {
                 return false
             }

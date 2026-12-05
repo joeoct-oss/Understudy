@@ -226,7 +226,7 @@ struct SampleExpansionTests {
             source: """
                 @Sample
                 indirect enum Tree {
-                    indirect case leaf(Int)
+                    indirect case leaf(Leaf)
                     case node(Tree, Self)
                 }
                 """,
