@@ -90,6 +90,85 @@ struct SampleTests {
         #expect(counter.doubled == 6)
         #expect(Counter.limit == 10)
     }
+
+    @Test("Samples have different UUID ids and whole-number ids")
+    func samplesHaveDistinctIDs() throws {
+        let products = Product.samples(3)
+        let orders = Order.samples(3)
+
+        let productIDs = products.map(\.id)
+        let expectedProductIDs = try ["1", "2", "3"].map { number in
+            try #require(UUID(uuidString: "00000000-0000-0000-0000-00000000000" + number))
+        }
+        let orderNumbers = orders.map(\.number)
+        let expectedOrderNumbers = [1, 2, 3]
+        let smallNumbers = orders.map(\.small)
+        let expectedSmallNumbers: [Int8] = [1, 2, 3]
+        let largeNumbers = orders.map(\.large)
+        let expectedLargeNumbers: [UInt64] = [1, 2, 3]
+        #expect(productIDs == expectedProductIDs)
+        #expect(orderNumbers == expectedOrderNumbers)
+        #expect(smallNumbers == expectedSmallNumbers)
+        #expect(largeNumbers == expectedLargeNumbers)
+    }
+
+    @Test("Samples are the same on every call")
+    func samplesAreTheSameOnEveryCall() {
+        let first = Product.samples(3)
+
+        let second = Product.samples(3)
+
+        #expect(first == second)
+    }
+
+    @Test("Each sample's strings name the struct and its place in the list")
+    func samplesNameEachValueByItsPlace() {
+        let products = Product.samples(3)
+
+        let names = products.map(\.name)
+        let expectedNames = ["Product 1", "Product 2", "Product 3"]
+        let notes = Order.samples(2).map(\.note)
+        let expectedNotes: [Substring] = ["Order 1", "Order 2"]
+        #expect(names == expectedNames)
+        #expect(notes == expectedNotes)
+    }
+
+    @Test("Samples keep a property's initial value and its SampleDefault in every element")
+    func samplesKeepChosenDefaults() {
+        let products = Product.samples(2)
+
+        #expect(products.allSatisfy { product in product.stock == 5 })
+        #expect(products.allSatisfy { product in product.currency == "EGP" })
+        #expect(products.allSatisfy { product in product.kind == "physical" })
+    }
+
+    @Test("Samples keep the default of every other type, as sample() does")
+    func samplesKeepOtherDefaults() {
+        let products = Product.samples(2)
+        let defaults = Defaults.samples(2)
+
+        #expect(products.allSatisfy { product in product.price == 0 && product.tags.isEmpty })
+        #expect(products.allSatisfy { product in product.seller == Seller.sample() })
+        #expect(defaults.allSatisfy { value in value.ratio == 0 && !value.isActive })
+        #expect(defaults.allSatisfy { value in value.note == nil && value.prices.isEmpty && value.sizes.isEmpty })
+        #expect(defaults.allSatisfy { value in value.createdAt == Date(timeIntervalSince1970: 0) })
+        #expect(defaults.allSatisfy { value in value.link == URL(string: "https://example.com") })
+    }
+
+    @Test("Zero samples, or fewer, is an empty list", arguments: [0, -1])
+    func zeroSamplesIsEmpty(count: Int) {
+        let products = Product.samples(count)
+
+        #expect(products.isEmpty)
+    }
+
+    @Test("Samples of a struct with nothing to number are its sample, repeated")
+    func samplesWithNothingToNumberRepeatTheSample() {
+        let settings = Setting.samples(2)
+
+        let expected = [Setting.sample(), Setting.sample()]
+        #expect(settings == expected)
+    }
 }
 
 /// A struct with one stored property of each type that has a fixed default.
@@ -138,6 +217,26 @@ struct Product: Equatable {
     var isFree: Bool {
         price == 0
     }
+}
+
+/// A struct with a whole-number id of each width and a `Substring`, which a list of samples
+/// numbers too.
+@Sample
+struct Order {
+    let number: Int
+    let small: Int8
+    let large: UInt64
+    let note: Substring
+}
+
+/// A struct with no property a list of samples numbers.
+///
+/// Conformances:
+/// - `Equatable`, so a test can compare its samples with its sample.
+@Sample
+struct Setting: Equatable {
+    let isEnabled: Bool
+    let ratio: Double
 }
 
 /// A struct with the properties its memberwise initializer leaves out: a static one and a computed
