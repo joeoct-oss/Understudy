@@ -34,7 +34,8 @@ struct SampleCaseExpansionTests {
         + "that doesn't hold the enum, such as a case with no values"
 
     /// Each place a mark can stand: a case with values after the first, a mark or an enum's
-    /// `@Sample` written with its module's name, and a case of an enum nested in another type.
+    /// `@Sample` written with its module's name, a case of an enum nested in another type, and a
+    /// case beside an `#if` with an empty clause and a member that isn't a case.
     static let acceptedMarks: [SampleExpansionTests.Accepted] = [
         SampleExpansionTests.Accepted(
             name: "a case with values after the first",
@@ -63,6 +64,20 @@ struct SampleCaseExpansionTests {
                 enum Theme {
                     case light
                     @SampleCase case dark
+                }
+                """
+        ),
+        SampleExpansionTests.Accepted(
+            name: "a case beside an #if with an empty clause and a member that isn't a case",
+            source: """
+                @Sample
+                enum Mode {
+                    @SampleCase case light
+                    #if DEBUG
+                    case debug
+                    #else
+                    #endif
+                    static let name = "mode"
                 }
                 """
         ),
