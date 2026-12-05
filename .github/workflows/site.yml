@@ -1,0 +1,109 @@
+# Publishes the Understudy website, the site/ folder, to its Cloudflare Pages project
+# (joeoct-oss/Understudy-planning#258). A push to main that changes the site publishes it as the
+# production site; a pull request that changes it gets a preview deployment, whose link is in the
+# job summary. Pull requests from forks get no deployment, since they get no secrets.
+# - The Cloudflare token is UNDERSTUDY_CLOUDFLARE_PAGES_TOKEN, a secret of the cloudflare-pages
+#   environment, which every branch may use, so pull requests get previews. It is the API token
+#   "[Understudy] Pages deploy", limited to this account, Cloudflare Pages edit and account
+#   settings read. The account id below is not secret.
+# - The first run creates the Pages project when it doesn't exist yet, with main as its production
+#   branch, through Cloudflare's API. Wrangler, the Cloudflare CLI, uploads the files, at the
+#   version pinned below, run with npx.
+# - Not a required check: it reads no Swift and gates nothing, so .github/ci-legs.toml lists it
+#   and site/ as read by no leg.
+# Uses actions/checkout (pinned to a commit SHA), the runner's curl, jq and npx, on free
+# GitHub-hosted runners.
+name: Website
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "site/**"
+      - ".github/workflows/site.yml"
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - ".github/workflows/site.yml"
+  workflow_dispatch:
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash # with pipefail, so a failed upload fails the step even through tee
+
+# One deployment at a time per pull request or branch; a newer push replaces a running one.
+concurrency:
+  group: website-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Deploy the website
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # check out the site
+    # GitHub records each run as a deployment of this environment, with the site's link.
+    environment:
+      name: cloudflare-pages
+      url: ${{ steps.upload.outputs.url }}
+    env:
+      CLOUDFLARE_ACCOUNT_ID: b315a5355765506b4033f80750d42758
+      PAGES_PROJECT: understudy
+      WRANGLER_VERSION: 4.171.0
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Create the Pages project when it doesn't exist
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.UNDERSTUDY_CLOUDFLARE_PAGES_TOKEN }}
+        run: |
+          if [[ -z "$CLOUDFLARE_API_TOKEN" ]]; then
+            echo "::error::The repository secret UNDERSTUDY_CLOUDFLARE_PAGES_TOKEN is missing."
+            exit 1
+          fi
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects"
+          status=$(curl --silent --output "$RUNNER_TEMP/project.json" --write-out '%{http_code}' \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/$PAGES_PROJECT")
+          if [[ "$status" == "200" ]]; then
+            echo "The Pages project $PAGES_PROJECT exists."
+            exit 0
+          fi
+          if [[ "$status" != "404" ]]; then
+            echo "::error::Cloudflare answered $status when asked for the Pages project $PAGES_PROJECT."
+            jq '.errors' "$RUNNER_TEMP/project.json"
+            exit 1
+          fi
+          jq --null-input --arg name "$PAGES_PROJECT" '{name: $name, production_branch: "main"}' |
+            curl --silent --show-error --fail-with-body --request POST \
+              --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              --header "Content-Type: application/json" --data @- "$api" |
+            jq '{subdomain: .result.subdomain}'
+          echo "Created the Pages project $PAGES_PROJECT."
+
+      - name: Upload the site
+        id: upload
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.UNDERSTUDY_CLOUDFLARE_PAGES_TOKEN }}
+          # The branch a deployment belongs to: main is production, any other is a preview.
+          DEPLOY_BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
+          DEPLOY_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          npx --yes "wrangler@$WRANGLER_VERSION" pages deploy site \
+            --project-name "$PAGES_PROJECT" --branch "$DEPLOY_BRANCH" \
+            --commit-hash "$DEPLOY_COMMIT" --commit-dirty=true | tee "$RUNNER_TEMP/deploy.log"
+          # The link only feeds the summary and the deployment record, so a log without one still passes.
+          url=$(grep --only-matching --max-count 1 'https://[A-Za-z0-9.-]*\.pages\.dev' "$RUNNER_TEMP/deploy.log" || true)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Website deployed"
+            echo
+            echo "Branch \`$DEPLOY_BRANCH\`: ${url:-see the log for the link}"
+          } >> "$GITHUB_STEP_SUMMARY"
