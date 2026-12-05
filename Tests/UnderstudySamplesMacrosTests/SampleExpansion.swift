@@ -23,6 +23,7 @@ enum SampleExpansion {
         "Sample": MacroSpec(type: SampleMacro.self),
         "SampleDefault": MacroSpec(type: SampleDefaultMacro.self),
         "SampleCase": MacroSpec(type: SampleCaseMacro.self),
+        "SampleInit": MacroSpec(type: SampleInitMacro.self),
     ]
 
     /// The function the macro wrote with this name in an expanded file, if it wrote one.

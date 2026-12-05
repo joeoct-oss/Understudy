@@ -47,17 +47,22 @@ public struct SampleMacro: MemberMacro {
             )
         }
         let name = structName(of: type)
-        let parameters = try type.memberBlock.members
-            .compactMap { member in member.decl.as(VariableDeclSyntax.self) }
-            .flatMap { variable in try SampleParameter.parameters(of: variable, in: name) }
-        let access = accessPrefix(of: type.modifiers)
-        let fields = parameters.map { parameter in "\(parameter.name): \(parameter.type) = \(parameter.value)" }
+        let members = type.memberBlock.members
+        let initializer = try SampleInitializer.chosen(in: members, of: type.name)
+        let parameters =
+            try initializer.map { initializer in
+                try initializer.parameters(in: name, marks: SampleDefaultMark.marks(in: members))
+            } ?? memberwiseParameters(of: members, in: name)
+        let declarationPrefix = (initializer?.availability ?? "") + accessPrefix(of: type.modifiers)
+        let fields = parameters.map { parameter in
+            "\(parameter.declaredName): \(parameter.type) = \(parameter.value)"
+        }
         let list = fields.joined(separator: ",\n")
-        let arguments = parameters.map { parameter in "\(parameter.name): \(parameter.name)" }.joined(separator: ", ")
+        let arguments = parameters.map { parameter in parameter.argument }.joined(separator: ", ")
         return """
             #if DEBUG
             /// A complete value for tests, with a default for every property the test doesn't name.
-            \(raw: access)static func sample(
+            \(raw: declarationPrefix)static func sample(
             \(raw: list)
             ) -> Self {
             Self(\(raw: arguments))
@@ -66,11 +71,21 @@ public struct SampleMacro: MemberMacro {
             /// `count` complete values for tests, the same on every call, whose UUIDs, whole numbers
             /// and strings differ by their place in the list, from 1. Every other property has the
             /// default `sample(...)` gives it.
-            \(raw: access)static func samples(_ count: Swift.Int) -> [Self] {
+            \(raw: declarationPrefix)static func samples(_ count: Swift.Int) -> [Self] {
             \(raw: samplesBody(of: parameters))
             }
             #endif
             """
+    }
+
+    /// The parameters of a struct's memberwise initializer: one for each stored property it takes.
+    private static func memberwiseParameters(
+        of members: MemberBlockItemListSyntax,
+        in name: String
+    ) throws -> [SampleParameter] {
+        try members
+            .compactMap { member in member.decl.as(VariableDeclSyntax.self) }
+            .flatMap { variable in try SampleParameter.parameters(of: variable, in: name) }
     }
 
     /// The `sample()` of an enum, as visible as the enum: the case `SampleEnumCase` picks.

@@ -1,0 +1,331 @@
+//
+//  InitSampleExpansionTests.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import SwiftSyntax
+import Testing
+
+/// What a person writing `@Sample` on a struct that declares its own `init` sees from the macro:
+/// the `init` it can call is accepted, and an `init` it can't choose or call is refused where the
+/// problem is, with what to do instead. What the samples hold is tested where the compiler builds
+/// them, in `InitSampleTests`.
+@Suite("@Sample on a struct with its own init accepts what it can call and explains what it can't")
+struct InitSampleExpansionTests {
+    /// What the macro says at a parameter it can't pass on.
+    private static let cannotPass =
+        "@Sample: sample(...) can't pass an inout or variadic parameter such as this one; mark another "
+        + "init with @SampleInit, or add one without it"
+
+    /// Each kind of `init` the macro can choose and call: the only one, one with a parameter of
+    /// each kind of name and default, one marked among several, one beside another inside `#if`,
+    /// one marked with the module's name, and one whose struct has a `@SampleDefault` on a
+    /// property with no written type.
+    static let accepted: [SampleExpansionTests.Accepted] = [
+        SampleExpansionTests.Accepted(
+            name: "the only init",
+            source: """
+                @Sample
+                struct Account {
+                    let id: UUID
+                    init(id: UUID) {
+                        self.id = id
+                    }
+                }
+                """
+        ),
+        SampleExpansionTests.Accepted(
+            name: "an init with no label, another name, its own default and a SampleDefault",
+            source: """
+                @Sample
+                struct Label {
+                    let text: String
+                    let owner: String
+                    let size: Int
+                    @SampleDefault("EGP") let currency: String
+                    init(_ text: String, for owner: String, size: Int = 12, currency: String) {
+                        self.text = text
+                        self.owner = owner
+                        self.size = size
+                        self.currency = currency
+                    }
+                }
+                """
+        ),
+        SampleExpansionTests.Accepted(
+            name: "the init marked among several",
+            source: """
+                @Sample
+                struct Temperature {
+                    let kelvin: Double
+                    init(celsius: Double) {
+                        kelvin = celsius + 273.15
+                    }
+                    @SampleInit
+                    init(kelvin: Double) {
+                        self.kelvin = kelvin
+                    }
+                }
+                """
+        ),
+        SampleExpansionTests.Accepted(
+            name: "the init outside #if, beside one inside it",
+            source: """
+                @Sample
+                struct Account {
+                    let id: UUID
+                    init(id: UUID) {
+                        self.id = id
+                    }
+                    #if DEBUG
+                    init(debugID: UUID) {
+                        id = debugID
+                    }
+                    #endif
+                }
+                """
+        ),
+        SampleExpansionTests.Accepted(
+            name: "an init marked with the module's name",
+            source: """
+                @Sample
+                struct Temperature {
+                    let kelvin: Double
+                    init(celsius: Double) {
+                        kelvin = celsius + 273.15
+                    }
+                    @UnderstudySamples.SampleInit
+                    init(kelvin: Double) {
+                        self.kelvin = kelvin
+                    }
+                }
+                """
+        ),
+        SampleExpansionTests.Accepted(
+            name: "a SampleDefault on a property with no written type",
+            source: """
+                @Sample
+                struct Shelf {
+                    @SampleDefault(3) var rows = 1
+                    let (width, depth): (Int, Int)
+                    init(rows: Int) {
+                        self.rows = rows
+                        (width, depth) = (1, 1)
+                    }
+                }
+                """
+        ),
+    ]
+
+    static let refused: [SampleExpansionTests.Refused] = [
+        SampleExpansionTests.Refused(
+            name: "two inits with none marked",
+            source: """
+                @Sample
+                struct Temperature {
+                    let kelvin: Double
+                    init(celsius: Double) {
+                        kelvin = celsius + 273.15
+                    }
+                    init(kelvin: Double) {
+                        self.kelvin = kelvin
+                    }
+                }
+                """,
+            message: "mark the init sample(...) calls with @SampleInit, because 'Temperature' "
+                + "declares 2 of them",
+            line: 2,
+            column: 8
+        ),
+        SampleExpansionTests.Refused(
+            name: "two marked inits",
+            source: """
+                @Sample
+                struct Temperature {
+                    let kelvin: Double
+                    @SampleInit init(celsius: Double) {
+                        kelvin = celsius + 273.15
+                    }
+                    @SampleInit init(kelvin: Double) {
+                        self.kelvin = kelvin
+                    }
+                }
+                """,
+            message: "mark only one init with @SampleInit, because sample(...) calls one; remove "
+                + "this mark or the first one",
+            line: 7,
+            column: 5
+        ),
+        SampleExpansionTests.Refused(
+            name: "a marked init inside #if",
+            source: """
+                @Sample
+                struct Account {
+                    let id: UUID
+                    init(id: UUID) {
+                        self.id = id
+                    }
+                    #if DEBUG
+                    @SampleInit init(debugID: UUID) {
+                        id = debugID
+                    }
+                    #endif
+                }
+                """,
+            message: "move the init marked @SampleInit out of #if, because it may not exist where "
+                + "sample(...) is built",
+            line: 8,
+            column: 5
+        ),
+        SampleExpansionTests.Refused(
+            name: "inits only inside #if",
+            source: """
+                @Sample
+                struct Account {
+                    let id: UUID
+                    #if DEBUG
+                    init(debugID: UUID) {
+                        id = debugID
+                    }
+                    #endif
+                }
+                """,
+            message: "declare an init outside #if for sample(...) to call, because one inside #if "
+                + "may not exist where sample(...) is built",
+            line: 2,
+            column: 8
+        ),
+        SampleExpansionTests.Refused(
+            name: "a SampleDefault on a property no parameter is named like",
+            source: """
+                @Sample
+                struct Price {
+                    @SampleDefault("EGP") let currency: String
+                    init() {
+                        currency = "USD"
+                    }
+                }
+                """,
+            message: "'currency' isn't set by the init sample(...) calls, so this default has "
+                + "nowhere to go; give that init a 'currency' parameter of the same type, or remove the mark",
+            line: 3,
+            column: 5
+        ),
+        SampleExpansionTests.Refused(
+            name: "a SampleDefault on a property whose parameter has another type",
+            source: """
+                @Sample
+                struct Price {
+                    @SampleDefault("EGP") let currency: String
+                    init(currency: Substring) {
+                        self.currency = String(currency)
+                    }
+                }
+                """,
+            message: "'currency' isn't set by the init sample(...) calls, so this default has "
+                + "nowhere to go; give that init a 'currency' parameter of the same type, or remove the mark",
+            line: 3,
+            column: 5
+        ),
+    ]
+
+    /// Each `init` that `sample(...)` can't call, as written in a struct, and why.
+    static let uncallable: [(initializer: String, reason: String)] = [
+        ("init?(id: UUID)", "a failable init"),
+        ("init!(id: UUID)", "a failable init"),
+        ("init(id: UUID) throws", "a throwing init"),
+        ("init(id: UUID) async", "an async init"),
+        ("init<Identifier>(id: Identifier)", "a generic init"),
+        ("init(id: some Hashable)", "a generic init"),
+        ("init(id: UUID) where Self: Sendable", "a generic init"),
+    ]
+
+    /// Each `init` parameter `sample(...)` can't pass on.
+    static let unpassable = ["ids: inout [UUID]", "ids: UUID..."]
+
+    /// What the macro says at an `init` it can't call, for each reason.
+    private static func cannotCall(_ reason: String) -> String {
+        "@Sample: sample(...) can't call \(reason), because it builds its value in one plain call; mark "
+            + "another init with @SampleInit, or add one that isn't"
+    }
+
+    @Test("Sample accepts every init it can choose and call", arguments: accepted)
+    func acceptsEveryInitItCanCall(_ sample: SampleExpansionTests.Accepted) {
+        let (expanded, diagnostics) = SampleExpansion.expand(sample.source)
+
+        #expect(diagnostics.isEmpty)
+        #expect(!expanded.hasError)
+        #expect(SampleExpansion.writtenFunction(named: "sample", in: expanded) != nil)
+        #expect(SampleExpansion.writtenFunction(named: "samples", in: expanded) != nil)
+    }
+
+    /// An `init` only some systems have can only be called from a sample those systems have too.
+    @Test("The sample and the samples carry the availability of the init they call", arguments: ["sample", "samples"])
+    func sampleCarriesTheAvailabilityOfItsInit(functionName: String) throws {
+        let (expanded, diagnostics) = SampleExpansion.expand(
+            """
+            @Sample
+            struct Account {
+                let id: UUID
+                @available(macOS 13, *)
+                init(id: UUID) {
+                    self.id = id
+                }
+            }
+            """
+        )
+
+        let function = try #require(SampleExpansion.writtenFunction(named: functionName, in: expanded))
+        let attributes = function.attributes.map { attribute in attribute.trimmedDescription }
+        let expected = ["@available(macOS 13, *)"]
+        #expect(diagnostics.isEmpty)
+        #expect(attributes == expected)
+    }
+
+    @Test("Sample refuses an init it can't choose or use, where the problem is", arguments: refused)
+    func refusesAnInitItCannotUse(_ sample: SampleExpansionTests.Refused) {
+        let (_, diagnostics) = SampleExpansion.expand(sample.source)
+
+        let expected = ["\(sample.line):\(sample.column): understudy.error: @Sample: \(sample.message)"]
+        #expect(diagnostics == expected)
+    }
+
+    @Test("Sample refuses an init it can't call, at the init, with the reason", arguments: uncallable)
+    func refusesAnInitItCannotCall(initializer: String, reason: String) {
+        let (_, diagnostics) = SampleExpansion.expand(
+            """
+            @Sample
+            struct Account {
+                let id: UUID
+                \(initializer) {
+                    fatalError()
+                }
+            }
+            """
+        )
+
+        let expected = ["4:5: understudy.error: \(Self.cannotCall(reason))"]
+        #expect(diagnostics == expected)
+    }
+
+    @Test("Sample refuses an inout or variadic parameter, at the parameter", arguments: unpassable)
+    func refusesAParameterItCannotPass(parameter: String) {
+        let (_, diagnostics) = SampleExpansion.expand(
+            """
+            @Sample
+            struct Account {
+                let ids: [UUID]
+                init(\(parameter)) {
+                    fatalError()
+                }
+            }
+            """
+        )
+
+        let expected = ["4:10: understudy.error: \(Self.cannotPass)"]
+        #expect(diagnostics == expected)
+    }
+}
