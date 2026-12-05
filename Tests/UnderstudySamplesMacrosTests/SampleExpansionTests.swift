@@ -254,22 +254,26 @@ struct SampleExpansionTests {
         #expect(function.signature.trimmedDescription.contains("rating: Int = 0"))
     }
 
-    /// A type named inside another module or type, other than `Swift` and `Foundation`, is not a
-    /// standard type the macro knows, so it gets its own `.sample()`, which a running test can't
-    /// show without declaring such a type in another module.
-    @Test("A type named inside another module or type gets its own sample")
-    func typeNamedInsideAnotherGetsItsOwnSample() throws {
+    /// A type named inside `Swift` or `Foundation` is read as the standard type, so it gets that
+    /// type's default. One named inside another module or type is not a standard type the macro
+    /// knows, so it gets its own `.sample()`, which a running test can't show without declaring
+    /// such a type in another module.
+    @Test("A type named inside Swift is the standard type, and one inside another gets its own sample")
+    func typeNamedInsideAModuleIsReadByThatModule() throws {
         let (expanded, _) = expand(
             """
             @Sample
             struct Seller {
+                let rank: Swift.Int
                 let tier: Catalog.Int
             }
             """
         )
 
         let function = try #require(writtenFunction(named: "sample", in: expanded))
-        #expect(function.signature.trimmedDescription.contains("tier: Catalog.Int = .sample()"))
+        let signature = function.signature.trimmedDescription
+        #expect(signature.contains("rank: Swift.Int = 0"))
+        #expect(signature.contains("tier: Catalog.Int = .sample()"))
     }
 
     /// The macro writes `samples(_:)` even when the struct declares its own member named
