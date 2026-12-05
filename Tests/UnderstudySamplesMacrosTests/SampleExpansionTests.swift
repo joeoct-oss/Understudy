@@ -192,8 +192,8 @@ struct SampleExpansionTests {
 
         #expect(diagnostics.isEmpty)
         #expect(!expanded.hasError)
-        #expect(function(named: "sample", in: expanded) != nil)
-        #expect(function(named: "samples", in: expanded) != nil)
+        #expect(writtenFunction(named: "sample", in: expanded) != nil)
+        #expect(writtenFunction(named: "samples", in: expanded) != nil)
     }
 
     /// A release build must carry no `sample(...)` or `samples(_:)`, and an app target must still
@@ -209,7 +209,7 @@ struct SampleExpansionTests {
             """
         )
 
-        let function = try #require(function(named: functionName, in: expanded))
+        let function = try #require(writtenFunction(named: functionName, in: expanded))
         let clause = sequence(first: Syntax(function), next: \.parent)
             .lazy
             .compactMap { element in element.as(IfConfigClauseSyntax.self) }
@@ -231,8 +231,8 @@ struct SampleExpansionTests {
             """
         )
 
-        let sample = try #require(function(named: "sample", in: expanded))
-        let samples = try #require(function(named: "samples", in: expanded))
+        let sample = try #require(writtenFunction(named: "sample", in: expanded))
+        let samples = try #require(writtenFunction(named: "samples", in: expanded))
         #expect(accessLevel(of: sample) == access)
         #expect(accessLevel(of: samples) == access)
     }
@@ -257,7 +257,7 @@ struct SampleExpansionTests {
             """
         )
 
-        let samples = try #require(function(named: "samples", in: expanded))
+        let samples = try #require(writtenFunction(named: "samples", in: expanded))
         let body = samples.body?.statements.trimmedDescription ?? ""
         let expected = """
             stride(from: 1, through: count, by: 1).map { number in
@@ -284,7 +284,7 @@ struct SampleExpansionTests {
             """
         )
 
-        let samples = try #require(function(named: "samples", in: expanded))
+        let samples = try #require(writtenFunction(named: "samples", in: expanded))
         let body = samples.body?.statements.trimmedDescription ?? ""
         let expected = "stride(from: 1, through: count, by: 1).map { _ in Self.sample() }"
         #expect(words(of: body) == words(of: expected))
@@ -303,7 +303,7 @@ struct SampleExpansionTests {
             """
         )
 
-        let function = try #require(function(named: "sample", in: expanded))
+        let function = try #require(writtenFunction(named: "sample", in: expanded))
         #expect(function.signature.trimmedDescription.contains("rating: Int = 0"))
     }
 
@@ -316,7 +316,7 @@ struct SampleExpansionTests {
     }
 
     /// The function the macro wrote with this name in an expanded file, if it wrote one.
-    private func function(named name: String, in file: Syntax) -> FunctionDeclSyntax? {
+    private func writtenFunction(named name: String, in file: Syntax) -> FunctionDeclSyntax? {
         file.tokens(viewMode: .sourceAccurate)
             .first { token in
                 token.tokenKind == .identifier(name) && token.parent?.is(FunctionDeclSyntax.self) == true
