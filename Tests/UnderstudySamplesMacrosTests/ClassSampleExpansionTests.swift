@@ -1,0 +1,214 @@
+//
+//  ClassSampleExpansionTests.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import SwiftSyntax
+import Testing
+
+/// What a person writing `@Sample` on a class or an actor sees from the macro: a class it can build
+/// is accepted, with a sample of the class's own type, and a class it can't build, or an actor, is
+/// refused where the problem is, with what to do instead. What the samples hold is tested where the
+/// compiler builds them, in `ClassSampleTests`.
+@Suite("@Sample on a class accepts what it can build and explains what it can't")
+struct ClassSampleExpansionTests {
+    /// Each kind of class the macro can build: with one `init`, with one marked among several,
+    /// generic, isolated to the main actor, and with no `init` and a value of its own for every
+    /// stored property, whatever kind of property it is. What each sample holds is checked where
+    /// the compiler builds the same shapes, in `ClassSampleTests`.
+    static let accepted: [SampleExpansionTests.Accepted] = [
+        SampleExpansionTests.Accepted(
+            name: "a final class with one init",
+            source: """
+                @Sample
+                final class Wallet {
+                    let owner: String
+                    init(owner: String) {
+                        self.owner = owner
+                    }
+                }
+                """
+        ),
+        SampleExpansionTests.Accepted(
+            name: "a class with the init marked among several",
+            source: """
+                @Sample
+                class Animal {
+                    let name: String
+                    @SampleInit
+                    init(name: String) {
+                        self.name = name
+                    }
+                    convenience init() {
+                        self.init(name: "Rex")
+                    }
+                }
+                """
+        ),
+        SampleExpansionTests.Accepted(
+            name: "a generic class",
+            source: """
+                @Sample
+                class Carton<Content, Label: Hashable> {
+                    let count: Int
+                    init(count: Int) {
+                        self.count = count
+                    }
+                }
+                """
+        ),
+        SampleExpansionTests.Accepted(
+            name: "a main actor class",
+            source: """
+                @Sample
+                @MainActor
+                final class CartScreen {
+                    let title: String
+                    init(title: String) {
+                        self.title = title
+                    }
+                }
+                """
+        ),
+        SampleExpansionTests.Accepted(
+            name: "a class with no init and a value of its own for every stored property",
+            source: """
+                @Sample
+                final class Preferences {
+                    static let defaultTheme = "light"
+                    lazy var cache: [String] = []
+                    let theme = "light"
+                    var nickname: String?
+                    var photo: Data!
+                    var badge: Optional<String>
+                    var count = 0 {
+                        didSet {
+                            print(count)
+                        }
+                    }
+                    var doubled: Int {
+                        count * 2
+                    }
+                }
+                """
+        ),
+    ]
+
+    static let refused: [SampleExpansionTests.Refused] = [
+        SampleExpansionTests.Refused(
+            name: "a class with no init and a property with no value",
+            source: """
+                @Sample
+                final class Preferences {
+                    var nickname: String?
+                    let theme: String
+                }
+                """,
+            message: "give 'theme' an initial value, or declare an init for sample(...) to call, because "
+                + "a class has no memberwise initializer",
+            line: 4,
+            column: 9
+        ),
+        SampleExpansionTests.Refused(
+            name: "a class with no init and a let optional with no value",
+            source: """
+                @Sample
+                final class Preferences {
+                    let nickname: String?
+                }
+                """,
+            message: "give 'nickname' an initial value, or declare an init for sample(...) to call, "
+                + "because a class has no memberwise initializer",
+            line: 3,
+            column: 9
+        ),
+        SampleExpansionTests.Refused(
+            name: "a class with no init and a SampleDefault",
+            source: """
+                @Sample
+                final class Preferences {
+                    @SampleDefault("dark") var theme = "light"
+                }
+                """,
+            message: "'theme' isn't set by the init sample(...) calls, so this default has nowhere to go; "
+                + "give that init a 'theme' parameter of the same type, or remove the mark",
+            line: 3,
+            column: 5
+        ),
+        SampleExpansionTests.Refused(
+            name: "an actor",
+            source: """
+                @Sample
+                actor Inventory {
+                    let count: Int
+                }
+                """,
+            message: "an actor gets no sample(...) yet; attach it to a struct, a class or an enum, whose "
+                + "values a test can build in one plain call",
+            line: 1,
+            column: 1
+        ),
+        SampleExpansionTests.Refused(
+            name: "a protocol",
+            source: """
+                @Sample
+                protocol Inventory {
+                    var count: Int { get }
+                }
+                """,
+            message: "attach it to a struct, a class or an enum; sample() builds a struct or a class with "
+                + "an initializer and an enum with one of its cases",
+            line: 1,
+            column: 1
+        ),
+    ]
+
+    /// Each way a class is declared, and the type its sample must return.
+    static let resultTypes: [(declaration: String, resultType: String)] = [
+        ("final class Wallet", "Wallet"),
+        ("class Wallet", "Wallet"),
+        ("class Wallet<Currency, Label: Hashable>", "Wallet<Currency, Label>"),
+    ]
+
+    @Test("Sample accepts every class it can build, without a diagnostic", arguments: accepted)
+    func acceptsEveryClassItCanBuild(_ sample: SampleExpansionTests.Accepted) {
+        let (expanded, diagnostics) = SampleExpansion.expand(sample.source)
+
+        #expect(diagnostics.isEmpty)
+        #expect(!expanded.hasError)
+    }
+
+    /// `Self` would need a `required init` in a class that can be subclassed, and `[Self]` can't
+    /// be returned from any class, so both functions name the class. A subclass's sample is
+    /// therefore of its parent's type, which a running test can't show without a subclass.
+    @Test("A class's sample and samples return the class's own type", arguments: resultTypes)
+    func classSampleReturnsItsOwnType(declaration: String, resultType: String) throws {
+        let (expanded, _) = SampleExpansion.expand(
+            """
+            @Sample
+            \(declaration) {
+                let owner: String
+                init(owner: String) {
+                    self.owner = owner
+                }
+            }
+            """
+        )
+
+        let sample = try #require(SampleExpansion.writtenFunction(named: "sample", in: expanded))
+        let samples = try #require(SampleExpansion.writtenFunction(named: "samples", in: expanded))
+        #expect(sample.signature.returnClause?.type.trimmedDescription == resultType)
+        #expect(samples.signature.returnClause?.type.trimmedDescription == "[\(resultType)]")
+    }
+
+    @Test("Sample refuses a class it can't build, and an actor, where the problem is", arguments: refused)
+    func refusesWhatItCannotBuild(_ sample: SampleExpansionTests.Refused) {
+        let (_, diagnostics) = SampleExpansion.expand(sample.source)
+
+        let expected = ["\(sample.line):\(sample.column): understudy.error: @Sample: \(sample.message)"]
+        #expect(diagnostics == expected)
+    }
+}

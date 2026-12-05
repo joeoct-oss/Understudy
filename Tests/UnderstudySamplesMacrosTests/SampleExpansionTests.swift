@@ -121,36 +121,7 @@ struct SampleExpansionTests {
         ),
     ]
 
-    /// What the macro says when it is attached to anything but a struct or an enum.
-    private static let structOrEnumOnly =
-        "attach it to a struct or an enum; sample() builds a struct with one of its initializers "
-        + "and an enum with one of its cases"
-
     static let refused: [Refused] = [
-        Refused(
-            name: "a class",
-            source: """
-                @Sample
-                final class Seller {
-                    let name: String
-                }
-                """,
-            message: structOrEnumOnly,
-            line: 1,
-            column: 1
-        ),
-        Refused(
-            name: "an actor",
-            source: """
-                @Sample
-                actor Inventory {
-                    let count: Int
-                }
-                """,
-            message: structOrEnumOnly,
-            line: 1,
-            column: 1
-        ),
         Refused(
             name: "a stored property with no type",
             source: """
@@ -202,7 +173,10 @@ struct SampleExpansionTests {
         )
 
         let function = try #require(SampleExpansion.writtenFunction(named: functionName, in: expanded))
-        let clause = SampleExpansion.enclosingCondition(of: function)
+        let clause = sequence(first: Syntax(function), next: \.parent)
+            .lazy
+            .compactMap { element in element.as(IfConfigClauseSyntax.self) }
+            .first
         #expect(clause?.condition?.trimmedDescription == "DEBUG")
         #expect(clause?.poundKeyword.tokenKind == .poundIf)
     }

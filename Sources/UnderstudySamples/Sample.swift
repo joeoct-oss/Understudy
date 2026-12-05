@@ -6,8 +6,8 @@
 //  Copyright © 2026 Yousef Mohamed. MIT License.
 //
 
-/// Writes `static func sample(...)` on a struct or an enum, so a test gets a complete value in one
-/// call and names only the values it is about:
+/// Writes `static func sample(...)` on a struct, a class or an enum, so a test gets a complete
+/// value in one call and names only the values it is about:
 ///
 /// ```swift
 /// @Sample
@@ -77,6 +77,31 @@
 /// lazy property that no parameter matches. An `init` marked `@MainActor` makes `sample(...)`
 /// and `samples(_:)` `@MainActor` too.
 /// `sample(...)` and `samples(_:)` carry the `@available` attributes of the `init` they call.
+///
+/// A class gets `sample(...)` and `samples(_:)` the same way: they call the `init` it declares,
+/// marked ``SampleInit()`` when there are several, or, when it declares none and every stored
+/// property has a value of its own, its implicit `init()`, so `sample()` takes no parameters. They
+/// return the class's own type, not `Self`, so a class that can be subclassed needs no
+/// `required init`; a subclass's sample is therefore its parent's type. Members of a class
+/// isolated to a global actor, such as a `@MainActor` view model, share its actor, so a test on
+/// that actor calls them directly:
+///
+/// ```swift
+/// @Sample
+/// @MainActor
+/// final class CartScreen {
+///     let title: String
+///
+///     init(title: String) {
+///         self.title = title
+///     }
+/// }
+///
+/// @Test @MainActor func showsItsTitle() {
+///     let screen = CartScreen.sample(title: "Cart")
+///     #expect(screen.title == "Cart")
+/// }
+/// ```
 ///
 /// Beside it, `static func samples(_ count: Int) -> [Self]` gives `count` complete values whose
 /// ids and names differ, the same on every call, for a test of a list or of `Identifiable` code:
@@ -163,14 +188,19 @@
 /// ),
 /// ```
 ///
-/// `sample(...)` and `samples(_:)` are as visible as the struct, and an enum's `sample()` as the
-/// enum: a test that imports a module without `@testable` can call a public type's sample.
+/// `sample(...)` and `samples(_:)` are as visible as the struct or class, and an enum's `sample()`
+/// as the enum: a test that imports a module without `@testable` can call a public type's sample.
 ///
 /// Its limits:
 ///
-/// - **Structs and enums only**: a struct with its memberwise initializer, or with an `init` of its
-///   own. A class or an actor is refused.
-/// - **The `init` must be one `sample(...)` can call**: written in the struct's body, not in an
+/// - **Structs, classes and enums only**: a struct with its memberwise initializer, or with an
+///   `init` of its own; a class with an `init` of its own, or with a value of its own for every
+///   stored property. An actor is refused, and a class with neither is an error at the property
+///   with no value.
+/// - **A subclass that declares no `init`** gets a `sample()` that calls `init()`, which it has
+///   only when its superclass has one, as the macro can't see the superclass. Declare the `init`
+///   to call in the subclass.
+/// - **The `init` must be one `sample(...)` can call**: written in the type's body, not in an
 ///   extension, which the macro can't see; outside `#if`; and not failable, `throws`, `async` or
 ///   generic, with no `inout`, variadic or `@autoclosure` parameter. Several `init`s with none
 ///   marked ``SampleInit()``, or a chosen `init` that breaks one of these, is an error that says
@@ -252,8 +282,8 @@ public macro SampleDefault<Value>(_ value: Value) =
 @attached(peer)
 public macro SampleCase() = #externalMacro(module: "UnderstudySamplesMacros", type: "SampleCaseMacro")
 
-/// Marks the `init` of a ``Sample()`` struct that its `sample(...)` calls, when the struct declares
-/// more than one:
+/// Marks the `init` of a ``Sample()`` struct or class that its `sample(...)` calls, when the type
+/// declares more than one:
 ///
 /// ```swift
 /// @Sample
