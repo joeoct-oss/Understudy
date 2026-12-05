@@ -59,6 +59,14 @@ struct SampleExpansionTests {
         ("private struct", nil),
     ]
 
+    /// Each way an enum is declared, and the access level its sample must have.
+    static let enumVisibilities: [(declaration: String, access: String?)] = [
+        ("public enum", "public"),
+        ("package enum", "package"),
+        ("enum", nil),
+        ("private enum", nil),
+    ]
+
     static let accepted: [Accepted] = [
         Accepted(
             name: "a property of every type with a fixed default",
@@ -134,6 +142,48 @@ struct SampleExpansionTests {
         ),
     ]
 
+    /// What the macro says when it is attached to anything but a struct or an enum.
+    private static let structOrEnumOnly =
+        "attach it to a struct or an enum; sample() builds a struct with its memberwise initializer "
+        + "and an enum with one of its cases"
+
+    /// Each shape of enum case the macro reads: plain cases, several on one line, labelled,
+    /// unlabelled and defaulted values, and cases that hold the enum, which it skips.
+    static let acceptedEnums: [Accepted] = [
+        Accepted(
+            name: "plain cases, several on one line",
+            source: """
+                @Sample
+                enum Shipping {
+                    case standard, express
+                    case pickup
+                }
+                """
+        ),
+        Accepted(
+            name: "labelled, unlabelled and defaulted values",
+            source: """
+                @Sample
+                enum Payment {
+                    case card(_ number: String, expiry: Date, Decimal, attempts: Int = 3, seller: Seller)
+                }
+                """
+        ),
+        Accepted(
+            name: "cases that hold the enum before one that doesn't",
+            source: """
+                @Sample
+                indirect enum `Node` {
+                    indirect case wrapped(Int)
+                    case child(Node)
+                    case boxed(Box<Self>)
+                    case pair(first: Node = .empty, Catalog.Node, parent: Node?, children: [Node])
+                    case empty
+                }
+                """
+        ),
+    ]
+
     static let refused: [Refused] = [
         Refused(
             name: "a class",
@@ -143,19 +193,45 @@ struct SampleExpansionTests {
                     let name: String
                 }
                 """,
-            message: "attach it to a struct; only a struct has a memberwise initializer to call",
+            message: structOrEnumOnly,
             line: 1,
             column: 1
         ),
         Refused(
-            name: "an enum",
+            name: "an actor",
             source: """
                 @Sample
-                enum Kind {
-                    case physical
+                actor Inventory {
+                    let count: Int
                 }
                 """,
-            message: "attach it to a struct; only a struct has a memberwise initializer to call",
+            message: structOrEnumOnly,
+            line: 1,
+            column: 1
+        ),
+        Refused(
+            name: "an enum with no case",
+            source: """
+                @Sample
+                enum Nothing {
+                    static let name = "never"
+                }
+                """,
+            message: "give the enum a case, because sample() returns one of its cases",
+            line: 1,
+            column: 1
+        ),
+        Refused(
+            name: "an enum whose every case holds the enum",
+            source: """
+                @Sample
+                indirect enum Tree {
+                    indirect case leaf(Int)
+                    case node(Tree, Self)
+                }
+                """,
+            message: "give the enum a case that doesn't hold the enum itself, such as one with no values; "
+                + "every case does, so sample() would never finish building one",
             line: 1,
             column: 1
         ),
@@ -194,6 +270,41 @@ struct SampleExpansionTests {
         #expect(!expanded.hasError)
         #expect(writtenFunction(named: "sample", in: expanded) != nil)
         #expect(writtenFunction(named: "samples", in: expanded) != nil)
+    }
+
+    /// An enum gets a `sample()` with no parameters, and no `samples(_:)`: its cases are already
+    /// its list, which `CaseIterable` gives.
+    @Test("Sample accepts every enum it can write, with a sample and no samples", arguments: acceptedEnums)
+    func acceptsEveryEnumItCanWrite(_ sample: Accepted) throws {
+        let (expanded, diagnostics) = expand(sample.source)
+
+        #expect(diagnostics.isEmpty)
+        #expect(!expanded.hasError)
+        let function = try #require(writtenFunction(named: "sample", in: expanded))
+        #expect(function.signature.parameterClause.parameters.isEmpty)
+        #expect(writtenFunction(named: "samples", in: expanded) == nil)
+    }
+
+    /// A release build of an app target that declares the enum must carry no `sample()`, and a
+    /// test that imports the module without `@testable` can call a public or package enum's.
+    @Test("An enum's sample is written for debug builds only, as visible as the enum", arguments: enumVisibilities)
+    func enumSampleIsWrittenForDebugBuildsOnlyAsVisibleAsTheEnum(declaration: String, access: String?) throws {
+        let (expanded, _) = expand(
+            """
+            @Sample
+            \(declaration) Shipping {
+                case standard
+            }
+            """
+        )
+
+        let function = try #require(writtenFunction(named: "sample", in: expanded))
+        let clause = sequence(first: Syntax(function), next: \.parent)
+            .lazy
+            .compactMap { element in element.as(IfConfigClauseSyntax.self) }
+            .first
+        #expect(clause?.condition?.trimmedDescription == "DEBUG")
+        #expect(accessLevel(of: function) == access)
     }
 
     /// A release build must carry no `sample(...)` or `samples(_:)`, and an app target must still

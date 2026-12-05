@@ -8,7 +8,7 @@ Understudy writes test doubles: stand-ins a test uses in place of a real depende
 
 New to Understudy? Start with the tutorial, which writes a first double and a test for it in about ten minutes. Each guide below answers one question with a worked example, and the articles under Writing doubles hold the rest of the rules: what each kind of requirement gets, and what the macros refuse. These pages are the one home of those rules; the [README](https://github.com/joeoct-oss/Understudy#readme) only links here.
 
-The test clock is here too: ``TestClock`` moves only when your test moves it. `@Sample`, which writes complete sample values for structs, is in its own product, `UnderstudySamples`.
+The test clock is here too: ``TestClock`` moves only when your test moves it. `@Sample`, which writes complete sample values for structs and enums, is in its own product, `UnderstudySamples`.
 
 ## Topics
 

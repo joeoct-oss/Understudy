@@ -1,0 +1,168 @@
+//
+//  EnumSampleTests.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import Foundation
+import Testing
+import UnderstudySamples
+
+/// What a test gets from `@Sample` on an enum: a fixed case in one call, with a value for each of
+/// its associated values, and a struct that holds the enum builds its own sample with it.
+@Suite("Enum samples")
+struct EnumSampleTests {
+    @Test("An enum's sample is its first case")
+    func enumSampleIsTheFirstCase() {
+        let shipping = Shipping.sample()
+
+        #expect(shipping == .standard)
+    }
+
+    @Test("Labelled and unlabelled associated values get the default of their type")
+    func associatedValuesGetDefaults() {
+        let payment = Payment.sample()
+
+        let noTags: [String] = []
+        let expected = Payment.card(
+            "",
+            expiry: Date(timeIntervalSince1970: 0),
+            amount: 0,
+            note: nil,
+            tags: noTags
+        )
+        #expect(payment == expected)
+    }
+
+    @Test("An associated value's own default is its sample value")
+    func associatedValuesOwnDefaultIsItsSampleValue() {
+        let delivery = Delivery.sample()
+
+        #expect(delivery == .scheduled(days: 3, isExpress: false))
+    }
+
+    @Test("An associated value whose type has Sample gets that type's sample")
+    func nestedSampleInAssociatedValue() {
+        let refund = Refund.sample()
+
+        #expect(refund == .requested(Shipping.sample(), reason: ""))
+    }
+
+    @Test("A struct with an enum property builds its sample with the enum's sample")
+    func structPropertyUsesEnumSample() {
+        let parcel = Parcel.sample()
+
+        #expect(parcel.shipping == .standard)
+        #expect(parcel.payment == Payment.sample())
+    }
+
+    @Test("An indirect case, or one that holds the enum itself, is skipped for the next case")
+    func recursiveCaseIsSkipped() {
+        let formula = Formula.sample()
+        let chain = Chain.sample()
+        let list = NumberList.sample()
+
+        #expect(formula == .number(0))
+        #expect(chain == .end)
+        #expect(list == .empty)
+    }
+
+    @Test("A case that holds an optional or a list of the enum is not skipped")
+    func optionalOrListOfTheEnumIsNotSkipped() {
+        let folder = Folder.sample()
+
+        let noChildren: [Folder] = []
+        #expect(folder == .branch(parent: nil, children: noChildren))
+    }
+}
+
+/// An enum with plain cases.
+///
+/// Conformances:
+/// - `Equatable`, so a test can compare its sample with the case it expects.
+@Sample
+enum Shipping: Equatable {
+    case standard
+    case express
+}
+
+/// An enum whose first case has labelled and unlabelled values of types with fixed defaults.
+///
+/// Conformances:
+/// - `Equatable`, so a test can compare its sample with the case it expects.
+@Sample
+enum Payment: Equatable {
+    case card(_ number: String, expiry: Date, amount: Decimal, note: String?, tags: [String])
+    case cash
+}
+
+/// An enum whose first case gives its values defaults of its own.
+///
+/// Conformances:
+/// - `Equatable`, so a test can compare its sample with the case it expects.
+@Sample
+enum Delivery: Equatable {
+    case scheduled(days: Int = 3, isExpress: Bool)
+    case pickup
+}
+
+/// An enum whose first case holds another enum with `@Sample`.
+///
+/// Conformances:
+/// - `Equatable`, so a test can compare its sample with the case it expects.
+@Sample
+enum Refund: Equatable {
+    case requested(Shipping, reason: String)
+    case declined
+}
+
+/// A struct whose properties are enums with `@Sample`, and no `@SampleDefault`.
+@Sample
+struct Parcel {
+    let id: UUID
+    let shipping: Shipping
+    let payment: Payment
+}
+
+/// An enum whose first case is `indirect`, so the second is its sample.
+///
+/// Conformances:
+/// - `Equatable`, so a test can compare its sample with the case it expects.
+@Sample
+enum Formula: Equatable {
+    indirect case negated(Formula)
+    case number(Int)
+}
+
+/// An enum whose first case holds the enum by name, so the second is its sample.
+///
+/// Conformances:
+/// - `Equatable`, so a test can compare its sample with the case it expects.
+@Sample
+indirect enum Chain: Equatable {
+    case link(Chain)
+    case end
+}
+
+/// An enum whose first case holds the enum as `Self`, so the second is its sample.
+///
+/// Conformances:
+/// - `Equatable`, so a test can compare its sample with the case it expects.
+@Sample
+indirect enum NumberList: Equatable {
+    case node(Int, next: Self)
+    case empty
+}
+
+/// An enum whose first case holds an optional and a list of the enum, which default to `nil` and
+/// empty, so that case is its sample.
+///
+/// Conformances:
+/// - `Equatable`, so a test can compare its sample with the case it expects.
+@Sample
+indirect enum Folder: Equatable {
+    case branch(parent: Folder?, children: [Folder])
+    case leaf
+}
