@@ -4,7 +4,7 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ## Unreleased
 
-- For contributors: a correction to 1.3.0's note on the **Review gate**. Gitar doesn't skip drafts: once a pull request has been ready, it reviews every later push. So every pull request the gate manages carries the `gitar-skip` label, and the gate asks Gitar for one review of each head once that head is green ([`scripts/review-gate.sh`](scripts/review-gate.sh) has the rule). CodeRabbit skips drafts, as the note said. Nothing in the package changes.
+- For contributors: a correction to 1.3.0's note on the **Review gate**, which said both review bots skip drafts. CodeRabbit does. Gitar skips only a draft that was never ready, so the gate holds it back with the `gitar-skip` label and asks it for reviews itself; [`scripts/review-gate.sh`](scripts/review-gate.sh) says when. Nothing in the package changes.
 
 ## 1.3.0 - 2026-12-05
 
