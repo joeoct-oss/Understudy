@@ -127,6 +127,16 @@ struct InitSampleTests {
         #expect(grid.rows == 2)
     }
 
+    @Test("A SampleDefault sets only the parameter the init reads by the property's name")
+    func sampleDefaultSetsOnlyTheParameterReadByItsName() {
+        let tallies = Tally.samples(2)
+
+        let expectedTotals = [1, 2]
+        #expect(Tally.sample().count == 7)
+        #expect(Tally.sample().total == 0)
+        #expect(tallies.map(\.total) == expectedTotals)
+    }
+
     @Test("An init on the main actor gives a sample and samples a main actor test calls directly")
     @MainActor
     func mainActorInitGivesAMainActorSample() {
@@ -348,5 +358,18 @@ struct Notice {
 
     init(text: String) {
         self.text = text
+    }
+}
+
+/// A struct whose property name is one `init` parameter's label and another's inner name, so its
+/// `@SampleDefault` sets only the parameter the `init` reads by that name.
+@Sample
+struct Tally {
+    @SampleDefault(7) let count: Int
+    let total: Int
+
+    init(count total: Int, amount count: Int) {
+        self.total = total
+        self.count = count
     }
 }

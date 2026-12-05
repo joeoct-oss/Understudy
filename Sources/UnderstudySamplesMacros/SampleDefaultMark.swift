@@ -52,7 +52,7 @@ struct SampleDefaultMark {
     /// - Throws: `SampleError` at the first mark that is for none of them.
     static func requireUsed(_ marks: [SampleDefaultMark], by parameters: [FunctionParameterSyntax]) throws {
         let unused = marks.first { mark in
-            mark.needsParameter && !parameters.contains { parameter in mark.isFor(parameter) }
+            mark.needsParameter && mark.parameterIndex(in: parameters) == nil
         }
         guard let unused else {
             return
@@ -91,11 +91,22 @@ struct SampleDefaultMark {
         }
     }
 
-    /// Whether the mark is for an `init` parameter: one named like the property, by its label or
-    /// by the name the `init` reads it with, whose type is written as the property's is.
-    func isFor(_ parameter: FunctionParameterSyntax) -> Bool {
-        let names = [parameter.firstName.text, parameter.secondName?.text]
-        let sameType = propertyType.map { type in type == parameter.type.trimmedDescription } ?? true
-        return names.contains(propertyName) && sameType
+    /// The place of the one `init` parameter the mark sets, or `nil` when none fits: of the
+    /// parameters whose type is written as the property's is, the first one the `init` reads by the
+    /// property's name, or else the first one labeled with it. So a mark sets one parameter only,
+    /// even when the property's name is one parameter's label and another's inner name.
+    func parameterIndex(in parameters: [FunctionParameterSyntax]) -> Int? {
+        let sameType = parameters.map { parameter in
+            propertyType.map { type in type == parameter.type.trimmedDescription } ?? true
+        }
+        let readByName = parameters.indices.first { index in
+            let parameter = parameters[index]
+            let innerName = parameter.secondName.flatMap { token in token.tokenKind == .wildcard ? nil : token }
+            return (innerName ?? parameter.firstName).text == propertyName && sameType[index]
+        }
+        return readByName
+            ?? parameters.indices.first { index in
+                parameters[index].firstName.text == propertyName && sameType[index]
+            }
     }
 }

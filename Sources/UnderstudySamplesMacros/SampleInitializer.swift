@@ -161,16 +161,21 @@ struct SampleInitializer {
     }
 
     /// The `sample(...)` parameters of the `init`'s parameters, in order. Each gets the value of
-    /// the `@SampleDefault` mark on the property of its name and type, or else the `init`'s own
-    /// default, or else the default of its type, as a property does.
+    /// the `@SampleDefault` mark that sets it (see `SampleDefaultMark.parameterIndex(in:)`), or
+    /// else the `init`'s own default, or else the default of its type, as a property does.
     ///
     /// - Throws: `SampleError` at a `@SampleDefault` mark that is for none of the parameters.
     func parameters(in typeName: String, marks: [SampleDefaultMark]) throws -> [SampleParameter] {
         let parameters = Array(declaration.signature.parameterClause.parameters)
         try SampleDefaultMark.requireUsed(marks, by: parameters)
-        return parameters.map { parameter in
-            let chosen = marks.first { mark in mark.isFor(parameter) }?.value
-            return Self.sampleParameter(of: parameter, in: typeName, chosen: chosen)
+        // The first mark that sets a parameter wins, as the first matching mark always has.
+        let chosenValues = marks.reduce(into: [Int: String]()) { values, mark in
+            if let index = mark.parameterIndex(in: parameters), values[index] == nil {
+                values[index] = mark.value
+            }
+        }
+        return parameters.enumerated().map { index, parameter in
+            Self.sampleParameter(of: parameter, in: typeName, chosen: chosenValues[index])
         }
     }
 

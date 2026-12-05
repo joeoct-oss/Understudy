@@ -69,8 +69,9 @@
 /// ```
 ///
 /// A struct that declares several marks the one `sample(...)` calls with ``SampleInit()``. A
-/// ``SampleDefault(_:)`` mark on a stored property sets the default of the `init` parameter that
-/// has the property's name and type; a mark that matches no parameter is an error at the mark,
+/// ``SampleDefault(_:)`` mark on a stored property sets the default of one `init` parameter of
+/// the property's type: the one the `init` reads by the property's name, or else the one labeled
+/// with it. A mark that matches no parameter is an error at the mark,
 /// even on a `var` with an initial value. A mark on a property no `init` can set, such as a
 /// static one or a `let` with its value, is left alone, as without an `init`, and so is one on a
 /// lazy property that no parameter matches. An `init` marked `@MainActor` makes `sample(...)`

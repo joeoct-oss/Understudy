@@ -176,6 +176,20 @@ struct InitSampleExpansionTests {
                 """
         ),
         SampleExpansionTests.Accepted(
+            name: "a SampleDefault named like one parameter's label and another's inner name",
+            source: """
+                @Sample
+                struct Tally {
+                    @SampleDefault(7) let count: Int
+                    let total: Int
+                    init(count total: Int, amount count: Int) {
+                        self.total = total
+                        self.count = count
+                    }
+                }
+                """
+        ),
+        SampleExpansionTests.Accepted(
             name: "an init on the main actor, written with its module's name",
             source: """
                 @Sample
