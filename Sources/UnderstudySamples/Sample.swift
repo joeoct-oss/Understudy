@@ -64,8 +64,9 @@
 /// a negative count. To change other values, map `sample(...)` over the places you want, such as
 /// `(1...3).map { number in Product.sample(name: "Lamp \(number)") }`.
 ///
-/// On an enum, `@Sample` writes `static func sample() -> Self`, which returns the first case, with
-/// the default of the table above for each associated value, labelled or not. A value's own default
+/// On an enum, `@Sample` writes `static func sample() -> Self`, which returns the first case, or
+/// the case marked ``SampleCase()``, with the default of the table above for each associated value,
+/// labelled or not. A value's own default
 /// in the case comes first, and is used as written: one that builds the enum again, such as
 /// `case wrapped(Node = .sample())`, never finishes. So a struct with an enum property gets its
 /// sample with no ``SampleDefault(_:)``:
@@ -85,6 +86,19 @@
 ///
 /// let order = Order.sample()
 /// // order.payment == .pending(since: Date(timeIntervalSince1970: 0))
+/// ```
+///
+/// Mark another case with ``SampleCase()`` to make it the sample, which also keeps the sample when
+/// the cases are reordered:
+///
+/// ```swift
+/// @Sample
+/// enum PaymentState {
+///     case pending(since: Date)
+///     @SampleCase case paid(receiptNumber: String, amount: Decimal)
+/// }
+///
+/// // PaymentState.sample() == .paid(receiptNumber: "", amount: 0)
 /// ```
 ///
 /// A case with a value that is the enum itself, such as `Self`, `Node` or `Box<Node>`, is skipped
@@ -120,11 +134,13 @@
 ///   wants another case or value writes it, such as `.paid(receiptNumber: "4242", amount: 5)`, and
 ///   `CaseIterable` already gives an enum's cases as a list. ``SampleDefault(_:)`` doesn't apply to
 ///   a case; give the value a default in the case instead, such as `case scheduled(days: Int = 3)`.
-/// - **An enum's sample follows the order of its cases**, so moving another case first changes it.
+/// - **An enum's sample follows the order of its cases**, so moving another case first changes it,
+///   unless a case is marked ``SampleCase()``.
 /// - **An enum needs a case that isn't skipped**: one with no case, or whose every case is skipped
-///   as above, is refused. In an `indirect` enum, a case is skipped even when the type of its value
-///   can't hold the enum, as the macro sees only names: give that value a default in the case, such
-///   as `case shipped(by: Carrier = .sample())`, and the case is no longer skipped.
+///   as above, is refused, and so is a ``SampleCase()`` mark on a case that would be skipped. In an
+///   `indirect` enum, a case is skipped even when the type of its value can't hold the enum, as the
+///   macro sees only names: give that value a default in the case, such as
+///   `case shipped(by: Carrier = .sample())`, and the case is no longer skipped.
 /// - **Every stored property needs a written type**, such as `var stock: Int = 5`.
 /// - **A type with no default and no `@Sample`**, such as a closure, stops the build at that
 ///   parameter with "has no member 'sample'". Give it one with ``SampleDefault(_:)``, such as
@@ -136,7 +152,8 @@
 /// - **An enum's sample can still build itself without end** when the macro can't see it: a
 ///   value's own default in the case that builds the enum, or a value whose type's own `sample()`
 ///   does, such as a class you wrote a `sample()` for that holds the enum's sample. Give that value
-///   another default, or put another case first.
+///   another default, or make another case the sample: move the ``SampleCase()`` mark to it, or,
+///   when no case is marked, put it first.
 /// - **Types are read by name**, so a type of your own named like a standard one, such as `Int8`,
 ///   `String` or `UUID`, gets that standard type's default and, in `samples(_:)`, its numbered
 ///   value, which may not build. Give the property a value or a ``SampleDefault(_:)``, and it
@@ -159,3 +176,20 @@ public macro SampleDefault<Value>(_ value: Value) =
         module: "UnderstudySamplesMacros",
         type: "SampleDefaultMacro"
     )
+
+/// Marks the case of a ``Sample()`` enum that its `sample()` returns, in place of the first case:
+///
+/// ```swift
+/// @Sample
+/// enum PaymentState {
+///     case pending
+///     @SampleCase case paid(receiptNumber: String, amount: Decimal)
+/// }
+/// ```
+///
+/// Mark one case, declared on its own line, that `sample()` could return: one outside `#if`, with
+/// no `@available` mark, that doesn't hold the enum. A second mark, a mark on a line that declares
+/// several cases, a mark on a case `sample()` would skip, a mark on anything but an enum case, and
+/// a mark on a case of an enum without ``Sample()`` are each an error at the mark.
+@attached(peer)
+public macro SampleCase() = #externalMacro(module: "UnderstudySamplesMacros", type: "SampleCaseMacro")

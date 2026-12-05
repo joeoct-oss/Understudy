@@ -9,7 +9,8 @@
 import SwiftDiagnostics
 import SwiftSyntax
 
-/// Why `@Sample` can't write a struct's or an enum's sample, and the code it is about.
+/// Why `@Sample` can't write a struct's or an enum's sample, or why a `@SampleCase` mark can't
+/// stand where it is, and the code it is about.
 ///
 /// Conformances:
 /// - `Error`, so the code that reads a struct can stop at the first problem.
@@ -27,8 +28,13 @@ struct SampleError: Error, DiagnosticMessage {
         .error
     }
 
-    init(_ message: String, at node: (some SyntaxProtocol)? = Optional<Syntax>.none) {
-        self.message = "@Sample: " + message
+    /// An error in the voice of the macro named `macroName`, such as "@SampleCase: ...".
+    init(
+        _ message: String,
+        at node: (some SyntaxProtocol)? = Optional<Syntax>.none,
+        from macroName: String = "Sample"
+    ) {
+        self.message = "@" + macroName + ": " + message
         self.node = node.map { node in Syntax(node) }
     }
 }
