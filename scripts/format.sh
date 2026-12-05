@@ -48,5 +48,5 @@ while IFS= read -r script; do
     scripts+=("$script")
 done < <(shell_files)
 if [[ "${#scripts[@]}" -gt 0 ]]; then
-    "$SHFMT" --write "${scripts[@]}"
+    "$SHFMT" --write -- "${scripts[@]}"
 fi

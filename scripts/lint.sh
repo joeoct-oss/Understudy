@@ -119,7 +119,7 @@ if [[ "$part" == all || "$part" == shfmt ]]; then
         scripts+=("$script")
     done < <(shell_files)
     if [[ "${#scripts[@]}" -gt 0 ]]; then
-        "$SHFMT" --diff "${scripts[@]}" || failed=1
+        "$SHFMT" --diff -- "${scripts[@]}" || failed=1
     fi
 fi
 
