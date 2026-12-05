@@ -902,14 +902,21 @@ h3,
         width: 100%;
     }
 
-    /* On a phone the top bar keeps the brand and the menu button; the menu opens the links
-       under it, one per row. */
-    .us-top-bar .us-main-nav,
-    .us-top-bar .us-button-pill {
+    /* Without the script, the links wrap onto their own row under the brand. */
+    .us-top-bar:not(.has-menu) .us-main-nav {
+        flex-basis: 100%;
+        flex-wrap: wrap;
+        order: 1;
+    }
+
+    /* Once the script sets up the menu, the top bar keeps the brand and the menu button; the
+       menu opens the links under it, one per row. */
+    .us-top-bar.has-menu .us-main-nav,
+    .us-top-bar.has-menu .us-button-pill {
         display: none;
     }
 
-    .us-top-bar .us-menu-button {
+    .us-top-bar.has-menu .us-menu-button {
         display: inline-flex;
     }
 
