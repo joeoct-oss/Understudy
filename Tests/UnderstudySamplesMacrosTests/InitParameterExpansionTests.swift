@@ -14,10 +14,10 @@ import Testing
 /// samples hold is tested where the compiler builds them, in `InitSampleTests`.
 @Suite("@Sample passes on an init's parameters and explains one it can't")
 struct InitParameterExpansionTests {
-    /// What the macro says at an `inout` or variadic parameter.
+    /// What the macro says at an `inout`, variadic or `@autoclosure` parameter.
     private static let cannotPass =
-        "sample(...) can't pass an inout or variadic parameter such as this one; mark another init "
-        + "with @SampleInit, or add one without it"
+        "sample(...) can't pass an inout, variadic or @autoclosure parameter such as this one; mark "
+        + "another init with @SampleInit, or add one without it"
 
     /// What the macro says at a parameter with neither a label nor a name.
     private static let needsAName =
@@ -28,6 +28,7 @@ struct InitParameterExpansionTests {
     static let unpassable: [(parameter: String, message: String)] = [
         ("ids: inout [UUID]", cannotPass),
         ("ids: UUID...", cannotPass),
+        ("ids: @autoclosure () -> [UUID]", cannotPass),
         ("_ _: [UUID]", needsAName),
         ("_: [UUID]", needsAName),
     ]

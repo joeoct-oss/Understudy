@@ -98,11 +98,17 @@ struct InitSampleTests {
 
     @Test("A SampleDefault on a property no init sets is left alone, and one without a written type is read")
     func sampleDefaultOnAPropertyNoInitSetsIsLeftAlone() {
-        let rack = Rack.sample()
+        // `var` because reading a lazy property is a mutating access.
+        var rack = Rack.sample()
 
+        let expectedCache: [Int] = []
         #expect(rack.rows == 3)
         #expect(rack.kind == "wall")
         #expect(Rack.limit == 1)
+        #expect(rack.cache == expectedCache)
+        #expect(rack.doubled == 6)
+        #expect(rack.width == 1)
+        #expect(rack.depth == 1)
     }
 
     @Test("A SampleDefault on a lazy property sets the init parameter that matches it")
@@ -255,17 +261,30 @@ struct Tax {
     }
 }
 
-/// A struct with `@SampleDefault` marks on properties its `init` doesn't set, which are left
-/// alone, and on a property with no written type, which its `init` sets.
+/// A struct with `@SampleDefault` marks on properties its `init` doesn't set (static, a `let` with
+/// its value, lazy and computed), which are left alone, on a property with no written type, which
+/// its `init` sets, and a pair of properties declared together that its `init` sets without a
+/// parameter.
 @Sample
 struct Rack {
     @SampleDefault(9) static let limit = 1
+    /// The cache a rack's mark names, which the sample never sets because no `init` takes it.
+    static let fullCache = [1]
     @SampleDefault("floor") let kind = "wall"
     // `var` because a rack can gain rows; its type is left unwritten on purpose.
     @SampleDefault(3) var rows = 1
+    // `var` because a lazy property no init sets is the shape under test, so no_lazy_var is off.
+    // swiftlint:disable:next no_lazy_var
+    @SampleDefault(Rack.fullCache) lazy var cache: [Int] = []
+    let (width, depth): (Int, Int)
+
+    @SampleDefault(2) var doubled: Int {
+        rows * 2
+    }
 
     init(rows: Int) {
         self.rows = rows
+        (width, depth) = (1, 1)
     }
 }
 

@@ -171,10 +171,10 @@
 ///   own. A class or an actor is refused.
 /// - **The `init` must be one `sample(...)` can call**: written in the struct's body, not in an
 ///   extension, which the macro can't see; outside `#if`; and not failable, `throws`, `async` or
-///   generic, with no `inout` or variadic parameter. Several `init`s with none marked
-///   ``SampleInit()``, or a chosen `init` that breaks one of these, is an error that says which
-///   `init` to mark or why the chosen one can't be called. An `init` in an extension leaves the
-///   memberwise initializer in place, so `sample(...)` calls that one.
+///   generic, with no `inout`, variadic or `@autoclosure` parameter. Several `init`s with none
+///   marked ``SampleInit()``, or a chosen `init` that breaks one of these, is an error that says
+///   which `init` to mark or why the chosen one can't be called. An `init` in an extension leaves
+///   the memberwise initializer in place, so `sample(...)` calls that one.
 /// - **An enum's `sample()` takes no parameters**, and an enum gets no `samples(_:)`: a test that
 ///   wants another case or value writes it, such as `.paid(receiptNumber: "4242", amount: 5)`, and
 ///   `CaseIterable` already gives an enum's cases as a list. ``SampleDefault(_:)`` doesn't apply to

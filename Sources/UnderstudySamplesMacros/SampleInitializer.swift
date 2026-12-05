@@ -139,15 +139,18 @@ struct SampleInitializer {
     }
 
     /// Why `sample(...)` can't pass a parameter on, or `nil` when it can: an `inout` one needs a
-    /// variable of the caller's, a variadic one can't have a default, and one with neither a label
-    /// nor a name, `_: Int` or `_ _: Int`, has no name for a test to pass it by.
+    /// variable of the caller's, a variadic one can't have a default, an `@autoclosure` one would
+    /// be handed a closure where it takes a value, and one with neither a label nor a name,
+    /// `_: Int` or `_ _: Int`, has no name for a test to pass it by.
     private static func parameterRefusal(of parameter: FunctionParameterSyntax) -> String? {
-        let isInout = parameter.type.as(AttributedTypeSyntax.self)?.specifiers.contains { specifier in
-            specifier.trimmedDescription == "inout"
+        let attributed = parameter.type.as(AttributedTypeSyntax.self)
+        let isInout = attributed?.specifiers.contains { specifier in specifier.trimmedDescription == "inout" }
+        let isAutoclosure = attributed.map { type in
+            SampleAttributeName.first(named: "autoclosure", in: type.attributes) != nil
         }
-        if parameter.ellipsis != nil || isInout == true {
-            return "sample(...) can't pass an inout or variadic parameter such as this one; mark another "
-                + "init with @SampleInit, or add one without it"
+        if parameter.ellipsis != nil || isInout == true || isAutoclosure == true {
+            return "sample(...) can't pass an inout, variadic or @autoclosure parameter such as this one; "
+                + "mark another init with @SampleInit, or add one without it"
         }
         let innerName = parameter.secondName ?? parameter.firstName
         if parameter.firstName.tokenKind == .wildcard, innerName.tokenKind == .wildcard {
