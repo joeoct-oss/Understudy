@@ -91,6 +91,10 @@
 ///   own member.
 /// - **A nested type must be as visible as the struct**, so a public struct can't default to an
 ///   internal type's `.sample()`.
+/// - **Types are read by name**, so a type of your own named like a standard one, such as `Int8`,
+///   `String` or `UUID`, gets that standard type's default and, in `samples(_:)`, its numbered
+///   value, which may not build. Give the property a value or a ``SampleDefault(_:)``, and it
+///   keeps that value instead.
 @attached(member, names: named(sample), named(samples))
 public macro Sample() = #externalMacro(module: "UnderstudySamplesMacros", type: "SampleMacro")
 

@@ -254,6 +254,24 @@ struct SampleExpansionTests {
         #expect(function.signature.trimmedDescription.contains("rating: Int = 0"))
     }
 
+    /// A type named inside another module or type, other than `Swift` and `Foundation`, is not a
+    /// standard type the macro knows, so it gets its own `.sample()`, which a running test can't
+    /// show without declaring such a type in another module.
+    @Test("A type named inside another module or type gets its own sample")
+    func typeNamedInsideAnotherGetsItsOwnSample() throws {
+        let (expanded, _) = expand(
+            """
+            @Sample
+            struct Seller {
+                let tier: Catalog.Int
+            }
+            """
+        )
+
+        let function = try #require(writtenFunction(named: "sample", in: expanded))
+        #expect(function.signature.trimmedDescription.contains("tier: Catalog.Int = .sample()"))
+    }
+
     @Test("Sample refuses what it can't write, where the problem is", arguments: refused)
     func refusesWhatItCannotWriteWhereTheProblemIs(_ sample: Refused) {
         let (_, diagnostics) = expand(sample.source)
