@@ -59,7 +59,11 @@ struct SampleDefaultMark {
         isInsideCondition: Bool
     ) throws {
         for member in members {
+            // Only a mark that would set a parameter is refused, as one on a static property or a
+            // `let` with its value is left alone anywhere.
             if isInsideCondition, let variable = member.decl.as(VariableDeclSyntax.self),
+                !variable.modifiers.contains(where: { modifier in ["static", "class"].contains(modifier.name.text) }),
+                !marks(on: variable).isEmpty,
                 let attribute = SampleAttributeName.first(named: "SampleDefault", in: variable.attributes)
             {
                 throw SampleError(

@@ -112,35 +112,46 @@ struct SampleInitializer {
         }
     }
 
+    /// The name `sample(...)` gives a parameter its `init` ignores, such as `ignoredCount` for
+    /// `count _: Int`, so it can pass the caller's value on without its label clashing with a name
+    /// the `init` reads; `nil` for any other parameter. A number is added while the name is taken.
+    private static func ignoredName(of parameter: FunctionParameterSyntax, avoiding readNames: Set<String>) -> String? {
+        guard parameter.secondName?.tokenKind == .wildcard else {
+            return nil
+        }
+        let label = parameter.firstName.text
+        let base = "ignored" + label.prefix(1).uppercased() + label.dropFirst()
+        let suffixes = [""] + (2...(readNames.count + 2)).map { number in String(number) }
+        return suffixes.lazy.map { suffix in base + suffix }.first { name in !readNames.contains(name) } ?? base
+    }
+
     /// The `sample(...)` parameter of one `init` parameter. One with no label gets the name its
     /// `init` reads it with as its label, so a test names it as it names every other, and one the
-    /// `init` ignores, such as `value _: Int`, keeps its label and passes its default on. A
+    /// `init` ignores, such as `value _: Int`, keeps its label and gets a name of its own. A
     /// specifier such as `consuming` is kept in the declaration and left out when choosing the
     /// default.
     private static func sampleParameter(
         of parameter: FunctionParameterSyntax,
         in typeName: String,
-        chosen: String?
+        chosen: String?,
+        ignoredName: String?
     ) -> SampleParameter {
         let label = parameter.firstName.text
         let secondName = parameter.secondName.flatMap { token in token.tokenKind == .wildcard ? nil : token.text }
         let innerName = secondName ?? label
         let valueType = parameter.type.as(AttributedTypeSyntax.self)?.baseType ?? parameter.type
         let isUnlabeled = parameter.firstName.tokenKind == .wildcard
-        let isIgnored = parameter.secondName?.tokenKind == .wildcard
         let name = isUnlabeled ? innerName : label
         let authorsValue = chosen ?? parameter.defaultValue?.value.trimmedDescription
-        let value = authorsValue ?? SampleParameter.defaultValue(of: valueType)
-        // An ignored parameter gets no name in sample(...) either, so its label can't clash with
-        // another parameter's name, and its default is passed on, since the init never reads it.
-        let declaredName =
-            isIgnored ? "\(label) _" : (isUnlabeled || innerName == label ? name : "\(label) \(innerName)")
+        // An ignored parameter's value goes on under a name of its own, so its label can't clash
+        // with a name the init reads.
+        let localName = ignoredName ?? innerName
         return SampleParameter(
             name: name,
-            declaredName: declaredName,
-            argument: isUnlabeled ? innerName : "\(label): \(isIgnored ? value : innerName)",
+            declaredName: isUnlabeled || localName == label ? name : "\(label) \(localName)",
+            argument: isUnlabeled ? innerName : "\(label): \(localName)",
             type: parameter.type.trimmedDescription,
-            value: value,
+            value: authorsValue ?? SampleParameter.defaultValue(of: valueType),
             numberedValue: authorsValue == nil ? SampleParameter.numberedValue(of: valueType, in: typeName) : nil
         )
     }
@@ -181,8 +192,19 @@ struct SampleInitializer {
                 values[index] = mark.value
             }
         }
+        let readNames = Set(
+            parameters.compactMap { parameter in
+                (parameter.secondName ?? parameter.firstName).tokenKind == .wildcard
+                    ? nil : (parameter.secondName ?? parameter.firstName).text
+            }
+        )
         return parameters.enumerated().map { index, parameter in
-            Self.sampleParameter(of: parameter, in: typeName, chosen: chosenValues[index])
+            Self.sampleParameter(
+                of: parameter,
+                in: typeName,
+                chosen: chosenValues[index],
+                ignoredName: Self.ignoredName(of: parameter, avoiding: readNames)
+            )
         }
     }
 

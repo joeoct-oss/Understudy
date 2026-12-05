@@ -103,8 +103,9 @@
 /// }
 /// ```
 ///
-/// Beside it, `static func samples(_ count: Int) -> [Self]` gives `count` complete values whose
-/// ids and names differ, the same on every call, for a test of a list or of `Identifiable` code:
+/// Beside it, `static func samples(_ count: Int) -> [Self]`, or a list of the class's own type
+/// for a class, gives `count` complete values whose ids and names differ, the same on every
+/// call, for a test of a list or of `Identifiable` code:
 ///
 /// ```swift
 /// let products = Product.samples(3)
@@ -113,15 +114,15 @@
 /// ```
 ///
 /// The value at place 1, 2, 3 ... is `sample(...)` with only these values changed, for each
-/// property that has no initial value and no ``SampleDefault(_:)``, or, for a struct whose
-/// `sample(...)` calls its own `init`, each `init` parameter with no default of its own and no
+/// property that has no initial value and no ``SampleDefault(_:)``, or, for a struct or class
+/// whose `sample(...)` calls an `init`, each `init` parameter with no default of its own and no
 /// ``SampleDefault(_:)``:
 ///
 /// | Type | Value at place `number` |
 /// |---|---|
 /// | `UUID` | the UUID whose last hex digits are `number`, such as `...0002` |
 /// | `Int` and the other whole-number types | `number` |
-/// | `String`, `Substring` | the struct's name and `number`, such as `"Product 2"` |
+/// | `String`, `Substring` | the type's name and `number`, such as `"Product 2"` |
 ///
 /// Every other property, and one with an initial value or ``SampleDefault(_:)``, has the same value
 /// in every element as in `sample(...)`, a nested `@Sample` type included. A whole number too
@@ -229,10 +230,10 @@
 /// - **A type with no default and no `@Sample`**, such as a closure, stops the build at that
 ///   parameter with "has no member 'sample'". Give it one with ``SampleDefault(_:)``, such as
 ///   `@SampleDefault(Money(amount: 0))`.
-/// - **A struct that declares `sample` or `samples` itself**, or an enum with a case or member
-///   named `sample`, gets a redeclaration error: rename its own member.
-/// - **A nested type must be as visible as the struct or enum**, so a public struct or enum can't
-///   default to an internal type's `.sample()`.
+/// - **A struct or class that declares `sample` or `samples` itself**, or an enum with a case or
+///   member named `sample`, gets a redeclaration error: rename its own member.
+/// - **A nested type must be as visible as the type that holds it**, so a public struct, class or
+///   enum can't default to an internal type's `.sample()`.
 /// - **A default is copied as written**: a property's initial value, an `init` parameter's own
 ///   default and a ``SampleDefault(_:)`` value become defaults of the public `sample(...)` of a
 ///   public type, so one that names a less visible declaration, such as an internal

@@ -96,6 +96,22 @@ struct ClassSampleExpansionTests {
                 """
         ),
         SampleExpansionTests.Accepted(
+            name: "a class with marks inside #if that set no parameter",
+            source: """
+                @Sample
+                final class Wallet {
+                    let owner: String
+                    #if DEBUG
+                    @SampleDefault(9) static let limit = 1
+                    @SampleDefault("EUR") let currency = "EGP"
+                    #endif
+                    init(owner: String) {
+                        self.owner = owner
+                    }
+                }
+                """
+        ),
+        SampleExpansionTests.Accepted(
             name: "a class with no init and properties that may have a property wrapper",
             source: """
                 @Sample
