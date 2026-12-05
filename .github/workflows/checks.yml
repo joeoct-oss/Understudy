@@ -43,9 +43,9 @@
 #   home (Yousef, 2026-11-27), read by scripts/ci-legs.py, which reads a merge group as it
 #   reads a pull request, from its base on main. A pull request that changes only Markdown at
 #   the root or config, or a merge from main that brings only those, runs stages 1 and 2 and
-#   skips the tests. A change to the DocC catalog
-#   or scripts/build-docs.sh runs the Linux checks, which build the docs. A skipped Linux or Apple
-#   leg still reports its gate as a pass, so it can merge.
+#   skips the tests. A change to a product's DocC catalog or scripts/build-docs.sh runs the
+#   Linux checks, which build the docs. A skipped Linux or Apple leg still reports its gate as a
+#   pass, so it can merge.
 # - CodeRabbit, CodeQL and Gitar are apps outside this workflow, and each gates the merge itself
 #   (Yousef, 2026-11-27). CodeRabbit and Gitar must both approve the head commit, which the
 #   required "Reviewer approvals" check (reviewer-approvals.yml) decides in the merge queue
@@ -201,10 +201,11 @@ jobs:
       # Checks every tracked shell script, wherever it sits, with the runner's ShellCheck, the same
       # one actionlint uses for the workflows' run scripts. ShellCheck owns the shell lint rules, so
       # CodeRabbit doesn't run it. It follows `source`, so a script is checked with what the file it
-      # sources defines.
+      # sources defines. `--` ends its options, so a file whose name starts with `-` is read as a
+      # file.
       - name: ShellCheck
         if: ${{ !cancelled() && github.event_name != 'merge_group' }}
-        run: git ls-files -z -- '*.sh' | xargs -0 shellcheck --external-sources
+        run: git ls-files -z -- '*.sh' | xargs -0 shellcheck --external-sources --
 
       # Checks the layout of the shell scripts with shfmt, against .editorconfig, and prints the
       # diff that scripts/format.sh would apply. .mise.toml is the one home for shfmt's version and

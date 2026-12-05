@@ -12,7 +12,7 @@ import PackageDescription
 let package = Package(
     name: "Restaurant",
     dependencies: [
-        .package(url: "https://github.com/joeoct-oss/Understudy", from: "1.2.0")
+        .package(url: "https://github.com/joeoct-oss/Understudy", from: "1.3.0")
     ],
     targets: [
         .target(name: "Restaurant"),
