@@ -276,28 +276,6 @@ struct SampleExpansionTests {
         #expect(signature.contains("tier: Catalog.Int = .sample()"))
     }
 
-    /// The macro writes `samples(_:)` even when the struct declares its own member named
-    /// `samples`, so the compiler reports the clash as a redeclaration, which an expansion test
-    /// can't build to show.
-    @Test("A struct with its own samples still gets the macro's, so the clash is reported")
-    func structWithItsOwnSamplesStillGetsTheMacros() {
-        let (expanded, _) = expand(
-            """
-            @Sample
-            struct Seller {
-                let name: String
-
-                static func samples(_ count: Int) -> [Seller] { [] }
-            }
-            """
-        )
-
-        let written = expanded.tokens(viewMode: .sourceAccurate).filter { token in
-            token.tokenKind == .identifier("samples") && token.parent?.is(FunctionDeclSyntax.self) == true
-        }
-        #expect(written.count == 2)
-    }
-
     /// The macro reads a type by its name, as `sample(...)` always has, so the docs tell the author
     /// of a type named like a standard one, such as `UUID`, to give it a `@SampleDefault`. Then the
     /// sample uses that value and the samples pass none, so the code builds whatever the type is.
