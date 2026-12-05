@@ -13,6 +13,7 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ### Changed
 
+- Docs: the DocC catalogs of `Understudy`, `UnderstudyHTTP` and `UnderstudySamples` each have a `theme-settings.json` with the website's fonts, colours and corner radius, so the hosted docs match the Understudy site. Only the look of the docs changes; nothing in the package does ([`theme-settings.json`](Sources/Understudy/Understudy.docc/theme-settings.json)).
 - For contributors: a correction to 1.3.0's note on the **Review gate**, which said both review bots skip drafts. CodeRabbit does. Gitar skips only a draft that was never ready, so the gate holds it back with the `gitar-skip` label and asks it for reviews itself; [`scripts/review-gate.sh`](scripts/review-gate.sh) says when. Nothing in the package changes.
 
 ### Fixed
