@@ -69,6 +69,13 @@ export SITE_DOCS_HEAD='<link rel="preload" href="/fonts/inter-latin-variable.wof
 # DocC's renderer shows a template with this id in a custom-header element, in its shadow root.
 export SITE_DOCS_HEADER="<template id=\"custom-header\">$header</template>"
 
+for folder in "$output/documentation" "$output/tutorials"; do
+    if [[ ! -d "$folder" ]]; then
+        echo "error: the docs have no ${folder#"$output"/} folder." >&2
+        exit 1
+    fi
+done
+
 pages=0
 while IFS= read -r -d '' page; do
     # perl, not sed, so neither the header's characters nor a GNU or BSD sed flag matter.
@@ -79,6 +86,11 @@ while IFS= read -r -d '' page; do
     fi
     pages=$((pages + 1))
 done < <(find "$output/documentation" "$output/tutorials" -name index.html -print0)
+# The loop can't see find fail, so a run that restyled nothing stops here.
+if ((pages == 0)); then
+    echo "error: found no DocC pages to restyle in $output." >&2
+    exit 1
+fi
 
 python3 -I scripts/build-examples.py "$output"
 
