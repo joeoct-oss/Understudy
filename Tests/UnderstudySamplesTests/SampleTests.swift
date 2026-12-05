@@ -204,14 +204,17 @@ struct SampleTests {
         #expect(drafts.allSatisfy { draft in draft.id == nil && draft.title == nil })
     }
 
-    @Test("Samples number a type written with its module, such as Swift.Int")
+    @Test("Samples number a type written with its module, such as Swift.Int or Foundation.UUID")
     func samplesNumberATypeWrittenWithItsModule() {
         let drafts = Draft.samples(2)
 
         let revisions = [1, 2]
         let authors = ["Draft 1", "Draft 2"]
+        let references = [SampleValues.uuid(numbered: 1), SampleValues.uuid(numbered: 2)]
         #expect(drafts.map(\.revision) == revisions)
         #expect(drafts.map(\.author) == authors)
+        #expect(drafts.map(\.reference) == references)
+        #expect(Draft.sample().reference == SampleValues.uuid(numbered: 0))
     }
 
     @Test("Samples of a struct written in backticks name it without them")
@@ -336,6 +339,7 @@ struct Draft {
     let title: String?
     let revision: Swift.Int
     let author: Swift.String
+    let reference: Foundation.UUID
 }
 
 /// A struct whose name is written in backticks, with a property named like the function

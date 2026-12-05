@@ -60,7 +60,7 @@ public struct SampleMacro: MemberMacro {
             /// `count` complete values for tests, the same on every call, whose UUIDs, whole numbers
             /// and strings differ by their place in the list, from 1. Every other property has the
             /// default `sample(...)` gives it.
-            \(raw: access)static func samples(_ count: Int) -> [Self] {
+            \(raw: access)static func samples(_ count: Swift.Int) -> [Self] {
             \(raw: samplesBody(of: parameters))
             }
             #endif

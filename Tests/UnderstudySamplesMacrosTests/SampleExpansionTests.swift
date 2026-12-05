@@ -272,6 +272,48 @@ struct SampleExpansionTests {
         #expect(function.signature.trimmedDescription.contains("tier: Catalog.Int = .sample()"))
     }
 
+    /// The macro writes `samples(_:)` even when the struct declares its own member named
+    /// `samples`, so the compiler reports the clash as a redeclaration, which an expansion test
+    /// can't build to show.
+    @Test("A struct with its own samples still gets the macro's, so the clash is reported")
+    func structWithItsOwnSamplesStillGetsTheMacros() {
+        let (expanded, _) = expand(
+            """
+            @Sample
+            struct Seller {
+                let name: String
+
+                static func samples(_ count: Int) -> [Seller] { [] }
+            }
+            """
+        )
+
+        let written = expanded.tokens(viewMode: .sourceAccurate).filter { token in
+            token.tokenKind == .identifier("samples") && token.parent?.is(FunctionDeclSyntax.self) == true
+        }
+        #expect(written.count == 2)
+    }
+
+    /// The macro reads a type by its name, so a type of the user's named `UUID` gets the numbered
+    /// UUID that the standard one does, which may not build; the docs name this limit.
+    @Test("A type of the user's named like a standard one gets the standard numbered value")
+    func typeNamedLikeAStandardOneGetsTheStandardValue() throws {
+        let (expanded, _) = expand(
+            """
+            struct UUID {}
+
+            @Sample
+            struct Seller {
+                let id: UUID
+            }
+            """
+        )
+
+        let samples = try #require(writtenFunction(named: "samples", in: expanded))
+        let body = samples.body?.trimmedDescription ?? ""
+        #expect(body.contains("id: UnderstudySamples.SampleValues.uuid(numbered: number)"))
+    }
+
     @Test("Sample refuses what it can't write, where the problem is", arguments: refused)
     func refusesWhatItCannotWriteWhereTheProblemIs(_ sample: Refused) {
         let (_, diagnostics) = expand(sample.source)
