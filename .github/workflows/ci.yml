@@ -34,7 +34,8 @@
 #   delete that file once the major version is released and becomes the new baseline.
 # - Docs build: each product's DocC catalog (Sources/<module>/<module>.docc) and its API docs,
 #   with warnings as errors (scripts/build-docs.sh). The fast checks compare the Understudy
-#   catalog's examples with the guide tests (scripts/check-doc-examples.py), which the coverage job runs.
+#   catalog's examples with the guide tests (scripts/check-doc-examples.py), which the coverage
+#   job runs.
 # - Workflow lint and the size limits (SwiftLint) run in the checks workflow's fast checks, before
 #   this one, on pull requests and pushes to main; the merge queue skips them (Yousef, 2026-12-04).
 # Hardening: free GitHub-hosted Linux runners only; the Apple checks (apple.yml) have the macOS
