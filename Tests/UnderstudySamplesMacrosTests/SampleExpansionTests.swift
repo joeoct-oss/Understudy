@@ -173,10 +173,7 @@ struct SampleExpansionTests {
         )
 
         let function = try #require(SampleExpansion.writtenFunction(named: functionName, in: expanded))
-        let clause = sequence(first: Syntax(function), next: \.parent)
-            .lazy
-            .compactMap { element in element.as(IfConfigClauseSyntax.self) }
-            .first
+        let clause = SampleExpansion.enclosingCondition(of: function)
         #expect(clause?.condition?.trimmedDescription == "DEBUG")
         #expect(clause?.poundKeyword.tokenKind == .poundIf)
     }
