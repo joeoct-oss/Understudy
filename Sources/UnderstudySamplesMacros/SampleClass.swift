@@ -49,10 +49,14 @@ enum SampleClass {
         guard !needsNone else {
             return
         }
-        let missing = variable.bindings.first { binding in
-            let startsAsNil = isVar && binding.typeAnnotation.map { annotation in isOptional(annotation.type) } == true
+        let bindings = Array(variable.bindings)
+        let missing = bindings.indices.first { index in
+            let binding = bindings[index]
+            // `var first, second: String?` writes the type once, on the last name, for both.
+            let sharedAnnotation = bindings[index...].lazy.compactMap(\.typeAnnotation).first
+            let startsAsNil = isVar && sharedAnnotation.map { annotation in isOptional(annotation.type) } == true
             return SampleParameter.isStored(binding) && binding.initializer == nil && !startsAsNil
-        }
+        }.map { index in bindings[index] }
         guard let missing else {
             return
         }

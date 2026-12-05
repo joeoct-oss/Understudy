@@ -48,6 +48,7 @@ struct ClassSampleTests {
 
         #expect(preferences.theme == "light")
         #expect(preferences.nickname == nil)
+        #expect(preferences.signature == nil)
     }
 
     @Test("A main actor class gets a sample a main actor test calls directly")
@@ -113,8 +114,9 @@ class Carton<Content> {
 final class Preferences {
     static let defaultTheme = "light"
     let theme = Preferences.defaultTheme
-    // `var` because an optional `var` starts as `nil`, which is its value for the implicit init.
-    var nickname: String?
+    // `var` because an optional `var` starts as `nil`, which is its value for the implicit init;
+    // two names share one type, which Swift writes on the last name only.
+    var nickname, signature: String?
 }
 
 /// A final class isolated to the main actor, like a view model.
