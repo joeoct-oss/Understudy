@@ -108,11 +108,16 @@ jobs:
       - name: Build the site, its DocC pages and the examples
         run: scripts/build-site.sh pages
 
+      # DocC names some files after symbols, such as init(_:).json, and an artifact refuses a
+      # colon in a file name, so the site travels as one archive.
+      - name: Pack the built site
+        run: tar --create --gzip --file .build/website.tar.gz --directory .build/site .
+
       - name: Keep the built site for the deploy job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: website
-          path: .build/site
+          path: .build/website.tar.gz
           if-no-files-found: error
           retention-days: 3
 
@@ -135,7 +140,12 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: website
-          path: built-site
+          path: packed-site
+
+      - name: Unpack the built site
+        run: |
+          mkdir built-site
+          tar --extract --gzip --file packed-site/website.tar.gz --directory built-site
 
       - name: Create the Pages project when it doesn't exist
         env:
