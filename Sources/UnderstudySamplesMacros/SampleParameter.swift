@@ -104,8 +104,9 @@ struct SampleParameter {
 
     /// The default of a type: `nil` for an optional, an empty collection, a fixed value for the
     /// types in `fixedDefaults`, and the type's own `.sample()` for any other, so a type with
-    /// `@Sample` just works, and the compiler reports a type without one at this parameter.
-    private static func defaultValue(of type: TypeSyntax) -> String {
+    /// `@Sample` just works, and the compiler reports a type without one at this parameter. An
+    /// enum's associated values get theirs from here too.
+    static func defaultValue(of type: TypeSyntax) -> String {
         if type.is(OptionalTypeSyntax.self) || type.is(ImplicitlyUnwrappedOptionalTypeSyntax.self) {
             return "nil"
         }
