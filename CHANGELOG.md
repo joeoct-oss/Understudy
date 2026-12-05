@@ -4,6 +4,10 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ## Unreleased
 
+### Added
+
+- `UnderstudySamples`: `SampleValues.uuid(numbered:)`, the UUID whose last hex digits are a number, such as `00000000-0000-0000-0000-000000000002` for 2. It is for the code `@Sample` will write for a list of samples whose values differ, so it is left out of the docs and, like that code, built only in debug. Nothing calls it yet ([`SampleValues.swift`](Sources/UnderstudySamples/SampleValues.swift)).
+
 ## 1.3.0 - 2026-12-05
 
 Helpers that throw. In `UnderstudyHTTP`, a stub helper that can fail now throws `StubEncodingFailed` instead of recording an issue and handing back a made-up value: `StubResponse.json(_:)` and `TestJWT.unsigned(expiresAt:claims:)` need `try`. Every product now needs iOS 16, macOS 13, tvOS 16 or watchOS 9. These are the two breaks of the 1.x promise that the README names; the compiler points to each call to change. `UnderstudySamples` and `UnderstudyHTTP` now open on a landing page on the Swift Package Index.
