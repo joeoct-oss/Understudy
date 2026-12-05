@@ -23,6 +23,15 @@ struct EnumSampleTests {
         #expect(shipping == .standard)
     }
 
+    @Test("The case marked @SampleCase is the sample, in place of the first case")
+    func markedCaseIsTheSample() {
+        let checkout = Checkout.sample()
+        let theme = Theme.sample()
+
+        #expect(checkout == .paid(receiptNumber: "", amount: 0))
+        #expect(theme == .dark)
+    }
+
     @Test("A case marked @available, or inside #if, is skipped for the next case")
     func unavailableOrConditionalCaseIsSkipped() {
         let state = Release.sample()
@@ -126,6 +135,27 @@ struct EnumSampleTests {
 enum Shipping: Equatable {
     case standard
     case express
+}
+
+/// An enum whose second case is marked as its sample.
+///
+/// Conformances:
+/// - `Equatable`, so a test can compare its sample with the case it expects.
+@Sample
+enum Checkout: Equatable {
+    case cart
+    @SampleCase case paid(receiptNumber: String, amount: Decimal)
+    case failed(reason: String)
+}
+
+/// An enum whose last case is marked as its sample, with the mark written with its module's name.
+///
+/// Conformances:
+/// - `Equatable`, so a test can compare its sample with the case it expects.
+@Sample
+enum Theme: Equatable {
+    case light
+    @UnderstudySamples.SampleCase case dark
 }
 
 /// An enum whose first case has labelled and unlabelled values of types with fixed defaults.

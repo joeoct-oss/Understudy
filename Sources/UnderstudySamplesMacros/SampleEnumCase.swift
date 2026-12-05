@@ -11,6 +11,10 @@ import SwiftSyntax
 /// One case of an enum with `@Sample`, as the code that builds it, with a default for each
 /// associated value.
 struct SampleEnumCase {
+    /// The cases `sample()` can return, as its errors describe them.
+    private static let returnableCase =
+        "one outside '#if', with no '@available' mark, that doesn't hold the enum, such as a case with no values"
+
     /// The case as code, such as `.paid(receiptNumber: "", amount: 0)`.
     let value: String
     /// Whether `sample()` passes over the case for the next one: the case is marked `@available`,
@@ -19,16 +23,22 @@ struct SampleEnumCase {
     /// and one of its values needs any type's `.sample()`, which may hold the enum.
     let isSkipped: Bool
 
-    /// The case `sample()` returns: the first case written outside `#if` that isn't skipped. A case
-    /// inside `#if` may not exist in the build that calls `sample()`, so it is never picked.
+    /// The case `sample()` returns: the case marked `@SampleCase` if one is, and otherwise the
+    /// first case written outside `#if` that isn't skipped. A case inside `#if` may not exist in
+    /// the build that calls `sample()`, so it is never picked.
     ///
-    /// - Throws: `SampleError` when the enum has no case, or when no case can be picked.
+    /// - Throws: `SampleError` when the enum has no case, when no case can be picked, or when the
+    ///   mark can't be used, at the mark.
     static func sampleCase(of type: EnumDeclSyntax) throws -> SampleEnumCase {
         let enumName = plainText(of: type.name)
         let enumIsIndirect = isIndirect(type.modifiers)
-        let cases = type.memberBlock.members
-            .compactMap { member in member.decl.as(EnumCaseDeclSyntax.self) }
-            .flatMap { declaration in enumCases(of: declaration, in: enumName, enumIsIndirect: enumIsIndirect) }
+        let declarations = type.memberBlock.members.compactMap { member in member.decl.as(EnumCaseDeclSyntax.self) }
+        if let mark = try SampleCaseMark.onlyMark(in: type) {
+            return try markedCase(mark, among: declarations, in: enumName, enumIsIndirect: enumIsIndirect)
+        }
+        let cases = declarations.flatMap { declaration in
+            enumCases(of: declaration, in: enumName, enumIsIndirect: enumIsIndirect)
+        }
         if let chosen = cases.first(where: { enumCase in !enumCase.isSkipped }) {
             return chosen
         }
@@ -36,9 +46,35 @@ struct SampleEnumCase {
             throw SampleError("give the enum a case, because sample() returns one of its cases")
         }
         throw SampleError(
-            "give the enum a case sample() can return: one outside '#if', with no '@available' mark, "
-                + "that doesn't hold the enum, such as a case with no values"
+            "give the enum a case sample() can return: " + returnableCase
         )
+    }
+
+    /// The case a `@SampleCase` mark is on. The mark is refused when it is on a line that declares
+    /// more than one case, since it would mark them all, and when the case is one `sample()` would
+    /// skip, since the mark can't make that case safe to build.
+    private static func markedCase(
+        _ mark: SampleCaseMark,
+        among declarations: [EnumCaseDeclSyntax],
+        in enumName: String,
+        enumIsIndirect: Bool
+    ) throws -> SampleEnumCase {
+        guard mark.declaration.elements.count == 1 else {
+            throw SampleError(
+                "declare the marked case on its own line, such as '@SampleCase case paid', because the mark "
+                    + "marks every case its line declares",
+                at: mark.attribute
+            )
+        }
+        let isWrittenOutsideConditional = declarations.contains { declaration in declaration.id == mark.declaration.id }
+        let markedCases = enumCases(of: mark.declaration, in: enumName, enumIsIndirect: enumIsIndirect)
+        guard isWrittenOutsideConditional, let chosen = markedCases.first, !chosen.isSkipped else {
+            throw SampleError(
+                "mark a case sample() can return: " + returnableCase,
+                at: mark.attribute
+            )
+        }
+        return chosen
     }
 
     /// The text of a name without the backticks a keyword name needs.

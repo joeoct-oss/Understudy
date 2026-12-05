@@ -15,8 +15,8 @@ import SwiftSyntaxMacros
 /// per property the memberwise initializer takes, each with a default, and a body that calls that
 /// initializer; and beside it `static func samples(_:)`, a list of samples whose ids, whole
 /// numbers and strings differ by their place in it. On an enum it writes `static func sample()`,
-/// which returns the first case that doesn't hold the enum itself, with a default for each of its
-/// associated values.
+/// which returns the case marked `@SampleCase`, or else the first case it doesn't skip, with a
+/// default for each of its associated values.
 public struct SampleMacro: MemberMacro {
     /// The `sample(...)` and `samples(_:)` functions of a struct, or the `sample()` of an enum,
     /// inside `#if DEBUG`.

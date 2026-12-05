@@ -13,8 +13,8 @@ import SwiftSyntaxMacroExpansion
 import SwiftSyntaxMacros
 import UnderstudySamplesMacros
 
-/// Expands `@Sample` in a source the way the compiler does, for the tests of what the macro
-/// accepts and refuses.
+/// Expands `@Sample` and its marks in a source the way the compiler does, for the tests of what
+/// the macros accept and refuse.
 enum SampleExpansion {
     /// The identifier of every error Understudy reports, so tools can tell its errors apart.
     private static let understudyError = MessageID(domain: "Understudy", id: "error")
@@ -22,6 +22,7 @@ enum SampleExpansion {
     private static let macros: [String: MacroSpec] = [
         "Sample": MacroSpec(type: SampleMacro.self),
         "SampleDefault": MacroSpec(type: SampleDefaultMacro.self),
+        "SampleCase": MacroSpec(type: SampleCaseMacro.self),
     ]
 
     /// The function the macro wrote with this name in an expanded file, if it wrote one.
