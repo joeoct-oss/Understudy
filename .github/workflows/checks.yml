@@ -200,10 +200,11 @@ jobs:
       # Checks every tracked shell script, wherever it sits, with the runner's ShellCheck, the same
       # one actionlint uses for the workflows' run scripts. ShellCheck owns the shell lint rules, so
       # CodeRabbit doesn't run it. It follows `source`, so a script is checked with what the file it
-      # sources defines.
+      # sources defines. `--` ends its options, so a file whose name starts with `-` is read as a
+      # file.
       - name: ShellCheck
         if: ${{ !cancelled() && github.event_name != 'merge_group' }}
-        run: git ls-files -z -- '*.sh' | xargs -0 shellcheck --external-sources
+        run: git ls-files -z -- '*.sh' | xargs -0 shellcheck --external-sources --
 
       # Checks the layout of the shell scripts with shfmt, against .editorconfig, and prints the
       # diff that scripts/format.sh would apply. .mise.toml is the one home for shfmt's version and
