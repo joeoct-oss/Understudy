@@ -50,12 +50,9 @@ struct SampleCaseMark {
             guard let conditional = member.decl.as(IfConfigDeclSyntax.self) else {
                 return []
             }
-            return conditional.clauses.flatMap { clause -> [SampleCaseMark] in
-                guard case .decls(let nested) = clause.elements else {
-                    return []
-                }
-                return marks(in: nested)
-            }
+            return conditional.clauses
+                .compactMap { clause in clause.elements?.as(MemberBlockItemListSyntax.self) }
+                .flatMap { nested in marks(in: nested) }
         }
     }
 }
