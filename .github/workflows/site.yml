@@ -31,6 +31,8 @@ on:
       - "Sources/**"
       - "scripts/build-site.sh"
       - "scripts/build-docs.sh"
+      - "Package.swift"
+      - "Package.resolved"
       - ".github/workflows/site.yml"
   push:
     branches: [main]
@@ -39,6 +41,8 @@ on:
       - "Sources/**"
       - "scripts/build-site.sh"
       - "scripts/build-docs.sh"
+      - "Package.swift"
+      - "Package.resolved"
       - ".github/workflows/site.yml"
   workflow_dispatch:
 

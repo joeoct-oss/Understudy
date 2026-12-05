@@ -34,6 +34,10 @@
                 "dark": "#fbbf24"
             },
             "documentation-intro-fill": "#0f172a",
+            "documentation-intro-title": "#f1f5f9",
+            "documentation-intro-abstract": "#cbd5e1",
+            "documentation-intro-eyebrow": "#fbbf24",
+            "documentation-intro-figure": "#f1f5f9",
             "documentation-intro-accent": {
                 "light": "#0f766e",
                 "dark": "#2dd4bf"
