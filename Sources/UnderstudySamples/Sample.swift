@@ -90,7 +90,9 @@
 /// for the next case, so `sample()` always finishes. So is a case marked `indirect`, or any case
 /// of an `indirect enum`, with a value that needs its type's own `.sample()`, since that value may
 /// hold the enum. A value with a fixed default, an optional or a collection can't, so its case is
-/// never skipped: they default to a fixed value, `nil` or empty.
+/// never skipped for it: they default to a fixed value, `nil` or empty. A type nested in the enum,
+/// such as `Node.Payload`, isn't the enum. A case marked `@available`, or declared inside `#if`, is
+/// skipped too, because it may not exist where `sample()` is built.
 ///
 /// Add `UnderstudySamples` to the target that declares the type, even an app target. It knows
 /// nothing about spies, and `sample(...)` and `samples(_:)` are written inside `#if DEBUG`, so a

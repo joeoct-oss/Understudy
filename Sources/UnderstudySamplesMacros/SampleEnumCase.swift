@@ -13,30 +13,32 @@ import SwiftSyntax
 struct SampleEnumCase {
     /// The case as code, such as `.paid(receiptNumber: "", amount: 0)`.
     let value: String
-    /// Whether building the case may build the enum again, so `sample()` must pick another case:
-    /// one of its values needs the enum's own `.sample()`, or the case is stored indirectly and one
-    /// of its values needs any type's `.sample()`, which may hold the enum.
-    let isRecursive: Bool
+    /// Whether `sample()` passes over the case for the next one: the case is marked `@available`,
+    /// so it may not exist where `sample()` is built, or building it may build the enum again,
+    /// because one of its values needs the enum's own `.sample()`, or the case is stored indirectly
+    /// and one of its values needs any type's `.sample()`, which may hold the enum.
+    let isSkipped: Bool
 
-    /// The case `sample()` returns: the first case written that isn't recursive.
+    /// The case `sample()` returns: the first case written outside `#if` that isn't skipped. A case
+    /// inside `#if` may not exist in the build that calls `sample()`, so it is never picked.
     ///
-    /// - Throws: `SampleError` when the enum has no case, or when every case is recursive.
+    /// - Throws: `SampleError` when the enum has no case, or when no case can be picked.
     static func sampleCase(of type: EnumDeclSyntax) throws -> SampleEnumCase {
         let enumName = plainText(of: type.name)
         let enumIsIndirect = isIndirect(type.modifiers)
         let cases = type.memberBlock.members
             .compactMap { member in member.decl.as(EnumCaseDeclSyntax.self) }
             .flatMap { declaration in enumCases(of: declaration, in: enumName, enumIsIndirect: enumIsIndirect) }
-        guard !cases.isEmpty else {
+        if let chosen = cases.first(where: { enumCase in !enumCase.isSkipped }) {
+            return chosen
+        }
+        guard !cases.isEmpty || hasConditionalCase(type) else {
             throw SampleError("give the enum a case, because sample() returns one of its cases")
         }
-        guard let chosen = cases.first(where: { enumCase in !enumCase.isRecursive }) else {
-            throw SampleError(
-                "give the enum a case that doesn't hold the enum itself, such as one with no values; "
-                    + "every case does, so sample() would never finish building one"
-            )
-        }
-        return chosen
+        throw SampleError(
+            "give the enum a case sample() can return: one outside '#if', with no '@available' mark, "
+                + "that doesn't hold the enum, such as a case with no values"
+        )
     }
 
     /// The text of a name without the backticks a keyword name needs.
@@ -59,6 +61,9 @@ struct SampleEnumCase {
         enumIsIndirect: Bool
     ) -> [SampleEnumCase] {
         let caseIsIndirect = enumIsIndirect || isIndirect(declaration.modifiers)
+        let hasAvailability = declaration.attributes.contains { element in
+            element.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "available"
+        }
         return declaration.elements.map { element in
             let sampledValues: [EnumCaseParameterSyntax] =
                 element.parameterClause?.parameters.filter { parameter in
@@ -66,21 +71,43 @@ struct SampleEnumCase {
                 } ?? []
             let holdsItself = sampledValues.contains { parameter in namesTheEnum(parameter.type, named: enumName) }
             let mayHoldItself = caseIsIndirect && !sampledValues.isEmpty
-            return SampleEnumCase(value: value(of: element), isRecursive: holdsItself || mayHoldItself)
+            return SampleEnumCase(
+                value: value(of: element),
+                isSkipped: hasAvailability || holdsItself || mayHoldItself
+            )
+        }
+    }
+
+    /// Whether the enum declares a case inside `#if`, at any depth.
+    private static func hasConditionalCase(_ type: EnumDeclSyntax) -> Bool {
+        type.memberBlock.members.contains { member in
+            guard let conditional = member.decl.as(IfConfigDeclSyntax.self) else {
+                return false
+            }
+            return conditional.tokens(viewMode: .sourceAccurate).contains { token in
+                token.tokenKind == .keyword(.case) && token.parent?.is(EnumCaseDeclSyntax.self) == true
+            }
         }
     }
 
     /// Whether a type that needs a `.sample()` names the enum or `Self`, such as `Node` or
     /// `Box<Node>`. A type of the same name inside another type, such as `Catalog.Node`, isn't the
-    /// enum.
+    /// enum, and neither is a type nested in the enum, such as `Node.Payload`.
     private static func namesTheEnum(_ type: TypeSyntax, named enumName: String) -> Bool {
         type.tokens(viewMode: .sourceAccurate).contains { token in
-            guard let identifier = token.parent?.as(IdentifierTypeSyntax.self), identifier.name == token else {
+            guard let identifier = token.parent?.as(IdentifierTypeSyntax.self), identifier.name == token,
+                !isQualifier(identifier)
+            else {
                 return false
             }
             let name = plainText(of: token)
             return name == enumName || name == "Self"
         }
+    }
+
+    /// Whether a type is the qualifier of a nested type, as `Node` is in `Node.Payload`.
+    private static func isQualifier(_ identifier: IdentifierTypeSyntax) -> Bool {
+        identifier.parent?.as(MemberTypeSyntax.self)?.baseType.id == identifier.id
     }
 
     /// The code that builds a case: `.name` for a case with no values, and otherwise the name with

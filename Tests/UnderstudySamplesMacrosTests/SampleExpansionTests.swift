@@ -6,13 +6,8 @@
 //  Copyright © 2026 Yousef Mohamed. MIT License.
 //
 
-import SwiftDiagnostics
-import SwiftParser
 import SwiftSyntax
-import SwiftSyntaxMacroExpansion
-import SwiftSyntaxMacros
 import Testing
-import UnderstudySamplesMacros
 
 /// What a person writing `@Sample` sees from the macro: every struct it can write a sample for is
 /// accepted, the sample is in debug builds only and as visible as the struct, and everything it
@@ -20,7 +15,7 @@ import UnderstudySamplesMacros
 /// tested where the compiler builds them, in `SampleTests`.
 @Suite("@Sample accepts what it can write and explains what it can't")
 struct SampleExpansionTests {
-    /// A struct the macro must accept.
+    /// A struct or an enum the macro must accept.
     struct Accepted: CustomTestStringConvertible, Sendable {
         let name: String
         let source: String
@@ -43,28 +38,12 @@ struct SampleExpansionTests {
         }
     }
 
-    /// The identifier of every error Understudy reports, so tools can tell its errors apart.
-    private static let understudyError = MessageID(domain: "Understudy", id: "error")
-
-    private static let macros: [String: MacroSpec] = [
-        "Sample": MacroSpec(type: SampleMacro.self),
-        "SampleDefault": MacroSpec(type: SampleDefaultMacro.self),
-    ]
-
     /// Each way a struct is declared, and the access level its sample must have.
     static let visibilities: [(declaration: String, access: String?)] = [
         ("public struct", "public"),
         ("package struct", "package"),
         ("struct", nil),
         ("private struct", nil),
-    ]
-
-    /// Each way an enum is declared, and the access level its sample must have.
-    static let enumVisibilities: [(declaration: String, access: String?)] = [
-        ("public enum", "public"),
-        ("package enum", "package"),
-        ("enum", nil),
-        ("private enum", nil),
     ]
 
     static let accepted: [Accepted] = [
@@ -147,43 +126,6 @@ struct SampleExpansionTests {
         "attach it to a struct or an enum; sample() builds a struct with its memberwise initializer "
         + "and an enum with one of its cases"
 
-    /// Each shape of enum case the macro reads: plain cases, several on one line, labelled,
-    /// unlabelled and defaulted values, and cases that hold the enum, which it skips.
-    static let acceptedEnums: [Accepted] = [
-        Accepted(
-            name: "plain cases, several on one line",
-            source: """
-                @Sample
-                enum Shipping {
-                    case standard, express
-                    case pickup
-                }
-                """
-        ),
-        Accepted(
-            name: "labelled, unlabelled and defaulted values",
-            source: """
-                @Sample
-                enum Payment {
-                    case card(_ number: String, expiry: Date, Decimal, attempts: Int = 3, seller: Seller)
-                }
-                """
-        ),
-        Accepted(
-            name: "cases that hold the enum before one that doesn't",
-            source: """
-                @Sample
-                indirect enum `Node` {
-                    indirect case wrapped(Int)
-                    case child(Node)
-                    case boxed(Box<Self>)
-                    case pair(first: Node = .empty, Catalog.Node, parent: Node?, children: [Node])
-                    case empty
-                }
-                """
-        ),
-    ]
-
     static let refused: [Refused] = [
         Refused(
             name: "a class",
@@ -206,32 +148,6 @@ struct SampleExpansionTests {
                 }
                 """,
             message: structOrEnumOnly,
-            line: 1,
-            column: 1
-        ),
-        Refused(
-            name: "an enum with no case",
-            source: """
-                @Sample
-                enum Nothing {
-                    static let name = "never"
-                }
-                """,
-            message: "give the enum a case, because sample() returns one of its cases",
-            line: 1,
-            column: 1
-        ),
-        Refused(
-            name: "an enum whose every case holds the enum",
-            source: """
-                @Sample
-                indirect enum Tree {
-                    indirect case leaf(Leaf)
-                    case node(Tree, Self)
-                }
-                """,
-            message: "give the enum a case that doesn't hold the enum itself, such as one with no values; "
-                + "every case does, so sample() would never finish building one",
             line: 1,
             column: 1
         ),
@@ -264,54 +180,19 @@ struct SampleExpansionTests {
 
     @Test("Sample accepts every struct it can write", arguments: accepted)
     func acceptsEveryStructItCanWrite(_ sample: Accepted) {
-        let (expanded, diagnostics) = expand(sample.source)
+        let (expanded, diagnostics) = SampleExpansion.expand(sample.source)
 
         #expect(diagnostics.isEmpty)
         #expect(!expanded.hasError)
-        #expect(writtenFunction(named: "sample", in: expanded) != nil)
-        #expect(writtenFunction(named: "samples", in: expanded) != nil)
-    }
-
-    /// An enum gets a `sample()` with no parameters, and no `samples(_:)`: its cases are already
-    /// its list, which `CaseIterable` gives.
-    @Test("Sample accepts every enum it can write, with a sample and no samples", arguments: acceptedEnums)
-    func acceptsEveryEnumItCanWrite(_ sample: Accepted) throws {
-        let (expanded, diagnostics) = expand(sample.source)
-
-        #expect(diagnostics.isEmpty)
-        #expect(!expanded.hasError)
-        let function = try #require(writtenFunction(named: "sample", in: expanded))
-        #expect(function.signature.parameterClause.parameters.isEmpty)
-        #expect(writtenFunction(named: "samples", in: expanded) == nil)
-    }
-
-    /// A release build of an app target that declares the enum must carry no `sample()`, and a
-    /// test that imports the module without `@testable` can call a public or package enum's.
-    @Test("An enum's sample is written for debug builds only, as visible as the enum", arguments: enumVisibilities)
-    func enumSampleIsWrittenForDebugBuildsOnlyAsVisibleAsTheEnum(declaration: String, access: String?) throws {
-        let (expanded, _) = expand(
-            """
-            @Sample
-            \(declaration) Shipping {
-                case standard
-            }
-            """
-        )
-
-        let function = try #require(writtenFunction(named: "sample", in: expanded))
-        let clause = sequence(first: Syntax(function), next: \.parent)
-            .lazy
-            .compactMap { element in element.as(IfConfigClauseSyntax.self) }
-            .first
-        #expect(clause?.condition?.trimmedDescription == "DEBUG")
-        #expect(accessLevel(of: function) == access)
+        #expect(SampleExpansion.writtenFunction(named: "sample", in: expanded) != nil)
+        #expect(SampleExpansion.writtenFunction(named: "samples", in: expanded) != nil)
     }
 
     /// A release build must carry no `sample(...)` or `samples(_:)`, and an app target must still
     /// build in release.
     @Test("The sample and the samples are written for debug builds only", arguments: ["sample", "samples"])
     func sampleIsWrittenForDebugBuildsOnly(functionName: String) throws {
-        let (expanded, _) = expand(
+        let (expanded, _) = SampleExpansion.expand(
             """
             @Sample
             struct Seller {
@@ -320,7 +201,7 @@ struct SampleExpansionTests {
             """
         )
 
-        let function = try #require(writtenFunction(named: functionName, in: expanded))
+        let function = try #require(SampleExpansion.writtenFunction(named: functionName, in: expanded))
         let clause = sequence(first: Syntax(function), next: \.parent)
             .lazy
             .compactMap { element in element.as(IfConfigClauseSyntax.self) }
@@ -333,7 +214,7 @@ struct SampleExpansionTests {
     /// a public or package struct, and an internal struct's stay internal.
     @Test("The sample and the samples are as visible as their struct", arguments: visibilities)
     func sampleIsAsVisibleAsItsStruct(declaration: String, access: String?) throws {
-        let (expanded, _) = expand(
+        let (expanded, _) = SampleExpansion.expand(
             """
             @Sample
             \(declaration) Seller {
@@ -342,17 +223,17 @@ struct SampleExpansionTests {
             """
         )
 
-        let sample = try #require(writtenFunction(named: "sample", in: expanded))
-        let samples = try #require(writtenFunction(named: "samples", in: expanded))
-        #expect(accessLevel(of: sample) == access)
-        #expect(accessLevel(of: samples) == access)
+        let sample = try #require(SampleExpansion.writtenFunction(named: "sample", in: expanded))
+        let samples = try #require(SampleExpansion.writtenFunction(named: "samples", in: expanded))
+        #expect(SampleExpansion.accessLevel(of: sample) == access)
+        #expect(SampleExpansion.accessLevel(of: samples) == access)
     }
 
     /// Only `@SampleDefault` picks a property's sample value; another attribute's argument, such
     /// as a property wrapper's, is not one.
     @Test("Only @SampleDefault picks a sample value, not another attribute's argument")
     func onlySampleDefaultPicksTheValue() throws {
-        let (expanded, _) = expand(
+        let (expanded, _) = SampleExpansion.expand(
             """
             @Sample
             struct Seller {
@@ -361,7 +242,7 @@ struct SampleExpansionTests {
             """
         )
 
-        let function = try #require(writtenFunction(named: "sample", in: expanded))
+        let function = try #require(SampleExpansion.writtenFunction(named: "sample", in: expanded))
         #expect(function.signature.trimmedDescription.contains("rating: Int = 0"))
     }
 
@@ -371,7 +252,7 @@ struct SampleExpansionTests {
     /// such a type in another module.
     @Test("A type named inside Swift is the standard type, and one inside another gets its own sample")
     func typeNamedInsideAModuleIsReadByThatModule() throws {
-        let (expanded, _) = expand(
+        let (expanded, _) = SampleExpansion.expand(
             """
             @Sample
             struct Seller {
@@ -381,7 +262,7 @@ struct SampleExpansionTests {
             """
         )
 
-        let function = try #require(writtenFunction(named: "sample", in: expanded))
+        let function = try #require(SampleExpansion.writtenFunction(named: "sample", in: expanded))
         let signature = function.signature.trimmedDescription
         #expect(signature.contains("rank: Swift.Int = 0"))
         #expect(signature.contains("tier: Catalog.Int = .sample()"))
@@ -392,7 +273,7 @@ struct SampleExpansionTests {
     /// sample uses that value and the samples pass none, so the code builds whatever the type is.
     @Test("A SampleDefault keeps a type named like a standard one out of the numbered values")
     func sampleDefaultKeepsATypeNamedLikeAStandardOneOutOfTheNumbering() throws {
-        let (expanded, _) = expand(
+        let (expanded, _) = SampleExpansion.expand(
             """
             struct UUID {}
 
@@ -404,8 +285,8 @@ struct SampleExpansionTests {
             """
         )
 
-        let sample = try #require(writtenFunction(named: "sample", in: expanded))
-        let samples = try #require(writtenFunction(named: "samples", in: expanded))
+        let sample = try #require(SampleExpansion.writtenFunction(named: "sample", in: expanded))
+        let samples = try #require(SampleExpansion.writtenFunction(named: "samples", in: expanded))
         let body = samples.body?.trimmedDescription ?? ""
         #expect(sample.signature.trimmedDescription.contains("id: UUID = UUID()"))
         #expect(!body.contains("id:"))
@@ -414,52 +295,9 @@ struct SampleExpansionTests {
 
     @Test("Sample refuses what it can't write, where the problem is", arguments: refused)
     func refusesWhatItCannotWriteWhereTheProblemIs(_ sample: Refused) {
-        let (_, diagnostics) = expand(sample.source)
+        let (_, diagnostics) = SampleExpansion.expand(sample.source)
 
         let expected = ["\(sample.line):\(sample.column): understudy.error: @Sample: \(sample.message)"]
         #expect(diagnostics == expected)
-    }
-
-    /// The function the macro wrote with this name in an expanded file, if it wrote one.
-    private func writtenFunction(named name: String, in file: Syntax) -> FunctionDeclSyntax? {
-        file.tokens(viewMode: .sourceAccurate)
-            .first { token in
-                token.tokenKind == .identifier(name) && token.parent?.is(FunctionDeclSyntax.self) == true
-            }?
-            .parent?.as(FunctionDeclSyntax.self)
-    }
-
-    /// The access level a function is written with, or `nil` for the default.
-    private func accessLevel(of function: FunctionDeclSyntax) -> String? {
-        let levels = ["public", "package", "internal", "fileprivate", "private"]
-        return function.modifiers.first { modifier in levels.contains(modifier.name.text) }?.name.text
-    }
-
-    /// Expands the macros in `source`, and gives the expanded file and each diagnostic as
-    /// "line:column: source: message", where the source is "understudy.error" for an error with
-    /// Understudy's identifier.
-    private func expand(_ source: String) -> (Syntax, [String]) {
-        let file = Parser.parse(source: source)
-        let context = BasicMacroExpansionContext(
-            sourceFiles: [file: .init(moduleName: "TestModule", fullFilePath: "test.swift")]
-        )
-        let expanded = file.expand(
-            macroSpecs: Self.macros,
-            contextGenerator: { syntax in
-                BasicMacroExpansionContext(sharingWith: context, lexicalContext: syntax.allMacroLexicalContexts())
-            },
-            indentationWidth: .spaces(4)
-        )
-        let diagnostics = context.diagnostics.map { diagnostic in
-            let location = context.location(
-                for: diagnostic.position,
-                anchoredAt: diagnostic.node,
-                fileName: "test.swift"
-            )
-            let isError = diagnostic.diagnosticID == Self.understudyError && diagnostic.diagMessage.severity == .error
-            let source = isError ? "understudy.error" : "other"
-            return "\(location.line):\(location.column): \(source): \(diagnostic.message)"
-        }
-        return (expanded, diagnostics)
     }
 }
