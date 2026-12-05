@@ -11,9 +11,19 @@
 # $GITHUB_OUTPUT: scan (true or false), mode (full scans on macOS; reuse uploads main's newest
 # Swift result again, on Linux) and, in reuse mode, reuse-analysis ("<analysis id> <commit>").
 # codeql-swift.yml's header says why each case is scanned or not.
-# - A pull request is always given a Swift result. It reuses main's newest one only when it touches
-#   no Swift the scan reads and the Swift is the same at that result's commit and at its base,
-#   compared both ways, since main may have moved past the base since that result.
+# - A pull request is scanned only once "Fast checks" passed on its head (Yousef, 2026-12-05): a
+#   head that fails them can't merge, so a 12 to 25 minute macOS scan of it is wasted. This waits
+#   for them, on Linux, up to FAST_CHECKS_WAIT seconds, and when they fail writes scan=false and
+#   fast-checks=failed, so the CodeQL Swift gate fails with that reason. Fast checks that never
+#   report in that time don't hold the scan back. Re-running Fast checks alone doesn't re-run this
+#   scan: push a fix, or re-run this workflow too.
+# - A pull request whose head passed is always given a Swift result. It reuses main's newest one
+#   only when it touches no Swift the scan reads and the Swift is the same at that result's commit
+#   and at its base, compared both ways, since main may have moved past the base since that result.
+# - When main's newest result isn't from the same Swift but a run of this workflow on main is still
+#   scanning Swift that is the same as the base's, the pull request waits for that run, up to
+#   MAIN_SCAN_WAIT seconds, and reuses its result rather than starting a second macOS scan of the
+#   same Swift (Yousef, 2026-12-05).
 # - A push to main is scanned when it touches the Swift.
 # - The nightly run on main is skipped when main's newest Swift result is from main's current
 #   commit. Every other run scans.
@@ -23,7 +33,8 @@
 #
 # Usage: GH_TOKEN=<token> GH_REPO=<owner/repo> EVENT=<event name> REF=<ref of the run> \
 #        GITHUB_SHA=<commit> GITHUB_OUTPUT=<file> [PR_BASE=<sha> PR_HEAD=<sha>] \
-#        [PUSH_BEFORE=<sha>] scripts/codeql-swift-scope.sh
+#        [PUSH_BEFORE=<sha>] [FAST_CHECKS_WAIT=<seconds, 1200>] [MAIN_SCAN_WAIT=<seconds, 2400>] \
+#        [POLL_SECONDS=<seconds, 30>] scripts/codeql-swift-scope.sh
 
 set -euo pipefail
 
@@ -45,23 +56,89 @@ touches_swift() {
     grep --extended-regexp '^(Sources/|Package\.swift$|Package\.resolved$)' <<< "$files"
 }
 
+# GitHub Actions' app, so a check run another app names the same can't stand in for "Fast checks".
+actions_app_id=15368
+poll_seconds="${POLL_SECONDS:-30}"
+
+# Waits for "Fast checks" on the pull request's head. Fails only when they finished without
+# passing; a read that fails is tried again on the next poll.
+fast_checks_passed() {
+    local deadline=$((SECONDS + ${FAST_CHECKS_WAIT:-1200})) conclusion
+    while ((SECONDS < deadline)); do
+        conclusion=$(gh api -X GET "repos/$GH_REPO/commits/$PR_HEAD/check-runs" \
+            -f check_name="Fast checks" -f filter=latest -F app_id="$actions_app_id" \
+            --jq '[.check_runs[] | .conclusion // "pending"] | first // "missing"') || conclusion="unread"
+        case "$conclusion" in
+            success | neutral | skipped) return 0 ;;
+            pending | missing | unread) sleep "$poll_seconds" ;;
+            *)
+                echo "Fast checks ended $conclusion on ${PR_HEAD:0:7}, so the Swift isn't scanned."
+                return 1
+                ;;
+        esac
+    done
+    echo "Fast checks didn't finish on ${PR_HEAD:0:7} in time, so the Swift is scanned anyway."
+}
+
+# Whether main's newest Swift result stands for the pull request: the Swift is the same at its
+# commit and at the base. Sets result to "<analysis id> <commit>".
+main_result_holds() {
+    if ! result=$("$script_dir/main-swift-result.sh") || [[ -z "$result" ]]; then
+        echo "Main's newest Swift result couldn't be read."
+        return 1
+    fi
+    local commit=${result#* }
+    if touches_swift "$commit" "$PR_BASE" || touches_swift "$PR_BASE" "$commit"; then
+        echo "The Swift differs between main's newest Swift result, from ${commit:0:7}, and this pull request's base."
+        return 1
+    fi
+}
+
+# Waits for a run of this workflow on main that is still going for Swift the same as the base's.
+# Fails when there is none, or when it doesn't finish in time.
+waited_for_main_scan() {
+    local runs run_id sha status deadline
+    runs=$(gh api "repos/$GH_REPO/actions/workflows/codeql-swift.yml/runs?branch=main&per_page=20" \
+        --jq '.workflow_runs[] | select(.status != "completed")
+            | select(.event == "push" or .event == "schedule" or .event == "workflow_dispatch")
+            | "\(.id) \(.head_sha)"') || return 1
+    while read -r run_id sha; do
+        [[ -n "$run_id" ]] || continue
+        if touches_swift "$sha" "$PR_BASE" > /dev/null || touches_swift "$PR_BASE" "$sha" > /dev/null; then
+            continue
+        fi
+        echo "Main's scan of ${sha:0:7} (run $run_id) holds the same Swift as this pull request's base, so this waits for it."
+        deadline=$((SECONDS + ${MAIN_SCAN_WAIT:-2400}))
+        while ((SECONDS < deadline)); do
+            status=$(gh api "repos/$GH_REPO/actions/runs/$run_id" --jq '.status') || status="unread"
+            [[ "$status" == "completed" ]] && return 0
+            sleep "$poll_seconds"
+        done
+        echo "Main's scan didn't finish in time."
+        return 1
+    done <<< "$runs"
+    return 1
+}
+
 output "mode=full"
 
 if [[ "$EVENT" == "pull_request" ]]; then
+    if ! fast_checks_passed; then
+        output "scan=false"
+        output "fast-checks=failed"
+        exit 0
+    fi
     output "scan=true"
     if touches_swift "$PR_BASE" "$PR_HEAD"; then
         exit 0
     fi
-    if ! result=$("$script_dir/main-swift-result.sh") || [[ -z "$result" ]]; then
-        echo "Main's newest Swift result couldn't be read, so the Swift is scanned."
-        exit 0
+    if ! main_result_holds; then
+        if ! waited_for_main_scan || ! main_result_holds; then
+            echo "So the Swift is scanned."
+            exit 0
+        fi
     fi
-    commit=${result#* }
-    if touches_swift "$commit" "$PR_BASE" || touches_swift "$PR_BASE" "$commit"; then
-        echo "The Swift differs between main's newest Swift result, from $commit, and this pull request's base, so the Swift is scanned."
-        exit 0
-    fi
-    echo "This pull request touches no Swift the scan reads, so it reuses main's Swift result from $commit."
+    echo "This pull request touches no Swift the scan reads, so it reuses main's Swift result from ${result#* }."
     output "mode=reuse"
     output "reuse-analysis=$result"
     exit 0
