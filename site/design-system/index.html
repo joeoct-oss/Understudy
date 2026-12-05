@@ -1,0 +1,277 @@
+<!doctype html>
+<!--
+  index.html
+  Understudy website
+
+  Created by Yousef Mohamed youseef.elserwey@gmail.com.
+  Copyright © 2026 Yousef Mohamed. MIT License.
+
+  The design system's own page: every token and component from the approved "Foundations"
+  and "Components" boards, so a change to understudy.css can be checked in one place, in
+  both schemes. Not linked from the site and kept out of search results.
+-->
+<html lang="en" data-theme="night">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Design system · Understudy</title>
+    <link rel="preload" href="../fonts/inter-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="../css/understudy.css">
+    <style>
+      .catalog-page {
+        display: flex;
+        flex-direction: column;
+        gap: var(--us-space-48);
+        padding-block: var(--us-space-48) var(--us-space-96);
+      }
+
+      .catalog-section {
+        display: flex;
+        flex-direction: column;
+        gap: var(--us-space-16);
+      }
+
+      .catalog-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: var(--us-space-24);
+      }
+
+      .catalog-panel {
+        display: flex;
+        flex-direction: column;
+        gap: var(--us-space-12);
+        padding: 22px;
+        border-radius: var(--us-radius-card);
+        background: var(--us-surface);
+      }
+
+      .catalog-panel p {
+        margin: 0;
+      }
+
+      .catalog-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .catalog-swatches {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: var(--us-space-8);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        font-size: 13px;
+      }
+
+      .catalog-swatches li {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 32px;
+        border-bottom: 1px solid var(--us-border);
+      }
+
+      .catalog-swatch {
+        flex-shrink: 0;
+        width: 26px;
+        height: 22px;
+        border: 1px solid var(--us-border);
+        border-radius: 5px;
+      }
+
+      .catalog-scheme-switch {
+        display: flex;
+        gap: var(--us-space-8);
+      }
+
+      .catalog-scheme-switch .us-button[aria-pressed="true"] {
+        border-color: var(--us-accent);
+      }
+    </style>
+  </head>
+  <body>
+    <a class="us-skip-link" href="#content">Skip to content</a>
+
+    <header class="us-top-bar">
+      <div class="us-container us-top-bar-inner">
+        <a class="us-brand" href="/">
+          <svg width="28" height="30" viewBox="104 100 304 320" aria-hidden="true">
+            <path class="us-mark-outline" d="M206 120 H386 V250 C386 330 336 380 296 380 C256 380 206 330 206 250 Z" fill="none" stroke="var(--us-accent)" stroke-width="22" stroke-linejoin="round" pathLength="9" stroke-dasharray="0.6 0.4"></path>
+            <path d="M126 150 H306 V280 C306 360 256 410 216 410 C176 410 126 360 126 280 Z" fill="var(--us-accent)" stroke="var(--us-bg)" stroke-width="18" paint-order="stroke"></path>
+            <ellipse cx="180" cy="232" rx="26" ry="17" fill="var(--us-bg)"></ellipse>
+            <ellipse cx="252" cy="232" rx="26" ry="17" fill="var(--us-bg)"></ellipse>
+          </svg>
+          Understudy
+        </a>
+        <nav class="us-main-nav" aria-label="Main">
+          <a href="#buttons">Features</a>
+          <a href="#cards">Products</a>
+          <a href="#code" aria-current="page">Examples</a>
+          <a href="#navigator">Documentation</a>
+        </nav>
+        <a class="us-icon-link" href="https://github.com/joeoct-oss/Understudy" aria-label="Understudy on GitHub">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 19c-4 1.5-4-2-6-2.5M15 21v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12 12 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"></path></svg>
+        </a>
+        <a class="us-button us-button-primary us-button-pill" href="#install">Get started</a>
+      </div>
+    </header>
+
+    <main id="content" class="us-container catalog-page">
+      <section class="catalog-section">
+        <p class="us-eyebrow">Design system</p>
+        <h1>The parts every page is built from</h1>
+        <p class="us-lead">Night is the default. Day swaps each token for its day value; nothing else changes.</p>
+        <div class="catalog-scheme-switch" role="group" aria-label="Scheme">
+          <button class="us-button us-button-secondary" type="button" data-theme-choice="night" aria-pressed="true">Night</button>
+          <button class="us-button us-button-secondary" type="button" data-theme-choice="day" aria-pressed="false">Day</button>
+          <button class="us-button us-button-secondary" type="button" data-theme-choice="auto" aria-pressed="false">System</button>
+        </div>
+      </section>
+
+      <section class="catalog-section" aria-labelledby="colour-heading">
+        <h2 id="colour-heading">Colour</h2>
+        <ul class="catalog-swatches">
+          <li><span class="catalog-swatch" style="background: var(--us-bg)"></span><code>--us-bg</code> page</li>
+          <li><span class="catalog-swatch" style="background: var(--us-surface)"></span><code>--us-surface</code> cards, code</li>
+          <li><span class="catalog-swatch" style="background: var(--us-border)"></span><code>--us-border</code> dividers</li>
+          <li><span class="catalog-swatch" style="background: var(--us-text)"></span><code>--us-text</code> body</li>
+          <li><span class="catalog-swatch" style="background: var(--us-text-muted)"></span><code>--us-text-muted</code> captions</li>
+          <li><span class="catalog-swatch" style="background: var(--us-accent)"></span><code>--us-accent</code> Cue</li>
+          <li><span class="catalog-swatch" style="background: var(--us-accent-hover)"></span><code>--us-accent-hover</code> hover</li>
+          <li><span class="catalog-swatch" style="background: var(--us-highlight)"></span><code>--us-highlight</code> Spotlight</li>
+          <li><span class="catalog-swatch" style="background: var(--us-http)"></span><code>--us-http</code> UnderstudyHTTP</li>
+          <li><span class="catalog-swatch" style="background: var(--us-samples)"></span><code>--us-samples</code> UnderstudySamples</li>
+          <li><span class="catalog-swatch" style="background: var(--us-pass)"></span><code>--us-pass</code> Tip, pass</li>
+          <li><span class="catalog-swatch" style="background: var(--us-fail)"></span><code>--us-fail</code> Warning, fail</li>
+        </ul>
+      </section>
+
+      <section class="catalog-section" aria-labelledby="type-heading">
+        <h2 id="type-heading">Type</h2>
+        <p class="us-display">Plays the part.</p>
+        <p class="us-heading-1">Script answers by argument</p>
+        <p class="us-heading-2">Every call, recorded</p>
+        <p class="us-heading-3">Test code that waits</p>
+        <p class="us-lead">Pure Swift test doubles.</p>
+        <p>Each route is a spy, so every spy feature works on it. Body links are <a href="#type-heading">underlined inside paragraphs</a>.</p>
+        <p class="us-small">Updated in 1.3.0</p>
+        <p class="us-eyebrow">Swift 6 · Apple and Linux</p>
+        <p><code>catalog.productSpy.calls</code></p>
+      </section>
+
+      <div class="catalog-grid">
+        <section id="buttons" class="catalog-panel" aria-labelledby="buttons-heading">
+          <h3 id="buttons-heading">Buttons and links</h3>
+          <div class="catalog-row">
+            <a class="us-button us-button-primary" href="#buttons">Primary</a>
+            <a class="us-button us-button-secondary" href="#buttons">Secondary</a>
+          </div>
+          <div class="catalog-row">
+            <a class="us-more-link us-product-core" href="#buttons">Spies and the clock</a>
+            <a class="us-more-link us-product-http" href="#buttons">Stub the network</a>
+            <a class="us-more-link us-product-samples" href="#buttons">Make samples</a>
+          </div>
+          <p class="us-small">A product link takes its product colour.</p>
+        </section>
+
+        <section class="catalog-panel" aria-labelledby="badges-heading">
+          <h3 id="badges-heading">Labels and badges</h3>
+          <div class="catalog-row">
+            <span class="us-kind-label">Framework</span>
+            <span class="us-kind-label">Article</span>
+            <span class="us-kind-label">Tutorial</span>
+            <span class="us-kind-label">Class</span>
+          </div>
+          <div class="catalog-row">
+            <span class="us-badge us-product-core">Understudy</span>
+            <span class="us-badge us-product-http">HTTP</span>
+            <span class="us-badge us-product-samples">Samples</span>
+            <span class="us-badge us-badge-new">New in 1.3</span>
+          </div>
+          <div class="catalog-row">
+            <span class="us-symbol-kind us-symbol-kind-class" title="Class">C</span>
+            <span class="us-symbol-kind us-symbol-kind-struct" title="Structure">S</span>
+            <span class="us-symbol-kind us-symbol-kind-protocol" title="Protocol">P</span>
+            <span class="us-symbol-kind us-symbol-kind-macro" title="Macro">M</span>
+            <span class="us-small">class, struct, protocol, macro</span>
+          </div>
+        </section>
+
+        <section id="install" class="catalog-panel" aria-labelledby="install-heading">
+          <h3 id="install-heading">Install box</h3>
+          <div class="us-install-box">
+            <code id="package-line">.package(url: "https://github.com/joeoct-oss/Understudy", from: "1.3.0")</code>
+            <button class="us-copy-button" type="button" data-copy-target="package-line" aria-label="Copy the package line">
+              <svg class="us-copy-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h8"></path></svg>
+              <svg class="us-copied-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+              <span class="us-copy-label" aria-live="polite"></span>
+            </button>
+          </div>
+          <p class="us-small">Add Understudy to your test targets only.</p>
+        </section>
+      </div>
+
+      <div class="catalog-grid">
+        <section id="code" class="us-code-block" aria-label="Code block">
+          <div class="us-code-tabs" role="tablist" aria-label="Example">
+            <button class="us-code-tab" type="button" role="tab" id="tab-spies" aria-controls="panel-spies" aria-selected="true">Spies</button>
+            <button class="us-code-tab" type="button" role="tab" id="tab-clock" aria-controls="panel-clock" aria-selected="false" tabindex="-1">Clock</button>
+            <span class="us-code-file-name">CatalogTests.swift</span>
+          </div>
+          <pre class="us-code" id="panel-spies" role="tabpanel" aria-labelledby="tab-spies"><span class="us-code-keyword">@GenerateSpies</span>
+<span class="us-code-keyword">final class</span> SpyCatalog: Catalog {
+    <span class="us-code-keyword">@Spied func</span> product(id productID: Int) -&gt; Product?
+}
+<span class="us-code-spotlight">catalog.productSpy.<span class="us-code-call">willReturn</span>(.apple)</span><span class="us-code-comment">// Spotlight marks the line the text talks about</span></pre>
+          <pre class="us-code" id="panel-clock" role="tabpanel" aria-labelledby="tab-clock" hidden><span class="us-code-keyword">let</span> clock = TestClock()
+<span class="us-code-keyword">await</span> clock.<span class="us-code-call">advance</span>(by: .seconds(<span class="us-code-string">30</span>))</pre>
+        </section>
+
+        <section class="catalog-panel" aria-labelledby="asides-heading">
+          <h3 id="asides-heading">Asides</h3>
+          <p class="us-aside us-aside-note"><span class="us-aside-label">Note</span>The macro writes the body; leave it out.</p>
+          <p class="us-aside us-aside-tip"><span class="us-aside-label">Tip</span>Name a spy's argument and its failures read better.</p>
+          <p class="us-aside us-aside-important"><span class="us-aside-label">Important</span>Add Understudy to test targets only.</p>
+          <p class="us-aside us-aside-warning"><span class="us-aside-label">Warning</span>-skipMacroValidation trusts every macro in the build.</p>
+        </section>
+      </div>
+
+      <div id="cards" class="catalog-grid">
+        <article class="us-feature-card">
+          <span class="us-icon-tile"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg></span>
+          <h3><a href="#cards">Feature card</a></h3>
+          <p>A line icon in a tile, a title, two lines of text. The whole card is the link.</p>
+        </article>
+
+        <article class="us-product-card us-product-http">
+          <div class="us-product-card-body">
+            <code class="us-product-card-import">import UnderstudyHTTP</code>
+            <h3>Understudy<span class="us-product-name">HTTP</span></h3>
+            <p>The import line, the name with its product half in colour, one sentence, a product link.</p>
+            <a class="us-more-link us-product-http" href="#cards">Stub the network</a>
+          </div>
+        </article>
+
+        <nav id="navigator" class="catalog-panel us-navigator" aria-label="Documentation">
+          <label class="us-navigator-filter">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"></path></svg>
+            <span class="us-visually-hidden">Filter the documentation</span>
+            <input type="text" placeholder="Filter">
+            <kbd>/</kbd>
+          </label>
+          <p class="us-navigator-group">Guides</p>
+          <a href="#navigator" aria-current="page">Script answers by argument</a>
+          <a href="#navigator">Test code that waits</a>
+          <a href="#navigator">Expect a range of calls</a>
+        </nav>
+      </div>
+    </main>
+
+    <script src="../js/understudy.js" defer></script>
+  </body>
+</html>
