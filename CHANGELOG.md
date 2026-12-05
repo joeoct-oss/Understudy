@@ -42,6 +42,7 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 - The README's Documentation section now links `UnderstudyHTTP`'s hosted docs beside `Understudy`'s and `UnderstudySamples`', and no longer says the links show 1.0.1 or that the tutorial and guides come with the next release: they shipped in 1.1.0. `StubServer`'s documentation now links its `Route` type instead of `ThrowingSpy`, which lives in another module, so its docs build with no warning on the Swift Package Index. Nothing in the package's API changes.
 - The README's Install section and the tutorial's first step now say that `xcodebuild` in CI needs `-skipMacroValidation`, since Xcode builds a package's macros only after someone trusts them once, and a CI machine can't. `swift build` and `swift test` don't need it. Nothing in the package changes.
+- `UnderstudySamples` and `UnderstudyHTTP` now open on a landing page on the Swift Package Index, as `Understudy` does, instead of a bare list of symbols: a paragraph on what the product does, then its symbols in groups. `UnderstudyHTTP`'s groups are the server and its routes, requests, responses, and the auth helpers. `scripts/build-docs.sh` now builds all three products' docs with warnings as errors, so a broken link in any of them fails CI. Nothing in the package's API changes.
 
 ## 1.2.0 - 2026-11-30
 

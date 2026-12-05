@@ -66,10 +66,10 @@ legs = ["linux"]
 pattern = 'scripts/(check-coverage|check-generated-code)\.sh'
 legs = ["linux"]
 
-# The DocC catalog: only the Linux leg's docs job builds it, and the fast checks compare its
-# examples with the guide tests on every pull request.
+# The DocC catalogs: only the Linux leg's docs job builds them, and the fast checks compare the
+# Understudy catalog's examples with the guide tests on every pull request.
 [[rules]]
-pattern = 'Sources/Understudy/Understudy\.docc/.*|scripts/build-docs\.sh'
+pattern = 'Sources/(Understudy/Understudy|UnderstudySamples/UnderstudySamples|UnderstudyHTTP/UnderstudyHTTP)\.docc/.*|scripts/build-docs\.sh'
 legs = ["linux"]
 
 # The Apple leg installs Tuist at the version .mise.toml pins.
@@ -178,6 +178,10 @@ legs = ["linux"]
 
 [[cases]]
 paths = ["Sources/Understudy/Understudy.docc/Resources/step.swift"]
+legs = ["linux"]
+
+[[cases]]
+paths = ["Sources/UnderstudyHTTP/UnderstudyHTTP.docc/UnderstudyHTTP.md", "Sources/UnderstudySamples/UnderstudySamples.docc/UnderstudySamples.md"]
 legs = ["linux"]
 
 [[cases]]
