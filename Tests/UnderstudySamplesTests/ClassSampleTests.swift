@@ -68,8 +68,8 @@ struct ClassSampleTests {
         #expect(scoreboard.points == 0)
     }
 
-    @Test("A class whose init label is the class's name gets a sample that builds it")
-    func classWithItsNameAsALabelGetsASample() {
+    @Test("A class whose init parameter is named after the class gets a sample that builds it")
+    func classWithItsNameAsAParameterGetsASample() {
         let gauge = Gauge.sample(Gauge: 4)
 
         #expect(gauge.level == 4)
@@ -172,13 +172,16 @@ final class Scoreboard {
     @StartsAtZero var points: Int
 }
 
-/// A final class whose `init` labels its parameter with the class's own name, which hides the class
-/// inside the body of a function that takes it.
+/// A final class whose `init` names its parameter after the class, so the parameter hides the class
+/// inside the body of the sample that takes it.
 @Sample
 final class Gauge {
     let level: Int
 
-    init(Gauge level: Int) {
-        self.level = level
+    // The parameter is named after the class on purpose, the shape under test, so
+    // identifier_name is off.
+    // swiftlint:disable:next identifier_name
+    init(Gauge: Int) {
+        level = Gauge
     }
 }
