@@ -70,6 +70,21 @@ struct SampleValuesTests {
         #expect(uuid == expected)
     }
 
+    @Test("The smallest and the largest number get the UUIDs of their 64-bit patterns")
+    func extremeNumbersGetTheUUIDsOfTheirBitPatterns() throws {
+        // `Int64` first, since `Int` has 32 bits on watchOS, where the tests build but don't run.
+        let smallest = try #require(Int(exactly: Int64.min))
+        let largest = try #require(Int(exactly: Int64.max))
+        let expectedSmallest = try #require(UUID(uuidString: "00000000-0000-0000-8000-000000000000"))
+        let expectedLargest = try #require(UUID(uuidString: "00000000-0000-0000-7FFF-FFFFFFFFFFFF"))
+
+        let smallestUUID = SampleValues.uuid(numbered: smallest)
+        let largestUUID = SampleValues.uuid(numbered: largest)
+
+        #expect(smallestUUID == expectedSmallest)
+        #expect(largestUUID == expectedLargest)
+    }
+
     @Test("The same number gives the same UUID on every call")
     func sameNumberGivesTheSameUUID() {
         let first = SampleValues.uuid(numbered: 7)
