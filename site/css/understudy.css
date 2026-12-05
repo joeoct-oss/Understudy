@@ -368,6 +368,20 @@ h3,
     color: var(--us-text);
 }
 
+/* The menu button only shows on a phone, where it opens the top bar's links. */
+.us-menu-button {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--us-target-size);
+    height: var(--us-target-size);
+    border: 1px solid var(--us-border);
+    border-radius: 10px;
+    background: transparent;
+    color: var(--us-text);
+    cursor: pointer;
+}
+
 /* The mark: its dashed outline drifts, off with reduced motion. */
 
 .us-mark-outline {
@@ -889,9 +903,32 @@ h3,
     }
 
     /* On a phone the top bar keeps the brand and the menu button; the menu opens the links
-       (built with the landing page). */
+       under it, one per row. */
     .us-top-bar .us-main-nav,
     .us-top-bar .us-button-pill {
         display: none;
+    }
+
+    .us-top-bar .us-menu-button {
+        display: inline-flex;
+    }
+
+    .us-top-bar.is-menu-open {
+        background: var(--us-bg);
+    }
+
+    .us-top-bar.is-menu-open .us-main-nav {
+        display: flex;
+        flex-basis: 100%;
+        flex-direction: column;
+        order: 1;
+        padding-bottom: var(--us-space-8);
+    }
+
+    .us-top-bar.is-menu-open .us-button-pill {
+        display: inline-flex;
+        flex-basis: 100%;
+        order: 2;
+        margin-bottom: var(--us-space-12);
     }
 }
