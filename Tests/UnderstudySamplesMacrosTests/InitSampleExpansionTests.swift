@@ -21,9 +21,10 @@ struct InitSampleExpansionTests {
         + "init with @SampleInit, or add one without it"
 
     /// Each kind of `init` the macro can choose and call: the only one, one with a parameter of
-    /// each kind of name and default, one marked among several, one beside another inside `#if`,
-    /// one marked with the module's name, and one whose struct has a `@SampleDefault` on a
-    /// property with no written type.
+    /// each kind of name, specifier and default, one marked among several, one beside another
+    /// inside `#if`, marks written with the module's name or in backticks, and a struct with a
+    /// `@SampleDefault` on a property with no written type or on one no `init` sets. What each
+    /// sample holds is checked where the compiler builds the same shapes, in `InitSampleTests`.
     static let accepted: [SampleExpansionTests.Accepted] = [
         SampleExpansionTests.Accepted(
             name: "the only init",
@@ -118,9 +119,73 @@ struct InitSampleExpansionTests {
                 }
                 """
         ),
+        SampleExpansionTests.Accepted(
+            name: "parameters the init ignores or takes with a specifier",
+            source: """
+                @Sample
+                struct Seat {
+                    let number: Int
+                    let row: String
+                    init(rating _: Int, number: consuming Int, row: borrowing String) {
+                        self.number = number
+                        self.row = copy row
+                    }
+                }
+                """
+        ),
+        SampleExpansionTests.Accepted(
+            name: "marks written in backticks",
+            source: """
+                @Sample
+                struct Fee {
+                    @`SampleDefault`("EGP") let currency: String
+                    init(amount _: Decimal) {
+                        currency = "USD"
+                    }
+                    @`SampleInit`
+                    init(currency: String) {
+                        self.currency = currency
+                    }
+                }
+                """
+        ),
+        SampleExpansionTests.Accepted(
+            name: "SampleDefault marks on properties no init sets",
+            source: """
+                @Sample
+                struct Rack {
+                    @SampleDefault(9) static let limit = 1
+                    @SampleDefault("floor") let kind = "wall"
+                    @SampleDefault([1]) lazy var cache: [Int] = []
+                    @SampleDefault(2) var doubled: Int {
+                        rows * 2
+                    }
+                    let rows: Int
+                    init(rows: Int) {
+                        self.rows = rows
+                    }
+                }
+                """
+        ),
     ]
 
     static let refused: [SampleExpansionTests.Refused] = [
+        SampleExpansionTests.Refused(
+            name: "a parameter with neither a label nor a name",
+            source: """
+                @Sample
+                struct Badge {
+                    let title: String
+                    init(_ _: Int, title: String) {
+                        self.title = title
+                    }
+                }
+                """,
+            message: "give this parameter a name, such as 'value', because sample(...) passes each value "
+                + "by name; or mark another init with @SampleInit",
+            line: 4,
+            column: 10
+        ),
         SampleExpansionTests.Refused(
             name: "two inits with none marked",
             source: """
@@ -252,14 +317,12 @@ struct InitSampleExpansionTests {
             + "another init with @SampleInit, or add one that isn't"
     }
 
-    @Test("Sample accepts every init it can choose and call", arguments: accepted)
+    @Test("Sample accepts every init it can choose and call, without a diagnostic", arguments: accepted)
     func acceptsEveryInitItCanCall(_ sample: SampleExpansionTests.Accepted) {
         let (expanded, diagnostics) = SampleExpansion.expand(sample.source)
 
         #expect(diagnostics.isEmpty)
         #expect(!expanded.hasError)
-        #expect(SampleExpansion.writtenFunction(named: "sample", in: expanded) != nil)
-        #expect(SampleExpansion.writtenFunction(named: "samples", in: expanded) != nil)
     }
 
     /// An `init` only some systems have can only be called from a sample those systems have too.

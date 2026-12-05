@@ -26,11 +26,16 @@ struct SampleDefaultMark {
         return attribute?.arguments?.as(LabeledExprListSyntax.self)?.first?.expression.trimmedDescription
     }
 
-    /// The marks on the stored properties of a member list, in the order they are written, one
-    /// for each name a marked declaration binds.
+    /// The marks on the properties of a member list that an `init` sets, in the order they are
+    /// written, one for each name a marked declaration binds. A mark on a property no `init` sets,
+    /// as the memberwise initializer leaves it out, is left out too: a static, lazy or computed
+    /// one, and a `let` that has its value.
     static func marks(in members: MemberBlockItemListSyntax) -> [SampleDefaultMark] {
         members
             .compactMap { member in member.decl.as(VariableDeclSyntax.self) }
+            .filter { variable in
+                !variable.modifiers.contains { modifier in ["static", "class", "lazy"].contains(modifier.name.text) }
+            }
             .flatMap { variable in marks(on: variable) }
     }
 
@@ -42,7 +47,11 @@ struct SampleDefaultMark {
         else {
             return []
         }
-        return variable.bindings.compactMap { binding in
+        let isLet = variable.bindingSpecifier.tokenKind == .keyword(.let)
+        let setBindings = variable.bindings.filter { binding in
+            SampleParameter.isStored(binding) && !(isLet && binding.initializer != nil)
+        }
+        return setBindings.compactMap { binding in
             binding.pattern.as(IdentifierPatternSyntax.self).map { pattern in
                 SampleDefaultMark(
                     attribute: attribute,

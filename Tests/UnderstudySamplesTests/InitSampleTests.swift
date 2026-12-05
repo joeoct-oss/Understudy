@@ -48,10 +48,10 @@ struct InitSampleTests {
 
     @Test("A parameter with no label is passed by the name its init reads it with")
     func unlabeledParameterIsNamedByItsInnerName() {
-        let label = Label.sample(text: "Lamp", for: "shelf")
+        let label = Label.sample(text: "Lamp", for: "rack")
 
         #expect(label.text == "Lamp")
-        #expect(label.owner == "shelf")
+        #expect(label.owner == "rack")
     }
 
     @Test("Samples number the init's parameters and keep the init's own defaults")
@@ -66,6 +66,50 @@ struct InitSampleTests {
         #expect(accounts.map(\.id) == expectedIDs)
         #expect(accounts.map(\.email) == expectedEmails)
         #expect(accounts.map(\.balance) == expectedBalances)
+    }
+
+    @Test("A parameter the init ignores is passed by its label")
+    func ignoredParameterIsPassedByItsLabel() {
+        let badge = Badge.sample(rating: 5, title: "Gold")
+
+        #expect(badge.title == "Gold")
+    }
+
+    @Test("A consuming or borrowing parameter gets its type's default and its number in a list")
+    func parameterWithASpecifierGetsItsTypesDefault() {
+        let seats = Seat.samples(2)
+
+        let expectedNumbers = [1, 2]
+        let expectedRows = ["Seat 1", "Seat 2"]
+        #expect(Seat.sample().number == 0)
+        #expect(seats.map(\.number) == expectedNumbers)
+        #expect(seats.map(\.row) == expectedRows)
+    }
+
+    @Test("Marks written in backticks or with the module's name are read")
+    func marksInBackticksOrWithTheModuleNameAreRead() {
+        let fee = Fee.sample()
+        let tax = Tax.sample(percent: 14)
+
+        #expect(fee.currency == "EGP")
+        #expect(fee.source == "marked")
+        #expect(tax.percent == 14)
+    }
+
+    @Test("A SampleDefault on a property no init sets is left alone, and one without a written type is read")
+    func sampleDefaultOnAPropertyNoInitSetsIsLeftAlone() {
+        let rack = Rack.sample()
+
+        #expect(rack.rows == 3)
+        #expect(rack.kind == "wall")
+        #expect(Rack.limit == 1)
+    }
+
+    @Test("An init inside #if beside the one written outside it leaves the sample to that one")
+    func initInsideIfLeavesTheSampleToTheOtherOne() {
+        let ticket = Pass.sample(owner: "Ana")
+
+        #expect(ticket.holder == "Ana")
     }
 }
 
@@ -123,4 +167,91 @@ struct Label {
         self.text = text
         self.owner = owner
     }
+}
+
+/// A struct whose `init` takes a value it ignores, which the sample still passes by its label.
+@Sample
+struct Badge {
+    let title: String
+
+    init(rating _: Int, title: String) {
+        self.title = title
+    }
+}
+
+/// A struct whose `init` takes its values with `consuming` and `borrowing`.
+@Sample
+struct Seat {
+    let number: Int
+    let row: String
+
+    init(number: consuming Int, row: borrowing String) {
+        self.number = number
+        self.row = copy row
+    }
+}
+
+/// A struct whose marks are written in backticks, with two `init`s that record which one built it.
+@Sample
+struct Fee {
+    @`SampleDefault`("EGP") let currency: String
+    let source: String
+
+    init(amount _: Decimal) {
+        currency = "USD"
+        source = "amount"
+    }
+
+    @`SampleInit`
+
+    init(currency: String) {
+        self.currency = currency
+        source = "marked"
+    }
+}
+
+/// A struct whose `init` mark is written with the module's name.
+@Sample
+struct Tax {
+    let percent: Int
+
+    init(rate: Double) {
+        percent = Int(rate * 100)
+    }
+
+    @UnderstudySamples.SampleInit
+
+    init(percent: Int) {
+        self.percent = percent
+    }
+}
+
+/// A struct with `@SampleDefault` marks on properties its `init` doesn't set, which are left
+/// alone, and on a property with no written type, which its `init` sets.
+@Sample
+struct Rack {
+    @SampleDefault(9) static let limit = 1
+    @SampleDefault("floor") let kind = "wall"
+    // `var` because a rack can gain rows; its type is left unwritten on purpose.
+    @SampleDefault(3) var rows = 1
+
+    init(rows: Int) {
+        self.rows = rows
+    }
+}
+
+/// A struct with an `init` outside `#if`, which its sample calls, and another inside it.
+@Sample
+struct Pass {
+    let holder: String
+
+    init(owner: String) {
+        holder = owner
+    }
+
+    #if DEBUG
+        init(debugHolder: String) {
+            holder = debugHolder
+        }
+    #endif
 }

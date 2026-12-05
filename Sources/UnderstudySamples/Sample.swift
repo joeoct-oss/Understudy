@@ -186,6 +186,14 @@
 ///   named `sample`, gets a redeclaration error: rename its own member.
 /// - **A nested type must be as visible as the struct or enum**, so a public struct or enum can't
 ///   default to an internal type's `.sample()`.
+/// - **A default is copied as written**: a property's initial value, an `init` parameter's own
+///   default and a ``SampleDefault(_:)`` value become defaults of the public `sample(...)` of a
+///   public type, so one that names a less visible declaration, such as an internal
+///   `static let`, doesn't build there. Make that declaration as visible as the type, or give the
+///   parameter a ``SampleDefault(_:)`` whose value is.
+/// - **Errors come in every build**: the sample code is written for debug builds only, but a
+///   ``Sample()`` type it can't write a sample for, such as a struct with two unmarked `init`s, is
+///   an error in release builds too, so the mistake shows where the attribute is.
 /// - **An enum's sample can still build itself without end** when the macro can't see it: a
 ///   value's own default in the case that builds the enum, or a value whose type's own `sample()`
 ///   does, such as a class you wrote a `sample()` for that holds the enum's sample. Give that value

@@ -91,7 +91,7 @@ struct SampleParameter {
     }
 
     /// Whether a property is stored: it has no accessors, or only `willSet` and `didSet`.
-    private static func isStored(_ binding: PatternBindingSyntax) -> Bool {
+    static func isStored(_ binding: PatternBindingSyntax) -> Bool {
         switch binding.accessorBlock?.accessors {
         case .none:
             return true

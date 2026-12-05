@@ -107,14 +107,18 @@ struct SampleInitializer {
     }
 
     /// The `sample(...)` parameter of one `init` parameter. One with no label gets the name its
-    /// `init` reads it with as its label, so a test names it as it names every other.
+    /// `init` reads it with as its label, so a test names it as it names every other, and one the
+    /// `init` ignores, such as `value _: Int`, is read by its label. A specifier such as
+    /// `consuming` is kept in the declaration and left out when choosing the default.
     private static func sampleParameter(
         of parameter: FunctionParameterSyntax,
         in typeName: String,
         chosen: String?
     ) -> SampleParameter {
         let label = parameter.firstName.text
-        let innerName = parameter.secondName?.text ?? label
+        let secondName = parameter.secondName.flatMap { token in token.tokenKind == .wildcard ? nil : token.text }
+        let innerName = secondName ?? label
+        let valueType = parameter.type.as(AttributedTypeSyntax.self)?.baseType ?? parameter.type
         let isUnlabeled = parameter.firstName.tokenKind == .wildcard
         let name = isUnlabeled ? innerName : label
         let authorsValue = chosen ?? parameter.defaultValue?.value.trimmedDescription
@@ -123,18 +127,27 @@ struct SampleInitializer {
             declaredName: isUnlabeled || innerName == label ? name : "\(label) \(innerName)",
             argument: isUnlabeled ? innerName : "\(label): \(innerName)",
             type: parameter.type.trimmedDescription,
-            value: authorsValue ?? SampleParameter.defaultValue(of: parameter.type),
-            numberedValue: authorsValue == nil ? SampleParameter.numberedValue(of: parameter.type, in: typeName) : nil
+            value: authorsValue ?? SampleParameter.defaultValue(of: valueType),
+            numberedValue: authorsValue == nil ? SampleParameter.numberedValue(of: valueType, in: typeName) : nil
         )
     }
 
-    /// Whether `sample(...)` can't pass a parameter on with a default: an `inout` one needs a
-    /// variable of the caller's, and a variadic one can't have a default.
-    private static func cannotBePassed(_ parameter: FunctionParameterSyntax) -> Bool {
+    /// Why `sample(...)` can't pass a parameter on, or `nil` when it can: an `inout` one needs a
+    /// variable of the caller's, a variadic one can't have a default, and one with neither a label
+    /// nor a name, `_ _: Int`, has no name for a test to pass it by.
+    private static func parameterRefusal(of parameter: FunctionParameterSyntax) -> String? {
         let isInout = parameter.type.as(AttributedTypeSyntax.self)?.specifiers.contains { specifier in
             specifier.trimmedDescription == "inout"
         }
-        return parameter.ellipsis != nil || isInout == true
+        if parameter.ellipsis != nil || isInout == true {
+            return "sample(...) can't pass an inout or variadic parameter such as this one; mark another "
+                + "init with @SampleInit, or add one without it"
+        }
+        if parameter.firstName.tokenKind == .wildcard, parameter.secondName?.tokenKind == .wildcard {
+            return "give this parameter a name, such as 'value', because sample(...) passes each value "
+                + "by name; or mark another init with @SampleInit"
+        }
+        return nil
     }
 
     /// The `sample(...)` parameters of the `init`'s parameters, in order. Each gets the value of
@@ -163,7 +176,7 @@ struct SampleInitializer {
     ///
     /// - Throws: `SampleError` at the mark, for an `init` inside `#if`; at the `init`, for one that
     ///   can fail, throw, wait or take a type of the caller's choosing; at the parameter, for one
-    ///   that is `inout` or variadic.
+    ///   that is `inout`, variadic or has no name.
     private func checkedForSample() throws -> SampleInitializer {
         if isInsideCondition, let mark {
             throw SampleError(
@@ -180,12 +193,10 @@ struct SampleInitializer {
             )
         }
         let parameters = declaration.signature.parameterClause.parameters
-        if let parameter = parameters.first(where: { parameter in Self.cannotBePassed(parameter) }) {
-            throw SampleError(
-                "sample(...) can't pass an inout or variadic parameter such as this one; mark another "
-                    + "init with @SampleInit, or add one without it",
-                at: parameter
-            )
+        for parameter in parameters {
+            if let reason = Self.parameterRefusal(of: parameter) {
+                throw SampleError(reason, at: parameter)
+            }
         }
         return self
     }
