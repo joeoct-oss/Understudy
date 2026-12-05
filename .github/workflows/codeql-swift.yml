@@ -7,15 +7,17 @@
 # - CodeQL reads Swift only on macOS and a scan takes 12 to 25 minutes, and the whole account gets
 #   5 macOS jobs at once, which the merge queue's Apple checks fill. So only a change to Sources/,
 #   Package.swift or Package.resolved is scanned, on a pull request or a push to main (Yousef,
-#   2026-12-04). A pull request that touches none of them has main's Swift, so a one-minute Linux
-#   job uploads main's newest Swift result again for its commit, when no Swift changed on main
-#   since that result; a push to main that touches none isn't scanned again. A renamed file counts
-#   by its old path too, and a pull request with too many files to list is scanned.
-# - A pull request is scanned only once its "Fast checks" passed, so a head that can't merge never
-#   takes a macOS slot; when they fail, the CodeQL Swift gate fails and says so. A pull request
-#   with main's Swift waits for main's scan of that Swift when one is still running, and reuses
-#   it, rather than scanning the same Swift a second time (Yousef, 2026-12-05). Pushes to main and
-#   the nightly don't wait, so main always has a fresh result.
+#   2026-12-04). A pull request that touches none of them has main's Swift, so a Linux job
+#   uploads main's newest Swift result again for its commit, when no Swift changed on main since
+#   that result, after the waits below; a push to main that touches none isn't scanned again. A
+#   renamed file counts by its old path too, and a pull request with too many files to list is
+#   scanned.
+# - A pull request is scanned only once its "Fast checks" passed, so a head that can't merge
+#   doesn't take a macOS slot; when they fail, the CodeQL Swift gate fails and says so. Fast checks
+#   that haven't reported after 20 minutes don't hold the scan back (scripts/codeql-swift-scope.sh
+#   has the wait rules). A pull request with main's Swift waits for main's scan of that Swift when
+#   one is still running, and reuses it, rather than scanning the same Swift a second time (Yousef,
+#   2026-12-05). Pushes to main and the nightly don't wait, so main always has a fresh result.
 # - The required "CodeQL Swift gate" check fails a pull request with a new Swift alert of high
 #   severity or higher, or any error, as codeql.yml's CodeQL gate does for the Python: auto-merge
 #   would otherwise merge before a scan that gates nothing had finished (Yousef, 2026-12-04).
@@ -74,9 +76,10 @@ jobs:
     runs-on: ubuntu-24.04
     # On a pull request it waits for Fast checks, and maybe for main's running scan, on Linux.
     timeout-minutes: 65
+    # No checks grant: this repository is public, so the token reads the head's Fast checks
+    # without one, as in reviewer-approvals.yml. If the repository turns private, it needs one.
     permissions:
       actions: read # main's runs of this workflow still scanning
-      checks: read # the pull request head's Fast checks
       contents: read # the files a pull request or push changed
       security-events: read # the commit of main's newest Swift result
     outputs:
