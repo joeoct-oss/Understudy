@@ -66,8 +66,9 @@
 ///
 /// On an enum, `@Sample` writes `static func sample() -> Self`, which returns the first case, with
 /// the default of the table above for each associated value, labelled or not. A value's own default
-/// in the case comes first. So a struct with an enum property gets its sample with no
-/// ``SampleDefault(_:)``:
+/// in the case comes first, and is used as written: one that builds the enum again, such as
+/// `case wrapped(Node = .sample())`, never finishes. So a struct with an enum property gets its
+/// sample with no ``SampleDefault(_:)``:
 ///
 /// ```swift
 /// @Sample
@@ -87,11 +88,11 @@
 /// ```
 ///
 /// A case with a value that is the enum itself, such as `Self`, `Node` or `Box<Node>`, is skipped
-/// for the next case, so `sample()` always finishes. So is a case marked `indirect`, or any case
-/// of an `indirect enum`, with a value that needs its type's own `.sample()`, since that value may
-/// hold the enum. A value with a fixed default, an optional or a collection can't, so its case is
-/// never skipped for it: they default to a fixed value, `nil` or empty. A type nested in the enum,
-/// such as `Node.Payload`, isn't the enum. A case marked `@available`, or declared inside `#if`, is
+/// for the next case, so `sample()` doesn't build the enum without end. So is a case marked
+/// `indirect`, or any case of an `indirect enum`, with a value that needs its type's own
+/// `.sample()`, since that value may hold the enum. A value with a fixed default, an optional or
+/// a collection can't, so its case is never skipped for it: they default to a fixed value, `nil`
+/// or empty. A type nested in the enum, such as `Node.Payload`, isn't the enum. A case marked `@available`, or declared inside `#if`, is
 /// skipped too, because it may not exist where `sample()` is built.
 ///
 /// Add `UnderstudySamples` to the target that declares the type, even an app target. It knows
@@ -129,8 +130,8 @@
 ///   `@SampleDefault(Money(amount: 0))`.
 /// - **A struct that declares `sample` or `samples` itself**, or an enum with a case or member
 ///   named `sample`, gets a redeclaration error: rename its own member.
-/// - **A nested type must be as visible as the struct**, so a public struct can't default to an
-///   internal type's `.sample()`.
+/// - **A nested type must be as visible as the struct or enum**, so a public struct or enum can't
+///   default to an internal type's `.sample()`.
 /// - **Types are read by name**, so a type of your own named like a standard one, such as `Int8`,
 ///   `String` or `UUID`, gets that standard type's default and, in `samples(_:)`, its numbered
 ///   value, which may not build. Give the property a value or a ``SampleDefault(_:)``, and it

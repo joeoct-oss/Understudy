@@ -9,7 +9,7 @@
 import SwiftDiagnostics
 import SwiftSyntax
 
-/// Why `@Sample` can't write a struct's sample, and the code it is about.
+/// Why `@Sample` can't write a struct's or an enum's sample, and the code it is about.
 ///
 /// Conformances:
 /// - `Error`, so the code that reads a struct can stop at the first problem.

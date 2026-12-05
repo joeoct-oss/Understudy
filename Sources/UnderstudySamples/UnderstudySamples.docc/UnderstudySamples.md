@@ -4,9 +4,9 @@ Complete sample values for your structs and enums, written for you.
 
 ## Overview
 
-A test usually cares about one or two properties of a value, yet has to pass every one of them to build it. Mark a struct with ``Sample()``, and the macro writes `static func sample(...)` on it: one parameter for each property, each with a default, so the test names only the values it is about. ``SampleDefault(_:)`` gives one property a default of your own.
+A test usually cares about one or two properties of a value, yet has to pass every one of them to build it. Mark a struct with ``Sample()``, and the macro writes `static func sample(...)` on it (an enum gets one too, below): one parameter for each property, each with a default, so the test names only the values it is about. ``SampleDefault(_:)`` gives one property a default of your own.
 
-On an enum, ``Sample()`` writes `static func sample()`, which returns its first case with a default for each associated value, such as `.paid(receiptNumber: "", amount: 0)`. A struct with an enum property then builds its own sample with no ``SampleDefault(_:)``. A case that holds, or may hold, the enum itself is skipped for the next one, so the sample always finishes.
+On an enum, ``Sample()`` writes `static func sample()`, which returns its first case with a default for each associated value, such as `.paid(receiptNumber: "", amount: 0)`. A struct with an enum property then builds its own sample with no ``SampleDefault(_:)``. A case that holds, or may hold, the enum itself is skipped for the next one, so the sample finishes, unless a value's own default in the case builds the enum again.
 
 For a list, `samples(_:)` gives that many complete values whose ids and names differ by their place, such as `Product.samples(3)` with ids ending in 1, 2 and 3 and names "Product 1" to "Product 3". The list is the same on every run, so a failing test repeats exactly.
 
