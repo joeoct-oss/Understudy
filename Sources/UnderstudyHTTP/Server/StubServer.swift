@@ -15,7 +15,8 @@ import Understudy
 #endif
 
 /// A scripted server for one test: the code under test talks to it through a real `URLSession`,
-/// with no network, and each route is a ``ThrowingSpy`` that answers and records its requests.
+/// with no network, and each route is a ``StubServer/Route``, an Understudy `ThrowingSpy` that
+/// answers and records its requests.
 ///
 /// ```swift
 /// let server = StubServer()
