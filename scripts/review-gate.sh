@@ -11,9 +11,17 @@
 # workflow runs it; this file is the one home for when a pull request is a draft and when it is
 # ready for review.
 #
-# CodeRabbit and Gitar can't wait for CI, but both skip drafts and start reviewing when a draft is
-# marked ready. So a pull request stays a draft until its head is green, and the bots never spend
-# a review on a head that isn't formatted, linted and building.
+# CodeRabbit and Gitar can't wait for CI. CodeRabbit skips drafts and starts reviewing when a draft
+# is marked ready. So a pull request stays a draft until its head is green, and the bots never
+# spend a review on a head that isn't formatted, linted and building.
+# - Gitar skips only a draft that was never ready: once a pull request has been ready, Gitar
+#   reviews every later push, draft or not (Understudy #198 to #205, 2026-12-04). So every pull
+#   request this script manages carries the gitar-skip label, which stops Gitar's automatic
+#   reviews, CI analysis and rule checks, and each time this script marks one ready it asks Gitar
+#   for one review of that head with a "gitar review" comment, which Gitar takes despite the
+#   label. Removing the label would start nothing, so it stays on. Gitar reviews only on that
+#   request, so a pull request marked ready by hand gets no Gitar review until someone comments
+#   "gitar review".
 # - Green: every check in REQUIRED_CHECKS passed on the head commit, in its latest run by GitHub
 #   Actions: the fast checks (format and lint among them) and the quick build of the package and
 #   its tests. The SonarQube analysis, the tests and the rest run beside the review and still
@@ -46,6 +54,8 @@ repo="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY must be owner/name}"
 : "${GH_TOKEN:?GH_TOKEN must be set}"
 summary_file="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
 label="review-when-green"
+gitar_skip_label="gitar-skip"
+gitar_login="gitar-bot[bot]"
 # The check runs a head must pass before review, by the names GitHub lists them under.
 REQUIRED_CHECKS=(
     "Fast checks"
@@ -88,6 +98,21 @@ is_green() {
     done
 }
 
+# Asks Gitar for one review of the head, unless Gitar already reviewed that commit. A review Gitar
+# is still writing doesn't show yet, so a second request can reach it; Gitar then reviews the head
+# once more, which costs less than a pull request left without its review.
+request_gitar_review() {
+    local number="$1" head_sha="$2" reviewed
+    reviewed=$(gh api "repos/$repo/pulls/$number/reviews?per_page=100" \
+        --jq "any(.[]; .user.login == \"$gitar_login\" and .commit_id == \"$head_sha\")")
+    if [[ "$reviewed" == "true" ]]; then
+        note "#$number: Gitar already reviewed ${head_sha:0:7}."
+        return 0
+    fi
+    gh api -X POST "repos/$repo/issues/$number/comments" -f body="gitar review" --silent
+    note "#$number: asked Gitar to review ${head_sha:0:7}."
+}
+
 mark_ready() {
     local number="$1" url="$2" head_sha="$3" now_sha
     gh pr ready "$url"
@@ -97,7 +122,9 @@ mark_ready() {
     if [[ "$now_sha" != "$head_sha" ]]; then
         gh pr ready --undo "$url"
         note "#$number: back to a draft, since ${now_sha:0:7} was pushed while it was being marked ready."
+        return 0
     fi
+    request_gitar_review "$number" "$head_sha"
 }
 
 hold_as_draft() {
@@ -121,13 +148,15 @@ gate() {
     fi
     local pushed="${PUSHED:-false}"
     local url="https://github.com/$repo/pull/$number"
-    local state draft has_label head_sha
+    local state draft has_label has_skip_label head_sha
     missing=""
     state=$(gh api "repos/$repo/pulls/$number")
     AUTHOR=$(jq -r '.user.login' <<< "$state")
     AUTHOR_ASSOCIATION=$(jq -r '.author_association' <<< "$state")
     draft=$(jq -r '.draft' <<< "$state")
     has_label=$(jq -r --arg label "$label" 'any(.labels[]; .name == $label)' <<< "$state")
+    has_skip_label=$(jq -r --arg skip "$gitar_skip_label" 'any(.labels[]; .name == $skip)' \
+        <<< "$state")
     head_sha=$(jq -r '.head.sha' <<< "$state")
     if [[ "$(jq -r '.head.repo.full_name // ""' <<< "$state")" != "$repo" ]]; then
         note "#$number: left alone, its branch is not in this repo."
@@ -145,6 +174,10 @@ gate() {
         note "#$number: left alone, it doesn't go into the default branch."
         return 0
     fi
+    if [[ "$has_skip_label" != "true" ]]; then
+        gh api -X POST "repos/$repo/issues/$number/labels" -f "labels[]=$gitar_skip_label" --silent
+        note "#$number: labelled $gitar_skip_label, so Gitar reviews only when asked."
+    fi
     if [[ "$draft" == "true" ]]; then
         if [[ "$has_label" != "true" ]]; then
             note "#$number: stays a draft, it has no $label label."
@@ -159,6 +192,7 @@ gate() {
         note "#$number: stays ready for review, as it was marked."
     elif is_green "$head_sha"; then
         note "#$number: stays ready for review, its head ${head_sha:0:7} already passed its checks."
+        request_gitar_review "$number" "$head_sha"
     else
         hold_as_draft "$number" "$url" "$head_sha" "$has_label"
     fi

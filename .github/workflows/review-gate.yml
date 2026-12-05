@@ -1,8 +1,10 @@
 # Starts CodeRabbit's and Gitar's reviews only on a head whose checks passed (Yousef, 2026-12-04):
-# it keeps a pull request a draft, which both bots skip, until its fast checks, format and lint
-# among them, and the quick build pass on its head, then marks it ready. scripts/review-gate.sh is the
-# one home for the rule; this file only starts it with the pull request's number, and the script
-# reads the rest from the pull request as it is when it runs.
+# it keeps a pull request a draft, which CodeRabbit skips, until its fast checks, format and lint
+# among them, and the quick build pass on its head, then marks it ready. Gitar reviews pushes to a
+# draft that was ready once, so the pull request also carries the gitar-skip label and the script
+# asks Gitar for each review with a "gitar review" comment once it marks it ready.
+# scripts/review-gate.sh is the one home for the rule; this file only starts it with the pull
+# request's number, and the script reads the rest from the pull request as it is when it runs.
 # - An author asks for review with the review-when-green label instead of marking the pull request
 #   ready. A push to a pull request that is ready turns it back into a draft until that push
 #   passes too.
@@ -21,9 +23,10 @@
 #   file (Settings, Actions, Policies), and must list each of the three events, or the runs they
 #   start fail before they begin.
 # - YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN, Yousef's own token (see publish-github-text.yml),
-#   turns the pull request into a draft, marks it ready and adds the label, so marking it ready
-#   starts Reviewer approvals and Auto-merge, which a change made with the workflow's own token
-#   wouldn't. It lives in the "github-text-publisher" environment, which only main and
+#   turns the pull request into a draft, marks it ready, adds the labels and asks Gitar for its
+#   review, so marking it ready starts Reviewer approvals and Auto-merge, which a change made
+#   with the workflow's own token wouldn't, and Gitar takes the request as Yousef's. It lives
+#   in the "github-text-publisher" environment, which only main and
 #   publish/** branches may use; on all three triggers the run is on main, so it may.
 # - The concurrency groups are on the job, not the workflow, so a run whose job is skipped never
 #   joins one. A group keeps only its newest waiting run, so a push or an opening has a group of
