@@ -16,5 +16,6 @@ struct UnderstudySamplesPlugin: CompilerPlugin {
         SampleMacro.self,
         SampleDefaultMacro.self,
         SampleCaseMacro.self,
+        SampleInitMacro.self,
     ]
 }

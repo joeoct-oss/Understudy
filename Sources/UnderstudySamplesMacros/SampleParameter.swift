@@ -8,7 +8,8 @@
 
 import SwiftSyntax
 
-/// One parameter of `sample(...)`: a property the memberwise initializer takes, with its default.
+/// One parameter of `sample(...)`: a property the memberwise initializer takes, or a parameter of
+/// the `init` the type declares for `sample(...)` to call, with its default.
 struct SampleParameter {
     /// The default of every type that has a fixed one, by the name the struct writes it with.
     private static let fixedDefaults: [String: String] = {
@@ -36,7 +37,14 @@ struct SampleParameter {
         "Int8", "Int16", "Int32", "Int64", "UInt", "UInt8", "UInt16", "UInt32", "UInt64",
     ]
 
+    /// The label a test passes the value with.
     let name: String
+    /// The parameter as `sample(...)` declares it before its type: the label, and the name its body
+    /// reads when that differs, such as `for owner`.
+    let declaredName: String
+    /// The argument `sample(...)` passes on, such as `name: name`, or `name` alone for an `init`
+    /// parameter written with no label.
+    let argument: String
     let type: String
     let value: String
     /// The value at place `number` in `samples(_:)`, as code that reads `number`, or `nil` when it
@@ -54,7 +62,7 @@ struct SampleParameter {
         guard !leftOut else {
             return []
         }
-        let chosen = chosenDefault(of: variable)
+        let chosen = SampleDefaultMark.value(in: variable.attributes)
         return try variable.bindings.compactMap { binding in
             guard isStored(binding), !(isLet && binding.initializer != nil) else {
                 return nil
@@ -73,6 +81,8 @@ struct SampleParameter {
             let authorsValue = chosen ?? binding.initializer?.value.trimmedDescription
             return SampleParameter(
                 name: name,
+                declaredName: name,
+                argument: "\(name): \(name)",
                 type: type.trimmedDescription,
                 value: authorsValue ?? defaultValue(of: type),
                 numberedValue: authorsValue == nil ? numberedValue(of: type, in: structName) : nil
@@ -81,7 +91,7 @@ struct SampleParameter {
     }
 
     /// Whether a property is stored: it has no accessors, or only `willSet` and `didSet`.
-    private static func isStored(_ binding: PatternBindingSyntax) -> Bool {
+    static func isStored(_ binding: PatternBindingSyntax) -> Bool {
         switch binding.accessorBlock?.accessors {
         case .none:
             return true
@@ -90,16 +100,6 @@ struct SampleParameter {
         case .getter:
             return false
         }
-    }
-
-    /// The value of `@SampleDefault(...)` on a property, if it has one.
-    private static func chosenDefault(of variable: VariableDeclSyntax) -> String? {
-        let attributes = variable.attributes.compactMap { element in element.as(AttributeSyntax.self) }
-        let attribute = attributes.first { attribute in
-            let name = attribute.attributeName.trimmedDescription
-            return name == "SampleDefault" || name == "UnderstudySamples.SampleDefault"
-        }
-        return attribute?.arguments?.as(LabeledExprListSyntax.self)?.first?.expression.trimmedDescription
     }
 
     /// The default of a type: `nil` for an optional, an empty collection, a fixed value for the
@@ -149,7 +149,7 @@ struct SampleParameter {
     /// "Product 2". A smaller whole number names its type with `Swift.`, so a type of the user's
     /// with the same name can't take its place. Any other type gets `nil`, so it keeps its default
     /// in every element.
-    private static func numberedValue(of type: TypeSyntax, in structName: String) -> String? {
+    static func numberedValue(of type: TypeSyntax, in structName: String) -> String? {
         let name = plainName(of: type)
         switch name {
         case "UUID":

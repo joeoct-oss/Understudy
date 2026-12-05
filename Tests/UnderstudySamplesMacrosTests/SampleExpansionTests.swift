@@ -123,7 +123,7 @@ struct SampleExpansionTests {
 
     /// What the macro says when it is attached to anything but a struct or an enum.
     private static let structOrEnumOnly =
-        "attach it to a struct or an enum; sample() builds a struct with its memberwise initializer "
+        "attach it to a struct or an enum; sample() builds a struct with one of its initializers "
         + "and an enum with one of its cases"
 
     static let refused: [Refused] = [
@@ -202,10 +202,7 @@ struct SampleExpansionTests {
         )
 
         let function = try #require(SampleExpansion.writtenFunction(named: functionName, in: expanded))
-        let clause = sequence(first: Syntax(function), next: \.parent)
-            .lazy
-            .compactMap { element in element.as(IfConfigClauseSyntax.self) }
-            .first
+        let clause = SampleExpansion.enclosingCondition(of: function)
         #expect(clause?.condition?.trimmedDescription == "DEBUG")
         #expect(clause?.poundKeyword.tokenKind == .poundIf)
     }

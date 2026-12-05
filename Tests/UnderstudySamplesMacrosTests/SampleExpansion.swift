@@ -23,6 +23,7 @@ enum SampleExpansion {
         "Sample": MacroSpec(type: SampleMacro.self),
         "SampleDefault": MacroSpec(type: SampleDefaultMacro.self),
         "SampleCase": MacroSpec(type: SampleCaseMacro.self),
+        "SampleInit": MacroSpec(type: SampleInitMacro.self),
     ]
 
     /// The function the macro wrote with this name in an expanded file, if it wrote one.
@@ -32,6 +33,15 @@ enum SampleExpansion {
                 token.tokenKind == .identifier(name) && token.parent?.is(FunctionDeclSyntax.self) == true
             }?
             .parent?.as(FunctionDeclSyntax.self)
+    }
+
+    /// The `#if` clause a written function sits in, such as the `#if DEBUG` the macro wraps its
+    /// functions in, or `nil` when it sits in none.
+    static func enclosingCondition(of function: FunctionDeclSyntax) -> IfConfigClauseSyntax? {
+        sequence(first: Syntax(function), next: \.parent)
+            .lazy
+            .compactMap { element in element.as(IfConfigClauseSyntax.self) }
+            .first
     }
 
     /// The access level a function is written with, or `nil` for the default.

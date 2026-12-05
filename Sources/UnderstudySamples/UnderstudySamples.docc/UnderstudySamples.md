@@ -4,7 +4,9 @@ Complete sample values for your structs and enums, written for you.
 
 ## Overview
 
-A test usually cares about one or two properties of a value, yet has to pass every one of them to build it. Mark a struct with ``Sample()``, and the macro writes `static func sample(...)` on it (an enum gets one too, below): one parameter for each property, each with a default, so the test names only the values it is about. ``SampleDefault(_:)`` gives one property a default of your own.
+A test usually cares about one or two properties of a value, yet has to pass every one of them to build it. Mark a struct with ``Sample()``, and the macro writes `static func sample(...)` on it (an enum gets one too, below). For a struct with no `init` of its own, that is one parameter for each property, each with a default, so the test names only the values it is about. ``SampleDefault(_:)`` gives one property a default of your own.
+
+A struct that declares its own `init` has no memberwise initializer, so its `sample(...)` calls that `init`, with one parameter for each of the `init`'s parameters and the `init`'s own defaults kept. When it declares several, mark the one to call with ``SampleInit()``.
 
 On an enum, ``Sample()`` writes `static func sample()`, which returns its first case, or the case marked ``SampleCase()``, with a default for each associated value, such as `.paid(receiptNumber: "", amount: 0)`. Marking the case also keeps the sample when the cases are reordered. A struct with an enum property then builds its own sample with no ``SampleDefault(_:)``. A case that holds, or may hold, the enum itself is skipped for the next one. The macro sees only the enum's own code, so a value whose sample builds the enum again some other way, through its own default in the case or its type's own `sample()`, is not caught; the ``Sample()`` page lists these limits.
 
@@ -19,3 +21,4 @@ For a list, `samples(_:)` gives that many complete values whose ids and names di
 - ``Sample()``
 - ``SampleDefault(_:)``
 - ``SampleCase()``
+- ``SampleInit()``
