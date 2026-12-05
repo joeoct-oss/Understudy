@@ -115,7 +115,7 @@ struct SampleParameter {
         if type.is(DictionaryTypeSyntax.self) {
             return "[:]"
         }
-        let name = type.as(IdentifierTypeSyntax.self)?.name.text ?? ""
+        let name = plainName(of: type)
         switch name {
         case "Optional":
             return "nil"
@@ -128,11 +128,28 @@ struct SampleParameter {
         }
     }
 
+    /// The name of a type as written, with the module left out when it is `Swift` or `Foundation`,
+    /// so `Swift.Int` is read as `Int`. Any other type, such as a nested or generic one, gets "".
+    private static func plainName(of type: TypeSyntax) -> String {
+        if let identifier = type.as(IdentifierTypeSyntax.self) {
+            return identifier.name.text
+        }
+        guard let member = type.as(MemberTypeSyntax.self),
+            let module = member.baseType.as(IdentifierTypeSyntax.self),
+            ["Swift", "Foundation"].contains(module.name.text)
+        else {
+            return ""
+        }
+        return member.name.text
+    }
+
     /// The value at place `number` of a property its author gave no value: the numbered UUID, the
     /// number itself for a whole number, and the struct's name and the number for a string, such as
-    /// "Product 2". Any other type gets `nil`, so it keeps its default in every element.
+    /// "Product 2". A smaller whole number names its type with `Swift.`, so a type of the user's
+    /// with the same name can't take its place. Any other type gets `nil`, so it keeps its default
+    /// in every element.
     private static func numberedValue(of type: TypeSyntax, in structName: String) -> String? {
-        let name = type.as(IdentifierTypeSyntax.self)?.name.text ?? ""
+        let name = plainName(of: type)
         switch name {
         case "UUID":
             return "UnderstudySamples.SampleValues.uuid(numbered: number)"
@@ -141,7 +158,7 @@ struct SampleParameter {
         case "String", "Substring":
             return #""\#(structName) \(number)""#
         default:
-            return wholeNumbers.contains(name) ? "\(name)(truncatingIfNeeded: number)" : nil
+            return wholeNumbers.contains(name) ? "Swift.\(name)(truncatingIfNeeded: number)" : nil
         }
     }
 }

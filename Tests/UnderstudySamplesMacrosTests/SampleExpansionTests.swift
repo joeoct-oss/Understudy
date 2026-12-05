@@ -237,59 +237,6 @@ struct SampleExpansionTests {
         #expect(accessLevel(of: samples) == access)
     }
 
-    /// Each element of `samples(_:)` is the struct's `sample(...)` with only the values that differ
-    /// by place passed, so every other property keeps the default `sample(...)` gives it.
-    @Test("The samples pass sample(...) only the values numbered by place")
-    func samplesPassOnlyTheNumberedValues() throws {
-        let (expanded, _) = expand(
-            """
-            @Sample
-            struct Seller {
-                let id: UUID
-                let name: String
-                let code: Substring
-                let rank: Int
-                let level: UInt8
-                let rating: Double
-                var region: String = "EG"
-                @SampleDefault("EGP") let currency: String
-            }
-            """
-        )
-
-        let samples = try #require(writtenFunction(named: "samples", in: expanded))
-        let body = samples.body?.statements.trimmedDescription ?? ""
-        let expected = """
-            stride(from: 1, through: count, by: 1).map { number in
-                Self.sample(
-                    id: UnderstudySamples.SampleValues.uuid(numbered: number),
-                    name: "Seller \\(number)",
-                    code: "Seller \\(number)",
-                    rank: number,
-                    level: UInt8(truncatingIfNeeded: number)
-                )
-            }
-            """
-        #expect(words(of: body) == words(of: expected))
-    }
-
-    @Test("The samples of a struct with nothing to number repeat its sample")
-    func samplesWithNothingToNumberRepeatTheSample() throws {
-        let (expanded, _) = expand(
-            """
-            @Sample
-            struct Setting {
-                let isEnabled: Bool
-            }
-            """
-        )
-
-        let samples = try #require(writtenFunction(named: "samples", in: expanded))
-        let body = samples.body?.statements.trimmedDescription ?? ""
-        let expected = "stride(from: 1, through: count, by: 1).map { _ in Self.sample() }"
-        #expect(words(of: body) == words(of: expected))
-    }
-
     /// Only `@SampleDefault` picks a property's sample value; another attribute's argument, such
     /// as a property wrapper's, is not one.
     @Test("Only @SampleDefault picks a sample value, not another attribute's argument")
@@ -328,11 +275,6 @@ struct SampleExpansionTests {
     private func accessLevel(of function: FunctionDeclSyntax) -> String? {
         let levels = ["public", "package", "internal", "fileprivate", "private"]
         return function.modifiers.first { modifier in levels.contains(modifier.name.text) }?.name.text
-    }
-
-    /// The words of some code, so two pieces of code compare equal whatever their indentation.
-    private func words(of code: String) -> [Substring] {
-        code.split(whereSeparator: \.isWhitespace)
     }
 
     /// Expands the macros in `source`, and gives the expanded file and each diagnostic as

@@ -74,12 +74,12 @@ public struct SampleMacro: MemberMacro {
 
     /// The body of `samples(_:)`: the struct's `sample(...)` at each place from 1 to `count`,
     /// passed only the values that differ by place. A negative `count` gives an empty list, as 0
-    /// does.
+    /// does. `stride` names its module, so a property of the struct named `stride` can't hide it.
     private static func samplesBody(of parameters: [SampleParameter]) -> String {
         let numbered = parameters.compactMap { parameter in
             parameter.numberedValue.map { value in "\(parameter.name): \(value)" }
         }
-        let places = "stride(from: 1, through: count, by: 1)"
+        let places = "Swift.stride(from: 1, through: count, by: 1)"
         guard !numbered.isEmpty else {
             return "\(places).map { _ in Self.sample() }"
         }

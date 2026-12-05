@@ -169,6 +169,66 @@ struct SampleTests {
         let expected = [Setting.sample(), Setting.sample()]
         #expect(settings == expected)
     }
+
+    @Test("Samples count the places in every whole-number width")
+    func samplesCountThePlacesInEveryWidth() {
+        let widths = Widths.samples(3)
+
+        let places = [1, 2, 3]
+        #expect(widths.map { width in Int(width.short) } == places)
+        #expect(widths.map { width in Int(width.medium) } == places)
+        #expect(widths.map { width in Int(width.long) } == places)
+        #expect(widths.map { width in Int(width.unsigned) } == places)
+        #expect(widths.map { width in Int(width.tiny) } == places)
+        #expect(widths.map { width in Int(width.unsignedShort) } == places)
+        #expect(widths.map { width in Int(width.unsignedMedium) } == places)
+    }
+
+    @Test("A small whole number wraps past its largest value instead of trapping")
+    func smallWholeNumbersWrapPastTheirLargestValue() {
+        let orders = Order.samples(129)
+        let widths = Widths.samples(257)
+
+        #expect(orders[126].small == 127)
+        #expect(orders[127].small == Int8.min)
+        #expect(orders[128].small == -127)
+        #expect(widths[254].tiny == 255)
+        #expect(widths[255].tiny == 0)
+        #expect(widths[256].tiny == 1)
+    }
+
+    @Test("Samples keep the default of an optional id or string")
+    func samplesKeepTheDefaultOfAnOptional() {
+        let drafts = Draft.samples(2)
+
+        #expect(drafts.allSatisfy { draft in draft.id == nil && draft.title == nil })
+    }
+
+    @Test("Samples number a type written with its module, such as Swift.Int")
+    func samplesNumberATypeWrittenWithItsModule() {
+        let drafts = Draft.samples(2)
+
+        let revisions = [1, 2]
+        let authors = ["Draft 1", "Draft 2"]
+        #expect(drafts.map(\.revision) == revisions)
+        #expect(drafts.map(\.author) == authors)
+    }
+
+    @Test("Samples of a struct written in backticks name it without them")
+    func samplesOfABacktickedStructNameItWithoutBackticks() {
+        let tickets = Ticket.samples(2)
+
+        let names = ["Ticket 1", "Ticket 2"]
+        #expect(tickets.map(\.name) == names)
+    }
+
+    @Test("Samples still count places when the struct has a property named stride")
+    func samplesCountPlacesBesideAPropertyNamedStride() {
+        let tickets = Ticket.samples(2)
+
+        let strides = [1, 2]
+        #expect(tickets.map(\.stride) == strides)
+    }
 }
 
 /// A struct with one stored property of each type that has a fixed default.
@@ -254,4 +314,34 @@ struct Counter {
     var doubled: Int {
         value * 2
     }
+}
+
+/// A struct with each whole-number width `Order` leaves out, which a list of samples numbers too.
+@Sample
+struct Widths {
+    let short: Int16
+    let medium: Int32
+    let long: Int64
+    let unsigned: UInt
+    let tiny: UInt8
+    let unsignedShort: UInt16
+    let unsignedMedium: UInt32
+}
+
+/// A struct with optional values, which a list of samples leaves as they are, and values whose
+/// types name their module, which it numbers.
+@Sample
+struct Draft {
+    let id: UUID?
+    let title: String?
+    let revision: Swift.Int
+    let author: Swift.String
+}
+
+/// A struct whose name is written in backticks, with a property named like the function
+/// `samples(_:)` calls to count places.
+@Sample
+struct `Ticket` {
+    let name: String
+    let stride: Int
 }
