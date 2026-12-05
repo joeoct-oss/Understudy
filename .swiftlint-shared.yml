@@ -501,19 +501,33 @@ custom_rules:
         message: 'Name this collection with a `let` first, then pass the name.'
         severity: error
 
+    # The three case_body rules below. SwiftLint drops a match that covers any comment or string,
+    # so each match is only the line's indent and its `case` or `default`, and the label and the
+    # lines below it are looked at in a lookahead: a comment after the label or on a body line,
+    # or a string in the label, hides nothing. A string in the label is read whole, so a colon or
+    # `//` inside it ends nothing, and a `//` outside one starts a comment, so a colon after it is
+    # not the label's. Comment lines in the body are skipped, so a comment above the body's one
+    # line is allowed. A `case` inside a comment or a string is still dropped.
+    #
     # The shared rules, Layout: "A switch case's body goes on the line below its label".
     case_body_on_own_line:
         name: 'case_body_on_own_line'
         regex: |-
             (?x)
             ^[\x20\t]*
-            (?:
-                case[\x20\t]+(?=[.("'0-9_\[-]|let\b|var\b|is\b)
-                (?:[^:(\n]|\([^()\n]*(?:\([^()\n]*\)[^()\n]*)*\))*
-            |
-                default[\x20\t]*
+            (?=
+                (?:
+                    case[\x20\t]+(?=[.("'0-9_\[-]|let\b|var\b|is\b)
+                    (?:
+                        [^:("\n/]|/(?!/)|"(?:[^"\\\n]|\\.)*"
+                        |\([^()\n]*(?:\([^()\n]*\)[^()\n]*)*\)
+                    )*
+                |
+                    default[\x20\t]*
+                )
+                :[\x20\t]*[^\x20\t\n/][^\n]*$
             )
-            :[\x20\t]*[^\x20\t\n/][^\n]*$
+            (?:case|default)\b
         excluded_match_kinds:
             - comment
             - doccomment
@@ -526,9 +540,21 @@ custom_rules:
         name: 'case_body_one_line'
         regex: |-
             (?x)
-            ^[\x20\t]*(?:case[\x20\t]+(?=[.("'0-9_\[-]|let\b|var\b|is\b)[^\n]*|default[\x20\t]*):
-            [\x20\t]*(?://[^\n]*)?\n[\x20\t]*\S[^\n]*\n[\x20\t]*(?!case\b|default\b|@unknown\b|\}|$)
-            \S
+            ^[\x20\t]*
+            (?=
+                (?:
+                    case[\x20\t]+(?=[.("'0-9_\[-]|let\b|var\b|is\b)
+                    (?:[^"\n/]|/(?!/)|"(?:[^"\\\n]|\\.)*")*
+                |
+                    default[\x20\t]*
+                )
+                :[\x20\t]*(?://[^\n]*)?\n
+                (?:[\x20\t]*//[^\n]*\n)*
+                [\x20\t]*(?!//)\S[^\n]*\n
+                (?:[\x20\t]*//[^\n]*\n)*
+                [\x20\t]*(?!case\b|default\b|@unknown\b|\}|//|$)\S
+            )
+            (?:case|default)\b
         excluded_match_kinds:
             - comment
             - doccomment
@@ -544,15 +570,27 @@ custom_rules:
         name: 'case_body_is_call'
         regex: |-
             (?x)
-            ^[\x20\t]*(?:case[\x20\t]+(?=[.("'0-9_\[-]|let\b|var\b|is\b)[^\n]*|default[\x20\t]*):
-            [\x20\t]*(?://[^\n]*)?\n[\x20\t]*
-            (?!(?:(?:try|await)[\x20\t]+)*[\w.?]+\([^\n]*\)[\x20\t]*(?://[^\n]*)?$)
-            (?!(?:break|return|fallthrough|continue|throw)\b)
-            (?!
-                (?:\.?[A-Za-z_][\w.]*|"[^\n]*"|-?[0-9](?:[\w.]|(?<=[eEpP])[+-])*)[\x20\t]*
-                (?://[^\n]*)?$
+            ^[\x20\t]*
+            (?=
+                (?:
+                    case[\x20\t]+(?=[.("'0-9_\[-]|let\b|var\b|is\b)
+                    (?:[^"\n/]|/(?!/)|"(?:[^"\\\n]|\\.)*")*
+                |
+                    default[\x20\t]*
+                )
+                :[\x20\t]*(?://[^\n]*)?\n
+                (?:[\x20\t]*//[^\n]*\n)*
+                [\x20\t]*
+                (?!//)
+                (?!(?:(?:try|await)[\x20\t]+)*[\w.?]+\([^\n]*\)[\x20\t]*(?://[^\n]*)?$)
+                (?!(?:break|return|fallthrough|continue|throw)\b)
+                (?!
+                    (?:\.?[A-Za-z_][\w.]*|"[^\n]*"|-?[0-9](?:[\w.]|(?<=[eEpP])[+-])*)[\x20\t]*
+                    (?://[^\n]*)?$
+                )
+                \S
             )
-            \S
+            (?:case|default)\b
         excluded_match_kinds:
             - comment
             - doccomment
