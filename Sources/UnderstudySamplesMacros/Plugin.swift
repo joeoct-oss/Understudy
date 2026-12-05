@@ -15,5 +15,6 @@ struct UnderstudySamplesPlugin: CompilerPlugin {
     let providingMacros: [any Macro.Type] = [
         SampleMacro.self,
         SampleDefaultMacro.self,
+        SampleCaseMacro.self,
     ]
 }
