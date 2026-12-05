@@ -46,6 +46,12 @@ struct SampleExpansionTests {
         ("private struct", nil),
     ]
 
+    /// What the macro says at a `@SampleDefault` mark inside `#if`, in a type whose sample calls
+    /// an `init`.
+    static let markInsideCondition =
+        "move @SampleDefault out of #if; sample(...) is written once for every build, so it can't "
+        + "follow a clause that may not be the active one"
+
     static let accepted: [Accepted] = [
         Accepted(
             name: "a property of every type with a fixed default",

@@ -166,19 +166,33 @@ struct ClassSampleExpansionTests {
             column: 20
         ),
         SampleExpansionTests.Refused(
-            name: "a class with no init and a SampleDefault inside #if",
+            name: "a SampleDefault two #if deep",
             source: """
                 @Sample
                 final class Preferences {
                     #if DEBUG
+                    #if os(Linux)
                     @SampleDefault("dark") var theme = "light"
+                    #endif
                     #endif
                 }
                 """,
-            message: "'theme' isn't set by the init sample(...) calls, so this default has nowhere to go; "
-                + "give that init a 'theme' parameter of the same type, or remove the mark",
-            line: 4,
+            message: SampleExpansionTests.markInsideCondition,
+            line: 5,
             column: 5
+        ),
+        SampleExpansionTests.Refused(
+            name: "a class with no init and two properties of one type with no value",
+            source: """
+                @Sample
+                final class Profile {
+                    var first, second: String
+                }
+                """,
+            message: "give 'first' an initial value, or declare an init for sample(...) to call, because "
+                + "a class has no memberwise initializer",
+            line: 3,
+            column: 9
         ),
         SampleExpansionTests.Refused(
             name: "an actor",
@@ -217,6 +231,14 @@ struct ClassSampleExpansionTests {
         ("class", nil),
     ]
 
+    /// Each `init` that `sample(...)` can't call, as written in a class, and why.
+    static let uncallable: [(initializer: String, reason: String)] = [
+        ("init?(owner: String)", "a failable init"),
+        ("init(owner: String) throws", "a throwing init"),
+        ("init(owner: String) async", "an async init"),
+        ("init<Owner>(owner: Owner)", "a generic init"),
+    ]
+
     @Test("Sample accepts every class it can build, without a diagnostic", arguments: accepted)
     func acceptsEveryClassItCanBuild(_ sample: SampleExpansionTests.Accepted) {
         let (expanded, diagnostics) = SampleExpansion.expand(sample.source)
@@ -245,6 +267,27 @@ struct ClassSampleExpansionTests {
         let samples = try #require(SampleExpansion.writtenFunction(named: "samples", in: expanded))
         #expect(SampleExpansion.accessLevel(of: sample) == access)
         #expect(SampleExpansion.accessLevel(of: samples) == access)
+    }
+
+    @Test("Sample refuses a class's init it can't call, at the init, with the reason", arguments: uncallable)
+    func refusesAClassInitItCannotCall(initializer: String, reason: String) {
+        let (_, diagnostics) = SampleExpansion.expand(
+            """
+            @Sample
+            final class Wallet {
+                let owner: String
+                \(initializer) {
+                    fatalError()
+                }
+            }
+            """
+        )
+
+        let message =
+            "@Sample: sample(...) can't call \(reason), because it builds its value in one plain call; "
+            + "mark another init with @SampleInit, or add one that isn't"
+        let expected = ["4:5: understudy.error: \(message)"]
+        #expect(diagnostics == expected)
     }
 
     @Test("Sample refuses a class it can't build, and an actor, where the problem is", arguments: refused)

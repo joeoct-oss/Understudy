@@ -70,10 +70,10 @@ public struct SampleMacro: MemberMacro {
         let initializer = try SampleInitializer.chosen(in: members, of: type.name)
         let parameters =
             try initializer.map { initializer in
-                try initializer.parameters(in: name, marks: SampleDefaultMark.marks(in: members))
+                try initializer.parameters(in: name, marks: try SampleDefaultMark.marks(in: members))
             } ?? memberwiseParameters(of: members, in: name)
         let declarationPrefix = (initializer?.carriedAttributes ?? "") + accessPrefix(of: type.modifiers)
-        return functions(of: parameters, prefix: declarationPrefix, resultType: "Self")
+        return functions(of: parameters, prefix: declarationPrefix, resultType: "Self", initializer: "Self")
     }
 
     /// The `sample(...)` and `samples(_:)` functions of a class, as visible as the class: they call
@@ -81,7 +81,7 @@ public struct SampleMacro: MemberMacro {
     private static func sample(of type: ClassDeclSyntax) throws -> DeclSyntax {
         let name = plainName(of: type.name)
         let members = type.memberBlock.members
-        let marks = SampleDefaultMark.marks(in: members)
+        let marks = try SampleDefaultMark.marks(in: members)
         let initializer = try SampleInitializer.chosen(in: members, of: type.name)
         let parameters: [SampleParameter]
         if let initializer {
@@ -91,15 +91,23 @@ public struct SampleMacro: MemberMacro {
             parameters = []
         }
         let declarationPrefix = (initializer?.carriedAttributes ?? "") + accessPrefix(of: type.modifiers)
-        return functions(of: parameters, prefix: declarationPrefix, resultType: SampleClass.resultType(of: type))
+        // `.init`, because a parameter named like the class would hide the class's name in the
+        // body of `sample(...)`.
+        return functions(
+            of: parameters,
+            prefix: declarationPrefix,
+            resultType: SampleClass.resultType(of: type),
+            initializer: ".init"
+        )
     }
 
-    /// The `sample(...)` that passes `parameters` to an initializer of `resultType`, and the
-    /// `samples(_:)` beside it, each starting with `prefix`, inside `#if DEBUG`.
+    /// The `sample(...)` that passes `parameters` to `initializer`, which builds a `resultType`,
+    /// and the `samples(_:)` beside it, each starting with `prefix`, inside `#if DEBUG`.
     private static func functions(
         of parameters: [SampleParameter],
         prefix declarationPrefix: String,
-        resultType: String
+        resultType: String,
+        initializer: String
     ) -> DeclSyntax {
         let fields = parameters.map { parameter in
             "\(parameter.declaredName): \(parameter.type) = \(parameter.value)"
@@ -112,7 +120,7 @@ public struct SampleMacro: MemberMacro {
             \(raw: declarationPrefix)static func sample(
             \(raw: list)
             ) -> \(raw: resultType) {
-            \(raw: resultType)(\(raw: arguments))
+            \(raw: initializer)(\(raw: arguments))
             }
 
             /// `count` complete values for tests, the same on every call, whose UUIDs, whole numbers

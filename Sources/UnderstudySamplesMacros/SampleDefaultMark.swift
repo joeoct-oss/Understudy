@@ -36,22 +36,44 @@ struct SampleDefaultMark {
     /// one, and a `let` that has its value. A stored `var` can be set by an `init` even with an
     /// initial value, so its mark is kept, and is an error when the chosen `init` has no parameter
     /// for it, as for any other stored property. A lazy one's mark is kept too, and used when a
-    /// parameter matches it, but never an error. The properties inside each clause of an `#if`
-    /// count too, at any depth, so a mark there is used or refused like any other.
-    static func marks(in members: MemberBlockItemListSyntax) -> [SampleDefaultMark] {
-        members.flatMap { member -> [SampleDefaultMark] in
-            if let variable = member.decl.as(VariableDeclSyntax.self) {
-                let isTypeProperty = variable.modifiers.contains { modifier in
-                    ["static", "class"].contains(modifier.name.text)
-                }
-                return isTypeProperty ? [] : marks(on: variable)
+    /// parameter matches it, but never an error.
+    ///
+    /// - Throws: `SampleError` at a mark inside an `#if`, at any depth: `sample(...)` is written
+    ///   once for every build, so it can't follow a clause that may not be the active one.
+    static func marks(in members: MemberBlockItemListSyntax) throws -> [SampleDefaultMark] {
+        try requireNoMarkInsideCondition(in: members, isInsideCondition: false)
+        return
+            members
+            .compactMap { member in member.decl.as(VariableDeclSyntax.self) }
+            .filter { variable in
+                !variable.modifiers.contains { modifier in ["static", "class"].contains(modifier.name.text) }
             }
-            guard let conditional = member.decl.as(IfConfigDeclSyntax.self) else {
-                return []
+            .flatMap { variable in marks(on: variable) }
+    }
+
+    /// Checks that no property inside an `#if` of a member list, at any depth, has a mark.
+    ///
+    /// - Throws: `SampleError` at the first such mark.
+    private static func requireNoMarkInsideCondition(
+        in members: MemberBlockItemListSyntax,
+        isInsideCondition: Bool
+    ) throws {
+        for member in members {
+            if isInsideCondition, let variable = member.decl.as(VariableDeclSyntax.self),
+                let attribute = SampleAttributeName.first(named: "SampleDefault", in: variable.attributes)
+            {
+                throw SampleError(
+                    "move @SampleDefault out of #if; sample(...) is written once for every build, so it "
+                        + "can't follow a clause that may not be the active one",
+                    at: attribute
+                )
             }
-            return conditional.clauses
-                .compactMap { clause in clause.elements?.as(MemberBlockItemListSyntax.self) }
-                .flatMap { nested in marks(in: nested) }
+            let nestedLists =
+                member.decl.as(IfConfigDeclSyntax.self)?.clauses
+                .compactMap { clause in clause.elements?.as(MemberBlockItemListSyntax.self) } ?? []
+            for nested in nestedLists {
+                try requireNoMarkInsideCondition(in: nested, isInsideCondition: true)
+            }
         }
     }
 
@@ -110,8 +132,10 @@ struct SampleDefaultMark {
         }
         let readByName = parameters.indices.first { index in
             let parameter = parameters[index]
-            let innerName = parameter.secondName.flatMap { token in token.tokenKind == .wildcard ? nil : token }
-            return (innerName ?? parameter.firstName).text == propertyName && sameType[index]
+            // `count _: Int` reads nothing, so it can only be found by its label, below.
+            let readsNothing = parameter.secondName?.tokenKind == .wildcard
+            let innerName = parameter.secondName ?? parameter.firstName
+            return !readsNothing && innerName.text == propertyName && sameType[index]
         }
         return readByName
             ?? parameters.indices.first { index in

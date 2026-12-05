@@ -312,6 +312,23 @@ struct InitSampleExpansionTests {
             line: 3,
             column: 5
         ),
+        SampleExpansionTests.Refused(
+            name: "a SampleDefault inside #if",
+            source: """
+                @Sample
+                struct Badge {
+                    #if os(Linux)
+                    @SampleDefault(7) let level: Int
+                    #endif
+                    init(level: Int) {
+                        self.level = level
+                    }
+                }
+                """,
+            message: SampleExpansionTests.markInsideCondition,
+            line: 4,
+            column: 5
+        ),
     ]
 
     /// Each `init` that `sample(...)` can't call, as written in a struct, and why.

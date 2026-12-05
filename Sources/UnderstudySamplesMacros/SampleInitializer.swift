@@ -114,8 +114,9 @@ struct SampleInitializer {
 
     /// The `sample(...)` parameter of one `init` parameter. One with no label gets the name its
     /// `init` reads it with as its label, so a test names it as it names every other, and one the
-    /// `init` ignores, such as `value _: Int`, is read by its label. A specifier such as
-    /// `consuming` is kept in the declaration and left out when choosing the default.
+    /// `init` ignores, such as `value _: Int`, keeps its label and passes its default on. A
+    /// specifier such as `consuming` is kept in the declaration and left out when choosing the
+    /// default.
     private static func sampleParameter(
         of parameter: FunctionParameterSyntax,
         in typeName: String,
@@ -126,14 +127,20 @@ struct SampleInitializer {
         let innerName = secondName ?? label
         let valueType = parameter.type.as(AttributedTypeSyntax.self)?.baseType ?? parameter.type
         let isUnlabeled = parameter.firstName.tokenKind == .wildcard
+        let isIgnored = parameter.secondName?.tokenKind == .wildcard
         let name = isUnlabeled ? innerName : label
         let authorsValue = chosen ?? parameter.defaultValue?.value.trimmedDescription
+        let value = authorsValue ?? SampleParameter.defaultValue(of: valueType)
+        // An ignored parameter gets no name in sample(...) either, so its label can't clash with
+        // another parameter's name, and its default is passed on, since the init never reads it.
+        let declaredName =
+            isIgnored ? "\(label) _" : (isUnlabeled || innerName == label ? name : "\(label) \(innerName)")
         return SampleParameter(
             name: name,
-            declaredName: isUnlabeled || innerName == label ? name : "\(label) \(innerName)",
-            argument: isUnlabeled ? innerName : "\(label): \(innerName)",
+            declaredName: declaredName,
+            argument: isUnlabeled ? innerName : "\(label): \(isIgnored ? value : innerName)",
             type: parameter.type.trimmedDescription,
-            value: authorsValue ?? SampleParameter.defaultValue(of: valueType),
+            value: value,
             numberedValue: authorsValue == nil ? SampleParameter.numberedValue(of: valueType, in: typeName) : nil
         )
     }

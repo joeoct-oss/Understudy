@@ -68,6 +68,13 @@ struct ClassSampleTests {
         #expect(scoreboard.points == 0)
     }
 
+    @Test("A class whose init label is the class's name gets a sample that builds it")
+    func classWithItsNameAsALabelGetsASample() {
+        let gauge = Gauge.sample(Gauge: 4)
+
+        #expect(gauge.level == 4)
+    }
+
     @Test("A main actor class gets a sample a main actor test calls directly")
     @MainActor
     func mainActorClassGetsASample() {
@@ -163,4 +170,15 @@ struct StartsAtZero {
 final class Scoreboard {
     // `var` because a property wrapper can only wrap a `var`.
     @StartsAtZero var points: Int
+}
+
+/// A final class whose `init` labels its parameter with the class's own name, which hides the class
+/// inside the body of a function that takes it.
+@Sample
+final class Gauge {
+    let level: Int
+
+    init(Gauge level: Int) {
+        self.level = level
+    }
 }

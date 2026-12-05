@@ -253,9 +253,9 @@
 @attached(member, names: named(sample), named(samples))
 public macro Sample() = #externalMacro(module: "UnderstudySamplesMacros", type: "SampleMacro")
 
-/// Sets the default of one property's `sample(...)` parameter, in a ``Sample()`` struct, or, in one
-/// that declares its own `init`, of the parameter of that `init` with the property's name and
-/// type:
+/// Sets the default of one property's `sample(...)` parameter, in a ``Sample()`` struct, or, in a
+/// struct or class whose sample calls an `init`, of one parameter of that `init` of the
+/// property's type: the one it reads by the property's name, or else the one labeled with it:
 ///
 /// ```swift
 /// @SampleDefault("EGP") let currency: String
@@ -263,9 +263,10 @@ public macro Sample() = #externalMacro(module: "UnderstudySamplesMacros", type: 
 /// ```
 ///
 /// Write the value's type in full, as in `Seller.sample(...)`, because the attribute can't see the
-/// property's type. In a struct with its own `init`, a mark that matches none of its parameters
-/// is an error at the mark; one on a static property or a `let` with its value is left alone,
-/// and so is one on a lazy property that no parameter matches.
+/// property's type. In a type whose sample calls an `init`, a mark that matches none of its
+/// parameters is an error at the mark, and so is a mark inside `#if`, because `sample(...)` is
+/// written once for every build; one on a static property or a `let` with its value is left
+/// alone, and so is one on a lazy property that no parameter matches.
 @attached(peer)
 public macro SampleDefault<Value>(_ value: Value) =
     #externalMacro(
