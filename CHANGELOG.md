@@ -6,7 +6,7 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ### Added
 
-- `UnderstudySamples`: `SampleValues.uuid(numbered:)`, the UUID whose last hex digits are a number, such as `00000000-0000-0000-0000-000000000002` for 2. It is for the code `@Sample` will write for a list of samples whose values differ, so it is left out of the docs and, like that code, built only in debug. Nothing calls it yet ([`SampleValues.swift`](Sources/UnderstudySamples/SampleValues.swift)).
+- `UnderstudySamples`: `SampleValues.uuid(numbered:)`, the UUID whose last hex digits are a number, such as `00000000-0000-0000-0000-000000000002` for 2. It is left out of the docs, and built only in debug, like the code `@Sample` writes ([`SampleValues.swift`](Sources/UnderstudySamples/SampleValues.swift)).
 
 ### Changed
 

@@ -61,6 +61,15 @@ struct SampleValuesTests {
         #expect(uuid == expected)
     }
 
+    @Test("A negative number gets the UUID of its 64-bit pattern")
+    func negativeNumberGetsTheUUIDOfItsBitPattern() throws {
+        let expected = try #require(UUID(uuidString: "00000000-0000-0000-FFFF-FFFFFFFFFFFF"))
+
+        let uuid = SampleValues.uuid(numbered: -1)
+
+        #expect(uuid == expected)
+    }
+
     @Test("The same number gives the same UUID on every call")
     func sameNumberGivesTheSameUUID() {
         let first = SampleValues.uuid(numbered: 7)
