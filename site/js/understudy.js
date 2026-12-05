@@ -5,8 +5,8 @@
   Created by Yousef Mohamed youseef.elserwey@gmail.com.
   Copyright © 2026 Yousef Mohamed. MIT License.
 
-  Behaviour shared by every page: the install box's copy button, tabbed code blocks and the
-  scheme buttons that switch a page between day and night.
+  Behaviour shared by every page: the phone menu, the install box's copy button, tabbed code
+  blocks and the scheme buttons that switch a page between day and night.
   The pages work without it; it only adds these conveniences.
 */
 
@@ -49,6 +49,10 @@ function selectTab(tabList, chosenTab) {
         if (panel) {
             panel.hidden = !isChosen;
         }
+        // Text elsewhere on the page that belongs to one tab, such as the words beside it.
+        for (const companion of document.querySelectorAll(`[data-for-tab="${tab.id}"]`)) {
+            companion.hidden = !isChosen;
+        }
     }
 }
 
@@ -76,6 +80,29 @@ function setUpCodeTabs() {
     }
 }
 
+function setUpMenuButtons() {
+    for (const menuButton of document.querySelectorAll(".us-menu-button")) {
+        const topBar = menuButton.closest(".us-top-bar");
+        if (!topBar) {
+            continue;
+        }
+        // The links stay in view until the menu works, so the page reads without the script.
+        topBar.classList.add("has-menu");
+        const showMenu = (isOpen) => {
+            topBar.classList.toggle("is-menu-open", isOpen);
+            menuButton.setAttribute("aria-expanded", String(isOpen));
+            menuButton.setAttribute("aria-label", isOpen ? "Close the menu" : "Open the menu");
+        };
+        menuButton.addEventListener("click", () => {
+            showMenu(!topBar.classList.contains("is-menu-open"));
+        });
+        // A link to a part of this page closes the menu, so the part isn't hidden under it.
+        for (const menuLink of topBar.querySelectorAll(".us-main-nav a")) {
+            menuLink.addEventListener("click", () => showMenu(false));
+        }
+    }
+}
+
 function setUpSchemeButtons() {
     const schemeButtons = document.querySelectorAll("[data-theme-choice]");
     for (const schemeButton of schemeButtons) {
@@ -88,6 +115,7 @@ function setUpSchemeButtons() {
     }
 }
 
+setUpMenuButtons();
 setUpCopyButtons();
 setUpCodeTabs();
 setUpSchemeButtons();
