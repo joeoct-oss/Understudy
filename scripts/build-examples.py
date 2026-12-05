@@ -173,11 +173,11 @@ def code_block(example: Example) -> str:
     for line in example.code.split("\n"):
         coloured = highlight(line)
         if any(piece in line for piece in spotlights):
-            coloured = f'<span class="us-code-spotlight">{coloured}</span>'
-            marked.append(coloured)
+            # The newline goes inside the block, so it adds no blank line on screen and the
+            # copy button's text keeps the line break.
+            marked.append(f'<span class="us-code-spotlight">{coloured}\n</span>')
         else:
             marked.append(coloured + "\n")
-    # A spotlit line is a block, which ends its own line, so it takes no newline.
     return "".join(marked).rstrip("\n")
 
 
