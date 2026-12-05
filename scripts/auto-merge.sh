@@ -213,19 +213,27 @@ undo_if_held() {
     fi
 }
 
-# Turns auto-merge off if it is on. Fails when GitHub refuses.
+# Turns auto-merge off if it is on. Fails when GitHub refuses and auto-merge is still on. Turning
+# a pull request into a draft turns auto-merge off by itself, so the Review gate can do that between
+# this run's read and its call, and GitHub then refuses ("Can't disable auto-merge"): the pull
+# request is read again, and auto-merge already off counts as done (#217, 2026-12-05).
 turn_off() {
-    local number="$1" url="$2" auto_merge_on="$3"
+    local number="$1" url="$2" auto_merge_on="$3" still_on
     if [[ "$auto_merge_on" != "true" ]]; then
         note "#$number: auto-merge stays off ($reason)."
         return 0
     fi
     if gh pr merge --disable-auto "$url"; then
         note "#$number: auto-merge off ($reason)."
-    else
-        note_error "#$number: turning auto-merge off failed ($reason)."
-        return 1
+        return 0
     fi
+    if still_on=$(gh api "repos/$repo/pulls/$number" --jq '.auto_merge != null') &&
+        [[ "$still_on" == "false" ]]; then
+        note "#$number: auto-merge already off ($reason)."
+        return 0
+    fi
+    note_error "#$number: turning auto-merge off failed ($reason)."
+    return 1
 }
 
 # Turns auto-merge off if it is on, and takes the pull request out of the merge queue. Leaving
