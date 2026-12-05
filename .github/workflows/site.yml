@@ -1,7 +1,6 @@
-# Publishes the Understudy website, the site/ folder, to its Cloudflare Pages project
-# (joeoct-oss/Understudy-planning#258). A push to main that changes the site publishes it as the
-# production site; a pull request that changes it gets a preview deployment, whose link is in the
-# job summary. Pull requests from forks get no deployment, since they get no secrets.
+# Publishes the Understudy website, the site/ folder, to its Cloudflare Pages project. A push to
+# main that changes the site publishes it as the production site; a pull request that changes it
+# gets a preview deployment, whose link is in the job summary. Pull requests from forks get no deployment, since they get no secrets.
 # - The Cloudflare token is UNDERSTUDY_CLOUDFLARE_PAGES_TOKEN, a secret of the cloudflare-pages
 #   environment, which every branch may use, so pull requests get previews. It is the API token
 #   "[Understudy] Pages deploy", limited to this account, Cloudflare Pages edit and account
@@ -66,7 +65,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.UNDERSTUDY_CLOUDFLARE_PAGES_TOKEN }}
         run: |
           if [[ -z "$CLOUDFLARE_API_TOKEN" ]]; then
-            echo "::error::The repository secret UNDERSTUDY_CLOUDFLARE_PAGES_TOKEN is missing."
+            echo "::error::The cloudflare-pages environment has no UNDERSTUDY_CLOUDFLARE_PAGES_TOKEN secret."
             exit 1
           fi
           api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects"
