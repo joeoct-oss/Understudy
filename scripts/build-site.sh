@@ -76,6 +76,11 @@ for folder in "$output/documentation" "$output/tutorials"; do
     fi
 done
 
+# The list goes to a file first, so set -e stops the script when find fails.
+page_list=$(mktemp)
+trap 'rm -f -- "$page_list"' EXIT
+find "$output/documentation" "$output/tutorials" -name index.html -print0 > "$page_list"
+
 pages=0
 while IFS= read -r -d '' page; do
     # perl, not sed, so neither the header's characters nor a GNU or BSD sed flag matter.
@@ -85,8 +90,7 @@ while IFS= read -r -d '' page; do
         exit 1
     fi
     pages=$((pages + 1))
-done < <(find "$output/documentation" "$output/tutorials" -name index.html -print0)
-# The loop can't see find fail, so a run that restyled nothing stops here.
+done < "$page_list"
 if ((pages == 0)); then
     echo "error: found no DocC pages to restyle in $output." >&2
     exit 1
