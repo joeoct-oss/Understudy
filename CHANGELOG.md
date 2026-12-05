@@ -4,6 +4,12 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ## Unreleased
 
+### Added
+
+- `UnderstudySamples`: `SampleValues.uuid(numbered:)`, the UUID whose last hex digits are a number, such as `00000000-0000-0000-0000-000000000002` for 2. It is left out of the docs, and built only in debug, like the code `@Sample` writes ([`SampleValues.swift`](Sources/UnderstudySamples/SampleValues.swift)).
+
+### Changed
+
 - For contributors: a correction to 1.3.0's note on the **Review gate**, which said both review bots skip drafts. CodeRabbit does. Gitar skips only a draft that was never ready, so the gate holds it back with the `gitar-skip` label and asks it for reviews itself; [`scripts/review-gate.sh`](scripts/review-gate.sh) says when. Nothing in the package changes.
 
 ## 1.3.0 - 2026-12-05
