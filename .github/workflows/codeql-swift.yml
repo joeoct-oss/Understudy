@@ -14,8 +14,8 @@
 #   scanned.
 # - A pull request is scanned only once its "Fast checks" passed, so a head that can't merge
 #   doesn't take a macOS slot; when they fail, the CodeQL Swift gate fails and says so. Fast checks
-#   that haven't reported after 20 minutes don't hold the scan back (scripts/codeql-swift-scope.sh
-#   has the wait rules). A pull request with main's Swift waits for main's scan of that Swift when
+#   that haven't reported within the wait limit don't hold the scan back
+#   (scripts/codeql-swift-scope.sh has the wait rules and limits). A pull request with main's Swift waits for main's scan of that Swift when
 #   one is still running, and reuses it, rather than scanning the same Swift a second time (Yousef,
 #   2026-12-05). Pushes to main and the nightly don't wait, so main always has a fresh result.
 # - The required "CodeQL Swift gate" check fails a pull request with a new Swift alert of high
