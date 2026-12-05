@@ -31,14 +31,22 @@ struct SampleParameter {
         return defaults
     }()
 
+    /// The whole-number types a list of samples numbers, besides `Int`.
+    private static let wholeNumbers: Set<String> = [
+        "Int8", "Int16", "Int32", "Int64", "UInt", "UInt8", "UInt16", "UInt32", "UInt64",
+    ]
+
     let name: String
     let type: String
     let value: String
+    /// The value at place `number` in `samples(_:)`, as code that reads `number`, or `nil` when it
+    /// is `value` in every element.
+    let numberedValue: String?
 
-    /// The parameters a `var` or `let` declaration gives. A static or computed property and a `let`
-    /// that has its value give none, because the memberwise initializer doesn't take them. A lazy
-    /// one gives none either: it keeps its own first value.
-    static func parameters(of variable: VariableDeclSyntax) throws -> [SampleParameter] {
+    /// The parameters a `var` or `let` declaration of the struct named `structName` gives. A static
+    /// or computed property and a `let` that has its value give none, because the memberwise
+    /// initializer doesn't take them. A lazy one gives none either: it keeps its own first value.
+    static func parameters(of variable: VariableDeclSyntax, in structName: String) throws -> [SampleParameter] {
         let leftOut = variable.modifiers.contains { modifier in
             ["static", "class", "lazy"].contains(modifier.name.text)
         }
@@ -62,8 +70,13 @@ struct SampleParameter {
             guard let type = binding.typeAnnotation?.type else {
                 throw SampleError("give '\(name)' a type, because its sample(...) parameter needs one", at: binding)
             }
-            let value = chosen ?? binding.initializer?.value.trimmedDescription ?? defaultValue(of: type)
-            return SampleParameter(name: name, type: type.trimmedDescription, value: value)
+            let authorsValue = chosen ?? binding.initializer?.value.trimmedDescription
+            return SampleParameter(
+                name: name,
+                type: type.trimmedDescription,
+                value: authorsValue ?? defaultValue(of: type),
+                numberedValue: authorsValue == nil ? numberedValue(of: type, in: structName) : nil
+            )
         }
     }
 
@@ -112,6 +125,23 @@ struct SampleParameter {
             return "[:]"
         default:
             return fixedDefaults[name] ?? ".sample()"
+        }
+    }
+
+    /// The value at place `number` of a property its author gave no value: the numbered UUID, the
+    /// number itself for a whole number, and the struct's name and the number for a string, such as
+    /// "Product 2". Any other type gets `nil`, so it keeps its default in every element.
+    private static func numberedValue(of type: TypeSyntax, in structName: String) -> String? {
+        let name = type.as(IdentifierTypeSyntax.self)?.name.text ?? ""
+        switch name {
+        case "UUID":
+            return "UnderstudySamples.SampleValues.uuid(numbered: number)"
+        case "Int":
+            return "number"
+        case "String", "Substring":
+            return #""\#(structName) \(number)""#
+        default:
+            return wholeNumbers.contains(name) ? "\(name)(truncatingIfNeeded: number)" : nil
         }
     }
 }

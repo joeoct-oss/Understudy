@@ -192,12 +192,14 @@ struct SampleExpansionTests {
 
         #expect(diagnostics.isEmpty)
         #expect(!expanded.hasError)
-        #expect(sampleFunction(in: expanded) != nil)
+        #expect(function(named: "sample", in: expanded) != nil)
+        #expect(function(named: "samples", in: expanded) != nil)
     }
 
-    /// A release build must carry no `sample(...)`, and an app target must still build in release.
-    @Test("The sample is written for debug builds only")
-    func sampleIsWrittenForDebugBuildsOnly() throws {
+    /// A release build must carry no `sample(...)` or `samples(_:)`, and an app target must still
+    /// build in release.
+    @Test("The sample and the samples are written for debug builds only", arguments: ["sample", "samples"])
+    func sampleIsWrittenForDebugBuildsOnly(functionName: String) throws {
         let (expanded, _) = expand(
             """
             @Sample
@@ -207,7 +209,7 @@ struct SampleExpansionTests {
             """
         )
 
-        let function = try #require(sampleFunction(in: expanded))
+        let function = try #require(function(named: functionName, in: expanded))
         let clause = sequence(first: Syntax(function), next: \.parent)
             .lazy
             .compactMap { element in element.as(IfConfigClauseSyntax.self) }
@@ -216,9 +218,9 @@ struct SampleExpansionTests {
         #expect(clause?.poundKeyword.tokenKind == .poundIf)
     }
 
-    /// A test that imports the module without `@testable` can call the sample of a public or
-    /// package struct, and an internal struct's sample stays internal.
-    @Test("The sample is as visible as its struct", arguments: visibilities)
+    /// A test that imports the module without `@testable` can call the sample and the samples of
+    /// a public or package struct, and an internal struct's stay internal.
+    @Test("The sample and the samples are as visible as their struct", arguments: visibilities)
     func sampleIsAsVisibleAsItsStruct(declaration: String, access: String?) throws {
         let (expanded, _) = expand(
             """
@@ -229,10 +231,63 @@ struct SampleExpansionTests {
             """
         )
 
-        let function = try #require(sampleFunction(in: expanded))
-        let levels = ["public", "package", "internal", "fileprivate", "private"]
-        let written = function.modifiers.first { modifier in levels.contains(modifier.name.text) }?.name.text
-        #expect(written == access)
+        let sample = try #require(function(named: "sample", in: expanded))
+        let samples = try #require(function(named: "samples", in: expanded))
+        #expect(accessLevel(of: sample) == access)
+        #expect(accessLevel(of: samples) == access)
+    }
+
+    /// Each element of `samples(_:)` is the struct's `sample(...)` with only the values that differ
+    /// by place passed, so every other property keeps the default `sample(...)` gives it.
+    @Test("The samples pass sample(...) only the values numbered by place")
+    func samplesPassOnlyTheNumberedValues() throws {
+        let (expanded, _) = expand(
+            """
+            @Sample
+            struct Seller {
+                let id: UUID
+                let name: String
+                let code: Substring
+                let rank: Int
+                let level: UInt8
+                let rating: Double
+                var region: String = "EG"
+                @SampleDefault("EGP") let currency: String
+            }
+            """
+        )
+
+        let samples = try #require(function(named: "samples", in: expanded))
+        let body = samples.body?.statements.trimmedDescription ?? ""
+        let expected = """
+            stride(from: 1, through: count, by: 1).map { number in
+                Self.sample(
+                    id: UnderstudySamples.SampleValues.uuid(numbered: number),
+                    name: "Seller \\(number)",
+                    code: "Seller \\(number)",
+                    rank: number,
+                    level: UInt8(truncatingIfNeeded: number)
+                )
+            }
+            """
+        #expect(words(of: body) == words(of: expected))
+    }
+
+    @Test("The samples of a struct with nothing to number repeat its sample")
+    func samplesWithNothingToNumberRepeatTheSample() throws {
+        let (expanded, _) = expand(
+            """
+            @Sample
+            struct Setting {
+                let isEnabled: Bool
+            }
+            """
+        )
+
+        let samples = try #require(function(named: "samples", in: expanded))
+        let body = samples.body?.statements.trimmedDescription ?? ""
+        let expected = "stride(from: 1, through: count, by: 1).map { _ in Self.sample() }"
+        #expect(words(of: body) == words(of: expected))
     }
 
     /// Only `@SampleDefault` picks a property's sample value; another attribute's argument, such
@@ -248,7 +303,7 @@ struct SampleExpansionTests {
             """
         )
 
-        let function = try #require(sampleFunction(in: expanded))
+        let function = try #require(function(named: "sample", in: expanded))
         #expect(function.signature.trimmedDescription.contains("rating: Int = 0"))
     }
 
@@ -260,13 +315,24 @@ struct SampleExpansionTests {
         #expect(diagnostics == expected)
     }
 
-    /// The `sample(...)` function in an expanded file, if the macro wrote one.
-    private func sampleFunction(in file: Syntax) -> FunctionDeclSyntax? {
+    /// The function the macro wrote with this name in an expanded file, if it wrote one.
+    private func function(named name: String, in file: Syntax) -> FunctionDeclSyntax? {
         file.tokens(viewMode: .sourceAccurate)
             .first { token in
-                token.tokenKind == .identifier("sample") && token.parent?.is(FunctionDeclSyntax.self) == true
+                token.tokenKind == .identifier(name) && token.parent?.is(FunctionDeclSyntax.self) == true
             }?
             .parent?.as(FunctionDeclSyntax.self)
+    }
+
+    /// The access level a function is written with, or `nil` for the default.
+    private func accessLevel(of function: FunctionDeclSyntax) -> String? {
+        let levels = ["public", "package", "internal", "fileprivate", "private"]
+        return function.modifiers.first { modifier in levels.contains(modifier.name.text) }?.name.text
+    }
+
+    /// The words of some code, so two pieces of code compare equal whatever their indentation.
+    private func words(of code: String) -> [Substring] {
+        code.split(whereSeparator: \.isWhitespace)
     }
 
     /// Expands the macros in `source`, and gives the expanded file and each diagnostic as
