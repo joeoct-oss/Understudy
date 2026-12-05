@@ -205,7 +205,7 @@
     #expect(screen.title == <span class="us-code-string">"Apple"</span>)
     #expect(catalog.productSpy.<span class="us-code-call">calls</span> == [7])
 }</pre>
-<pre class="us-code" id="example-panel-clock" role="tabpanel" aria-labelledby="example-tab-clock" tabindex="0" hidden><span class="us-code-keyword">@Test</span>(<span class="us-code-string">"Greets by name once the clock passes the delay"</span>)
+<pre class="us-code" id="example-panel-clock" role="tabpanel" aria-labelledby="example-tab-clock" tabindex="0"><span class="us-code-keyword">@Test</span>(<span class="us-code-string">"Greets by name once the clock passes the delay"</span>)
 <span class="us-code-keyword">func</span> greetsAfterTheDelay() <span class="us-code-keyword">async throws</span> {
     <span class="us-code-keyword">let</span> clock = TestClock()
     <span class="us-code-keyword">let</span> greeter = Greeter(clock: clock)
@@ -215,7 +215,7 @@
 
     #expect(<span class="us-code-keyword">try await</span> greeting == <span class="us-code-string">"Hello, ana"</span>)
 }</pre>
-<pre class="us-code" id="example-panel-network" role="tabpanel" aria-labelledby="example-tab-network" tabindex="0" hidden><span class="us-code-keyword">@Test</span>(<span class="us-code-string">"A server error reaches the client as its own error"</span>)
+<pre class="us-code" id="example-panel-network" role="tabpanel" aria-labelledby="example-tab-network" tabindex="0"><span class="us-code-keyword">@Test</span>(<span class="us-code-string">"A server error reaches the client as its own error"</span>)
 <span class="us-code-keyword">func</span> mapsAServerErrorToAppError() <span class="us-code-keyword">async</span> {
     <span class="us-code-keyword">let</span> server = StubServer()
     server.route(.get, <span class="us-code-string">"/me"</span>).<span class="us-code-call">willReturn</span>(.status(503))
@@ -225,7 +225,7 @@
         <span class="us-code-keyword">try await</span> apiClient.currentUser()
     }
 }</pre>
-<pre class="us-code" id="example-panel-samples" role="tabpanel" aria-labelledby="example-tab-samples" tabindex="0" hidden><span class="us-code-keyword">@Sample</span>
+<pre class="us-code" id="example-panel-samples" role="tabpanel" aria-labelledby="example-tab-samples" tabindex="0"><span class="us-code-keyword">@Sample</span>
 <span class="us-code-keyword">struct</span> Product {
     <span class="us-code-keyword">let</span> id: UUID
     <span class="us-code-keyword">let</span> name: String
