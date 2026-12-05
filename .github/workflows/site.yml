@@ -2,10 +2,12 @@
 # that changes the site or the docs publishes it as the production site; a pull request that
 # changes them gets a preview deployment, whose link is in the job summary. Pull requests from
 # forks get no deployment, since they get no secrets.
-# - The build job, in the Swift container and with no secret, runs scripts/build-site.sh: the
-#   hand-written pages in site/ and the three products' DocC pages, restyled. Any change under
-#   Sources/ can change the docs, through a doc comment or a public symbol, so it rebuilds the
-#   site too. The deploy job only uploads the built folder.
+# - Two jobs with no secret build the site with scripts/build-site.sh: the docs job, in the Swift
+#   container, builds and merges the three products' DocC archives, and the build job, on the
+#   runner, which has the Python the examples script needs, makes the site: the pages in site/,
+#   the DocC pages restyled, and the examples pages from the tests they show. Any change under
+#   Sources/ or Tests/ can change the docs or an example, so it rebuilds the site too. The deploy
+#   job only uploads the built folder.
 # - The Cloudflare token is UNDERSTUDY_CLOUDFLARE_PAGES_TOKEN, a secret of two environments
 #   (Yousef, 2026-12-05): cloudflare-pages-production, which only main may use, for the production
 #   deployment, and cloudflare-pages, which every branch may use, for previews. Cloudflare can't
@@ -20,7 +22,7 @@
 #   and this gates nothing, so .github/ci-legs.toml lists site/, the site scripts and this file
 #   as read by no leg.
 # Uses actions/checkout, upload-artifact and download-artifact (pinned to commit SHAs), the Swift
-# container, the runner's curl, jq and npx, on free GitHub-hosted runners.
+# container, the runner's Python, perl, curl, jq and npx, on free GitHub-hosted runners.
 name: Website
 
 on:
@@ -29,7 +31,9 @@ on:
     paths:
       - "site/**"
       - "Sources/**"
+      - "Tests/**"
       - "scripts/build-site.sh"
+      - "scripts/build-examples.py"
       - "scripts/build-docs.sh"
       - ".github/workflows/site.yml"
   push:
@@ -37,7 +41,9 @@ on:
     paths:
       - "site/**"
       - "Sources/**"
+      - "Tests/**"
       - "scripts/build-site.sh"
+      - "scripts/build-examples.py"
       - "scripts/build-docs.sh"
       - ".github/workflows/site.yml"
   workflow_dispatch:
@@ -54,13 +60,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: Build the website
+  docs:
+    name: Build the docs
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
-      contents: read # check out the site and the package
+      contents: read # check out the package
     container:
       image: swift:6.4.3@sha256:e0f67c4120502628d4ced5058df25d334332e21501ae1a0797fd0c0a96486e79
     steps:
@@ -69,8 +75,38 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Build the site and the docs
-        run: scripts/build-site.sh
+      - name: Build and merge the three products' docs
+        run: scripts/build-site.sh docs
+
+      - name: Keep the docs for the build job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs
+          path: .build/docs/Combined.doccarchive
+          if-no-files-found: error
+          retention-days: 3
+
+  build:
+    name: Build the website
+    needs: docs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # check out the site and the tests the examples show
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get the docs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: docs
+          path: .build/docs/Combined.doccarchive
+
+      - name: Build the site, its DocC pages and the examples
+        run: scripts/build-site.sh pages
 
       - name: Keep the built site for the deploy job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
