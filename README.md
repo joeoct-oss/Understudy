@@ -160,9 +160,9 @@ The documentation for every product is on the Swift Package Index, built from th
 
 - **[Understudy](https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudy)**: a tutorial, *Write your first test double*; guides for scripting answers by argument, testing code that waits, checking calls across doubles, static spies in parallel tests, strict mocks, ranges of calls, and protocols that declare an `init`; articles on everything a double can stand in for and what the macros refuse; and the API reference.
 - **[UnderstudySamples](https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudysamples)**: `@Sample`, its defaults and its limits.
-- **UnderstudyHTTP**: the stub server, routes and auth helpers, in the [Network](#network) section above and in the API reference of each type.
+- **[UnderstudyHTTP](https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudyhttp)**: the stub server and its routes, the requests it records, the responses it answers and the auth helpers, each in the API reference of its type; the [Network](#network) section above shows them at work.
 
-Those links show the latest release, 1.0.1. The tutorial, the guides, the articles and the fuller `@Sample` page are new on main and come with the next release; until then they are in the [documentation for main](https://swiftpackageindex.com/joeoct-oss/Understudy/main/documentation/understudy), which can also describe changes not yet released (see the [CHANGELOG](CHANGELOG.md)). Every example in them is compiled and run by the tests in `Tests/UnderstudyTests/Guides/`.
+Those links open the latest release. The [documentation for main](https://swiftpackageindex.com/joeoct-oss/Understudy/main/documentation/understudy) can also describe changes not yet released (see the [CHANGELOG](CHANGELOG.md)). Every example in the tutorial, the guides and the articles is compiled and run by the tests in `Tests/UnderstudyTests/Guides/`.
 
 ## What 1.x promises
 
