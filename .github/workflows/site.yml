@@ -78,11 +78,15 @@ jobs:
       - name: Build and merge the three products' docs
         run: scripts/build-site.sh docs
 
+      # Packed for the same reason as the built site below: DocC file names can hold a colon.
+      - name: Pack the docs
+        run: tar --create --gzip --file .build/docs.tar.gz --directory .build/docs Combined.doccarchive
+
       - name: Keep the docs for the build job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: docs
-          path: .build/docs/Combined.doccarchive
+          path: .build/docs.tar.gz
           if-no-files-found: error
           retention-days: 3
 
@@ -103,7 +107,12 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: docs
-          path: .build/docs/Combined.doccarchive
+          path: .build/packed-docs
+
+      - name: Unpack the docs
+        run: |
+          mkdir -p .build/docs
+          tar --extract --gzip --file .build/packed-docs/docs.tar.gz --directory .build/docs
 
       - name: Build the site, its DocC pages and the examples
         run: scripts/build-site.sh pages
