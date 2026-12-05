@@ -298,24 +298,29 @@ struct SampleExpansionTests {
         #expect(written.count == 2)
     }
 
-    /// The macro reads a type by its name, so a type of the user's named `UUID` gets the numbered
-    /// UUID that the standard one does, which may not build; the docs name this limit.
-    @Test("A type of the user's named like a standard one gets the standard numbered value")
-    func typeNamedLikeAStandardOneGetsTheStandardValue() throws {
+    /// The macro reads a type by its name, as `sample(...)` always has, so the docs tell the author
+    /// of a type named like a standard one, such as `UUID`, to give it a `@SampleDefault`. Then the
+    /// sample uses that value and the samples pass none, so the code builds whatever the type is.
+    @Test("A SampleDefault keeps a type named like a standard one out of the numbered values")
+    func sampleDefaultKeepsATypeNamedLikeAStandardOneOutOfTheNumbering() throws {
         let (expanded, _) = expand(
             """
             struct UUID {}
 
             @Sample
             struct Seller {
-                let id: UUID
+                @SampleDefault(UUID()) let id: UUID
+                let name: String
             }
             """
         )
 
+        let sample = try #require(writtenFunction(named: "sample", in: expanded))
         let samples = try #require(writtenFunction(named: "samples", in: expanded))
         let body = samples.body?.trimmedDescription ?? ""
-        #expect(body.contains("id: UnderstudySamples.SampleValues.uuid(numbered: number)"))
+        #expect(sample.signature.trimmedDescription.contains("id: UUID = UUID()"))
+        #expect(!body.contains("id:"))
+        #expect(body.contains("name:"))
     }
 
     @Test("Sample refuses what it can't write, where the problem is", arguments: refused)
