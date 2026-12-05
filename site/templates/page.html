@@ -1,0 +1,66 @@
+<!doctype html>
+<!--
+  page.html
+  Understudy website
+
+  Created by Yousef Mohamed youseef.elserwey@gmail.com.
+  Copyright © 2026 Yousef Mohamed. MIT License.
+
+  The frame of each examples page, which scripts/build-examples.py fills: {{title}},
+  {{description}}, {{canonical}} and {{content}}. The build leaves this folder out of the site.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{title}} · Understudy</title>
+    <meta name="description" content="{{description}}">
+    <meta name="theme-color" content="#0f172a">
+    <link rel="canonical" href="https://understudy.yousefmohamed.com{{canonical}}">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="preload" href="/fonts/inter-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/css/understudy.css">
+    <link rel="stylesheet" href="/css/examples.css">
+  </head>
+  <body>
+    <a class="us-skip-link" href="#content">Skip to content</a>
+
+    <header class="us-top-bar">
+      <div class="us-container us-top-bar-inner">
+        <a class="us-brand" href="/">
+          <svg width="28" height="30" viewBox="104 100 304 320" aria-hidden="true">
+            <path class="us-mark-outline" d="M206 120 H386 V250 C386 330 336 380 296 380 C256 380 206 330 206 250 Z" fill="none" stroke="var(--us-accent)" stroke-width="22" stroke-linejoin="round" pathLength="9" stroke-dasharray="0.6 0.4"></path>
+            <path d="M126 150 H306 V280 C306 360 256 410 216 410 C176 410 126 360 126 280 Z" fill="var(--us-accent)" stroke="var(--us-bg)" stroke-width="18" paint-order="stroke"></path>
+            <ellipse cx="180" cy="232" rx="26" ry="17" fill="var(--us-bg)"></ellipse>
+            <ellipse cx="252" cy="232" rx="26" ry="17" fill="var(--us-bg)"></ellipse>
+          </svg>
+          Understudy
+        </a>
+        <button class="us-menu-button" type="button" aria-expanded="false" aria-controls="main-nav" aria-label="Open the menu">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
+        </button>
+        <nav id="main-nav" class="us-main-nav" aria-label="Main">
+          <a href="/#features">Features</a>
+          <a href="/#products">Products</a>
+          <a href="/examples/" aria-current="page">Examples</a>
+          <a href="/documentation/understudy">Documentation</a>
+        </nav>
+        <a class="us-button us-button-primary us-button-pill" href="/tutorials/understudy/writeyourfirsttestdouble">Get started</a>
+      </div>
+    </header>
+
+    <main id="content">
+{{content}}
+    </main>
+
+    <footer class="examples-footer">
+      <div class="us-container examples-footer-inner">
+        <span>© 2026 Yousef Mohamed · Released under the MIT License</span>
+        <span>Documentation built with DocC</span>
+      </div>
+    </footer>
+
+    <script src="/js/understudy.js" defer></script>
+    <script src="/js/examples.js" defer></script>
+  </body>
+</html>

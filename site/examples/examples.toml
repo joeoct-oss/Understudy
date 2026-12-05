@@ -1,0 +1,155 @@
+# examples.toml
+# Understudy website
+#
+# Created by Yousef Mohamed youseef.elserwey@gmail.com.
+# Copyright © 2026 Yousef Mohamed. MIT License.
+#
+# The examples the site shows, from the approved "/examples/" and "/examples/refresh-token-race"
+# boards. Each one is a test in this repository: scripts/build-examples.py reads the test's code
+# from its file at build time, so a page always shows the test as it runs in CI, and the build
+# fails when the test or its card line is gone.
+#
+# Each example has:
+# - slug: its address, /examples/<slug>/.
+# - product: Understudy, UnderstudyHTTP or UnderstudySamples. tool: the filter it sits under.
+# - title, text: the card's words. story: the words under the title on its own page.
+# - file, function: the test it shows. line: the card's code line, which the test must hold.
+# - spotlight: lines the page marks, each a piece of the line's code. steps: optional, the
+#   story in steps. uses: the API it uses, each a name and a link.
+
+[[examples]]
+slug = "refresh-token-race"
+product = "UnderstudyHTTP"
+tool = "Network"
+title = "Three requests that get a 401 share one refresh"
+text = "Hold the token refresh, let three 401s arrive, then check each request retried with the new token."
+story = "A refresh-token race reads as the flow it tests: three requests get a 401, one refresh is held while they wait, and each retries with the new token."
+file = "Tests/UnderstudyHTTPTests/RefreshTokenTests.swift"
+function = "refreshTokenRace"
+line = "let heldRefresh = tokenRoute.holdNextCall()"
+spotlight = [
+    "profileRoute.willReturn(.unauthorized",
+    "let heldRefresh = tokenRoute.holdNextCall()",
+    "heldRefresh.resume(returning:",
+]
+steps = [
+    ["Script", "/me answers 401 to the old token and a user to the new one, by condition."],
+    ["Hold", "The refresh is held, so the test sees all three 401s arrive before it answers."],
+    ["Check", "One refresh, three retries with the new token, and the new tokens saved."],
+]
+uses = [
+    ["StubServer", "/documentation/understudyhttp/stubserver"],
+    ["holdNextCall()", "/documentation/understudy/testcodethatwaits"],
+    ["nextCall(within:)", "/documentation/understudy/testcodethatwaits"],
+    [".verifiesMocks", "/documentation/understudy/checkthatamockwasused"],
+]
+
+[[examples]]
+slug = "server-error"
+product = "UnderstudyHTTP"
+tool = "Network"
+title = "A server error reaches the client as its own error"
+text = "A 503 from /me becomes APIError.serviceUnavailable in the app."
+story = "Script a status code on a route and check the error the app's own client turns it into, with no network."
+file = "Tests/UnderstudyHTTPTests/RefreshTokenTests.swift"
+function = "mapsAServerErrorToAppError"
+line = "server.route(.get, \"/me\").willReturn(.status(503))"
+spotlight = ["willReturn(.status(503))"]
+uses = [
+    ["StubServer", "/documentation/understudyhttp/stubserver"],
+    ["StubResponse", "/documentation/understudyhttp/stubresponse"],
+]
+
+[[examples]]
+slug = "every-call-in-order"
+product = "Understudy"
+tool = "Spies"
+title = "A spy keeps every call, in order"
+text = "Call the double twice, then read what it was called with."
+story = "A spy records each call's arguments, so the test reads what the code asked for instead of guessing from the result."
+file = "Tests/UnderstudyTests/Guides/ScriptASpyAndReadItsCallsGuide.swift"
+function = "spyKeepsEveryCall"
+line = "#expect(catalog.productSpy.calls == expectedIDs)"
+spotlight = ["#expect(catalog.productSpy.calls == expectedIDs)"]
+uses = [
+    ["Spy", "/documentation/understudy/spy"],
+    ["Script a spy and read its calls", "/documentation/understudy/scriptaspyandreaditscalls"],
+]
+
+[[examples]]
+slug = "answers-by-argument"
+product = "Understudy"
+tool = "Spies"
+title = "One answer per argument"
+text = "A lamp for id 1, a chair for anything over 100, nil for the rest."
+story = "A stub that looks things up is one answer per argument. Script each one on the spy instead of writing a closure that looks the argument up."
+file = "Tests/UnderstudyTests/Guides/ScriptAnswersByArgumentGuide.swift"
+function = "catalogAnswersByProductID"
+line = "catalog.productSpy.willReturn(.lamp, for: 1)"
+spotlight = ["willReturn(.lamp, for: 1)", "willReturn(.chair, when:"]
+uses = [
+    ["Script answers by argument", "/documentation/understudy/scriptanswersbyargument"],
+]
+
+[[examples]]
+slug = "save-before-sending"
+product = "Understudy"
+tool = "Spies"
+title = "Save before sending"
+text = "Watch two doubles with one CallOrder and check the order the code called them in."
+story = "Some code is right only in one order. CallOrder watches several spies at once and names the calls in the order they came."
+file = "Tests/UnderstudyTests/Guides/CheckCallsAcrossDoublesGuide.swift"
+function = "checkoutSavesBeforeItSends"
+line = "#expect(order.names == expectedOrder)"
+spotlight = ["let order = CallOrder {", "#expect(order.names == expectedOrder)"]
+uses = [
+    ["CallOrder", "/documentation/understudy/callorder"],
+    ["Check calls across doubles", "/documentation/understudy/checkcallsacrossdoubles"],
+]
+
+[[examples]]
+slug = "checkout-tracked"
+product = "Understudy"
+tool = "Spies"
+title = "Checkout is tracked, with two views"
+text = "Give the analytics spy expectations and the test fails on a missing or extra event."
+story = "An expectation turns a spy into a strict mock: verify() fails the test for an event that never came or one nobody expected."
+file = "Tests/UnderstudyTests/Guides/CheckThatAMockWasUsedGuide.swift"
+function = "checkoutTracksItsEvents"
+line = "analytics.trackSpy.expect(\"checkout\")"
+spotlight = ["analytics.trackSpy.expect(\"checkout\")", "analytics.trackSpy.verify()"]
+uses = [
+    ["Check that a mock was used", "/documentation/understudy/checkthatamockwasused"],
+    ["Expect a range of calls", "/documentation/understudy/expectarangeofcalls"],
+]
+
+[[examples]]
+slug = "greets-after-the-delay"
+product = "Understudy"
+tool = "Clock"
+title = "Greets by name once the clock passes the delay"
+text = "A 400 ms sleep passes in no real time with TestClock."
+story = "Code that sleeps takes a clock. The test passes a TestClock and advances it, so the delay passes in no real time and the test never waits."
+file = "Tests/UnderstudyTests/Guides/TestCodeThatWaitsGuide.swift"
+function = "greetsAfterTheDelay"
+line = "await clock.advance(by: .milliseconds(400))"
+spotlight = ["await clock.advance(by: .milliseconds(400))"]
+uses = [
+    ["TestClock", "/documentation/understudy/testclock"],
+    ["Test code that waits", "/documentation/understudy/testcodethatwaits"],
+]
+
+[[examples]]
+slug = "free-product"
+product = "UnderstudySamples"
+tool = "Samples"
+title = "A free product in one line"
+text = "The test names the price and its tags, and nothing else."
+story = "@Sample writes sample(...) for a struct, so a test passes only the values it is about and every other property gets its default."
+file = "Tests/UnderstudySamplesTests/SampleTests.swift"
+function = "sampleOverridesOnlyTheGivenProperties"
+line = "let free = Product.sample(price: 0, tags: tags)"
+spotlight = ["let free = Product.sample(price: 0, tags: tags)"]
+uses = [
+    ["UnderstudySamples", "/documentation/understudysamples"],
+]

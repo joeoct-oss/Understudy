@@ -1,0 +1,385 @@
+#!/usr/bin/env python3
+#
+#  build-examples.py
+#  Understudy
+#
+#  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+#  Copyright © 2026 Yousef Mohamed. MIT License.
+#
+
+"""Writes the website's examples pages from the tests they show.
+
+site/examples/examples.toml lists the examples; each names a test in this repository by its file
+and function. This script reads each test's code from its file, from its @Test line to its
+closing brace, so a page always shows the test as CI runs it, and writes /examples/ (the cards,
+with a filter and a search) and /examples/<slug>/ (the story, the test, the API it uses) into
+the site folder, in the frame site/templates/page.html. It fails, naming the example, when a
+test is gone, when the test no longer holds the card's line or a spotlit line, or when a link
+to the docs leads to no page the docs build made.
+
+Usage: python3 -I scripts/build-examples.py <site folder>
+"""
+
+import html
+import re
+import sys
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+
+REPOSITORY = Path(__file__).resolve().parent.parent
+MANIFEST = REPOSITORY / "site" / "examples" / "examples.toml"
+FRAME = REPOSITORY / "site" / "templates" / "page.html"
+SOURCE_LINK = "https://github.com/joeoct-oss/Understudy/blob/main/"
+FILTERS = ("All", "Spies", "Clock", "Network", "Samples")
+INDEX_LEAD = (
+    "Each example is a test from Understudy's own suite, which builds and passes in CI. "
+    "Read the short story of what it checks, then copy the test."
+)
+PRODUCT_CLASSES = {
+    "Understudy": "us-product-core",
+    "UnderstudyHTTP": "us-product-http",
+    "UnderstudySamples": "us-product-samples",
+}
+SWIFT_KEYWORDS = frozenset((
+    "let", "var", "func", "async", "await", "throws", "throw", "try", "in", "for", "if", "else",
+    "return", "struct", "class", "final", "private", "import", "nil", "true", "false", "some",
+    "any", "guard", "where", "as", "is",
+))  # fmt: skip
+# Spy and clock calls take the call colour, as on the landing page.
+SPY_CALLS = frozenset((
+    "willReturn", "willThrow", "willGiveNext", "willAnswer", "expect", "verify", "holdNextCall",
+    "arrived", "resume", "nextCall", "advance", "sample", "samples", "calls", "callCount",
+    "lastCall", "wasCalled",
+))  # fmt: skip
+ICON_START = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"'
+SEARCH_ICON = (
+    f'{ICON_START} stroke-width="2" aria-hidden="true">'
+    '<circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>'
+)
+COPY_ICON = (
+    f'{ICON_START} class="us-copy-icon" stroke-width="1.8" aria-hidden="true">'
+    '<rect x="9" y="9" width="11" height="11" rx="2"></rect>'
+    '<path d="M5 15V5a2 2 0 0 1 2-2h8"></path></svg>'
+)
+COPIED_ICON = (
+    f'{ICON_START} class="us-copied-icon" stroke-width="2" aria-hidden="true">'
+    '<path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>'
+)
+SWIFT_TOKEN = re.compile(
+    r"(?P<comment>//[^\n]*)"
+    r'|(?P<string>"(?:[^"\\\n]|\\.)*")'
+    r"|(?P<attribute>[@#]\w+)"
+    r"|(?P<word>[A-Za-z_]\w*)"
+    r"|(?P<other>[^A-Za-z_@#\"/]+|[/#])"
+)
+
+
+@dataclass(frozen=True)
+class Example:
+    """One example from the manifest, with the test code it shows.
+
+    Attributes:
+        settings: The example's table from examples.toml.
+        code: The test, from its @Test line to its closing brace, dedented.
+    """
+
+    settings: dict
+    code: str
+
+    @property
+    def slug(self) -> str:
+        """The example's address part, as in /examples/<slug>/."""
+        return self.settings["slug"]
+
+
+class ExampleError(Exception):
+    """An example the site can't show as the manifest asks."""
+
+
+def test_code(source: str, function: str) -> str:
+    """Returns one test from a Swift file, from its attributes to its closing brace.
+
+    Args:
+        source: The Swift file's text.
+        function: The test function's name.
+
+    Returns:
+        The test's lines, with the indentation they share removed.
+
+    Raises:
+        ExampleError: The file has no such function, or its braces don't close.
+    """
+    lines = source.splitlines()
+    declaration = re.compile(rf"^\s*(?:@\w+\s+)*func {re.escape(function)}\(")
+    starts = [index for index, line in enumerate(lines) if declaration.match(line)]
+    if len(starts) != 1:
+        message = f"found {len(starts)} functions named {function}, not one"
+        raise ExampleError(message)
+    first = starts[0]
+    while first > 0 and lines[first - 1].strip().startswith("@"):
+        first -= 1
+    depth = 0
+    for index in range(starts[0], len(lines)):
+        depth += lines[index].count("{") - lines[index].count("}")
+        if depth == 0 and "{" in "".join(lines[starts[0] : index + 1]):
+            return dedent(lines[first : index + 1])
+    message = f"the braces of {function} never close"
+    raise ExampleError(message)
+
+
+def dedent(lines: list[str]) -> str:
+    """Removes the indentation every non-blank line shares.
+
+    Returns:
+        The lines joined with newlines.
+    """
+    indents = [len(line) - len(line.lstrip(" ")) for line in lines if line.strip()]
+    shared = min(indents, default=0)
+    return "\n".join(line[shared:] for line in lines)
+
+
+def highlight(code: str) -> str:
+    """Escapes Swift code for HTML and colours its keywords, strings, comments and spy calls.
+
+    Returns:
+        The code as HTML, with the design system's us-code-* classes.
+    """
+    pieces = []
+    for match in SWIFT_TOKEN.finditer(code):
+        kind = match.lastgroup
+        text = html.escape(match.group(), quote=False)
+        if kind == "comment":
+            pieces.append(f'<span class="us-code-comment">{text}</span>')
+        elif kind == "string":
+            pieces.append(f'<span class="us-code-string">{text}</span>')
+        elif kind == "attribute" or (kind == "word" and text in SWIFT_KEYWORDS):
+            pieces.append(f'<span class="us-code-keyword">{text}</span>')
+        elif kind == "word" and text in SPY_CALLS:
+            pieces.append(f'<span class="us-code-call">{text}</span>')
+        else:
+            pieces.append(text)
+    return "".join(pieces)
+
+
+def code_block(example: Example) -> str:
+    """Returns the test as HTML, each spotlit line marked.
+
+    Returns:
+        The lines of the test, highlighted, joined with newlines.
+    """
+    spotlights = example.settings.get("spotlight", [])
+    marked = []
+    for line in example.code.split("\n"):
+        coloured = highlight(line)
+        if any(piece in line for piece in spotlights):
+            # The newline goes inside the block, so it adds no blank line on screen and the
+            # copy button's text keeps the line break.
+            marked.append(f'<span class="us-code-spotlight">{coloured}\n</span>')
+        else:
+            marked.append(coloured + "\n")
+    return "".join(marked).rstrip("\n")
+
+
+def load_examples() -> list[Example]:
+    """Reads the manifest and each example's test.
+
+    Returns:
+        The examples, in the manifest's order.
+
+    Raises:
+        ExampleError: An example's test is gone or no longer holds its card or spotlit lines.
+    """
+    with MANIFEST.open("rb") as manifest:
+        tables = tomllib.load(manifest)["examples"]
+    examples = []
+    for settings in tables:
+        source = (REPOSITORY / settings["file"]).read_text(encoding="utf-8")
+        try:
+            code = test_code(source, settings["function"])
+        except ExampleError as error:
+            message = f"{settings['slug']}: {error} in {settings['file']}"
+            raise ExampleError(message) from error
+        for piece in [settings["line"], *settings.get("spotlight", [])]:
+            if piece not in code:
+                message = f"{settings['slug']}: {settings['function']} no longer holds {piece!r}"
+                raise ExampleError(message)
+        examples.append(Example(settings, code))
+    return examples
+
+
+def meta_line(settings: dict, tag: str) -> str:
+    """Returns the product and tool line of a card or a page, in the given element."""
+    escape = html.escape
+    return (
+        f'<{tag} class="examples-card-meta">'
+        f'<span class="examples-card-product">{escape(settings["product"])}</span>'
+        f'<span aria-hidden="true">·</span><span>{escape(settings["tool"])}</span></{tag}>'
+    )
+
+
+def card(example: Example) -> str:
+    """Returns the example's card for the examples index."""
+    settings = example.settings
+    escape = html.escape
+    product = PRODUCT_CLASSES[settings["product"]]
+    tool = escape(settings["tool"])
+    return f"""        <a class="examples-card {product}" href="/examples/{example.slug}/" data-tool="{tool}">
+          <span class="examples-card-body">
+            {meta_line(settings, "span")}
+            <span class="examples-card-title">{escape(settings["title"])}</span>
+            <span class="examples-card-text">{escape(settings["text"])}</span>
+          </span>
+          <code class="examples-card-line">{highlight(settings["line"])}</code>
+        </a>"""
+
+
+def index_page(examples: list[Example]) -> str:
+    """Returns the content of /examples/: the intro, the filter and the cards."""
+    filters = "\n".join(
+        f'        <button class="examples-filter" type="button" data-filter="{name}" '
+        f'aria-pressed="{"true" if name == "All" else "false"}">{name}</button>'
+        for name in FILTERS
+    )
+    cards = "\n".join(card(example) for example in examples)
+    return f"""      <section class="us-container examples-intro" aria-labelledby="examples-heading">
+        <p class="us-eyebrow">Examples</p>
+        <h1 id="examples-heading">Real tests, start to finish</h1>
+        <p class="us-lead">{INDEX_LEAD}</p>
+      </section>
+      <section class="us-container examples-tools" aria-label="Filter examples">
+        <div class="examples-filters" role="group" aria-label="Tool">
+{filters}
+        </div>
+        <label class="examples-search">
+          {SEARCH_ICON}
+          <span class="us-visually-hidden">Search examples</span>
+          <input type="search" placeholder="Search examples" data-examples-search>
+        </label>
+      </section>
+      <section class="us-container examples-grid" aria-label="Examples" aria-live="polite">
+{cards}
+        <p class="examples-empty" hidden>No example matches. Try another word or tool.</p>
+      </section>"""
+
+
+def detail_page(example: Example, examples: list[Example]) -> str:
+    """Returns the content of /examples/<slug>/: the story, the test and its neighbours."""
+    settings = example.settings
+    escape = html.escape
+    steps = "".join(
+        f'<li><span class="examples-step-label">{number} · {escape(label)}</span><span>{escape(text)}</span></li>'
+        for number, (label, text) in enumerate(settings.get("steps", []), start=1)
+    )
+    steps_list = f'<ol class="examples-steps">{steps}</ol>' if steps else ""
+    uses = "".join(f'<a class="us-badge" href="{escape(href)}">{escape(name)}</a>' for name, href in settings["uses"])
+    file_name = Path(settings["file"]).name
+    related = [other for other in examples if other.settings["tool"] == settings["tool"] and other is not example]
+    related_cards = "\n".join(card(other) for other in related[:2])
+    related_section = (
+        f"""      <section class="us-container examples-related" aria-labelledby="related-heading">
+        <h2 id="related-heading">More {escape(settings["tool"].lower())} examples</h2>
+        <div class="examples-grid">
+{related_cards}
+        </div>
+      </section>"""
+        if related
+        else ""
+    )
+    product = PRODUCT_CLASSES[settings["product"]]
+    return f"""      <section class="us-container examples-intro {product}" aria-labelledby="example-heading">
+        <p class="examples-back"><a href="/examples/">All examples</a></p>
+        {meta_line(settings, "p")}
+        <h1 id="example-heading">{escape(settings["title"])}</h1>
+        <p class="us-lead">{escape(settings["story"])}</p>
+      </section>
+      <section class="us-container examples-detail">
+        <div class="examples-detail-notes">
+          {steps_list}
+          <div class="examples-detail-group">
+            <p class="examples-detail-label">Uses</p>
+            <div class="examples-uses">{uses}</div>
+          </div>
+          <div class="examples-detail-group">
+            <p class="examples-detail-label">Run it</p>
+            <code class="examples-run">swift test --filter {escape(settings["function"])}</code>
+          </div>
+          <a class="us-more-link" href="{SOURCE_LINK}{escape(settings["file"])}">The whole file on GitHub</a>
+        </div>
+        <div class="us-code-block examples-code">
+          <div class="us-code-tabs">
+            <span class="us-code-file-name">{escape(file_name)}</span>
+            <button class="us-copy-button" type="button" data-copy-target="example-code" aria-label="Copy the test">
+              {COPY_ICON}
+              {COPIED_ICON}
+              <span class="us-copy-label" aria-live="polite"></span>
+            </button>
+          </div>
+<pre class="us-code" id="example-code" tabindex="0">{code_block(example)}</pre>
+        </div>
+      </section>
+{related_section}"""
+
+
+def write_page(site: Path, address: str, title: str, description: str, content: str) -> None:
+    """Writes one page, in the frame, at an address in the site folder."""
+    frame = FRAME.read_text(encoding="utf-8")
+    frame = frame[frame.index("<html") :]
+    page = "<!doctype html>\n" + frame.replace("{{title}}", html.escape(title)).replace(
+        "{{description}}", html.escape(description)
+    ).replace("{{canonical}}", address).replace("{{content}}", content)
+    folder = site / address.strip("/")
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "index.html").write_text(page, encoding="utf-8")
+
+
+def check_docs_links(site: Path, examples: list[Example]) -> None:
+    """Checks that each docs link of each example leads to a page the docs build made.
+
+    Raises:
+        ExampleError: A link leads to no page in the site folder.
+    """
+    for example in examples:
+        for name, href in example.settings["uses"]:
+            if href.startswith("/") and not (site / href.strip("/") / "index.html").is_file():
+                message = f"{example.slug}: the link for {name}, {href}, leads to no page"
+                raise ExampleError(message)
+
+
+def main() -> int:
+    """Writes the examples pages into the site folder named on the command line.
+
+    Returns:
+        0 when every page was written, 1 when an example can't be shown.
+    """
+    if len(sys.argv) != 2:
+        print("usage: build-examples.py <site folder>", file=sys.stderr)
+        return 1
+    site = Path(sys.argv[1])
+    try:
+        examples = load_examples()
+        check_docs_links(site, examples)
+    except ExampleError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    write_page(
+        site,
+        "/examples/",
+        "Examples",
+        "Real Understudy tests, start to finish: spies, the test clock, network stubs and samples.",
+        index_page(examples),
+    )
+    for example in examples:
+        write_page(
+            site,
+            f"/examples/{example.slug}/",
+            example.settings["title"],
+            example.settings["story"],
+            detail_page(example, examples),
+        )
+    print(f"Wrote the examples index and {len(examples)} examples into {site / 'examples'}.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
