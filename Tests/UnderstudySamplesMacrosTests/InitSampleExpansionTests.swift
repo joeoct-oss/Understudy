@@ -317,21 +317,26 @@ struct InitSampleExpansionTests {
             + "another init with @SampleInit, or add one that isn't"
     }
 
-    @Test("Sample writes a sample for every init it can choose and call, without a diagnostic", arguments: accepted)
-    func acceptsEveryInitItCanCall(_ sample: SampleExpansionTests.Accepted) {
+    @Test(
+        "Sample writes its sample and samples inside #if DEBUG for every init it can call, without a diagnostic",
+        arguments: accepted
+    )
+    func acceptsEveryInitItCanCall(_ sample: SampleExpansionTests.Accepted) throws {
         let (expanded, diagnostics) = SampleExpansion.expand(sample.source)
 
+        let sampleFunction = try #require(SampleExpansion.writtenFunction(named: "sample", in: expanded))
+        let samplesFunction = try #require(SampleExpansion.writtenFunction(named: "samples", in: expanded))
         #expect(diagnostics.isEmpty)
         #expect(!expanded.hasError)
-        #expect(SampleExpansion.writtenFunction(named: "sample", in: expanded) != nil)
-        #expect(SampleExpansion.writtenFunction(named: "samples", in: expanded) != nil)
+        #expect(SampleExpansion.enclosingCondition(of: sampleFunction)?.condition?.trimmedDescription == "DEBUG")
+        #expect(SampleExpansion.enclosingCondition(of: samplesFunction)?.condition?.trimmedDescription == "DEBUG")
     }
 
     /// The test harness refuses any peer macro on a declaration of several properties, which the
     /// compiler accepts, so only what `@Sample` itself says is checked here. What the sample holds
     /// is checked in `InitSampleTests`.
     @Test("Sample reads a SampleDefault on a declaration of two properties without a diagnostic of its own")
-    func readsAMarkOnADeclarationOfTwoProperties() {
+    func readsAMarkOnADeclarationOfTwoProperties() throws {
         let (expanded, diagnostics) = SampleExpansion.expand(
             """
             @Sample
@@ -346,9 +351,9 @@ struct InitSampleExpansionTests {
         )
 
         let ownDiagnostics = diagnostics.filter { diagnostic in diagnostic.contains("understudy.") }
+        let sampleFunction = try #require(SampleExpansion.writtenFunction(named: "sample", in: expanded))
         #expect(ownDiagnostics.isEmpty)
-        #expect(SampleExpansion.writtenFunction(named: "sample", in: expanded) != nil)
-        #expect(SampleExpansion.writtenFunction(named: "samples", in: expanded) != nil)
+        #expect(SampleExpansion.enclosingCondition(of: sampleFunction)?.condition?.trimmedDescription == "DEBUG")
     }
 
     /// An `init` only some systems have can only be called from a sample those systems have too.

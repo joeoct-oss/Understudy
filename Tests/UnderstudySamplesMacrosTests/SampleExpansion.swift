@@ -35,6 +35,15 @@ enum SampleExpansion {
             .parent?.as(FunctionDeclSyntax.self)
     }
 
+    /// The `#if` clause a written function sits in, such as the `#if DEBUG` the macro wraps its
+    /// functions in, or `nil` when it sits in none.
+    static func enclosingCondition(of function: FunctionDeclSyntax) -> IfConfigClauseSyntax? {
+        sequence(first: Syntax(function), next: \.parent)
+            .lazy
+            .compactMap { element in element.as(IfConfigClauseSyntax.self) }
+            .first
+    }
+
     /// The access level a function is written with, or `nil` for the default.
     static func accessLevel(of function: FunctionDeclSyntax) -> String? {
         let levels = ["public", "package", "internal", "fileprivate", "private"]
