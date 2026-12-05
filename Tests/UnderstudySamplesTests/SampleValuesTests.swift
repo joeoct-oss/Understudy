@@ -14,6 +14,11 @@ import UnderstudySamples
 @Suite("Sample values")
 struct SampleValuesTests {
     /// A place in a list and the UUID it gets.
+    ///
+    /// Conformances:
+    /// - `Sendable`, so Swift Testing can pass it to the test as an argument; it holds only an
+    ///   `Int` and a `String`.
+    /// - `CustomTestStringConvertible`, so each test case is named by its place.
     struct NumberedUUID: Sendable, CustomTestStringConvertible {
         let place: Int
         let uuidString: String
