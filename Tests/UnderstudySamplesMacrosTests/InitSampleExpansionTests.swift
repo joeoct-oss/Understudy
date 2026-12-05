@@ -17,8 +17,9 @@ import Testing
 struct InitSampleExpansionTests {
     /// Each kind of `init` the macro can choose and call: the only one, one with a parameter of
     /// each kind of name, specifier and default, one marked among several, one beside another
-    /// inside `#if`, marks written with the module's name or in backticks, and a struct with a
-    /// `@SampleDefault` on a property with no written type or on one no `init` sets. What each
+    /// inside `#if`, marks written with the module's name or in backticks, an `init` on the main
+    /// actor, and a struct with a `@SampleDefault` on a property with no written type, on a lazy
+    /// property, or on one no `init` sets. What each
     /// sample holds is checked where the compiler builds the same shapes, in `InitSampleTests`.
     static let accepted: [SampleExpansionTests.Accepted] = [
         SampleExpansionTests.Accepted(
@@ -162,6 +163,31 @@ struct InitSampleExpansionTests {
                 }
                 """
         ),
+        SampleExpansionTests.Accepted(
+            name: "a SampleDefault on a lazy property an init sets",
+            source: """
+                @Sample
+                struct Turnstile {
+                    @SampleDefault(9) lazy var count: Int = 1
+                    init(count: Int) {
+                        self.count = count
+                    }
+                }
+                """
+        ),
+        SampleExpansionTests.Accepted(
+            name: "an init on the main actor, written with its module's name",
+            source: """
+                @Sample
+                struct Notice {
+                    let text: String
+                    @_Concurrency.MainActor
+                    init(text: String) {
+                        self.text = text
+                    }
+                }
+                """
+        ),
     ]
 
     static let refused: [SampleExpansionTests.Refused] = [
@@ -297,6 +323,30 @@ struct InitSampleExpansionTests {
 
         #expect(diagnostics.isEmpty)
         #expect(!expanded.hasError)
+        #expect(SampleExpansion.writtenFunction(named: "sample", in: expanded) != nil)
+        #expect(SampleExpansion.writtenFunction(named: "samples", in: expanded) != nil)
+    }
+
+    /// The test harness refuses any peer macro on a declaration of several properties, which the
+    /// compiler accepts, so only what `@Sample` itself says is checked here. What the sample holds
+    /// is checked in `InitSampleTests`.
+    @Test("Sample reads a SampleDefault on a declaration of two properties without a diagnostic of its own")
+    func readsAMarkOnADeclarationOfTwoProperties() {
+        let (expanded, diagnostics) = SampleExpansion.expand(
+            """
+            @Sample
+            struct Grid {
+                @SampleDefault(4) var columns, rows: Int
+                init(columns: Int, rows: Int) {
+                    self.columns = columns
+                    self.rows = rows
+                }
+            }
+            """
+        )
+
+        let ownDiagnostics = diagnostics.filter { diagnostic in diagnostic.contains("understudy.") }
+        #expect(ownDiagnostics.isEmpty)
         #expect(SampleExpansion.writtenFunction(named: "sample", in: expanded) != nil)
         #expect(SampleExpansion.writtenFunction(named: "samples", in: expanded) != nil)
     }

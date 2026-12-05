@@ -43,7 +43,7 @@ public struct SampleMacro: MemberMacro {
     private static func sample(of declaration: some DeclGroupSyntax) throws -> DeclSyntax {
         guard let type = declaration.as(StructDeclSyntax.self) else {
             throw SampleError(
-                "attach it to a struct or an enum; sample() builds a struct with its memberwise initializer "
+                "attach it to a struct or an enum; sample() builds a struct with one of its initializers "
                     + "and an enum with one of its cases"
             )
         }

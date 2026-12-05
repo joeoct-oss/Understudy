@@ -36,9 +36,13 @@
 /// | `URL` | `https://example.com` |
 /// | Any other type | its own `.sample()` |
 ///
-/// A property's own initial value is its default, and ``SampleDefault(_:)`` sets another one. Any
-/// other type is asked for its own `.sample()`, so a property whose type has `@Sample` too just
-/// works. A `let` that has its value, a computed property and a static one are left out.
+/// In a struct with no `init` of its own, a property's own initial value is its default, and
+/// ``SampleDefault(_:)`` sets another one. Any other type is asked for its own `.sample()`, so a
+/// property whose type has `@Sample` too just works. A `let` that has its value, a computed
+/// property and a static one are left out. In a struct with its own `init`, a property's initial
+/// value is not a default of `sample(...)`, whose defaults come from the `init`'s parameters, and
+/// a `var` with an initial value and a ``SampleDefault(_:)`` mark needs an `init` parameter that
+/// matches it, as below.
 ///
 /// A struct that declares its own `init` has no memberwise initializer, so `sample(...)` calls that
 /// `init` instead, with one parameter per parameter of the `init`, each with the default of its

@@ -10,10 +10,8 @@ import SwiftSyntax
 import Testing
 
 /// What a person writing `@Sample` on a struct with its own `init` sees about that `init`'s
-/// parameters and attributes: a parameter `sample(...)` can't pass on is refused at the
-/// parameter, a lazy property's mark reaches the parameter that matches it, and an `init` on the
-/// main actor puts its sample there too. What the samples hold is tested where the compiler builds
-/// them, in `InitSampleTests`.
+/// parameters: a parameter `sample(...)` can't pass on is refused at the parameter. What the
+/// samples hold is tested where the compiler builds them, in `InitSampleTests`.
 @Suite("@Sample passes on an init's parameters and explains one it can't")
 struct InitParameterExpansionTests {
     /// What the macro says at an `inout` or variadic parameter.
@@ -50,47 +48,5 @@ struct InitParameterExpansionTests {
 
         let expected = ["4:10: understudy.error: @Sample: \(message)"]
         #expect(diagnostics == expected)
-    }
-
-    /// A struct with a lazy property reads it only through `mutating` access, so a running test of
-    /// this shape needs more than the sample; the expansion shows the default the mark sets.
-    @Test("A lazy property's SampleDefault sets the init parameter that matches it")
-    func lazyPropertysMarkSetsTheMatchingParameter() throws {
-        let (expanded, diagnostics) = SampleExpansion.expand(
-            """
-            @Sample
-            struct Counter {
-                @SampleDefault(9) lazy var count: Int = 1
-                init(count: Int) {
-                    self.count = count
-                }
-            }
-            """
-        )
-
-        let sample = try #require(SampleExpansion.writtenFunction(named: "sample", in: expanded))
-        #expect(diagnostics.isEmpty)
-        #expect(sample.signature.trimmedDescription.contains("count: Int = 9"))
-    }
-
-    @Test("An init on the main actor puts its sample and samples there", arguments: ["sample", "samples"])
-    func mainActorInitPutsItsSampleThere(functionName: String) throws {
-        let (expanded, _) = SampleExpansion.expand(
-            """
-            @Sample
-            struct Greeting {
-                let text: String
-                @MainActor
-                init(text: String) {
-                    self.text = text
-                }
-            }
-            """
-        )
-
-        let function = try #require(SampleExpansion.writtenFunction(named: functionName, in: expanded))
-        let attributes = function.attributes.map { attribute in attribute.trimmedDescription }
-        let expected = ["@MainActor"]
-        #expect(attributes == expected)
     }
 }

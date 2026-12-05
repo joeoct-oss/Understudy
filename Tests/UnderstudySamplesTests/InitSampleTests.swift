@@ -105,12 +105,33 @@ struct InitSampleTests {
         #expect(Rack.limit == 1)
     }
 
-    @Test("An init on the main actor gives a sample a main actor test calls directly")
+    @Test("A SampleDefault on a lazy property sets the init parameter that matches it")
+    func sampleDefaultOnALazyPropertyReachesItsParameter() {
+        // `var` because reading a lazy property is a mutating access.
+        var turnstile = Turnstile.sample()
+
+        #expect(turnstile.count == 9)
+    }
+
+    @Test("A SampleDefault on a declaration of two properties sets the parameter of each")
+    func sampleDefaultOnTwoPropertiesReachesBothParameters() {
+        let grid = Grid.sample(rows: 2)
+
+        #expect(grid.columns == 4)
+        #expect(grid.rows == 2)
+    }
+
+    @Test("An init on the main actor gives a sample and samples a main actor test calls directly")
     @MainActor
     func mainActorInitGivesAMainActorSample() {
         let greeting = Greeting.sample(text: "Hello")
+        let greetings = Greeting.samples(2)
+        let notice = Notice.sample(text: "Closed")
 
+        let expectedTexts = ["Greeting 1", "Greeting 2"]
         #expect(greeting.text == "Hello")
+        #expect(greetings.map(\.text) == expectedTexts)
+        #expect(notice.text == "Closed")
     }
 
     @Test("An init inside #if beside the one written outside it leaves the sample to that one")
@@ -270,6 +291,42 @@ struct Greeting {
     let text: String
 
     @MainActor
+    init(text: String) {
+        self.text = text
+    }
+}
+
+/// A struct whose `init` sets a lazy property that has a `@SampleDefault`.
+@Sample
+struct Turnstile {
+    // `var` because a lazy property is the shape under test, so the no_lazy_var rule is off here.
+    // swiftlint:disable:next no_lazy_var
+    @SampleDefault(9) lazy var count: Int = 1
+
+    init(count: Int) {
+        self.count = count
+    }
+}
+
+/// A struct whose one `@SampleDefault` mark is on a declaration of two properties.
+@Sample
+struct Grid {
+    // `var` because one declaration of two properties is the shape under test.
+    @SampleDefault(4) var columns, rows: Int
+
+    init(columns: Int, rows: Int) {
+        self.columns = columns
+        self.rows = rows
+    }
+}
+
+/// A struct whose `init` is isolated to the main actor, written with the actor's module name.
+@Sample
+struct Notice {
+    let text: String
+
+    @_Concurrency.MainActor
+
     init(text: String) {
         self.text = text
     }
