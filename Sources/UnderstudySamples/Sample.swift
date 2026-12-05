@@ -88,7 +88,7 @@
 /// ```
 ///
 /// A case with a value that is the enum itself, such as `Self`, `Node` or `Box<Node>`, is skipped
-/// for the next case, so `sample()` doesn't build the enum without end. So is a case marked
+/// for the next case, so `sample()` doesn't build that enum inside itself. So is a case marked
 /// `indirect`, or any case of an `indirect enum`, with a value that needs its type's own
 /// `.sample()`, since that value may hold the enum. A value with a fixed default, an optional or
 /// a collection can't, so its case is never skipped for it: they default to a fixed value, `nil`
@@ -133,6 +133,10 @@
 ///   named `sample`, gets a redeclaration error: rename its own member.
 /// - **A nested type must be as visible as the struct or enum**, so a public struct or enum can't
 ///   default to an internal type's `.sample()`.
+/// - **An enum's sample can still build itself without end** when the macro can't see it: a
+///   value's own default in the case that builds the enum, or a value whose type's own `sample()`
+///   does, such as a class you wrote a `sample()` for that holds the enum's sample. Give that value
+///   another default, or put another case first.
 /// - **Types are read by name**, so a type of your own named like a standard one, such as `Int8`,
 ///   `String` or `UUID`, gets that standard type's default and, in `samples(_:)`, its numbered
 ///   value, which may not build. Give the property a value or a ``SampleDefault(_:)``, and it
