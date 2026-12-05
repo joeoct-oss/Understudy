@@ -6,11 +6,16 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ### Added
 
-- `UnderstudySamples`: `SampleValues.uuid(numbered:)`, the UUID whose last hex digits are a number, such as `00000000-0000-0000-0000-000000000002` for 2. It is left out of the docs, and built only in debug, like the code `@Sample` writes ([`SampleValues.swift`](Sources/UnderstudySamples/SampleValues.swift)).
+- `UnderstudySamples`: `@Sample` also writes `static func samples(_ count: Int) -> [Self]`, so a test of a list or of `Identifiable` code gets values that differ in one call. `Product.samples(3)` gives three products whose `UUID` ids end in 1, 2 and 3, whose whole numbers are 1, 2 and 3, and whose strings are "Product 1" to "Product 3", the same on every run. Every other property, and one with an initial value or `@SampleDefault`, keeps the value `sample(...)` gives it. It is as visible as the struct and written inside `#if DEBUG`, like `sample(...)`. Breaking, only for a struct with `@Sample` that already declares a member named `samples`: it now gets a redeclaration error, so rename that member ([`Sample.swift`](Sources/UnderstudySamples/Sample.swift), [`SampleMacro.swift`](Sources/UnderstudySamplesMacros/SampleMacro.swift)).
+- `UnderstudySamples`: `SampleValues.uuid(numbered:)`, the UUID whose last hex digits are a number, such as `00000000-0000-0000-0000-000000000002` for 2. The `samples(_:)` that `@Sample` writes calls it for each value's id, so it is left out of the docs and, like that code, built only in debug ([`SampleValues.swift`](Sources/UnderstudySamples/SampleValues.swift)).
 
 ### Changed
 
 - For contributors: a correction to 1.3.0's note on the **Review gate**, which said both review bots skip drafts. CodeRabbit does. Gitar skips only a draft that was never ready, so the gate holds it back with the `gitar-skip` label and asks it for reviews itself; [`scripts/review-gate.sh`](scripts/review-gate.sh) says when. Nothing in the package changes.
+
+### Fixed
+
+- `UnderstudySamples`: `@Sample` reads a property type written with its module, such as `Swift.Int`, `Swift.String` or `Foundation.UUID`, as the type itself, so it gets that type's default instead of a `.sample()` call that doesn't build ([`SampleParameter.swift`](Sources/UnderstudySamplesMacros/SampleParameter.swift)).
 
 ## 1.3.0 - 2026-12-05
 

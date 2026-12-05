@@ -90,6 +90,148 @@ struct SampleTests {
         #expect(counter.doubled == 6)
         #expect(Counter.limit == 10)
     }
+
+    @Test("Samples have different UUID ids and whole-number ids")
+    func samplesHaveDistinctIDs() throws {
+        let products = Product.samples(3)
+        let orders = Order.samples(3)
+
+        let productIDs = products.map(\.id)
+        let expectedProductIDs = try ["1", "2", "3"].map { number in
+            try #require(UUID(uuidString: "00000000-0000-0000-0000-00000000000" + number))
+        }
+        let orderNumbers = orders.map(\.number)
+        let expectedOrderNumbers = [1, 2, 3]
+        let smallNumbers = orders.map(\.small)
+        let expectedSmallNumbers: [Int8] = [1, 2, 3]
+        let largeNumbers = orders.map(\.large)
+        let expectedLargeNumbers: [UInt64] = [1, 2, 3]
+        #expect(productIDs == expectedProductIDs)
+        #expect(orderNumbers == expectedOrderNumbers)
+        #expect(smallNumbers == expectedSmallNumbers)
+        #expect(largeNumbers == expectedLargeNumbers)
+    }
+
+    @Test("Samples are the same on every call")
+    func samplesAreTheSameOnEveryCall() {
+        let first = Product.samples(3)
+
+        let second = Product.samples(3)
+
+        #expect(first == second)
+    }
+
+    @Test("Each sample's strings name the struct and its place in the list")
+    func samplesNameEachValueByItsPlace() {
+        let products = Product.samples(3)
+
+        let names = products.map(\.name)
+        let expectedNames = ["Product 1", "Product 2", "Product 3"]
+        let notes = Order.samples(2).map(\.note)
+        let expectedNotes: [Substring] = ["Order 1", "Order 2"]
+        #expect(names == expectedNames)
+        #expect(notes == expectedNotes)
+    }
+
+    @Test("Samples keep a property's initial value and its SampleDefault in every element")
+    func samplesKeepChosenDefaults() {
+        let products = Product.samples(2)
+
+        #expect(products.allSatisfy { product in product.stock == 5 })
+        #expect(products.allSatisfy { product in product.currency == "EGP" })
+        #expect(products.allSatisfy { product in product.kind == "physical" })
+    }
+
+    @Test("Samples keep the default of every other type, as sample() does")
+    func samplesKeepOtherDefaults() {
+        let products = Product.samples(2)
+        let defaults = Defaults.samples(2)
+
+        #expect(products.allSatisfy { product in product.price == 0 && product.tags.isEmpty })
+        #expect(products.allSatisfy { product in product.seller == Seller.sample() })
+        #expect(defaults.allSatisfy { value in value.ratio == 0 && !value.isActive })
+        #expect(defaults.allSatisfy { value in value.note == nil && value.prices.isEmpty && value.sizes.isEmpty })
+        #expect(defaults.allSatisfy { value in value.createdAt == Date(timeIntervalSince1970: 0) })
+        #expect(defaults.allSatisfy { value in value.link == URL(string: "https://example.com") })
+    }
+
+    @Test("Zero samples, or fewer, is an empty list", arguments: [0, -1])
+    func zeroSamplesIsEmpty(count: Int) {
+        let products = Product.samples(count)
+
+        #expect(products.isEmpty)
+    }
+
+    @Test("Samples of a struct with nothing to number are its sample, repeated")
+    func samplesWithNothingToNumberRepeatTheSample() {
+        let settings = Setting.samples(2)
+
+        let expected = [Setting.sample(), Setting.sample()]
+        #expect(settings == expected)
+    }
+
+    @Test("Samples count the places in every whole-number width")
+    func samplesCountThePlacesInEveryWidth() {
+        let widths = Widths.samples(3)
+
+        let places = [1, 2, 3]
+        #expect(widths.map { width in Int(width.short) } == places)
+        #expect(widths.map { width in Int(width.medium) } == places)
+        #expect(widths.map { width in Int(width.long) } == places)
+        #expect(widths.map { width in Int(width.unsigned) } == places)
+        #expect(widths.map { width in Int(width.tiny) } == places)
+        #expect(widths.map { width in Int(width.unsignedShort) } == places)
+        #expect(widths.map { width in Int(width.unsignedMedium) } == places)
+    }
+
+    @Test("A small whole number wraps past its largest value instead of trapping")
+    func smallWholeNumbersWrapPastTheirLargestValue() {
+        let orders = Order.samples(129)
+        let widths = Widths.samples(257)
+
+        #expect(orders[126].small == 127)
+        #expect(orders[127].small == Int8.min)
+        #expect(orders[128].small == -127)
+        #expect(widths[254].tiny == 255)
+        #expect(widths[255].tiny == 0)
+        #expect(widths[256].tiny == 1)
+    }
+
+    @Test("Samples keep the default of an optional id or string")
+    func samplesKeepTheDefaultOfAnOptional() {
+        let drafts = Draft.samples(2)
+
+        #expect(drafts.allSatisfy { draft in draft.id == nil && draft.title == nil })
+    }
+
+    @Test("Samples number a type written with its module, such as Swift.Int or Foundation.UUID")
+    func samplesNumberATypeWrittenWithItsModule() {
+        let drafts = Draft.samples(2)
+
+        let revisions = [1, 2]
+        let authors = ["Draft 1", "Draft 2"]
+        let references = [SampleValues.uuid(numbered: 1), SampleValues.uuid(numbered: 2)]
+        #expect(drafts.map(\.revision) == revisions)
+        #expect(drafts.map(\.author) == authors)
+        #expect(drafts.map(\.reference) == references)
+        #expect(Draft.sample().reference == SampleValues.uuid(numbered: 0))
+    }
+
+    @Test("Samples of a struct written in backticks name it without them")
+    func samplesOfABacktickedStructNameItWithoutBackticks() {
+        let tickets = Ticket.samples(2)
+
+        let names = ["Ticket 1", "Ticket 2"]
+        #expect(tickets.map(\.name) == names)
+    }
+
+    @Test("Samples still count places when the struct has a property named stride")
+    func samplesCountPlacesBesideAPropertyNamedStride() {
+        let tickets = Ticket.samples(2)
+
+        let strides = [1, 2]
+        #expect(tickets.map(\.stride) == strides)
+    }
 }
 
 /// A struct with one stored property of each type that has a fixed default.
@@ -140,6 +282,26 @@ struct Product: Equatable {
     }
 }
 
+/// A struct with a whole-number id of each width and a `Substring`, which a list of samples
+/// numbers too.
+@Sample
+struct Order {
+    let number: Int
+    let small: Int8
+    let large: UInt64
+    let note: Substring
+}
+
+/// A struct with no property a list of samples numbers.
+///
+/// Conformances:
+/// - `Equatable`, so a test can compare its samples with its sample.
+@Sample
+struct Setting: Equatable {
+    let isEnabled: Bool
+    let ratio: Double
+}
+
 /// A struct with the properties its memberwise initializer leaves out: a static one and a computed
 /// one. An observed property is stored, so it stays.
 @Sample
@@ -155,4 +317,35 @@ struct Counter {
     var doubled: Int {
         value * 2
     }
+}
+
+/// A struct with each whole-number width `Order` leaves out, which a list of samples numbers too.
+@Sample
+struct Widths {
+    let short: Int16
+    let medium: Int32
+    let long: Int64
+    let unsigned: UInt
+    let tiny: UInt8
+    let unsignedShort: UInt16
+    let unsignedMedium: UInt32
+}
+
+/// A struct with optional values, which a list of samples leaves as they are, and values whose
+/// types name their module, which it numbers.
+@Sample
+struct Draft {
+    let id: UUID?
+    let title: String?
+    let revision: Swift.Int
+    let author: Swift.String
+    let reference: Foundation.UUID
+}
+
+/// A struct whose name is written in backticks, with a property named like the function
+/// `samples(_:)` calls to count places.
+@Sample
+struct `Ticket` {
+    let name: String
+    let stride: Int
 }

@@ -192,12 +192,14 @@ struct SampleExpansionTests {
 
         #expect(diagnostics.isEmpty)
         #expect(!expanded.hasError)
-        #expect(sampleFunction(in: expanded) != nil)
+        #expect(writtenFunction(named: "sample", in: expanded) != nil)
+        #expect(writtenFunction(named: "samples", in: expanded) != nil)
     }
 
-    /// A release build must carry no `sample(...)`, and an app target must still build in release.
-    @Test("The sample is written for debug builds only")
-    func sampleIsWrittenForDebugBuildsOnly() throws {
+    /// A release build must carry no `sample(...)` or `samples(_:)`, and an app target must still
+    /// build in release.
+    @Test("The sample and the samples are written for debug builds only", arguments: ["sample", "samples"])
+    func sampleIsWrittenForDebugBuildsOnly(functionName: String) throws {
         let (expanded, _) = expand(
             """
             @Sample
@@ -207,7 +209,7 @@ struct SampleExpansionTests {
             """
         )
 
-        let function = try #require(sampleFunction(in: expanded))
+        let function = try #require(writtenFunction(named: functionName, in: expanded))
         let clause = sequence(first: Syntax(function), next: \.parent)
             .lazy
             .compactMap { element in element.as(IfConfigClauseSyntax.self) }
@@ -216,9 +218,9 @@ struct SampleExpansionTests {
         #expect(clause?.poundKeyword.tokenKind == .poundIf)
     }
 
-    /// A test that imports the module without `@testable` can call the sample of a public or
-    /// package struct, and an internal struct's sample stays internal.
-    @Test("The sample is as visible as its struct", arguments: visibilities)
+    /// A test that imports the module without `@testable` can call the sample and the samples of
+    /// a public or package struct, and an internal struct's stay internal.
+    @Test("The sample and the samples are as visible as their struct", arguments: visibilities)
     func sampleIsAsVisibleAsItsStruct(declaration: String, access: String?) throws {
         let (expanded, _) = expand(
             """
@@ -229,10 +231,10 @@ struct SampleExpansionTests {
             """
         )
 
-        let function = try #require(sampleFunction(in: expanded))
-        let levels = ["public", "package", "internal", "fileprivate", "private"]
-        let written = function.modifiers.first { modifier in levels.contains(modifier.name.text) }?.name.text
-        #expect(written == access)
+        let sample = try #require(writtenFunction(named: "sample", in: expanded))
+        let samples = try #require(writtenFunction(named: "samples", in: expanded))
+        #expect(accessLevel(of: sample) == access)
+        #expect(accessLevel(of: samples) == access)
     }
 
     /// Only `@SampleDefault` picks a property's sample value; another attribute's argument, such
@@ -248,8 +250,55 @@ struct SampleExpansionTests {
             """
         )
 
-        let function = try #require(sampleFunction(in: expanded))
+        let function = try #require(writtenFunction(named: "sample", in: expanded))
         #expect(function.signature.trimmedDescription.contains("rating: Int = 0"))
+    }
+
+    /// A type named inside `Swift` or `Foundation` is read as the standard type, so it gets that
+    /// type's default. One named inside another module or type is not a standard type the macro
+    /// knows, so it gets its own `.sample()`, which a running test can't show without declaring
+    /// such a type in another module.
+    @Test("A type named inside Swift is the standard type, and one inside another gets its own sample")
+    func typeNamedInsideAModuleIsReadByThatModule() throws {
+        let (expanded, _) = expand(
+            """
+            @Sample
+            struct Seller {
+                let rank: Swift.Int
+                let tier: Catalog.Int
+            }
+            """
+        )
+
+        let function = try #require(writtenFunction(named: "sample", in: expanded))
+        let signature = function.signature.trimmedDescription
+        #expect(signature.contains("rank: Swift.Int = 0"))
+        #expect(signature.contains("tier: Catalog.Int = .sample()"))
+    }
+
+    /// The macro reads a type by its name, as `sample(...)` always has, so the docs tell the author
+    /// of a type named like a standard one, such as `UUID`, to give it a `@SampleDefault`. Then the
+    /// sample uses that value and the samples pass none, so the code builds whatever the type is.
+    @Test("A SampleDefault keeps a type named like a standard one out of the numbered values")
+    func sampleDefaultKeepsATypeNamedLikeAStandardOneOutOfTheNumbering() throws {
+        let (expanded, _) = expand(
+            """
+            struct UUID {}
+
+            @Sample
+            struct Seller {
+                @SampleDefault(UUID()) let id: UUID
+                let name: String
+            }
+            """
+        )
+
+        let sample = try #require(writtenFunction(named: "sample", in: expanded))
+        let samples = try #require(writtenFunction(named: "samples", in: expanded))
+        let body = samples.body?.trimmedDescription ?? ""
+        #expect(sample.signature.trimmedDescription.contains("id: UUID = UUID()"))
+        #expect(!body.contains("id:"))
+        #expect(body.contains("name:"))
     }
 
     @Test("Sample refuses what it can't write, where the problem is", arguments: refused)
@@ -260,13 +309,19 @@ struct SampleExpansionTests {
         #expect(diagnostics == expected)
     }
 
-    /// The `sample(...)` function in an expanded file, if the macro wrote one.
-    private func sampleFunction(in file: Syntax) -> FunctionDeclSyntax? {
+    /// The function the macro wrote with this name in an expanded file, if it wrote one.
+    private func writtenFunction(named name: String, in file: Syntax) -> FunctionDeclSyntax? {
         file.tokens(viewMode: .sourceAccurate)
             .first { token in
-                token.tokenKind == .identifier("sample") && token.parent?.is(FunctionDeclSyntax.self) == true
+                token.tokenKind == .identifier(name) && token.parent?.is(FunctionDeclSyntax.self) == true
             }?
             .parent?.as(FunctionDeclSyntax.self)
+    }
+
+    /// The access level a function is written with, or `nil` for the default.
+    private func accessLevel(of function: FunctionDeclSyntax) -> String? {
+        let levels = ["public", "package", "internal", "fileprivate", "private"]
+        return function.modifiers.first { modifier in levels.contains(modifier.name.text) }?.name.text
     }
 
     /// Expands the macros in `source`, and gives the expanded file and each diagnostic as
