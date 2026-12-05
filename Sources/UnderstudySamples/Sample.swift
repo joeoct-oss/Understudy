@@ -6,8 +6,8 @@
 //  Copyright © 2026 Yousef Mohamed. MIT License.
 //
 
-/// Writes `static func sample(...)` on a struct, so a test gets a complete value in one call and
-/// names only the values it is about:
+/// Writes `static func sample(...)` on a struct or an enum, so a test gets a complete value in one
+/// call and names only the values it is about:
 ///
 /// ```swift
 /// @Sample
@@ -64,7 +64,39 @@
 /// a negative count. To change other values, map `sample(...)` over the places you want, such as
 /// `(1...3).map { number in Product.sample(name: "Lamp \(number)") }`.
 ///
-/// Add `UnderstudySamples` to the target that declares the struct, even an app target. It knows
+/// On an enum, `@Sample` writes `static func sample() -> Self`, which returns the first case, with
+/// the default of the table above for each associated value, labelled or not. A value's own default
+/// in the case comes first, and is used as written: one that builds the enum again, such as
+/// `case wrapped(Node = .sample())`, never finishes. So a struct with an enum property gets its
+/// sample with no ``SampleDefault(_:)``:
+///
+/// ```swift
+/// @Sample
+/// enum PaymentState {
+///     case pending(since: Date)
+///     case paid(receiptNumber: String, amount: Decimal)
+/// }
+///
+/// @Sample
+/// struct Order {
+///     let id: UUID
+///     let payment: PaymentState
+/// }
+///
+/// let order = Order.sample()
+/// // order.payment == .pending(since: Date(timeIntervalSince1970: 0))
+/// ```
+///
+/// A case with a value that is the enum itself, such as `Self`, `Node` or `Box<Node>`, is skipped
+/// for the next case, so `sample()` doesn't build that enum inside itself. So is a case marked
+/// `indirect`, or any case of an `indirect enum`, with a value that needs its type's own
+/// `.sample()`, since that value may hold the enum. A value with a fixed default, an optional or
+/// a collection can't, so its case is never skipped for it: they default to a fixed value, `nil`
+/// or empty. A type nested in the enum, such as `Node.Payload`, isn't the enum. A case marked
+/// `@available`, or declared inside `#if`, is skipped too, because it may not exist where
+/// `sample()` is built.
+///
+/// Add `UnderstudySamples` to the target that declares the type, even an app target. It knows
 /// nothing about spies, and `sample(...)` and `samples(_:)` are written inside `#if DEBUG`, so a
 /// release build carries none of them:
 ///
@@ -77,20 +109,34 @@
 /// ),
 /// ```
 ///
-/// `sample(...)` and `samples(_:)` are as visible as the struct: a test that imports a module
-/// without `@testable` can call a public struct's sample.
+/// `sample(...)` and `samples(_:)` are as visible as the struct, and an enum's `sample()` as the
+/// enum: a test that imports a module without `@testable` can call a public type's sample.
 ///
 /// Its limits:
 ///
-/// - **Structs only**, with their memberwise initializer, or one that takes every stored property.
+/// - **Structs and enums only**: a struct with its memberwise initializer, or one that takes every
+///   stored property. A class or an actor is refused.
+/// - **An enum's `sample()` takes no parameters**, and an enum gets no `samples(_:)`: a test that
+///   wants another case or value writes it, such as `.paid(receiptNumber: "4242", amount: 5)`, and
+///   `CaseIterable` already gives an enum's cases as a list. ``SampleDefault(_:)`` doesn't apply to
+///   a case; give the value a default in the case instead, such as `case scheduled(days: Int = 3)`.
+/// - **An enum's sample follows the order of its cases**, so moving another case first changes it.
+/// - **An enum needs a case that isn't skipped**: one with no case, or whose every case is skipped
+///   as above, is refused. In an `indirect` enum, a case is skipped even when the type of its value
+///   can't hold the enum, as the macro sees only names: give that value a default in the case, such
+///   as `case shipped(by: Carrier = .sample())`, and the case is no longer skipped.
 /// - **Every stored property needs a written type**, such as `var stock: Int = 5`.
 /// - **A type with no default and no `@Sample`**, such as a closure, stops the build at that
 ///   parameter with "has no member 'sample'". Give it one with ``SampleDefault(_:)``, such as
 ///   `@SampleDefault(Money(amount: 0))`.
-/// - **A struct that declares `sample` or `samples` itself** gets a redeclaration error: rename its
-///   own member.
-/// - **A nested type must be as visible as the struct**, so a public struct can't default to an
-///   internal type's `.sample()`.
+/// - **A struct that declares `sample` or `samples` itself**, or an enum with a case or member
+///   named `sample`, gets a redeclaration error: rename its own member.
+/// - **A nested type must be as visible as the struct or enum**, so a public struct or enum can't
+///   default to an internal type's `.sample()`.
+/// - **An enum's sample can still build itself without end** when the macro can't see it: a
+///   value's own default in the case that builds the enum, or a value whose type's own `sample()`
+///   does, such as a class you wrote a `sample()` for that holds the enum's sample. Give that value
+///   another default, or put another case first.
 /// - **Types are read by name**, so a type of your own named like a standard one, such as `Int8`,
 ///   `String` or `UUID`, gets that standard type's default and, in `samples(_:)`, its numbered
 ///   value, which may not build. Give the property a value or a ``SampleDefault(_:)``, and it
