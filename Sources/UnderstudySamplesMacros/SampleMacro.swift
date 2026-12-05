@@ -11,12 +11,13 @@ import SwiftSyntax
 import SwiftSyntaxBuilder
 import SwiftSyntaxMacros
 
-/// `@Sample`: writes `static func sample(...)` on a struct, inside `#if DEBUG`, with one parameter
-/// per property the memberwise initializer takes, each with a default, and a body that calls that
-/// initializer; and beside it `static func samples(_:)`, a list of samples whose ids, whole
-/// numbers and strings differ by their place in it. On an enum it writes `static func sample()`,
-/// which returns the case marked `@SampleCase`, or else the first case it doesn't skip, with a
-/// default for each of its associated values.
+/// `@Sample`: writes `static func sample(...)` on a struct, inside `#if DEBUG`, with a default for
+/// each parameter and a body that calls the struct's initializer: for a struct without an `init`
+/// of its own, one parameter per property the memberwise initializer takes; for one with its own,
+/// one per parameter of the `init` it chooses; and beside it `static func samples(_:)`, a list of
+/// samples whose ids, whole numbers and strings differ by their place in it. On an enum it writes
+/// `static func sample()`, which returns the case marked `@SampleCase`, or else the first case it
+/// doesn't skip, with a default for each of its associated values.
 public struct SampleMacro: MemberMacro {
     /// The `sample(...)` and `samples(_:)` functions of a struct, or the `sample()` of an enum,
     /// inside `#if DEBUG`.
@@ -53,7 +54,7 @@ public struct SampleMacro: MemberMacro {
             try initializer.map { initializer in
                 try initializer.parameters(in: name, marks: SampleDefaultMark.marks(in: members))
             } ?? memberwiseParameters(of: members, in: name)
-        let declarationPrefix = (initializer?.availability ?? "") + accessPrefix(of: type.modifiers)
+        let declarationPrefix = (initializer?.carriedAttributes ?? "") + accessPrefix(of: type.modifiers)
         let fields = parameters.map { parameter in
             "\(parameter.declaredName): \(parameter.type) = \(parameter.value)"
         }

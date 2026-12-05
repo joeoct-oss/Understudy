@@ -105,6 +105,14 @@ struct InitSampleTests {
         #expect(Rack.limit == 1)
     }
 
+    @Test("An init on the main actor gives a sample a main actor test calls directly")
+    @MainActor
+    func mainActorInitGivesAMainActorSample() {
+        let greeting = Greeting.sample(text: "Hello")
+
+        #expect(greeting.text == "Hello")
+    }
+
     @Test("An init inside #if beside the one written outside it leaves the sample to that one")
     func initInsideIfLeavesTheSampleToTheOtherOne() {
         let ticket = Pass.sample(owner: "Ana")
@@ -254,4 +262,15 @@ struct Pass {
             holder = debugHolder
         }
     #endif
+}
+
+/// A struct whose `init` is isolated to the main actor, while the struct isn't.
+@Sample
+struct Greeting {
+    let text: String
+
+    @MainActor
+    init(text: String) {
+        self.text = text
+    }
 }

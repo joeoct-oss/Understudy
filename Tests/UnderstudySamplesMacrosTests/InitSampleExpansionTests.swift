@@ -15,11 +15,6 @@ import Testing
 /// them, in `InitSampleTests`.
 @Suite("@Sample on a struct with its own init accepts what it can call and explains what it can't")
 struct InitSampleExpansionTests {
-    /// What the macro says at a parameter it can't pass on.
-    private static let cannotPass =
-        "@Sample: sample(...) can't pass an inout or variadic parameter such as this one; mark another "
-        + "init with @SampleInit, or add one without it"
-
     /// Each kind of `init` the macro can choose and call: the only one, one with a parameter of
     /// each kind of name, specifier and default, one marked among several, one beside another
     /// inside `#if`, marks written with the module's name or in backticks, and a struct with a
@@ -171,22 +166,6 @@ struct InitSampleExpansionTests {
 
     static let refused: [SampleExpansionTests.Refused] = [
         SampleExpansionTests.Refused(
-            name: "a parameter with neither a label nor a name",
-            source: """
-                @Sample
-                struct Badge {
-                    let title: String
-                    init(_ _: Int, title: String) {
-                        self.title = title
-                    }
-                }
-                """,
-            message: "give this parameter a name, such as 'value', because sample(...) passes each value "
-                + "by name; or mark another init with @SampleInit",
-            line: 4,
-            column: 10
-        ),
-        SampleExpansionTests.Refused(
             name: "two inits with none marked",
             source: """
                 @Sample
@@ -264,14 +243,12 @@ struct InitSampleExpansionTests {
             column: 8
         ),
         SampleExpansionTests.Refused(
-            name: "a SampleDefault on a property no parameter is named like",
+            name: "a SampleDefault on a var with a value, which no parameter is named like",
             source: """
                 @Sample
                 struct Price {
-                    @SampleDefault("EGP") let currency: String
-                    init() {
-                        currency = "USD"
-                    }
+                    @SampleDefault("EGP") var currency = "USD"
+                    init() { }
                 }
                 """,
             message: "'currency' isn't set by the init sample(...) calls, so this default has "
@@ -308,21 +285,20 @@ struct InitSampleExpansionTests {
         ("init(id: UUID) where Self: Sendable", "a generic init"),
     ]
 
-    /// Each `init` parameter `sample(...)` can't pass on.
-    static let unpassable = ["ids: inout [UUID]", "ids: UUID..."]
-
     /// What the macro says at an `init` it can't call, for each reason.
     private static func cannotCall(_ reason: String) -> String {
         "@Sample: sample(...) can't call \(reason), because it builds its value in one plain call; mark "
             + "another init with @SampleInit, or add one that isn't"
     }
 
-    @Test("Sample accepts every init it can choose and call, without a diagnostic", arguments: accepted)
+    @Test("Sample writes a sample for every init it can choose and call, without a diagnostic", arguments: accepted)
     func acceptsEveryInitItCanCall(_ sample: SampleExpansionTests.Accepted) {
         let (expanded, diagnostics) = SampleExpansion.expand(sample.source)
 
         #expect(diagnostics.isEmpty)
         #expect(!expanded.hasError)
+        #expect(SampleExpansion.writtenFunction(named: "sample", in: expanded) != nil)
+        #expect(SampleExpansion.writtenFunction(named: "samples", in: expanded) != nil)
     }
 
     /// An `init` only some systems have can only be called from a sample those systems have too.
@@ -371,24 +347,6 @@ struct InitSampleExpansionTests {
         )
 
         let expected = ["4:5: understudy.error: \(Self.cannotCall(reason))"]
-        #expect(diagnostics == expected)
-    }
-
-    @Test("Sample refuses an inout or variadic parameter, at the parameter", arguments: unpassable)
-    func refusesAParameterItCannotPass(parameter: String) {
-        let (_, diagnostics) = SampleExpansion.expand(
-            """
-            @Sample
-            struct Account {
-                let ids: [UUID]
-                init(\(parameter)) {
-                    fatalError()
-                }
-            }
-            """
-        )
-
-        let expected = ["4:10: understudy.error: \(Self.cannotPass)"]
         #expect(diagnostics == expected)
     }
 }

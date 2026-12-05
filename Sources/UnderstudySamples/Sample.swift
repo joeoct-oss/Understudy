@@ -21,8 +21,8 @@
 /// let free = Product.sample(price: 0)
 /// ```
 ///
-/// `sample(...)` has one parameter per property the memberwise initializer takes, each with a
-/// default, and builds the value with that initializer:
+/// For a struct with no `init` of its own, `sample(...)` has one parameter per property the
+/// memberwise initializer takes, each with a default, and builds the value with that initializer:
 ///
 /// | Type | Default |
 /// |---|---|
@@ -66,7 +66,11 @@
 ///
 /// A struct that declares several marks the one `sample(...)` calls with ``SampleInit()``. A
 /// ``SampleDefault(_:)`` mark on a stored property sets the default of the `init` parameter that
-/// has the property's name and type; a mark that matches no parameter is an error at the mark.
+/// has the property's name and type; a mark that matches no parameter is an error at the mark,
+/// even on a `var` with an initial value. A mark on a property no `init` can set, such as a
+/// static one or a `let` with its value, is left alone, as without an `init`, and so is one on a
+/// lazy property that no parameter matches. An `init` marked `@MainActor` makes `sample(...)`
+/// and `samples(_:)` `@MainActor` too.
 /// `sample(...)` and `samples(_:)` carry the `@available` attributes of the `init` they call.
 ///
 /// Beside it, `static func samples(_ count: Int) -> [Self]` gives `count` complete values whose
@@ -206,7 +210,9 @@
 @attached(member, names: named(sample), named(samples))
 public macro Sample() = #externalMacro(module: "UnderstudySamplesMacros", type: "SampleMacro")
 
-/// Sets the default of one property's `sample(...)` parameter, in a ``Sample()`` struct:
+/// Sets the default of one property's `sample(...)` parameter, in a ``Sample()`` struct, or, in one
+/// that declares its own `init`, of the parameter of that `init` with the property's name and
+/// type:
 ///
 /// ```swift
 /// @SampleDefault("EGP") let currency: String
@@ -214,7 +220,9 @@ public macro Sample() = #externalMacro(module: "UnderstudySamplesMacros", type: 
 /// ```
 ///
 /// Write the value's type in full, as in `Seller.sample(...)`, because the attribute can't see the
-/// property's type.
+/// property's type. In a struct with its own `init`, a mark that matches none of its parameters
+/// is an error at the mark; one on a static property or a `let` with its value is left alone,
+/// and so is one on a lazy property that no parameter matches.
 @attached(peer)
 public macro SampleDefault<Value>(_ value: Value) =
     #externalMacro(

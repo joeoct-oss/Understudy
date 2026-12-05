@@ -18,12 +18,18 @@ struct SampleInitializer {
     /// Whether it is declared inside `#if`, so it may not exist where `sample(...)` is built.
     let isInsideCondition: Bool
 
-    /// The `@available` attributes of the `init`, each on its own line, which `sample(...)` and
-    /// `samples(_:)` carry too, so they are only as available as the `init` they call.
-    var availability: String {
+    /// The `@available` and `@MainActor` attributes of the `init`, each on its own line, which
+    /// `sample(...)` and `samples(_:)` carry too, so they are only as available as the `init` they
+    /// call, and on its actor. Another global actor can't be told apart from other attributes by
+    /// name, so it isn't carried.
+    var carriedAttributes: String {
         declaration.attributes
             .compactMap { element in element.as(AttributeSyntax.self) }
-            .filter { attribute in attribute.attributeName.trimmedDescription == "available" }
+            .filter { attribute in
+                ["available", "MainActor", "_Concurrency.MainActor"].contains(
+                    attribute.attributeName.trimmedDescription
+                )
+            }
             .map { attribute in attribute.trimmedDescription + "\n" }
             .joined()
     }
@@ -134,7 +140,7 @@ struct SampleInitializer {
 
     /// Why `sample(...)` can't pass a parameter on, or `nil` when it can: an `inout` one needs a
     /// variable of the caller's, a variadic one can't have a default, and one with neither a label
-    /// nor a name, `_ _: Int`, has no name for a test to pass it by.
+    /// nor a name, `_: Int` or `_ _: Int`, has no name for a test to pass it by.
     private static func parameterRefusal(of parameter: FunctionParameterSyntax) -> String? {
         let isInout = parameter.type.as(AttributedTypeSyntax.self)?.specifiers.contains { specifier in
             specifier.trimmedDescription == "inout"
@@ -143,7 +149,8 @@ struct SampleInitializer {
             return "sample(...) can't pass an inout or variadic parameter such as this one; mark another "
                 + "init with @SampleInit, or add one without it"
         }
-        if parameter.firstName.tokenKind == .wildcard, parameter.secondName?.tokenKind == .wildcard {
+        let innerName = parameter.secondName ?? parameter.firstName
+        if parameter.firstName.tokenKind == .wildcard, innerName.tokenKind == .wildcard {
             return "give this parameter a name, such as 'value', because sample(...) passes each value "
                 + "by name; or mark another init with @SampleInit"
         }
@@ -157,14 +164,7 @@ struct SampleInitializer {
     /// - Throws: `SampleError` at a `@SampleDefault` mark that is for none of the parameters.
     func parameters(in typeName: String, marks: [SampleDefaultMark]) throws -> [SampleParameter] {
         let parameters = Array(declaration.signature.parameterClause.parameters)
-        if let unused = marks.first(where: { mark in !parameters.contains { parameter in mark.isFor(parameter) } }) {
-            throw SampleError(
-                "'\(unused.propertyName)' isn't set by the init sample(...) calls, so this default has "
-                    + "nowhere to go; give that init a '\(unused.propertyName)' parameter of the same "
-                    + "type, or remove the mark",
-                at: unused.attribute
-            )
-        }
+        try SampleDefaultMark.requireUsed(marks, by: parameters)
         return parameters.map { parameter in
             let chosen = marks.first { mark in mark.isFor(parameter) }?.value
             return Self.sampleParameter(of: parameter, in: typeName, chosen: chosen)

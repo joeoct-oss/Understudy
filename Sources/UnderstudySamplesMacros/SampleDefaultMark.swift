@@ -19,6 +19,10 @@ struct SampleDefaultMark {
     let propertyType: String?
     /// The value the mark gives, as written.
     let value: String
+    /// Whether the chosen `init` must have a parameter for the mark: `false` for a lazy property,
+    /// which an `init` may set but the memberwise initializer leaves out, so an unmatched mark on
+    /// it is left alone, as without an `init`.
+    let needsParameter: Bool
 
     /// The value of the `@SampleDefault` mark among a property's attributes, if it has one.
     static func value(in attributes: AttributeListSyntax) -> String? {
@@ -26,17 +30,39 @@ struct SampleDefaultMark {
         return attribute?.arguments?.as(LabeledExprListSyntax.self)?.first?.expression.trimmedDescription
     }
 
-    /// The marks on the properties of a member list that an `init` sets, in the order they are
-    /// written, one for each name a marked declaration binds. A mark on a property no `init` sets,
-    /// as the memberwise initializer leaves it out, is left out too: a static, lazy or computed
-    /// one, and a `let` that has its value.
+    /// The marks on the properties of a member list that an `init` can set, in the order they are
+    /// written, one for each name a marked declaration binds. A mark on a property no `init` can
+    /// set, which the memberwise initializer leaves out too, is left out: a static or computed
+    /// one, and a `let` that has its value. A stored `var` can be set by an `init` even with an
+    /// initial value, so its mark is kept, and is an error when the chosen `init` has no parameter
+    /// for it, as for any other stored property. A lazy one's mark is kept too, and used when a
+    /// parameter matches it, but never an error.
     static func marks(in members: MemberBlockItemListSyntax) -> [SampleDefaultMark] {
         members
             .compactMap { member in member.decl.as(VariableDeclSyntax.self) }
             .filter { variable in
-                !variable.modifiers.contains { modifier in ["static", "class", "lazy"].contains(modifier.name.text) }
+                !variable.modifiers.contains { modifier in ["static", "class"].contains(modifier.name.text) }
             }
             .flatMap { variable in marks(on: variable) }
+    }
+
+    /// Checks that every mark that needs one is for a parameter of the `init` that `sample(...)`
+    /// calls.
+    ///
+    /// - Throws: `SampleError` at the first mark that is for none of them.
+    static func requireUsed(_ marks: [SampleDefaultMark], by parameters: [FunctionParameterSyntax]) throws {
+        let unused = marks.first { mark in
+            mark.needsParameter && !parameters.contains { parameter in mark.isFor(parameter) }
+        }
+        guard let unused else {
+            return
+        }
+        throw SampleError(
+            "'\(unused.propertyName)' isn't set by the init sample(...) calls, so this default has "
+                + "nowhere to go; give that init a '\(unused.propertyName)' parameter of the same "
+                + "type, or remove the mark",
+            at: unused.attribute
+        )
     }
 
     /// The marks a property declaration gives: none without `@SampleDefault`, else one for each
@@ -48,6 +74,7 @@ struct SampleDefaultMark {
             return []
         }
         let isLet = variable.bindingSpecifier.tokenKind == .keyword(.let)
+        let isLazy = variable.modifiers.contains { modifier in modifier.name.text == "lazy" }
         let setBindings = variable.bindings.filter { binding in
             SampleParameter.isStored(binding) && !(isLet && binding.initializer != nil)
         }
@@ -57,7 +84,8 @@ struct SampleDefaultMark {
                     attribute: attribute,
                     propertyName: pattern.identifier.text,
                     propertyType: binding.typeAnnotation?.type.trimmedDescription,
-                    value: value
+                    value: value,
+                    needsParameter: !isLazy
                 )
             }
         }
