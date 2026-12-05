@@ -34,7 +34,7 @@
 
       .catalog-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
         gap: var(--us-space-24);
       }
 
@@ -60,7 +60,7 @@
 
       .catalog-swatches {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
         gap: var(--us-space-8);
         margin: 0;
         padding: 0;

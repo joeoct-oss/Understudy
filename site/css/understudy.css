@@ -428,7 +428,7 @@ h3,
 
 /* The "Get started" pill in the top bar. */
 .us-button-pill {
-    min-height: 40px;
+    min-height: var(--us-target-size);
     padding: 0 18px;
     border-radius: var(--us-radius-badge);
     font-size: 15px;
@@ -601,7 +601,7 @@ h3,
 }
 
 .us-code-tab {
-    min-height: 36px;
+    min-height: var(--us-target-size);
     padding: 0 var(--us-space-12);
     border: 0;
     border-radius: var(--us-radius-chip);
@@ -840,7 +840,7 @@ h3,
     display: flex;
     align-items: center;
     gap: var(--us-space-8);
-    min-height: 36px;
+    min-height: var(--us-target-size);
     padding: 0 10px;
     border-radius: var(--us-radius-chip);
     color: var(--us-text-soft);
