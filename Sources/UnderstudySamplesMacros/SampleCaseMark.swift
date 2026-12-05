@@ -31,9 +31,10 @@ struct SampleCaseMark {
         return marks.first
     }
 
-    /// Whether an attribute is `@SampleCase`, written alone or with its module's name.
+    /// Whether an attribute is `@SampleCase`, written alone or with its module's name, with or
+    /// without backticks.
     static func isMark(_ attribute: AttributeSyntax) -> Bool {
-        let name = attribute.attributeName.trimmedDescription
+        let name = attribute.attributeName.trimmedDescription.filter { character in character != "`" }
         return name == "SampleCase" || name == "UnderstudySamples.SampleCase"
     }
 

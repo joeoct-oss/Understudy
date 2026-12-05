@@ -38,10 +38,13 @@ public struct SampleCaseMacro: PeerMacro {
         context.diagnose(Diagnostic(node: node, message: SampleError(message, from: "SampleCase")))
     }
 
-    /// Whether an enum carries `@Sample`, written alone or with its module's name.
+    /// Whether an enum carries `@Sample`, written alone or with its module's name, with or without
+    /// backticks.
     private static func hasSample(_ type: EnumDeclSyntax) -> Bool {
         type.attributes.contains { element in
-            let name = element.as(AttributeSyntax.self)?.attributeName.trimmedDescription
+            let name = element.as(AttributeSyntax.self)?.attributeName.trimmedDescription.filter { character in
+                character != "`"
+            }
             return name == "Sample" || name == "UnderstudySamples.Sample"
         }
     }

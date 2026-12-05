@@ -34,8 +34,8 @@ struct SampleCaseExpansionTests {
         + "that doesn't hold the enum, such as a case with no values"
 
     /// Each place a mark can stand: a case with values after the first, a mark or an enum's
-    /// `@Sample` written with its module's name, a case of an enum nested in another type, and a
-    /// case beside an `#if` with an empty clause and a member that isn't a case.
+    /// `@Sample` written with its module's name or in backticks, a case of an enum nested in
+    /// another type, and a case beside an `#if` with an empty clause and a member that isn't a case.
     static let acceptedMarks: [SampleExpansionTests.Accepted] = [
         SampleExpansionTests.Accepted(
             name: "a case with values after the first",
@@ -61,6 +61,16 @@ struct SampleCaseExpansionTests {
             name: "a case of an enum whose @Sample is written with its module's name",
             source: """
                 @UnderstudySamples.Sample
+                enum Theme {
+                    case light
+                    @SampleCase case dark
+                }
+                """
+        ),
+        SampleExpansionTests.Accepted(
+            name: "a case of an enum whose @Sample is written in backticks",
+            source: """
+                @`Sample`
                 enum Theme {
                     case light
                     @SampleCase case dark
@@ -124,6 +134,20 @@ struct SampleCaseExpansionTests {
             message: "@Sample: mark only one case with @SampleCase, because sample() returns one case; "
                 + "remove this mark or the first one",
             line: 5,
+            column: 5
+        ),
+        RefusedMark(
+            name: "a second mark written in backticks",
+            source: """
+                @Sample
+                enum Payment {
+                    @SampleCase case pending
+                    @`SampleCase` case paid
+                }
+                """,
+            message: "@Sample: mark only one case with @SampleCase, because sample() returns one case; "
+                + "remove this mark or the first one",
+            line: 4,
             column: 5
         ),
         RefusedMark(

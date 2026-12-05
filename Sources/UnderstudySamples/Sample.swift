@@ -152,7 +152,8 @@
 /// - **An enum's sample can still build itself without end** when the macro can't see it: a
 ///   value's own default in the case that builds the enum, or a value whose type's own `sample()`
 ///   does, such as a class you wrote a `sample()` for that holds the enum's sample. Give that value
-///   another default, or put another case first.
+///   another default, or make another case the sample: move the ``SampleCase()`` mark to it, or,
+///   when no case is marked, put it first.
 /// - **Types are read by name**, so a type of your own named like a standard one, such as `Int8`,
 ///   `String` or `UUID`, gets that standard type's default and, in `samples(_:)`, its numbered
 ///   value, which may not build. Give the property a value or a ``SampleDefault(_:)``, and it
