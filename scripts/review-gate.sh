@@ -20,8 +20,9 @@
 #   reviews, CI analysis and rule checks, and each time this script marks one ready it asks Gitar
 #   for one review of that head with a "gitar review" comment, which Gitar takes despite the
 #   label. Removing the label would start nothing, so it stays on. Gitar reviews only on that
-#   request, so a pull request marked ready by hand gets no Gitar review until someone comments
-#   "gitar review".
+#   request. A later run that finds a ready, green pull request with the review-when-green label
+#   and no Gitar review of its head asks again, in case a request failed; one marked ready by hand
+#   without that label gets no Gitar review until someone comments "gitar review".
 # - Green: every check in REQUIRED_CHECKS passed on the head commit, in its latest run by GitHub
 #   Actions: the fast checks (format and lint among them) and the quick build of the package and
 #   its tests. The SonarQube analysis, the tests and the rest run beside the review and still
@@ -102,10 +103,11 @@ is_green() {
 # is still writing doesn't show yet, so a second request can reach it; Gitar then reviews the head
 # once more, which costs less than a pull request left without its review.
 request_gitar_review() {
-    local number="$1" head_sha="$2" reviewed
-    reviewed=$(gh api "repos/$repo/pulls/$number/reviews?per_page=100" \
-        --jq "any(.[]; .user.login == \"$gitar_login\" and .commit_id == \"$head_sha\")")
-    if [[ "$reviewed" == "true" ]]; then
+    local number="$1" head_sha="$2" reviews
+    # Every page, since a long-lived pull request can hold more than 100 reviews, oldest first.
+    reviews=$(gh api --paginate "repos/$repo/pulls/$number/reviews?per_page=100" \
+        --jq ".[] | select(.user.login == \"$gitar_login\" and .commit_id == \"$head_sha\") | .id")
+    if [[ -n "$reviews" ]]; then
         note "#$number: Gitar already reviewed ${head_sha:0:7}."
         return 0
     fi
@@ -190,6 +192,11 @@ gate() {
     fi
     if [[ "$pushed" != "true" ]]; then
         note "#$number: stays ready for review, as it was marked."
+        # A request that failed after the gate marked it ready is made again here. The label tells
+        # a pull request the gate readied from one a person marked ready by hand without asking.
+        if [[ "$has_label" == "true" ]] && is_green "$head_sha"; then
+            request_gitar_review "$number" "$head_sha"
+        fi
     elif is_green "$head_sha"; then
         note "#$number: stays ready for review, its head ${head_sha:0:7} already passed its checks."
         request_gitar_review "$number" "$head_sha"
