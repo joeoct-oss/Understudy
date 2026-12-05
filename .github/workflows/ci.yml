@@ -320,8 +320,8 @@ jobs:
         with:
           persist-credentials: false
 
-      # Each product's DocC catalog and its API docs, with warnings as errors, so a broken link or tutorial
-      # directive fails here instead of on the Swift Package Index.
+      # Each product's DocC catalog and its API docs, with warnings as errors, so a broken link or
+      # tutorial directive fails here instead of on the Swift Package Index.
       - name: Build the docs, with warnings as errors
         run: scripts/build-docs.sh
 
