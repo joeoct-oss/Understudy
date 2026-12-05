@@ -54,7 +54,7 @@ pattern = '\.github/workflows/(branch-name|pr-rules|codeql|codeql-swift|security
 legs = []
 
 [[rules]]
-pattern = 'scripts/(check-pr-rules\.py|main-swift-result\.sh|post-security-alerts\.sh|release-notes\.sh|sonar-scan\.sh|check-doc-examples\.py|delete-unused-claude-branches\.py|publish-github-text\.py|check-reviewer-approvals\.py|auto-merge\.sh|review-gate\.sh|set-pr-type-label\.sh)'
+pattern = 'scripts/(check-pr-rules\.py|codeql-gate\.sh|codeql-swift-scope\.sh|main-swift-result\.sh|post-security-alerts\.sh|release-notes\.sh|sonar-scan\.sh|check-doc-examples\.py|delete-unused-claude-branches\.py|publish-github-text\.py|check-reviewer-approvals\.py|auto-merge\.sh|review-gate\.sh|set-pr-type-label\.sh)'
 legs = []
 
 # One leg each.
