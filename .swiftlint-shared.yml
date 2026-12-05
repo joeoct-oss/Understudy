@@ -506,9 +506,11 @@ custom_rules:
     # lines below it are looked at in a lookahead: a comment after the label or on a body line,
     # or a string in the label, hides nothing. A string in the label is read whole, so a colon or
     # `//` inside it ends nothing, and a `//` outside one starts a comment, so a colon after it is
-    # not the label's, and a string inside the label's parentheses is read whole too. Comment
-    # lines in the body, `//` or a one-line `/* */`, are skipped, so a comment above the body's one
-    # line is allowed. A `case` inside a comment or a string is still dropped.
+    # not the label's, and a string inside the label's parentheses is read whole too, a raw string
+    # with one `#` included. Comment-only lines in the body, `//` or a one-line `/* */`, are
+    # skipped, so a comment above the body's one line is allowed; a line with code after or between
+    # block comments is code, and `case_body_is_call` reads it past a leading block comment.
+    # A `case` inside a comment or a string is still dropped.
     #
     # The shared rules, Layout: "A switch case's body goes on the line below its label".
     case_body_on_own_line:
@@ -520,8 +522,11 @@ custom_rules:
                 (?:
                     case[\x20\t]+(?=[.("'0-9_\[-]|let\b|var\b|is\b)
                     (?:
-                        [^:("\n/]|/(?!/)|"(?:[^"\\\n]|\\.)*"
-                        |\((?:[^()"\n]|"(?:[^"\\\n]|\\.)*"|\((?:[^()"\n]|"(?:[^"\\\n]|\\.)*")*\))*\)
+                        [^:("\n/]|/(?!/)|\#"(?:[^"\n]|"(?!\#))*"\#|"(?:[^"\\\n]|\\.)*"
+                        |\((?:
+                            [^()"\n]|\#"(?:[^"\n]|"(?!\#))*"\#|"(?:[^"\\\n]|\\.)*"
+                            |\((?:[^()"\n]|\#"(?:[^"\n]|"(?!\#))*"\#|"(?:[^"\\\n]|\\.)*")*\)
+                        )*\)
                     )*
                 |
                     default[\x20\t]*
@@ -545,15 +550,17 @@ custom_rules:
             (?=
                 (?:
                     case[\x20\t]+(?=[.("'0-9_\[-]|let\b|var\b|is\b)
-                    (?:[^"\n/]|/(?!/)|"(?:[^"\\\n]|\\.)*")*
+                    (?:[^"\n/]|/(?!/)|\#"(?:[^"\n]|"(?!\#))*"\#|"(?:[^"\\\n]|\\.)*")*
                 |
                     default[\x20\t]*
                 )
                 :[\x20\t]*(?://[^\n]*)?\n
-                (?:[\x20\t]*(?://[^\n]*|/\*[^\n]*\*/[\x20\t]*)\n)*
-                [\x20\t]*(?!//|/\*)\S[^\n]*\n
-                (?:[\x20\t]*(?://[^\n]*|/\*[^\n]*\*/[\x20\t]*)\n)*
-                [\x20\t]*(?!case\b|default\b|@unknown\b|\}|//|/\*|$)\S
+                (?:[\x20\t]*(?://[^\n]*|/\*(?:[^*\n]|\*(?!/))*\*/[\x20\t]*)\n)*
+                [\x20\t]*(?!//|/\*(?:[^*\n]|\*(?!/))*\*/[\x20\t]*\n)\S[^\n]*\n
+                (?:[\x20\t]*(?://[^\n]*|/\*(?:[^*\n]|\*(?!/))*\*/[\x20\t]*)\n)*
+                [\x20\t]*
+                (?!case\b|default\b|@unknown\b|\}|//|/\*(?:[^*\n]|\*(?!/))*\*/[\x20\t]*$|$)
+                \S
             )
             (?:case|default)\b
         excluded_match_kinds:
@@ -575,13 +582,13 @@ custom_rules:
             (?=
                 (?:
                     case[\x20\t]+(?=[.("'0-9_\[-]|let\b|var\b|is\b)
-                    (?:[^"\n/]|/(?!/)|"(?:[^"\\\n]|\\.)*")*
+                    (?:[^"\n/]|/(?!/)|\#"(?:[^"\n]|"(?!\#))*"\#|"(?:[^"\\\n]|\\.)*")*
                 |
                     default[\x20\t]*
                 )
                 :[\x20\t]*(?://[^\n]*)?\n
-                (?:[\x20\t]*(?://[^\n]*|/\*[^\n]*\*/[\x20\t]*)\n)*
-                [\x20\t]*
+                (?:[\x20\t]*(?://[^\n]*|/\*(?:[^*\n]|\*(?!/))*\*/[\x20\t]*)\n)*
+                [\x20\t]*(?:/\*(?:[^*\n]|\*(?!/))*\*/[\x20\t]*)*
                 (?!//|/\*)
                 (?!(?:(?:try|await)[\x20\t]+)*[\w.?]+\([^\n]*\)[\x20\t]*(?://[^\n]*)?$)
                 (?!(?:break|return|fallthrough|continue|throw)\b)
