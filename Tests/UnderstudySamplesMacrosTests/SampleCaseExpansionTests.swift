@@ -35,7 +35,8 @@ struct SampleCaseExpansionTests {
 
     /// Each place a mark can stand: a case with values after the first, a mark or an enum's
     /// `@Sample` written with its module's name or in backticks, a case of an enum nested in
-    /// another type, and a case beside an `#if` with an empty clause and a member that isn't a case.
+    /// another type, and a case beside an `#if` with an empty clause and a member that isn't a
+    /// case.
     static let acceptedMarks: [SampleExpansionTests.Accepted] = [
         SampleExpansionTests.Accepted(
             name: "a case with values after the first",
