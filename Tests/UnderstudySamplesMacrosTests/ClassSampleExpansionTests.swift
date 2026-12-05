@@ -95,6 +95,20 @@ struct ClassSampleExpansionTests {
                 }
                 """
         ),
+        SampleExpansionTests.Accepted(
+            name: "a class with no init and properties that may have a property wrapper",
+            source: """
+                @Sample
+                final class Scoreboard {
+                    @StartsAtZero var points: Int
+                    @Wrappers.Clamped var level: Int
+                    #if DEBUG
+                    @StartsAtZero
+                    #endif
+                    var bonus: Int
+                }
+                """
+        ),
     ]
 
     static let refused: [SampleExpansionTests.Refused] = [
@@ -137,6 +151,19 @@ struct ClassSampleExpansionTests {
                 + "give that init a 'theme' parameter of the same type, or remove the mark",
             line: 3,
             column: 5
+        ),
+        SampleExpansionTests.Refused(
+            name: "a class with no init and a main actor property with no value",
+            source: """
+                @Sample
+                final class Preferences {
+                    @MainActor var count: Int
+                }
+                """,
+            message: "give 'count' an initial value, or declare an init for sample(...) to call, because "
+                + "a class has no memberwise initializer",
+            line: 3,
+            column: 20
         ),
         SampleExpansionTests.Refused(
             name: "a class with no init and a SampleDefault inside #if",
