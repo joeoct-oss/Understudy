@@ -59,6 +59,11 @@ function selectTab(tabList, chosenTab) {
 function setUpCodeTabs() {
     for (const tabList of document.querySelectorAll('.us-code-tabs[role="tablist"]')) {
         const tabs = [...tabList.querySelectorAll('[role="tab"]')];
+        // The page shows every panel, so it reads without the script; the script hides the rest.
+        const shownTab = tabs.find((tab) => tab.getAttribute("aria-selected") === "true") ?? tabs[0];
+        if (shownTab) {
+            selectTab(tabList, shownTab);
+        }
         for (const tab of tabs) {
             tab.addEventListener("click", () => selectTab(tabList, tab));
             tab.addEventListener("keydown", (event) => {
