@@ -83,9 +83,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # A pull request or push is scanned when it touches Swift. A pull request that doesn't reuses
-      # main's newest Swift result when no Swift changed on main since. The nightly compares main
-      # with the commit of main's newest Swift result, which only a scan that passed uploads.
+      # scripts/codeql-swift-scope.sh says what is scanned, and why.
       - name: Compare with the last scan that passed
         id: last
         env:
@@ -96,69 +94,7 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
-        shell: bash
-        run: |
-          echo "mode=full" >> "$GITHUB_OUTPUT"
-          # Whether the commits from $1 to $2 touch the Swift the scan reads, by a file's path or,
-          # for a renamed file, its old path. A list that can't be read, or that GitHub cuts at 300
-          # files, counts as touching it.
-          touches_swift() {
-            local files
-            if ! files=$(gh api "repos/$GH_REPO/compare/$1...$2" \
-              --jq 'if (.files | length) >= 300 then "Sources/ (too many files to list)" else .files[] | .filename, (.previous_filename // empty) end'); then
-              echo "The changed files couldn't be listed, so the Swift is scanned."
-              return 0
-            fi
-            grep --extended-regexp '^(Sources/|Package\.swift$|Package\.resolved$)' <<< "$files"
-          }
-          if [[ "$EVENT" == "pull_request" ]]; then
-            echo "scan=true" >> "$GITHUB_OUTPUT"
-            if touches_swift "$PR_BASE" "$PR_HEAD"; then
-              exit 0
-            fi
-            # Main's newest Swift result stands for this pull request only when the Swift is the
-            # same at its commit and at the pull request's base: not after a scan on main failed or
-            # while one is still running, nor when main's result is newer than the base. Otherwise, or when it can't be read, the pull request is scanned.
-            if ! result=$(scripts/main-swift-result.sh) || [[ -z "$result" ]]; then
-              echo "Main's newest Swift result couldn't be read, so the Swift is scanned."
-              exit 0
-            fi
-            # Both ways, since main may have moved past the pull request's base since its result.
-            if touches_swift "${result#* }" "$PR_BASE" || touches_swift "$PR_BASE" "${result#* }"; then
-              echo "The Swift differs between main's newest Swift result, from ${result#* }, and this pull request's base, so the Swift is scanned."
-              exit 0
-            fi
-            echo "This pull request touches no Swift the scan reads, so it reuses main's Swift result from ${result#* }."
-            echo "mode=reuse" >> "$GITHUB_OUTPUT"
-            echo "reuse-analysis=$result" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [[ "$EVENT" == "push" ]]; then
-            if touches_swift "$PUSH_BEFORE" "$GITHUB_SHA"; then
-              echo "scan=true" >> "$GITHUB_OUTPUT"
-            else
-              echo "This push touches no Swift the scan reads, so main's last Swift result still holds."
-              echo "scan=false" >> "$GITHUB_OUTPUT"
-            fi
-            exit 0
-          fi
-          if [[ "$REF" != "refs/heads/main" || "$EVENT" != "schedule" ]]; then
-            echo "A $EVENT run on $REF always scans."
-            echo "scan=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          # A result that can't be read counts as none, so the night scans.
-          last=""
-          if result=$(scripts/main-swift-result.sh); then
-            last=${result#* }
-          fi
-          if [[ "$last" == "$GITHUB_SHA" ]]; then
-            echo "Main is still at $GITHUB_SHA, which the last scan saw, so tonight's scan is skipped."
-            echo "scan=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "Main's newest Swift result is from ${last:-no commit}, not $GITHUB_SHA, so it is scanned."
-            echo "scan=true" >> "$GITHUB_OUTPUT"
-          fi
+        run: scripts/codeql-swift-scope.sh
 
   scan:
     name: Analyze (swift)
@@ -255,54 +191,24 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
+      contents: read # the gate's script
       security-events: read # reads the alerts the scan opened
     steps:
-      # bash with pipefail, so a failed lookup anywhere fails the step.
+      - name: Pass in the merge queue
+        if: github.event_name == 'merge_group'
+        run: echo "The merge queue doesn't scan the Swift again; each pull request's head passed this gate."
+
+      - name: Check out
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Check that the scan added no alert of high severity or higher, or an error
+        if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          EVENT: ${{ github.event_name }}
           SCAN: ${{ needs.scan.result }}
           SARIF_ID: ${{ needs.scan.outputs.sarif-id }}
-        shell: bash
-        run: |
-          if [[ "$EVENT" == "merge_group" ]]; then
-            echo "The merge queue doesn't scan the Swift again: each pull request's head passed this gate."
-            exit 0
-          fi
-          if [[ "$SCAN" != "success" ]]; then
-            echo "::error::The CodeQL Swift scan didn't pass: $SCAN."
-            exit 1
-          fi
-          # The analyze action only warns when its wait for GitHub to process the upload times out,
-          # so the alerts below could still be an earlier scan's: the upload must be complete.
-          status=$(gh api "repos/$GH_REPO/code-scanning/sarifs/${SARIF_ID:?no sarif-id from the scan}" \
-            --jq '.processing_status')
-          if [[ "$status" != "complete" ]]; then
-            echo "::error::GitHub hasn't finished processing this scan's upload ($SARIF_ID): $status."
-            exit 1
-          fi
-          blocking='.[] | select(.most_recent_instance.category == "/language:swift")
-            | select(.rule.security_severity_level == "high"
-            or .rule.security_severity_level == "critical" or .rule.severity == "error")
-            | (.number | tostring) + " " + .rule.id + " " + .html_url'
-          list() {
-            gh api --paginate --jq "$blocking" \
-              "repos/$GH_REPO/code-scanning/alerts?ref=$1&state=open&tool_name=CodeQL&per_page=100"
-          }
-          # Each list on its own, so a failed lookup fails the step instead of reading as none.
-          on_main=$(list refs/heads/main)
-          on_ref=$(list "$GITHUB_REF")
-          new_alerts=""
-          while read -r number rule link; do
-            if [[ -n "$number" ]] && ! grep --quiet "^$number " <<< "$on_main"; then
-              new_alerts+="$rule $link"$'\n'
-            fi
-          done <<< "$on_ref"
-          if [[ -n "$new_alerts" ]]; then
-            echo "::error::New CodeQL Swift alerts of high severity or higher, or errors:"
-            echo "$new_alerts"
-            exit 1
-          fi
-          echo "No new CodeQL Swift alert of high severity or higher, and no error, on $GITHUB_REF."
+        run: scripts/codeql-gate.sh /language:swift "CodeQL Swift"

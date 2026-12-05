@@ -124,52 +124,19 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
+      contents: read # the gate's script
       security-events: read # reads the alerts the scans opened
     steps:
-      # bash with pipefail, so a failed lookup anywhere fails the step.
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Only the Python scan's alerts count: the Swift scan (codeql-swift.yml) has its own gate.
       - name: Check that no scan added an alert of high severity or higher, or an error
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          SCANS: ${{ needs.analyze.result }}
+          SCAN: ${{ needs.analyze.result }}
           SARIF_ID: ${{ needs.analyze.outputs.sarif-id }}
-        shell: bash
-        run: |
-          if [[ "$SCANS" != "success" ]]; then
-            echo "::error::A CodeQL scan didn't pass: $SCANS."
-            exit 1
-          fi
-          # The analyze action only warns when its wait for GitHub to process the upload times out,
-          # so the alerts below could still be an earlier scan's: the upload must be complete.
-          status=$(gh api "repos/$GH_REPO/code-scanning/sarifs/${SARIF_ID:?no sarif-id from the scan}" \
-            --jq '.processing_status')
-          if [[ "$status" != "complete" ]]; then
-            echo "::error::GitHub hasn't finished processing this scan's upload ($SARIF_ID): $status."
-            exit 1
-          fi
-          # Only the Python scan's alerts count: an alert left open from the workflow scan this
-          # workflow ran before zizmor owned workflow security, or from the Swift scan
-          # (codeql-swift.yml), which has its own gate, isn't this scan's to judge.
-          blocking='.[] | select(.most_recent_instance.category == "/language:python")
-            | select(.rule.security_severity_level == "high"
-            or .rule.security_severity_level == "critical" or .rule.severity == "error")
-            | (.number | tostring) + " " + .rule.id + " " + .html_url'
-          list() {
-            gh api --paginate --jq "$blocking" \
-              "repos/$GH_REPO/code-scanning/alerts?ref=$1&state=open&tool_name=CodeQL&per_page=100"
-          }
-          # Each list on its own, so a failed lookup fails the step instead of reading as none.
-          on_main=$(list refs/heads/main)
-          on_ref=$(list "$GITHUB_REF")
-          new_alerts=""
-          while read -r number rule link; do
-            if [[ -n "$number" ]] && ! grep --quiet "^$number " <<< "$on_main"; then
-              new_alerts+="$rule $link"$'\n'
-            fi
-          done <<< "$on_ref"
-          if [[ -n "$new_alerts" ]]; then
-            echo "::error::New CodeQL alerts of high severity or higher, or errors:"
-            echo "$new_alerts"
-            exit 1
-          fi
-          echo "No new CodeQL alert of high severity or higher, and no error, on $GITHUB_REF."
+        run: scripts/codeql-gate.sh /language:python CodeQL
