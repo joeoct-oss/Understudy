@@ -32,6 +32,16 @@ struct ClassSampleTests {
         #expect(animal.name == "Rex")
     }
 
+    @Test("A subclass without @Sample gets its parent's sample, of its parent's type")
+    func subclassGetsItsParentsSample() {
+        let animal = Puppy.sample(name: "Rex")
+        let animals = Puppy.samples(2)
+
+        #expect(type(of: animal) == Animal.self)
+        #expect(animals.count == 2)
+        #expect(animals.allSatisfy { element in type(of: element) == Animal.self })
+    }
+
     @Test("A generic class that can be subclassed gets a sample of its own type")
     func genericClassSampleIsOfItsOwnType() {
         let carton = Carton<String>.sample(count: 3)
@@ -49,6 +59,13 @@ struct ClassSampleTests {
         #expect(preferences.theme == "light")
         #expect(preferences.nickname == nil)
         #expect(preferences.signature == nil)
+    }
+
+    @Test("A class with no init and a property wrapper that starts itself gets a sample")
+    func classWithWrappedPropertyGetsASample() {
+        let scoreboard = Scoreboard.sample()
+
+        #expect(scoreboard.points == 0)
     }
 
     @Test("A main actor class gets a sample a main actor test calls directly")
@@ -98,6 +115,10 @@ class Animal {
     }
 }
 
+/// A subclass of a `@Sample` class, without `@Sample` of its own, which inherits its parent's
+/// `init` and so its sample.
+final class Puppy: Animal { }
+
 /// A generic class meant to be subclassed, so its sample returns the class with its generic
 /// parameter.
 @Sample
@@ -128,4 +149,18 @@ final class CartScreen {
     init(title: String) {
         self.title = title
     }
+}
+
+/// A property wrapper whose own `init()` gives the property its first value.
+@propertyWrapper
+struct StartsAtZero {
+    // `var` because a property wrapper's wrapped value is set through the property.
+    var wrappedValue = 0
+}
+
+/// A final class with no `init`, whose one property gets its value from its wrapper.
+@Sample
+final class Scoreboard {
+    // `var` because a property wrapper can only wrap a `var`.
+    @StartsAtZero var points: Int
 }

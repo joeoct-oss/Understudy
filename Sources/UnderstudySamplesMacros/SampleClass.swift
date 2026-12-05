@@ -40,11 +40,13 @@ enum SampleClass {
     }
 
     /// Checks that each stored property a declaration binds has a value of its own: an initial
-    /// value, or `nil` for an optional `var`. A static or lazy property needs none.
+    /// value, or `nil` for an optional `var`. A static or lazy property needs none, and neither
+    /// does one that may have a property wrapper, which the compiler checks instead.
     private static func requireValues(in variable: VariableDeclSyntax) throws {
-        let needsNone = variable.modifiers.contains { modifier in
-            ["static", "class", "lazy"].contains(modifier.name.text)
-        }
+        let needsNone =
+            variable.modifiers.contains { modifier in
+                ["static", "class", "lazy"].contains(modifier.name.text)
+            } || variable.attributes.contains { element in mayBeWrapper(element) }
         let isVar = variable.bindingSpecifier.tokenKind == .keyword(.var)
         guard !needsNone else {
             return
@@ -65,6 +67,20 @@ enum SampleClass {
                 + "sample(...) to call, because a class has no memberwise initializer",
             at: missing
         )
+    }
+
+    /// Whether an attribute may be a property wrapper, whose `init()` would give the property its
+    /// value: one written with a type's name, which `@Sample` can't look up, other than its own
+    /// `@SampleDefault` and `@MainActor`. An attribute inside `#if` may be one too.
+    private static func mayBeWrapper(_ element: AttributeListSyntax.Element) -> Bool {
+        guard let attribute = element.as(AttributeSyntax.self) else {
+            return true
+        }
+        let written = attribute.attributeName.trimmedDescription.filter { character in character != "`" }
+        let name = written.split(separator: ".").last.map(String.init) ?? written
+        let startsWithCapital = name.first?.isUppercase == true
+        let isKnown = SampleAttributeName.matches(attribute, "SampleDefault") || name == "MainActor"
+        return startsWithCapital && !isKnown
     }
 
     /// Whether a type is written as an optional, which a `var` of that type starts as `nil`.

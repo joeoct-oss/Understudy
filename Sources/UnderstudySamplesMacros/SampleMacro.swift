@@ -149,10 +149,11 @@ public struct SampleMacro: MemberMacro {
     }
 
     /// The access level a generated function needs to be as visible as its type, with a space after
-    /// it: `public ` or `package `, and nothing for any other level, which is the default.
+    /// it: `public ` for an open or public type, `package `, and nothing for any other level.
     private static func accessPrefix(of modifiers: DeclModifierListSyntax) -> String {
-        let access = modifiers.first { modifier in modifier.name.text == "public" || modifier.name.text == "package" }
-        return access.map { modifier in modifier.name.text + " " } ?? ""
+        // An open class's members can't be open when they are static, so they are public.
+        let access = modifiers.first { modifier in ["open", "public", "package"].contains(modifier.name.text) }
+        return access.map { modifier in modifier.name.text == "open" ? "public " : modifier.name.text + " " } ?? ""
     }
 
     /// A type's name as a string in a sample, without the backticks a keyword name needs.

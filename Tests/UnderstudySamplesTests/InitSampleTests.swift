@@ -127,6 +127,13 @@ struct InitSampleTests {
         #expect(grid.rows == 2)
     }
 
+    @Test("A SampleDefault inside #if sets its parameter like any other")
+    func markInsideConditionSetsItsParameter() {
+        let standing = Standing.sample()
+
+        #expect(standing.level == 7)
+    }
+
     @Test("A SampleDefault sets only the parameter the init reads by the property's name")
     func sampleDefaultSetsOnlyTheParameterReadByItsName() {
         let tallies = Tally.samples(2)
@@ -371,5 +378,20 @@ struct Tally {
     init(count total: Int, amount count: Int) {
         self.total = total
         self.count = count
+    }
+}
+
+/// A struct whose marked property is declared inside `#if`, a clause every supported compiler
+/// takes.
+@Sample
+struct Standing {
+    #if swift(>=5.9)
+        @SampleDefault(7) let level: Int
+    #else
+        let level: Int
+    #endif
+
+    init(level: Int) {
+        self.level = level
     }
 }

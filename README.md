@@ -15,7 +15,7 @@ It has four tools, in three products:
 
 - **Spies** (`Understudy`): `@GenerateSpies` writes a test double for your protocol. Each function and property gets a spy that records its calls and gives scripted answers.
 - **Test clock** (`Understudy`): `TestClock` moves only when your test moves it, so code that waits can be tested without real time passing.
-- **Sample values** (`UnderstudySamples`): `@Sample` writes `sample(...)` for a struct or an enum, so a test gets a complete value in one call, and `samples(_:)` for a list of structs whose ids and names differ.
+- **Sample values** (`UnderstudySamples`): `@Sample` writes `sample(...)` for a struct, a class or an enum, so a test gets a complete value in one call, and `samples(_:)` for a list of structs or objects whose ids and names differ.
 - **Network stubs** (`UnderstudyHTTP`): `StubServer` gives a test a real `URLSession` that talks to scripted routes, with no network. Each route is a spy, so a network layer and its refresh-token logic are tested with the same answers, held calls and expectations.
 
 ## Install
@@ -49,7 +49,7 @@ xcodebuild test -scheme App -destination 'platform=iOS Simulator,name=iPhone 16'
 
 With Tuist, pass it after `--`: `tuist test -- -skipMacroValidation`. The flag trusts every macro in the build, not only Understudy's, without asking, so use it only for builds whose packages you trust. Your code is still compiled and tested as usual. `swift build` and `swift test` never ask, so SwiftPM and Linux builds need nothing.
 
-To use `@Sample`, add `UnderstudySamples` to the target that declares your structs and enums, even an app target. See [Documentation](#documentation).
+To use `@Sample`, add `UnderstudySamples` to the target that declares your structs, classes and enums, even an app target. See [Documentation](#documentation).
 
 ## Quick start
 

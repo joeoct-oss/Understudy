@@ -139,6 +139,21 @@ struct ClassSampleExpansionTests {
             column: 5
         ),
         SampleExpansionTests.Refused(
+            name: "a class with no init and a SampleDefault inside #if",
+            source: """
+                @Sample
+                final class Preferences {
+                    #if DEBUG
+                    @SampleDefault("dark") var theme = "light"
+                    #endif
+                }
+                """,
+            message: "'theme' isn't set by the init sample(...) calls, so this default has nowhere to go; "
+                + "give that init a 'theme' parameter of the same type, or remove the mark",
+            line: 4,
+            column: 5
+        ),
+        SampleExpansionTests.Refused(
             name: "an actor",
             source: """
                 @Sample
@@ -166,11 +181,13 @@ struct ClassSampleExpansionTests {
         ),
     ]
 
-    /// Each way a class is declared, and the type its sample must return.
-    static let resultTypes: [(declaration: String, resultType: String)] = [
-        ("final class Wallet", "Wallet"),
-        ("class Wallet", "Wallet"),
-        ("class Wallet<Currency, Label: Hashable>", "Wallet<Currency, Label>"),
+    /// Each way a class is declared, and the access level its sample must have. An open class's
+    /// static members can't be open, so they are public.
+    static let visibilities: [(declaration: String, access: String?)] = [
+        ("open class", "public"),
+        ("public final class", "public"),
+        ("package class", "package"),
+        ("class", nil),
     ]
 
     @Test("Sample accepts every class it can build, without a diagnostic", arguments: accepted)
@@ -181,15 +198,14 @@ struct ClassSampleExpansionTests {
         #expect(!expanded.hasError)
     }
 
-    /// `Self` would need a `required init` in a class that can be subclassed, and `[Self]` can't
-    /// be returned from any class, so both functions name the class. A subclass's sample is
-    /// therefore of its parent's type, which a running test can't show without a subclass.
-    @Test("A class's sample and samples return the class's own type", arguments: resultTypes)
-    func classSampleReturnsItsOwnType(declaration: String, resultType: String) throws {
+    /// A test that imports the module without `@testable` can call the sample and the samples of
+    /// an open, public or package class, and an internal class's stay internal.
+    @Test("The sample and the samples are as visible as their class", arguments: visibilities)
+    func sampleIsAsVisibleAsItsClass(declaration: String, access: String?) throws {
         let (expanded, _) = SampleExpansion.expand(
             """
             @Sample
-            \(declaration) {
+            \(declaration) Wallet {
                 let owner: String
                 init(owner: String) {
                     self.owner = owner
@@ -200,8 +216,8 @@ struct ClassSampleExpansionTests {
 
         let sample = try #require(SampleExpansion.writtenFunction(named: "sample", in: expanded))
         let samples = try #require(SampleExpansion.writtenFunction(named: "samples", in: expanded))
-        #expect(sample.signature.returnClause?.type.trimmedDescription == resultType)
-        #expect(samples.signature.returnClause?.type.trimmedDescription == "[\(resultType)]")
+        #expect(SampleExpansion.accessLevel(of: sample) == access)
+        #expect(SampleExpansion.accessLevel(of: samples) == access)
     }
 
     @Test("Sample refuses a class it can't build, and an actor, where the problem is", arguments: refused)

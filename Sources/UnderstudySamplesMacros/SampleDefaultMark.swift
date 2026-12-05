@@ -36,14 +36,23 @@ struct SampleDefaultMark {
     /// one, and a `let` that has its value. A stored `var` can be set by an `init` even with an
     /// initial value, so its mark is kept, and is an error when the chosen `init` has no parameter
     /// for it, as for any other stored property. A lazy one's mark is kept too, and used when a
-    /// parameter matches it, but never an error.
+    /// parameter matches it, but never an error. The properties inside each clause of an `#if`
+    /// count too, at any depth, so a mark there is used or refused like any other.
     static func marks(in members: MemberBlockItemListSyntax) -> [SampleDefaultMark] {
-        members
-            .compactMap { member in member.decl.as(VariableDeclSyntax.self) }
-            .filter { variable in
-                !variable.modifiers.contains { modifier in ["static", "class"].contains(modifier.name.text) }
+        members.flatMap { member -> [SampleDefaultMark] in
+            if let variable = member.decl.as(VariableDeclSyntax.self) {
+                let isTypeProperty = variable.modifiers.contains { modifier in
+                    ["static", "class"].contains(modifier.name.text)
+                }
+                return isTypeProperty ? [] : marks(on: variable)
             }
-            .flatMap { variable in marks(on: variable) }
+            guard let conditional = member.decl.as(IfConfigDeclSyntax.self) else {
+                return []
+            }
+            return conditional.clauses
+                .compactMap { clause in clause.elements?.as(MemberBlockItemListSyntax.self) }
+                .flatMap { nested in marks(in: nested) }
+        }
     }
 
     /// Checks that every mark that needs one is for a parameter of the `init` that `sample(...)`

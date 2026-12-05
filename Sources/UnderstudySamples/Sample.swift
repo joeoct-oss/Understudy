@@ -196,10 +196,18 @@
 /// - **Structs, classes and enums only**: a struct with its memberwise initializer, or with an
 ///   `init` of its own; a class with an `init` of its own, or with a value of its own for every
 ///   stored property. An actor is refused, and a class with neither is an error at the property
-///   with no value.
+///   with no value. A property with a property wrapper counts as having a value, since the macro
+///   can't see whether the wrapper has an `init()`; when it has none, the compiler says the class
+///   has no initializers.
 /// - **A subclass that declares no `init`** gets a `sample()` that calls `init()`, which it has
 ///   only when its superclass has one, as the macro can't see the superclass. Declare the `init`
 ///   to call in the subclass.
+/// - **One `@Sample` class in a hierarchy**: a subclass inherits its parent's `sample(...)` and
+///   `samples(_:)`, which return the parent's type. A subclass with `@Sample` of its own gets
+///   functions of the same names, so `samples(_:)` is ambiguous where the type isn't written,
+///   `sample()` may call the parent's, and the same parameters as the parent's don't build. The
+///   macro can't see whether a superclass has `@Sample`, so put it on the parent or on the
+///   subclasses, not on both.
 /// - **The `init` must be one `sample(...)` can call**: written in the type's body, not in an
 ///   extension, which the macro can't see; outside `#if`; and not failable, `throws`, `async` or
 ///   generic, with no `inout`, variadic or `@autoclosure` parameter. Several `init`s with none
