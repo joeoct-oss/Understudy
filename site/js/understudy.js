@@ -86,6 +86,8 @@ function setUpMenuButtons() {
         if (!topBar) {
             continue;
         }
+        // The links stay in view until the menu works, so the page reads without the script.
+        topBar.classList.add("has-menu");
         const showMenu = (isOpen) => {
             topBar.classList.toggle("is-menu-open", isOpen);
             menuButton.setAttribute("aria-expanded", String(isOpen));

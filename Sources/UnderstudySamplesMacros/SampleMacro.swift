@@ -14,9 +14,12 @@ import SwiftSyntaxMacros
 /// `@Sample`: writes `static func sample(...)` on a struct, inside `#if DEBUG`, with one parameter
 /// per property the memberwise initializer takes, each with a default, and a body that calls that
 /// initializer; and beside it `static func samples(_:)`, a list of samples whose ids, whole
-/// numbers and strings differ by their place in it.
+/// numbers and strings differ by their place in it. On an enum it writes `static func sample()`,
+/// which returns the first case that doesn't hold the enum itself, with a default for each of its
+/// associated values.
 public struct SampleMacro: MemberMacro {
-    /// The `sample(...)` and `samples(_:)` functions, inside `#if DEBUG`.
+    /// The `sample(...)` and `samples(_:)` functions of a struct, or the `sample()` of an enum,
+    /// inside `#if DEBUG`.
     public static func expansion(
         of node: AttributeSyntax,
         providingMembersOf declaration: some DeclGroupSyntax,
@@ -24,6 +27,9 @@ public struct SampleMacro: MemberMacro {
         in context: some MacroExpansionContext
     ) throws -> [DeclSyntax] {
         do {
+            if let type = declaration.as(EnumDeclSyntax.self) {
+                return [try sample(of: type)]
+            }
             return [try sample(of: declaration)]
         } catch let error as SampleError {
             // An error about a property is shown at the property, so the editor marks that line.
@@ -35,16 +41,16 @@ public struct SampleMacro: MemberMacro {
     /// The `sample(...)` and `samples(_:)` functions of a struct, as visible as the struct.
     private static func sample(of declaration: some DeclGroupSyntax) throws -> DeclSyntax {
         guard let type = declaration.as(StructDeclSyntax.self) else {
-            throw SampleError("attach it to a struct; only a struct has a memberwise initializer to call")
+            throw SampleError(
+                "attach it to a struct or an enum; sample() builds a struct with its memberwise initializer "
+                    + "and an enum with one of its cases"
+            )
         }
         let name = structName(of: type)
         let parameters = try type.memberBlock.members
             .compactMap { member in member.decl.as(VariableDeclSyntax.self) }
             .flatMap { variable in try SampleParameter.parameters(of: variable, in: name) }
-        let access =
-            type.modifiers
-            .first { modifier in modifier.name.text == "public" || modifier.name.text == "package" }
-            .map { modifier in modifier.name.text + " " } ?? ""
+        let access = accessPrefix(of: type.modifiers)
         let fields = parameters.map { parameter in "\(parameter.name): \(parameter.type) = \(parameter.value)" }
         let list = fields.joined(separator: ",\n")
         let arguments = parameters.map { parameter in "\(parameter.name): \(parameter.name)" }.joined(separator: ", ")
@@ -65,6 +71,26 @@ public struct SampleMacro: MemberMacro {
             }
             #endif
             """
+    }
+
+    /// The `sample()` of an enum, as visible as the enum: the case `SampleEnumCase` picks.
+    private static func sample(of type: EnumDeclSyntax) throws -> DeclSyntax {
+        let sampleCase = try SampleEnumCase.sampleCase(of: type)
+        return """
+            #if DEBUG
+            /// A fixed case for tests, with a default for every associated value.
+            \(raw: accessPrefix(of: type.modifiers))static func sample() -> Self {
+            \(raw: sampleCase.value)
+            }
+            #endif
+            """
+    }
+
+    /// The access level a generated function needs to be as visible as its type, with a space after
+    /// it: `public ` or `package `, and nothing for any other level, which is the default.
+    private static func accessPrefix(of modifiers: DeclModifierListSyntax) -> String {
+        let access = modifiers.first { modifier in modifier.name.text == "public" || modifier.name.text == "package" }
+        return access.map { modifier in modifier.name.text + " " } ?? ""
     }
 
     /// The struct's name as a string in a sample, without the backticks a keyword name needs.

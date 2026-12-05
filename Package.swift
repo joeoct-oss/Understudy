@@ -49,7 +49,7 @@ let package = Package(
             ],
             swiftSettings: compilerChecks
         ),
-        // Writes `sample(...)` for structs. Knows nothing about spies.
+        // Writes `sample(...)` for structs and `sample()` for enums. Knows nothing about spies.
         .macro(
             name: "UnderstudySamplesMacros",
             dependencies: [
