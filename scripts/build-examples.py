@@ -33,8 +33,7 @@ FRAME = REPOSITORY / "site" / "templates" / "page.html"
 SOURCE_LINK = "https://github.com/joeoct-oss/Understudy/blob/main/"
 FILTERS = ("All", "Spies", "Clock", "Network", "Samples")
 INDEX_LEAD = (
-    "Each example is one whole test file that builds and passes. "
-    "Read the short story of what it checks, then copy the file."
+    "Each example is one whole test that builds and passes. Read the short story of what it checks, then copy the test."
 )
 PRODUCT_CLASSES = {
     "Understudy": "us-product-core",
@@ -129,12 +128,32 @@ def test_code(source: str, function: str) -> str:
 
 
 def without_spaces(code: str) -> str:
-    """Returns the code with every space and line break taken out.
+    """Returns the code with every space and line break outside its string literals taken out.
+
+    Spaces inside a string literal are part of the code's meaning, so they stay: "check out"
+    never matches "checkout".
 
     Returns:
         The code, so two splits of the same code compare equal.
     """
-    return "".join(code.split())
+    kept: list[str] = []
+    in_string = False
+    escaped = False
+    for character in code:
+        if in_string:
+            kept.append(character)
+            if escaped:
+                escaped = False
+            elif character == "\\":
+                escaped = True
+            elif character == '"':
+                in_string = False
+        elif character == '"':
+            in_string = True
+            kept.append(character)
+        elif not character.isspace():
+            kept.append(character)
+    return "".join(kept)
 
 
 def dedent(lines: list[str]) -> str:
@@ -210,9 +229,15 @@ def load_examples() -> list[Example]:
             message = f"{settings['slug']}: {error} in {settings['file']}"
             raise ExampleError(message) from error
         # The card's code is split by hand for the card, so it may break lines where the test
-        # doesn't: it only has to match the test word for word.
-        for piece in [settings["line"], *settings.get("spotlight", [])]:
-            if without_spaces(piece) not in without_spaces(code):
+        # doesn't: it only has to match the test word for word. A spotlight marks one line of
+        # the test on the page, so it must match that line exactly.
+        lines = code.split("\n")
+        pieces = [
+            (settings["line"], without_spaces(settings["line"]) in without_spaces(code)),
+            *((piece, any(piece in line for line in lines)) for piece in settings.get("spotlight", [])),
+        ]
+        for piece, found in pieces:
+            if not found:
                 message = f"{settings['slug']}: {settings['function']} no longer holds {piece!r}"
                 raise ExampleError(message)
         examples.append(Example(settings, code))

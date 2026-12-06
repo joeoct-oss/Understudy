@@ -599,6 +599,19 @@
         font-size: min(11.5px, calc((100vw - 120px) / 25));
     }
 
+    /* As in understudy.css, a phone too narrow for the address beside the widened button keeps
+       the check alone on screen when the address is copied. */
+    @media (width <= 480px) {
+        .landing-hero .us-install-box .us-copy-label {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+            white-space: nowrap;
+        }
+    }
+
     .landing-hero #package-line {
         display: none;
     }

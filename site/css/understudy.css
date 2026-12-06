@@ -673,6 +673,20 @@ h3,
     color: var(--us-pass);
 }
 
+/* "Copied" widens the button by about 50 px. A box narrower than the address, the gap and that
+   wider button keeps the check alone on screen, so the address never slides under the button;
+   screen readers still hear the word. */
+@container (width < 440px) {
+    .us-install-box .us-copy-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}
+
 /* Code blocks with tabs */
 
 .us-code-block {
