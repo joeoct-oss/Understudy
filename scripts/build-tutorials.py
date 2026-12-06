@@ -25,8 +25,11 @@ The chapters, sections, step text and code come from the .tutorial files and the
 so the pages always match the tutorial DocC builds. The words DocC's files don't hold, such as a
 short title for each step, come from site/tutorials/tutorials.toml. Code is coloured here, with
 the examples pages' colouring, so the browser runs no highlighter. It fails, naming the file,
-when a directive it needs is missing, when a code file is gone, or when DocC made no page at an
-address it would write.
+when a directive it needs is missing, when a code file is gone or lies outside Resources, when
+a tutorial has no step, when Understudy.tutorial lists a tutorial with no .tutorial file, when
+a catalog, tutorial or code file name holds anything but letters, digits, - and _, when a whole
+number isn't one or runs past the digits Python reads, or when DocC made no page at an address
+it would write.
 
 Usage: python3 -I scripts/build-tutorials.py <site folder>
 """
