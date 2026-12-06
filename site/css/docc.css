@@ -229,9 +229,9 @@ main .aside.deprecated .label {
     border-radius: 2px;
     background: var(--us-product);
     transform: translateY(var(--us-marker-top, 0));
-    transition:
-        transform var(--us-motion-base) var(--us-ease-move),
-        height var(--us-motion-base) var(--us-ease-move);
+    /* Only transform moves, as the motion rules say: the marker slides to the new heading and
+       takes that heading's height at once. */
+    transition: transform var(--us-motion-base) var(--us-ease-move);
     pointer-events: none;
 }
 
