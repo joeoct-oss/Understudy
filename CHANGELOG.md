@@ -6,7 +6,7 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ### Changed
 
-- For contributors: a change to the DocC catalogs alone no longer runs the Linux checks' Swift tests or a macOS CodeQL Swift scan, since SwiftPM compiles nothing in a catalog. The docs build is a leg of its own, which **Linux build and tests** still counts; [`.github/ci-legs.toml`](.github/ci-legs.toml) and [`scripts/codeql-swift-scope.sh`](scripts/codeql-swift-scope.sh) hold the rules for what runs. Nothing in the package changes.
+- For contributors: a change to the DocC catalogs alone no longer runs the Linux checks' Swift tests, and CodeQL no longer counts the catalogs as Swift, since SwiftPM compiles nothing in a catalog. The docs build is a leg of its own, which **Linux build and tests** still counts; [`.github/ci-legs.toml`](.github/ci-legs.toml) and [`scripts/codeql-swift-scope.sh`](scripts/codeql-swift-scope.sh) hold the rules for what runs. Nothing in the package changes.
 
 ## 1.4.0 - 2026-12-06
 
