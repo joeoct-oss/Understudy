@@ -79,10 +79,19 @@
         }
 
         /// Every `.json` file under `folderURL`, as a path from it such as `Fixtures/profile.json`,
-        /// sorted so a message lists them the same way on every platform.
+        /// sorted so a message lists them the same way on every platform. A folder whose name ends
+        /// in `.json` is left out: it isn't a file to read.
         static func jsonFilePaths(under folderURL: URL) -> [String] {
             let paths = FileManager.default.subpaths(atPath: folderURL.path) ?? []
-            return paths.filter { path in path.hasSuffix(".json") }.sorted()
+            return paths.filter { path in path.hasSuffix(".json") && isFile(folderURL.appendingPathComponent(path)) }
+                .sorted()
+        }
+
+        /// Whether `itemURL` is a file rather than a folder.
+        static func isFile(_ itemURL: URL) -> Bool {
+            // `var` because `fileExists(atPath:isDirectory:)` writes the answer into it.
+            var isFolder: ObjCBool = false
+            return FileManager.default.fileExists(atPath: itemURL.path, isDirectory: &isFolder) && !isFolder.boolValue
         }
     }
 #endif

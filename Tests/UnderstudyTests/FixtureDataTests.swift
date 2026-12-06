@@ -53,6 +53,37 @@ struct FixtureDataTests {
         #expect(receiptData == Data("{\"version\": 1}\n".utf8))
     }
 
+    @Test("A name that is a top file's whole path is that file, though a folder holds one of the name too")
+    func topFileWinsOverANestedOne() throws {
+        let files = ["profile.json": "top", "Drafts/profile.json": "nested"]
+        let folder = try temporaryFolder(holding: files)
+        defer {
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let bundle = try #require(Bundle(url: folder))
+
+        let profileData = try Fixture.data(named: "profile", in: bundle)
+
+        #expect(profileData == Data("top".utf8))
+    }
+
+    @Test("A folder whose name ends in .json is no fixture")
+    func folderNamedLikeJSONIsNoFixture() throws {
+        let files = ["Exports.json/notes.txt": "not JSON", "profile.json": "{}"]
+        let folder = try temporaryFolder(holding: files)
+        defer {
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let bundle = try #require(Bundle(url: folder))
+
+        let failure = caughtError(FixtureNotFound.self) {
+            try Fixture.data(named: "Exports", in: bundle)
+        }
+
+        let fixtureFiles = ["profile.json"]
+        #expect(failure?.availableFiles == fixtureFiles)
+    }
+
     @Test("A wrong name throws FixtureNotFound with the name, the files the bundle has and the line")
     func missingFixtureThrowsWithTheFilesItHas() {
         let lookupSite = #_sourceLocation
@@ -73,8 +104,8 @@ struct FixtureDataTests {
 
     @Test("A bundle with no JSON files throws FixtureNotFound that names the resources line")
     func bundleWithNoFilesNamesTheResourcesLine() throws {
-        let emptyFolder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: emptyFolder, withIntermediateDirectories: true)
+        let noContents: [String: String] = [:]
+        let emptyFolder = try temporaryFolder(holding: noContents)
         defer {
             try? FileManager.default.removeItem(at: emptyFolder)
         }
@@ -110,5 +141,21 @@ struct FixtureDataTests {
             "Several fixtures are named \"receipt\": \(matches.joined(separator: ", ")). Name the folder too,"
             + " such as \"JSONFixtures/Archive/v1/receipt\"."
         #expect(failure?.description == expected)
+    }
+
+    /// A new folder in the temporary directory holding `files`, each a path inside it and the
+    /// text it holds, to stand in for a test bundle laid out as a test needs.
+    func temporaryFolder(holding files: [String: String]) throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for (path, contents) in files {
+            let fileURL = folder.appendingPathComponent(path)
+            try FileManager.default.createDirectory(
+                at: fileURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try Data(contents.utf8).write(to: fileURL)
+        }
+        return folder
     }
 }
