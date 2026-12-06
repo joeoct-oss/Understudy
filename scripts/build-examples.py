@@ -33,8 +33,8 @@ FRAME = REPOSITORY / "site" / "templates" / "page.html"
 SOURCE_LINK = "https://github.com/joeoct-oss/Understudy/blob/main/"
 FILTERS = ("All", "Spies", "Clock", "Network", "Samples")
 INDEX_LEAD = (
-    "Each example is a test from Understudy's own suite, which builds and passes in CI. "
-    "Read the short story of what it checks, then copy the test."
+    "Each example is one whole test file that builds and passes. "
+    "Read the short story of what it checks, then copy the file."
 )
 PRODUCT_CLASSES = {
     "Understudy": "us-product-core",
@@ -128,6 +128,15 @@ def test_code(source: str, function: str) -> str:
     raise ExampleError(message)
 
 
+def without_spaces(code: str) -> str:
+    """Returns the code with every space and line break taken out.
+
+    Returns:
+        The code, so two splits of the same code compare equal.
+    """
+    return "".join(code.split())
+
+
 def dedent(lines: list[str]) -> str:
     """Removes the indentation every non-blank line shares.
 
@@ -200,8 +209,10 @@ def load_examples() -> list[Example]:
         except ExampleError as error:
             message = f"{settings['slug']}: {error} in {settings['file']}"
             raise ExampleError(message) from error
+        # The card's code is split by hand for the card, so it may break lines where the test
+        # doesn't: it only has to match the test word for word.
         for piece in [settings["line"], *settings.get("spotlight", [])]:
-            if piece not in code:
+            if without_spaces(piece) not in without_spaces(code):
                 message = f"{settings['slug']}: {settings['function']} no longer holds {piece!r}"
                 raise ExampleError(message)
         examples.append(Example(settings, code))
