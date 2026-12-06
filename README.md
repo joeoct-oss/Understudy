@@ -112,6 +112,17 @@ func mapsAServerErrorToAppError() async {
 
 `server.route(.get, "/me")` is a `ThrowingSpy<RecordedRequest, StubResponse>`, so every spy feature works on it: `willReturn`, `willGiveNext`, `willThrow(URLError(.notConnectedToInternet))`, answers by condition with `willReturn(_:when:)`, `holdNextCall()`, `nextCall(within:)`, `calls`, `expect` and `.verifiesMocks`. A route matches a method, an exact path and, optionally, a host; anything finer, such as a header or a query item, is a `when:` condition. Each server's sessions reach only that server, so tests run in parallel with no `.serialized`. A request no route matches, or one a route has no answer for, fails with a `URLError` and fails the test at the line that made the server or the route. A report names the request by its method, scheme, host and port, with each part of the path shown as `…` and only the names of its query items, so no credential in a path or a query reaches the test results; `url` on the recorded request keeps the whole URL. A held request the code under test cancels fails as cancelled at once, and doesn't keep the server alive. `.json(_:)` throws `StubEncodingFailed` when its value doesn't encode, such as a `Double.nan`: at the top of a test it stops the test at that line, and inside a route's answer, such as `willAnswer { request in try .json(profile(for: request)) }`, the server fails the request with `URLError(.badServerResponse)`, unless the code under test already cancelled it, and either way fails the test at that line, so a broken stub is never mistaken for a scripted network failure.
 
+To answer with what the server really sends, keep the response as a JSON file in the test target, add its folder to the target's resources, and serve it with `.fixture(named:in:)`. `Fixture.decode` in `Understudy` reads the same file in the model tests, so both read one copy; [Decode and serve recorded JSON](https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudy/decodeandserverecordedjson) has the rest.
+
+```swift
+// Package.swift
+.testTarget(name: "AppTests", dependencies: [...], resources: [.copy("Fixtures")])
+
+// AppTests
+server.route(.get, "/me").willReturn(try .fixture(named: "profile", in: .module))
+let profile = try Fixture.decode(User.self, named: "profile", in: .module)
+```
+
 A refresh-token race reads as the flow it tests: three requests get a 401, one refresh is held while they wait, and each retries with the new token.
 
 ```swift

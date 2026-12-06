@@ -85,9 +85,11 @@ let package = Package(
         // A stub server per test for code that talks to `URLSession`, whose routes are spies. No
         // macros; only this target imports networking.
         .target(name: "UnderstudyHTTP", dependencies: ["Understudy"], swiftSettings: compilerChecks),
+        // Its JSON files are copied with their folders, for the fixture response tests.
         .testTarget(
             name: "UnderstudyHTTPTests",
             dependencies: ["UnderstudyHTTP", "Understudy"],
+            resources: [.copy("JSONFixtures")],
             swiftSettings: compilerChecks
         ),
     ],

@@ -36,6 +36,7 @@ let package = Package(
                 .product(name: "UnderstudyHTTP", package: "Understudy"),
                 .product(name: "Understudy", package: "Understudy"),
             ],
+            resources: [.copy("JSONFixtures")],
             swiftSettings: compilerChecks
         ),
     ],
