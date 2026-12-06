@@ -997,6 +997,11 @@ h3,
     .us-code-tab-marker {
         transition: none;
     }
+
+    /* Turning reduced motion on drops the reveal; an item not yet revealed then shows at once. */
+    [data-reveal] {
+        transition: none;
+    }
 }
 
 /* Breakpoints: 1024 (the navigator becomes a drawer, built with the docs pages) and 640 (one
