@@ -120,15 +120,18 @@ struct SampleInitializer {
         of parameters: [FunctionParameterSyntax],
         avoiding readNames: Set<String>
     ) -> [String?] {
-        // `var` because each name handed out is taken for the parameters after it.
-        var takenNames = readNames
+        // `var` because each name handed out is taken for the parameters after it. A name read
+        // as `ignoredCount`, in backticks, takes `ignoredCount` too.
+        var takenNames = Set(readNames.map(SampleParameter.unescaped))
         return parameters.map { parameter in
             guard parameter.secondName?.tokenKind == .wildcard else {
                 return nil
             }
-            // A label written in backticks, such as `default`, is a plain word inside a name.
-            let label = parameter.firstName.text.filter { character in character != "`" }
-            let base = "ignored" + label.prefix(1).uppercased() + label.dropFirst()
+            // A label in backticks, such as `default` or the raw identifier `item count`, gives its
+            // words: `ignoredDefault`, `ignoredItemCount`.
+            let words = SampleParameter.unescaped(parameter.firstName.text)
+                .split { character in !(character.isLetter || character.isNumber || character == "_") }
+            let base = "ignored" + words.map { word in word.prefix(1).uppercased() + word.dropFirst() }.joined()
             let suffixes = [""] + (2...(takenNames.count + 2)).map { number in String(number) }
             let name =
                 suffixes.lazy.map { suffix in base + suffix }.first { candidate in

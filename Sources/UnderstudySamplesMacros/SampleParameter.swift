@@ -165,8 +165,19 @@ struct SampleParameter {
 
     /// A label as a call writes it: a keyword written in backticks, such as `default`, `let` or
     /// `var`, loses them, since a call takes any keyword but `inout` as a label and warns about the
-    /// backticks.
+    /// backticks. `inout` and a raw identifier such as `item count`, which is no plain word, keep
+    /// them.
     static func callLabel(_ label: String) -> String {
-        label == "`inout`" ? label : label.filter { character in character != "`" }
+        let plainLabel = unescaped(label)
+        let isPlainWord =
+            plainLabel.first.map { first in !first.isNumber } == true
+            && plainLabel.allSatisfy { character in character.isLetter || character.isNumber || character == "_" }
+        return isPlainWord && plainLabel != "inout" ? plainLabel : label
+    }
+
+    /// A name or label without the backticks it may be written in: `` `default` `` and `default`
+    /// name the same thing.
+    static func unescaped(_ name: String) -> String {
+        name.filter { character in character != "`" }
     }
 }
