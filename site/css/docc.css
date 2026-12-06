@@ -8,8 +8,10 @@
   The second layer of the DocC theme, from the approved "DocC page styles" board. Each catalog's
   theme-settings.json sets the colours, fonts and corners; the site build adds this file to every
   DocC page for what the settings can't reach: the fonts themselves, the top bar that links back
-  to the landing page, the product colour of each module and the asides. It restyles DocC's own
-  pages and changes none of their structure.
+  to the landing page, the product colour of each module, the asides, navigator titles that wrap
+  instead of being cut off, and the docs motion: the arrow turn, the tutorial crossfade and the
+  on-this-page marker. It restyles DocC's own pages; the only element it adds is that marker, one
+  span that docc.js puts inside each .OnThisPageNav.
 */
 
 @font-face {
