@@ -8,10 +8,10 @@
   The second layer of the DocC theme, from the approved "DocC page styles" board. Each catalog's
   theme-settings.json sets the colours, fonts and corners; the site build adds this file to every
   DocC page for what the settings can't reach: the fonts themselves, the top bar that links back
-  to the landing page, the product colour of each module, the asides, navigator titles that wrap
-  instead of being cut off, and the docs motion: the arrow turn, the tutorial crossfade and the
-  on-this-page marker. It restyles DocC's own pages; the only element it adds is that marker, one
-  span that docc.js puts inside each .OnThisPageNav.
+  to the landing page, DocC's bar on a solid background, the product colour of each module, the
+  asides, navigator titles that wrap instead of being cut off, and the docs motion: the arrow
+  turn, the tutorial crossfade and the on-this-page marker. It restyles DocC's own pages; the only
+  element it adds is that marker, one span that docc.js puts inside each .OnThisPageNav.
 */
 
 @font-face {
@@ -154,6 +154,14 @@ main.main h3,
 main.main h4 {
     font-weight: 800;
     letter-spacing: -0.015em;
+}
+
+/* DocC's own bar is solid, like the site's top bar: DocC blurs the page under it once it sticks,
+   which repaints that strip on every scroll frame. DocC's rules sit behind its scoped
+   attributes and an @supports block, so these need !important to win. */
+.nav .nav__background {
+    background-color: var(--color-fill) !important;
+    backdrop-filter: none !important;
 }
 
 /* Asides: the word carries the colour, the box stays neutral. Note uses Cue, Important
