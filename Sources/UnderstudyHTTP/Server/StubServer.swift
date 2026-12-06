@@ -47,7 +47,7 @@ import Understudy
 ///
 /// When the code under test cancels a request a route holds with `holdNextCall()`, the request
 /// fails as cancelled at once and no longer keeps the server alive. An answer that throws a broken
-/// stub, ``StubEncodingFailed`` or a fixture error such as `FixtureNotFound` or
+/// stub, ``StubEncodingFailed`` or the fixture lookup errors `FixtureNotFound` and
 /// `FixtureNameAmbiguous`, after its request was cancelled is still reported: at ``verify()`` or
 /// when the server goes away, or, once the server is gone, as soon as that answer throws. Seeing
 /// the request fail as cancelled doesn't mean its answer has finished: ``verify()`` reports only
@@ -143,7 +143,7 @@ public final class StubServer: @unchecked Sendable {
 
     /// Reports, as a Swift Testing issue, every problem not reported yet, each where it belongs,
     /// and gives them back: each request no route matched, each request a route had no answer
-    /// for, and each answer whose stub didn't encode or named a fixture file it couldn't find.
+    /// for, and each answer whose stub didn't encode or named no fixture file, or several.
     @discardableResult
     public func verify() -> [String] {
         problemLog.report()
@@ -151,9 +151,9 @@ public final class StubServer: @unchecked Sendable {
 
     /// What the server answers `request`: its route's answer, after the answer's delay, or the
     /// error the route throws. A request no route matches fails with `URLError(.unsupportedURL)`,
-    /// and an answer that throws a broken stub's error, ``StubEncodingFailed`` or a fixture
-    /// error, fails it with `URLError(.badServerResponse)` and is reported at the line that wrote
-    /// the stub.
+    /// and an answer that throws a broken stub's error, ``StubEncodingFailed`` or the fixture
+    /// lookup errors `FixtureNotFound` and `FixtureNameAmbiguous`, fails it with
+    /// `URLError(.badServerResponse)` and is reported at the line that wrote the stub.
     func answer(_ request: RecordedRequest) async -> Result<StubResponse, any Error> {
         guard let (key, matched) = matchingRoute(for: request) else {
             problemLog.record("\(request) matched no route. \(routeList())", at: site)
