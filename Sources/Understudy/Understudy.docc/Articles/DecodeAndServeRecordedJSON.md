@@ -12,7 +12,11 @@ Add the folder to the test target's resources in `Package.swift`:
 ```swift
 .testTarget(
     name: "AppTests",
-    dependencies: ["App", "Understudy", "UnderstudyHTTP"],
+    dependencies: [
+        "App",
+        .product(name: "Understudy", package: "Understudy"),
+        .product(name: "UnderstudyHTTP", package: "Understudy"),
+    ],
     resources: [.copy("Fixtures")]
 )
 ```
