@@ -12,6 +12,12 @@ check = "Linux checks / Linux build and tests"
 merge_group_reuse = true
 since_latest_release = true
 
+# The Linux checks' docs build, decided apart from their Swift jobs, so a change to the DocC
+# catalogs alone runs only it (engineering-standards#78). The Linux checks' gate counts it.
+[legs.docs]
+check = "Linux checks / Docs build (Swift 6.4)"
+merge_group_reuse = true
+
 [legs.apple]
 check = "Apple platform checks / Apple builds and tests"
 
@@ -62,20 +68,26 @@ legs = []
 pattern = 'site/.*|scripts/build-(site\.sh|examples\.py)|\.github/workflows/site\.yml'
 legs = []
 
+# ci.yml holds the docs build too.
+[[rules]]
+pattern = '\.github/workflows/ci\.yml'
+legs = ["linux", "docs"]
+
 # One leg each.
 [[rules]]
-pattern = '\.github/workflows/ci\.yml|\.github/api-breakage-allowlist\.txt|Swift5Mode/.*'
+pattern = '\.github/api-breakage-allowlist\.txt|Swift5Mode/.*'
 legs = ["linux"]
 
 [[rules]]
 pattern = 'scripts/(check-coverage|check-generated-code)\.sh'
 legs = ["linux"]
 
-# The DocC catalogs: only the Linux leg's docs job builds them, and the fast checks compare the
-# Understudy catalog's examples with the guide tests on every pull request.
+# The DocC catalogs: only the docs build reads them, and the fast checks compare the Understudy
+# catalog's examples with the guide tests on every pull request. A tutorial's Swift files there
+# are never compiled into the package, so no Swift job reads them either.
 [[rules]]
 pattern = 'Sources/(Understudy/Understudy|UnderstudySamples/UnderstudySamples|UnderstudyHTTP/UnderstudyHTTP)\.docc/.*|scripts/build-docs\.sh'
-legs = ["linux"]
+legs = ["docs"]
 
 # The Apple leg installs Tuist at the version .mise.toml pins.
 [[rules]]
@@ -107,7 +119,15 @@ legs = []
 
 [[cases]]
 paths = ["Sources/UnderstudyHTTP/UnderstudyHTTP.docc/theme-settings.json"]
-legs = ["linux"]
+legs = ["docs"]
+
+[[cases]]
+paths = ["Sources/Understudy/Understudy.docc/theme-settings.json", "Sources/UnderstudySamples/UnderstudySamples.docc/theme-settings.json", "Sources/UnderstudyHTTP/UnderstudyHTTP.docc/theme-settings.json"]
+legs = ["docs"]
+
+[[cases]]
+paths = ["Sources/Understudy/Understudy.docc/Articles/Guide.md", "Sources/Understudy/Spy.swift"]
+legs = ["*"]
 
 [[cases]]
 paths = ["README.md", "LICENSE", ".gitar/review/rules.md", ".coderabbit.yaml"]
@@ -170,7 +190,11 @@ paths = ["ApplePlatforms/Tuist.swift"]
 legs = ["apple"]
 
 [[cases]]
-paths = [".github/workflows/ci.yml", "Swift5Mode/Package.swift"]
+paths = [".github/workflows/ci.yml"]
+legs = ["linux", "docs"]
+
+[[cases]]
+paths = [".github/api-breakage-allowlist.txt", "Swift5Mode/Package.swift"]
 legs = ["linux"]
 
 [[cases]]
@@ -187,15 +211,15 @@ legs = []
 
 [[cases]]
 paths = ["Sources/Understudy/Understudy.docc/Articles/Guide.md", "scripts/build-docs.sh"]
-legs = ["linux"]
+legs = ["docs"]
 
 [[cases]]
 paths = ["Sources/Understudy/Understudy.docc/Resources/step.swift"]
-legs = ["linux"]
+legs = ["docs"]
 
 [[cases]]
 paths = ["Sources/UnderstudyHTTP/UnderstudyHTTP.docc/UnderstudyHTTP.md", "Sources/UnderstudySamples/UnderstudySamples.docc/UnderstudySamples.md"]
-legs = ["linux"]
+legs = ["docs"]
 
 [[cases]]
 paths = ["scripts/check-doc-examples.py"]
