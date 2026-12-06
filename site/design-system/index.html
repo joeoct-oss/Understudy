@@ -6,8 +6,8 @@
   Created by Yousef Mohamed youseef.elserwey@gmail.com.
   Copyright © 2026 Yousef Mohamed. MIT License.
 
-  The design system's own page: every token and component from the approved "Foundations"
-  and "Components" boards, so a change to understudy.css can be checked in one place, in
+  The design system's own page: every token and component from the approved "Foundations",
+  "Components" and "Motion" boards, so a change to understudy.css can be checked in one place, in
   both schemes. Not linked from the site and kept out of search results.
 -->
 <html lang="en" data-theme="night">
@@ -82,6 +82,50 @@
         height: 22px;
         border: 1px solid var(--us-border);
         border-radius: 5px;
+      }
+
+      /* Each curve's dot runs its track once per hover, so the page stays still at rest. */
+      /* Each curve is a button, so a keyboard runs it too: hover or focus sends the dot along. */
+      .catalog-curve {
+        display: flex;
+        align-items: center;
+        width: 220px;
+        max-width: 100%;
+        min-height: var(--us-target-size);
+        padding: 0;
+        border: 0;
+        background: transparent;
+        cursor: pointer;
+      }
+
+      .catalog-curve-track {
+        position: relative;
+        width: 100%;
+        height: 18px;
+        border-radius: 9px;
+        background: var(--us-surface);
+      }
+
+      .catalog-curve-dot {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: var(--us-accent);
+        transition: transform var(--us-motion-entrance) var(--us-curve);
+      }
+
+      .catalog-curve:hover .catalog-curve-dot,
+      .catalog-curve:focus-visible .catalog-curve-dot {
+        transform: translateX(202px);
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .catalog-curve-dot {
+          transition: none;
+        }
       }
 
       .catalog-scheme-switch {
@@ -164,6 +208,23 @@
         <p><code>catalog.productSpy.calls</code></p>
       </section>
 
+      <section class="catalog-section" aria-labelledby="motion-heading">
+        <h2 id="motion-heading">Motion</h2>
+        <p>Four durations and two curves cover every animation. Only opacity and transform move, and reduced motion turns every move off.</p>
+        <ul class="catalog-swatches">
+          <li><code>--us-motion-quick</code> 120 ms: hover, press, the copy tick</li>
+          <li><code>--us-motion-base</code> 200 ms: code tabs, menu drawer, scheme switch</li>
+          <li><code>--us-motion-reveal</code> 400 ms: a section's content arriving</li>
+          <li><code>--us-motion-entrance</code> 1200 ms: the hero, once per visit</li>
+        </ul>
+        <div class="catalog-row">
+          <code>--us-ease-enter</code>
+          <button class="catalog-curve" type="button" style="--us-curve: var(--us-ease-enter)" aria-label="Run the --us-ease-enter curve"><span class="catalog-curve-track"><span class="catalog-curve-dot"></span></span></button>
+          <code>--us-ease-move</code>
+          <button class="catalog-curve" type="button" style="--us-curve: var(--us-ease-move)" aria-label="Run the --us-ease-move curve"><span class="catalog-curve-track"><span class="catalog-curve-dot"></span></span></button>
+        </div>
+      </section>
+
       <div class="catalog-grid">
         <section id="buttons" class="catalog-panel" aria-labelledby="buttons-heading">
           <h3 id="buttons-heading">Buttons and links</h3>
@@ -207,8 +268,10 @@
           <div class="us-install-box">
             <code id="package-line">.package(url: "https://github.com/joeoct-oss/Understudy", from: "1.4.0")</code>
             <button class="us-copy-button" type="button" data-copy-target="package-line" aria-label="Copy the package line">
-              <svg class="us-copy-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h8"></path></svg>
-              <svg class="us-copied-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+              <span class="us-copy-icons" aria-hidden="true">
+                <svg class="us-copy-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h8"></path></svg>
+                <svg class="us-copied-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+              </span>
               <span class="us-copy-label" aria-live="polite"></span>
             </button>
           </div>

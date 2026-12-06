@@ -26,6 +26,12 @@ function setUpExampleFilter() {
             const cardWords = card.textContent.toLowerCase();
             const isShown = (chosenTool === "All" || card.dataset.tool === chosenTool)
                 && searchWords.every((word) => cardWords.includes(word));
+            // A card coming back fades in where it stands; nothing reshuffles.
+            if (isShown && card.hidden) {
+                card.classList.remove("is-entering");
+                void card.offsetWidth;
+                card.classList.add("is-entering");
+            }
             card.hidden = !isShown;
             shownCount += isShown ? 1 : 0;
         }
