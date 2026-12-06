@@ -56,7 +56,7 @@
     <main id="content">
       <section class="us-container landing-hero" aria-labelledby="hero-heading">
         <div class="landing-hero-text">
-          <p class="us-eyebrow">Swift 6 · Apple <span class="landing-wide-text">platforms </span>and Linux · 1.3.0</p>
+          <p class="us-eyebrow">Swift 6 · Apple <span class="landing-wide-text">platforms </span>and Linux · 1.4.0</p>
           <h1 id="hero-heading">Plays the part.<br><span class="landing-hero-accent">Remembers every line.</span></h1>
           <p class="us-lead">Mocks and fakes for your Swift tests, written for you. Mark what your double stands in for, and Understudy's macros record every call and answer the way your test says.</p>
           <div class="landing-actions">
@@ -64,7 +64,7 @@
             <a class="us-button us-button-secondary" href="/documentation/understudy">Read the documentation</a>
           </div>
           <div class="us-install-box">
-            <code id="package-line"><span class="landing-package-quiet">.package(url:</span> <span class="landing-package-string">"https://github.com/joeoct-oss/Understudy"</span><span class="landing-package-quiet">, from:</span> <span class="landing-package-string">"1.3.0"</span><span class="landing-package-quiet">)</span></code>
+            <code id="package-line"><span class="landing-package-quiet">.package(url:</span> <span class="landing-package-string">"https://github.com/joeoct-oss/Understudy"</span><span class="landing-package-quiet">, from:</span> <span class="landing-package-string">"1.4.0"</span><span class="landing-package-quiet">)</span></code>
             <button class="us-copy-button" type="button" data-copy-target="package-line" aria-label="Copy the package line">
               <svg class="us-copy-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h8"></path></svg>
               <svg class="us-copied-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
@@ -122,7 +122,7 @@
           <article class="us-feature-card landing-feature landing-feature-samples">
             <span class="us-icon-tile" aria-hidden="true">{}</span>
             <h3><a href="/documentation/understudysamples">Complete sample values</a></h3>
-            <p><span class="landing-wide-text">@Sample writes sample(...) for a struct, so a test passes only the values it cares about. Coming in 1.4.0: classes and enums get one too.</span><span class="landing-phone-text">@Sample writes sample(...) for a struct. Classes and enums coming in 1.4.0.</span></p>
+            <p><span class="landing-wide-text">@Sample writes sample(...) for a struct, a class or an enum, so a test passes only the values it cares about.</span><span class="landing-phone-text">@Sample writes sample(...) for structs, classes and enums.</span></p>
           </article>
         </div>
       </section>
@@ -157,7 +157,7 @@
               <code class="us-product-card-import">import UnderstudySamples</code>
               <h3>Understudy<span class="us-product-name">Samples</span></h3>
               <span class="landing-product-subtitle">Make sample values</span>
-              <p>@Sample writes sample(...) for a struct, so a test gets a complete value in one call and names only what it's about. Coming in 1.4.0: a class gets the same, and an enum gets a sample() that picks one of its cases.</p>
+              <p>@Sample writes sample(...) for a struct or a class, so a test gets a complete value in one call and names only what it's about. An enum gets a sample() that picks one of its cases.</p>
               <a class="us-more-link us-product-samples" href="/documentation/understudysamples">Make sample values</a>
             </div>
           </article>
@@ -176,7 +176,7 @@
           <p class="landing-example-copy" data-for-tab="example-tab-spies">Write a class that conforms to your protocol, mark it, and leave the bodies out. The macro writes them, plus a spy for each one that records calls and gives the answers you script.</p>
           <p class="landing-example-copy" data-for-tab="example-tab-clock" hidden>Code that sleeps takes a clock. The test passes a TestClock and advances it, so a 400 ms delay passes in no real time.</p>
           <p class="landing-example-copy" data-for-tab="example-tab-network" hidden>StubServer answers scripted routes. Each route is a spy, so held calls, answers by condition and expectations all work on requests.</p>
-          <p class="landing-example-copy" data-for-tab="example-tab-samples" hidden>Mark a struct with @Sample and a test names only the properties it is about. Everything else gets a sensible default. Coming in 1.4.0: a class works the same way.</p>
+          <p class="landing-example-copy" data-for-tab="example-tab-samples" hidden>Mark a struct with @Sample and a test names only the properties it is about. Everything else gets a sensible default. A class works the same way.</p>
           <a class="us-more-link" href="/examples/">More examples</a>
         </div>
 

@@ -4,6 +4,10 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ## Unreleased
 
+## 1.4.0 - 2026-12-06
+
+Fixtures beyond one sample. In `UnderstudySamples`, `@Sample` now writes `samples(_:)`, a list of values that differ, and works on enums (with `@SampleCase` to pick the case), on classes, and on structs that declare their own `init` (with `@SampleInit` to pick it). `Understudy` reads and decodes JSON fixture files from the test bundle with `Fixture`, and `UnderstudyHTTP` serves them as stub answers with `StubResponse.fixture`. A few narrow breaks, each named in its entry below, touch only a `@Sample` struct that already declares a member named `samples` or whose own `init` matches its stored properties.
+
 ### Added
 
 - `UnderstudySamples`: `@Sample` also writes `static func samples(_ count: Int) -> [Self]`, so a test of a list or of `Identifiable` code gets values that differ in one call. `Product.samples(3)` gives three products whose `UUID` ids end in 1, 2 and 3, whose whole numbers are 1, 2 and 3, and whose strings are "Product 1" to "Product 3", the same on every run. Every other property, and one with an initial value or `@SampleDefault`, keeps the value `sample(...)` gives it. It is as visible as the struct and written inside `#if DEBUG`, like `sample(...)`. Breaking, only for a struct with `@Sample` that already declares a member named `samples`: it now gets a redeclaration error, so rename that member ([`Sample.swift`](Sources/UnderstudySamples/Sample.swift), [`SampleMacro.swift`](Sources/UnderstudySamplesMacros/SampleMacro.swift)).
