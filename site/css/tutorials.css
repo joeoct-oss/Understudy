@@ -756,7 +756,10 @@ body:has(.tutorial-bar) .us-top-bar {
     grid-template-columns: minmax(0, var(--us-reading-width));
 }
 
+/* A line longer than the panel scrolls it sideways. It never scrolls up or down, so the wheel
+   still scrolls the page. */
 .tutorial-panel .tutorial-code {
+    overflow: auto hidden;
     transition: opacity var(--us-motion-quick) var(--us-ease-move);
 }
 

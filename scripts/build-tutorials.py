@@ -91,14 +91,16 @@ class Directive:
         arguments: Its arguments, such as name and file for @Code.
         text: The Markdown between its child directives, one paragraph per item.
         children: The directives inside its braces, in order.
+        source: The .tutorial file it is in, which its errors name.
     """
 
     name: str
     arguments: dict[str, str]
     text: list[str]
     children: list["Directive"]
+    source: Path
 
-    def child(self, name: str, source: Path) -> "Directive":
+    def child(self, name: str) -> "Directive":
         """Returns the one child directive with this name.
 
         Raises:
@@ -106,9 +108,32 @@ class Directive:
         """
         found = self.all(name)
         if len(found) != 1:
-            message = f"{source.name}: @{self.name} has {len(found)} @{name}, not one"
+            message = f"{self.source.name}: @{self.name} has {len(found)} @{name}, not one"
             raise TutorialError(message)
         return found[0]
+
+    def argument(self, key: str) -> str:
+        """Returns one of its arguments, such as the file of a @Code.
+
+        Raises:
+            TutorialError: It has no such argument.
+        """
+        if key not in self.arguments:
+            message = f"{self.source.name}: @{self.name} has no {key} argument"
+            raise TutorialError(message)
+        return self.arguments[key]
+
+    def number(self, key: str) -> int:
+        """Returns one of its arguments as a whole number, such as the time of a @Tutorial.
+
+        Raises:
+            TutorialError: It has no such argument, or it isn't a whole number.
+        """
+        value = self.argument(key)
+        if not value.isdigit():
+            message = f"{self.source.name}: @{self.name}'s {key} is {value!r}, not a whole number"
+            raise TutorialError(message)
+        return int(value)
 
     def all(self, name: str) -> list["Directive"]:
         """Returns the child directives with this name, in order."""
@@ -126,7 +151,7 @@ class Step:
         file_name: The name the step gives its code, such as DishScreenTests.swift.
         resource: The code file in the catalog's Resources folder.
         lines: The code at this step, without the file's licence header.
-        header_lines: How many lines of the file that header took.
+        header: The file's lines that header took, as a range; empty when it has none.
         changed: The indexes in lines that this step added or changed.
         is_new: Whether this is the first step to show this file name.
     """
@@ -137,7 +162,7 @@ class Step:
     file_name: str
     resource: Path
     lines: list[str]
-    header_lines: int
+    header: range
     changed: set[int]
     is_new: bool
 
@@ -198,7 +223,7 @@ def parse(text: str, source: Path) -> list[Directive]:
     Raises:
         TutorialError: A directive's braces don't close.
     """
-    root = Directive("root", {}, [], [])
+    root = Directive("root", {}, [], [], source)
     parse_body(text, 0, root, source)
     return root.children
 
@@ -229,7 +254,7 @@ def parse_body(text: str, position: int, parent: Directive, source: Path) -> int
             found["key"]: found["text"] if found["text"] is not None else found["word"]
             for found in ARGUMENT.finditer(match["arguments"] or "")
         }
-        directive = Directive(match["name"], arguments, [], [])
+        directive = Directive(match["name"], arguments, [], [], source)
         parent.children.append(directive)
         if stripped[match.end() :].strip() == "{":
             position = parse_body(text, line_end + 1, directive, source)
@@ -271,8 +296,8 @@ def inline(markdown: str) -> str:
     return "".join(rendered)
 
 
-def without_header(lines: list[str]) -> int:
-    """Returns how many leading lines are the file's licence header, with the blank after it.
+def licence_header(lines: list[str]) -> range:
+    """Returns the lines of the file's licence header, with the blank after it.
 
     The header is the comment block at the top that holds the copyright line. A Package.swift
     keeps its first line, the tools version, which SwiftPM needs, so the header starts after it.
@@ -282,10 +307,39 @@ def without_header(lines: list[str]) -> int:
     while end < len(lines) and lines[end].startswith("//"):
         end += 1
     if not any("Copyright" in line for line in lines[first:end]):
-        return 0
+        return range(0)
     while end < len(lines) and not lines[end].strip():
         end += 1
-    return end
+    return range(first, end)
+
+
+def load_step(source: Path, number: int, step: Directive, shown: dict[str, list[str]]) -> Step:
+    """Reads one step's code, and finds the lines it changed since the file last showed.
+
+    Raises:
+        TutorialError: Its code file is gone, or isn't in the catalog's Resources folder.
+    """
+    code = step.child("Code")
+    resource = RESOURCES / code.argument("file")
+    if not resource.resolve().is_relative_to(RESOURCES.resolve()):
+        message = f"{source.name}: step {number}'s code file {resource.name} is outside Resources"
+        raise TutorialError(message)
+    if not resource.is_file():
+        message = f"{source.name}: step {number}'s code file {resource.name} is gone"
+        raise TutorialError(message)
+    all_lines = resource.read_text(encoding="utf-8").rstrip("\n").split("\n")
+    header = licence_header(all_lines)
+    lines = all_lines[: header.start] + all_lines[header.stop :]
+    file_name = code.argument("name")
+    previous = shown.get(file_name)
+    changed = set()
+    if previous is not None:
+        matcher = difflib.SequenceMatcher(a=previous, b=lines, autojunk=False)
+        for tag, _, _, start, end in matcher.get_opcodes():
+            if tag in {"replace", "insert"}:
+                changed.update(range(start, end))
+    shown[file_name] = lines
+    return Step(number, "", step.text, file_name, resource, lines, header, changed, previous is None)
 
 
 def load_tutorial(source: Path, words: dict) -> Tutorial:
@@ -300,40 +354,25 @@ def load_tutorial(source: Path, words: dict) -> Tutorial:
         message = f"{source.name}: holds no single @Tutorial"
         raise TutorialError(message)
     root = tutorial[0]
-    intro = root.child("Intro", source)
+    intro = root.child("Intro")
     titles = words.get("steps", [])
     sections = []
     shown: dict[str, list[str]] = {}
     number = 0
     for section_number, section in enumerate(root.all("Section"), start=1):
         steps = []
-        for step in section.child("Steps", source).all("Step"):
+        for step in section.child("Steps").all("Step"):
             number += 1
-            code = step.child("Code", source)
-            resource = RESOURCES / code.arguments.get("file", "")
-            if not resource.is_file():
-                message = f"{source.name}: step {number}'s code file {resource.name} is gone"
-                raise TutorialError(message)
-            all_lines = resource.read_text(encoding="utf-8").rstrip("\n").split("\n")
-            header = without_header(all_lines)
-            lines = all_lines[header:]
-            file_name = code.arguments["name"]
-            previous = shown.get(file_name)
-            changed = set()
-            if previous is not None:
-                matcher = difflib.SequenceMatcher(a=previous, b=lines, autojunk=False)
-                for tag, _, _, start, end in matcher.get_opcodes():
-                    if tag in {"replace", "insert"}:
-                        changed.update(range(start, end))
-            shown[file_name] = lines
-            title = titles[number - 1] if number <= len(titles) else ""
-            steps.append(Step(number, title, step.text, file_name, resource, lines, header, changed, previous is None))
-        content = section.child("ContentAndMedia", source)
-        sections.append(Section(section_number, section.arguments["title"], content.text, steps))
+            steps.append(load_step(source, number, step, shown))
+        content = section.child("ContentAndMedia")
+        sections.append(Section(section_number, section.argument("title"), content.text, steps))
     if len(titles) != number:
         message = f"{source.name}: tutorials.toml gives {len(titles)} step titles for {number} steps"
         raise TutorialError(message)
-    return Tutorial(source, intro.arguments["title"], intro.text, int(root.arguments["time"]), sections, words)
+    for section in sections:
+        for step in section.steps:
+            step.title = titles[step.number - 1]
+    return Tutorial(source, intro.argument("title"), intro.text, root.number("time"), sections, words)
 
 
 def kept_lines(step: Step, context: int, limit: int | None) -> list[bool]:
@@ -405,7 +444,7 @@ def whole_file(step: Step) -> str:
     )
     return (
         f'<template id="file-{step.file_key}" data-file-name="{html.escape(step.file_name)}" '
-        f'data-header-lines="{step.header_lines}">{lines}</template>'
+        f'data-header-start="{step.header.start}" data-header-end="{step.header.stop}">{lines}</template>'
     )
 
 
@@ -454,7 +493,7 @@ def overview_page(name: str, intro: Directive, chapters: list[tuple[Directive, l
     chapter_parts = []
     for chapter_number, (chapter, tutorials) in enumerate(chapters, start=1):
         cards = "".join(tutorial_card(name, tutorial) for tutorial in tutorials)
-        chapter_name = escape(chapter.arguments["name"])
+        chapter_name = escape(chapter.argument("name"))
         chapter_parts.append(f"""      <section class="us-container tutorial-chapter"
           aria-labelledby="chapter-{chapter_number}">
         <div class="tutorial-chapter-head">
@@ -469,7 +508,7 @@ def overview_page(name: str, intro: Directive, chapters: list[tuple[Directive, l
         <div class="us-container tutorial-hero-inner">
           <div class="tutorial-hero-text">
             <p class="us-eyebrow">Tutorials · {escape(name.capitalize())}</p>
-            <h1 id="tutorials-heading">{title_html(intro.arguments["title"])}</h1>
+            <h1 id="tutorials-heading">{title_html(intro.argument("title"))}</h1>
             {page_text(intro.text, "us-lead")}
             <div class="tutorial-start">
               <a class="us-button us-button-primary" href="{start}">
@@ -682,16 +721,16 @@ def build(site: Path) -> int:
         message = f"{overview_source.name}: holds no single @Tutorials"
         raise TutorialError(message)
     overview = parsed[0]
-    name = overview.arguments["name"].lower()
+    name = overview.argument("name").lower()
     chapters = []
     for chapter in overview.all("Chapter"):
         tutorials = []
         for reference in chapter.all("TutorialReference"):
-            stem = reference.arguments["tutorial"].removeprefix("doc:")
+            stem = reference.argument("tutorial").removeprefix("doc:")
             tutorial_words = words.get("tutorials", {}).get(stem, {})
             tutorials.append(load_tutorial(TUTORIALS / f"{stem}.tutorial", tutorial_words))
         if not tutorials:
-            message = f"{overview_source.name}: chapter {chapter.arguments['name']} lists no tutorial"
+            message = f"{overview_source.name}: chapter {chapter.argument('name')} lists no tutorial"
             raise TutorialError(message)
         chapters.append((chapter, tutorials))
     if not chapters:
@@ -702,7 +741,7 @@ def build(site: Path) -> int:
     every_tutorial = [tutorial for _, tutorials in chapters for tutorial in tutorials]
     for tutorial in every_tutorial:
         check_address(site, f"/tutorials/{name}/{tutorial.slug}/")
-    intro = overview.child("Intro", overview_source)
+    intro = overview.child("Intro")
     EXAMPLES.write_page(
         site,
         overview_address,

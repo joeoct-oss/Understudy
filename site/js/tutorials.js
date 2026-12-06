@@ -123,9 +123,11 @@ function setUpPanelCopy(panel) {
         if (!template || !navigator.clipboard) {
             return;
         }
-        const headerLines = Number(template.dataset.headerLines);
+        // The header's lines, after the tools version a Package.swift keeps above it.
+        const headerStart = Number(template.dataset.headerStart);
+        const headerEnd = Number(template.dataset.headerEnd);
         const lines = [...template.content.querySelectorAll(".tutorial-line")]
-            .slice(headerLines)
+            .filter((line, index) => index < headerStart || index >= headerEnd)
             .map((line) => line.textContent);
         try {
             await navigator.clipboard.writeText(lines.join("\n"));
