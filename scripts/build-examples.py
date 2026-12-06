@@ -132,13 +132,34 @@ def is_word_character(character: str) -> bool:
     return character.isalnum() or character == "_"
 
 
+def end_of_gap(code: str, position: int) -> int:
+    """Returns where the run of spaces, line breaks and comments that starts at position ends.
+
+    A comment counts as a gap between tokens, like a space, so it never joins two parts of a name.
+    """
+    length = len(code)
+    while position < length:
+        if code[position].isspace():
+            position += 1
+        elif code.startswith("//", position):
+            closing = code.find("\n", position)
+            position = length if closing == -1 else closing
+        elif code.startswith("/*", position):
+            closing = code.find("*/", position + 2)
+            position = length if closing == -1 else closing + 2
+        else:
+            break
+    return position
+
+
 def without_spaces(code: str) -> str:
     """Returns the code with the spaces and line breaks between its tokens taken out.
 
     A run of spaces between two names, such as `let product`, becomes one space, so a name split
     in two never matches the whole name. String literals are kept as they are, since the spaces
-    in "check out" are part of the code's meaning. Comments are dropped, so a card may leave out
-    a test's comments, and a quote inside a comment starts no string.
+    in "check out" are part of the code's meaning. Comments count as spaces, so a card may leave
+    out a test's comments, a quote inside a comment starts no string, and a comment never joins
+    two parts of a name.
 
     Returns:
         The code, so two splits of the same code compare equal.
@@ -154,16 +175,8 @@ def without_spaces(code: str) -> str:
                 closing += 2 if code[closing] == "\\" else 1
             kept.append(code[position : closing + 1])
             position = closing + 1
-        elif code.startswith("//", position):
-            closing = code.find("\n", position)
-            position = length if closing == -1 else closing
-        elif code.startswith("/*", position):
-            closing = code.find("*/", position + 2)
-            position = length if closing == -1 else closing + 2
-        elif character.isspace():
-            following = position
-            while following < length and code[following].isspace():
-                following += 1
+        elif character.isspace() or code.startswith(("//", "/*"), position):
+            following = end_of_gap(code, position)
             between_words = (
                 kept and following < length and is_word_character(kept[-1][-1]) and is_word_character(code[following])
             )
