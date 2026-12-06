@@ -93,7 +93,7 @@
     --us-motion-quick: 120ms;
     --us-motion-base: 200ms;
     --us-motion-reveal: 400ms;
-    --us-motion-entrance: 1200ms;
+    --us-motion-entrance: 1900ms;
     --us-ease-enter: cubic-bezier(0.2, 0.8, 0.2, 1);
     --us-ease-move: cubic-bezier(0.4, 0, 0.2, 1);
 

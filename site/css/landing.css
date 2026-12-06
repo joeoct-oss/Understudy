@@ -115,7 +115,7 @@
 
 .landing-hero-text {
     display: flex;
-    flex: 999 1 520px;
+    flex: 999 1 640px;
     flex-direction: column;
     gap: var(--us-space-24);
     min-width: 0;
@@ -178,35 +178,61 @@
     color: var(--us-code-string);
 }
 
-/* The mark on its stage, with two lines of a test beside it. */
+/* The mark on a fixed 360 × 440 stage, with two lines of a test outside it: the script above
+   left, its result below right, and a short dashed line handing the script to the outline. */
 .landing-stage {
     position: relative;
-    display: flex;
-    flex: 1 1 340px;
-    align-items: center;
-    justify-content: center;
-    min-width: 0;
+    flex: 0 0 360px;
+    width: 360px;
     height: 440px;
+    margin-inline: auto;
 }
 
 .landing-stage-light {
     position: absolute;
-    right: 6%;
-    bottom: 18px;
-    left: 6%;
-    height: 110px;
+    top: 318px;
+    right: 22%;
+    left: 10%;
+    height: 70px;
     border-radius: 50%;
-    background: radial-gradient(closest-side, rgb(251 191 36 / 28%), rgb(251 191 36 / 6%) 70%, rgb(251 191 36 / 0%));
+    background: radial-gradient(closest-side, rgb(251 191 36 / 30%), rgb(251 191 36 / 7%) 70%, rgb(251 191 36 / 0%));
 }
 
 .landing-stage-mark {
-    position: relative;
-    width: 300px;
-    height: auto;
+    position: absolute;
+    top: 92px;
+    left: 50px;
+    overflow: visible;
+}
+
+.landing-mask-eyes {
+    transform-origin: 216px 232px;
+}
+
+/* On a pointer device, hovering the mark makes the mask lean 6 px back toward its outline. */
+@media (hover: hover) and (pointer: fine) {
+    .landing-mask-lean {
+        transition: transform var(--us-motion-base) var(--us-ease-move);
+    }
+
+    .landing-stage-mark:hover .landing-mask-lean {
+        transform: translate(5.6px, -2.1px);
+    }
+}
+
+.landing-stage-link {
+    position: absolute;
+    top: 72px;
+    left: 168px;
+    overflow: visible;
+    transform-origin: top;
 }
 
 .landing-stage-line {
     position: absolute;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--us-space-8);
     padding: var(--us-space-8) var(--us-space-12);
     border: 1px solid var(--us-border);
     border-radius: 10px;
@@ -214,16 +240,17 @@
     color: var(--us-code-text);
     font-family: var(--us-font-code);
     font-size: 12.5px;
+    white-space: nowrap;
 }
 
 .landing-stage-line-script {
-    top: 40px;
-    right: 0;
+    top: 36px;
+    left: 0;
 }
 
 .landing-stage-line-check {
-    bottom: 92px;
-    left: 0;
+    right: 0;
+    bottom: 20px;
 }
 
 .landing-pass-mark {
@@ -234,11 +261,12 @@
     color: var(--us-code-call);
 }
 
-/* Hero entrance: played once per visit. The eyebrow and first line rise first, then the rest of
-   the text; the dashed outline fades in, the mask steps from the outline's place into its own,
-   the two code chips pop in, and the scroll cue bobs three times. The top bar never moves, and
-   links work from the first frame. With reduced motion the page shows the last frame. The parts
-   use the motion tokens where one fits; the cue starts bobbing at --us-motion-entrance. */
+/* Hero entrance: played once per visit, in --us-motion-entrance. The eyebrow and first line rise
+   first, then the rest of the text. The dashed outline draws itself, the mask appears on it and
+   steps down and left into place while the stage light comes up, the script and its result
+   follow, the check draws itself, the mask blinks once, and the scroll cue bobs three times. The
+   top bar never moves, and links work from the first frame. With reduced motion the page shows
+   the last frame. Each part's delay is its start on the "Motion · Hero" board's timeline. */
 
 .plays-hero-entrance [data-entrance] {
     animation-duration: var(--us-motion-reveal);
@@ -255,7 +283,7 @@
 }
 
 .plays-hero-entrance [data-entrance="second"] {
-    animation-delay: 200ms;
+    animation-delay: 120ms;
 }
 
 .plays-hero-entrance [data-entrance="third"] {
@@ -271,27 +299,53 @@
 }
 
 .plays-hero-entrance [data-entrance="outline"] {
-    animation-name: landing-fade;
-    animation-duration: var(--us-motion-base);
-    animation-delay: 400ms;
+    animation-name: landing-trace;
+    animation-duration: 500ms;
+    animation-delay: 300ms;
 }
 
-/* The mask is hidden for 600 ms, appears on its outline, and steps down and left into place. */
+/* The mask appears on its outline over the first 150 ms, then steps into place by 1300 ms. */
 .plays-hero-entrance [data-entrance="mask"] {
     animation-name: landing-step-in;
-    animation-duration: 1000ms;
+    animation-duration: 500ms;
     animation-timing-function: var(--us-ease-move);
+    animation-delay: 800ms;
 }
 
-.plays-hero-entrance [data-entrance="chip-first"],
-.plays-hero-entrance [data-entrance="chip-second"] {
-    animation-name: landing-pop;
-    animation-duration: var(--us-motion-base);
+.plays-hero-entrance [data-entrance="light"] {
+    animation-name: landing-fade;
     animation-delay: 1000ms;
 }
 
+.plays-hero-entrance [data-entrance="chip-first"] {
+    animation-name: landing-slide-in;
+    animation-duration: var(--us-motion-base);
+    animation-delay: 1250ms;
+}
+
+.plays-hero-entrance [data-entrance="link"] {
+    animation-name: landing-draw-down;
+    animation-duration: 150ms;
+    animation-delay: 1400ms;
+}
+
 .plays-hero-entrance [data-entrance="chip-second"] {
-    animation-delay: 1080ms;
+    animation-name: landing-rise-short;
+    animation-duration: var(--us-motion-base);
+    animation-delay: 1450ms;
+}
+
+.plays-hero-entrance [data-entrance="tick"] {
+    animation-name: landing-tick;
+    animation-duration: var(--us-motion-base);
+    animation-delay: 1600ms;
+}
+
+.plays-hero-entrance [data-entrance="blink"] {
+    animation-name: landing-blink;
+    animation-duration: var(--us-motion-quick);
+    animation-timing-function: linear;
+    animation-delay: 1700ms;
 }
 
 .plays-hero-entrance [data-entrance="cue"] {
@@ -314,14 +368,19 @@
     }
 }
 
+@keyframes landing-trace {
+    from {
+        stroke-dashoffset: 33;
+    }
+}
+
 @keyframes landing-step-in {
-    0%,
-    59.9% {
+    0% {
         opacity: 0;
         transform: translate(80px, -30px);
     }
 
-    60% {
+    30% {
         opacity: 1;
         transform: translate(80px, -30px);
     }
@@ -332,10 +391,36 @@
     }
 }
 
-@keyframes landing-pop {
+@keyframes landing-slide-in {
     from {
         opacity: 0;
-        transform: scale(0.92);
+        transform: translateX(-12px);
+    }
+}
+
+@keyframes landing-draw-down {
+    from {
+        opacity: 0;
+        transform: scaleY(0);
+    }
+}
+
+@keyframes landing-rise-short {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+}
+
+@keyframes landing-tick {
+    from {
+        stroke-dashoffset: 1;
+    }
+}
+
+@keyframes landing-blink {
+    50% {
+        transform: scaleY(0.15);
     }
 }
 
@@ -660,23 +745,30 @@
 
 
 
+    /* On a phone the stage shows the mark alone, 118 px wide, over its light. */
     .landing-stage {
         flex-basis: 100%;
+        width: auto;
         height: 150px;
     }
 
     .landing-stage-light {
-        right: 15%;
-        bottom: 6px;
-        left: 15%;
-        height: 56px;
+        top: auto;
+        right: 28%;
+        bottom: 2px;
+        left: 22%;
+        height: 40px;
     }
 
     .landing-stage-mark {
-        width: 150px;
+        top: 13px;
+        left: calc(50% - 59px);
+        width: 118px;
+        height: auto;
     }
 
-    .landing-stage-line {
+    .landing-stage-line,
+    .landing-stage-link {
         display: none;
     }
 
