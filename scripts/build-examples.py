@@ -145,11 +145,31 @@ def end_of_gap(code: str, position: int) -> int:
             closing = code.find("\n", position)
             position = length if closing == -1 else closing
         elif code.startswith("/*", position):
-            closing = code.find("*/", position + 2)
-            position = length if closing == -1 else closing + 2
+            position = end_of_block_comment(code, position)
         else:
             break
     return position
+
+
+def end_of_block_comment(code: str, position: int) -> int:
+    """Returns where the block comment that starts at position ends.
+
+    Swift block comments nest, so `/* outer /* inner */ still outer */` is one comment.
+    """
+    length = len(code)
+    depth = 0
+    while position < length:
+        if code.startswith("/*", position):
+            depth += 1
+            position += 2
+        elif code.startswith("*/", position):
+            depth -= 1
+            position += 2
+            if depth == 0:
+                return position
+        else:
+            position += 1
+    return length
 
 
 def without_spaces(code: str) -> str:
