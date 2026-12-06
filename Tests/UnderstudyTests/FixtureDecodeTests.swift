@@ -110,10 +110,11 @@ struct FixtureDecodeTests {
     func badFixtureThrowsAtTheKey() {
         let decodeSite = #_sourceLocation
 
-        let failure = #expect(throws: FixtureDecodingFailed.self) {
+        let failure = caughtError(FixtureDecodingFailed.self) {
             try Fixture.decode(Envelope.self, named: "user-without-city", in: .module, sourceLocation: decodeSite)
         }
 
+        #expect(failure != nil)
         #expect(failure?.file == "JSONFixtures/Broken/user-without-city.json")
         #expect(failure?.typeName == "Envelope")
         #expect(failure?.keyPath == "user.address.city")
@@ -126,10 +127,11 @@ struct FixtureDecodeTests {
 
     @Test("A null where a value must be names the key path of the null")
     func nullValueThrowsAtTheKey() {
-        let failure = #expect(throws: FixtureDecodingFailed.self) {
+        let failure = caughtError(FixtureDecodingFailed.self) {
             try Fixture.decode(Envelope.self, named: "user-with-null-city", in: .module)
         }
 
+        #expect(failure != nil)
         #expect(failure?.keyPath == "user.address.city")
         let prefix = "JSONFixtures/Broken/user-with-null-city.json didn't decode as Envelope at user.address.city: "
         #expect(failure?.description.hasPrefix(prefix) == true)
@@ -137,19 +139,21 @@ struct FixtureDecodeTests {
 
     @Test("A value of the wrong type in an array names the item's place in the key path")
     func wrongTypeInAnArrayThrowsAtItsPlace() {
-        let failure = #expect(throws: FixtureDecodingFailed.self) {
+        let failure = caughtError(FixtureDecodingFailed.self) {
             try Fixture.decode(Order.self, named: "order-with-text-quantity", in: .module)
         }
 
+        #expect(failure != nil)
         #expect(failure?.keyPath == "items[1].quantity")
     }
 
     @Test("A file that isn't JSON throws FixtureDecodingFailed with the file and no key path")
     func fileThatIsNotJSONThrowsWithNoKeyPath() {
-        let failure = #expect(throws: FixtureDecodingFailed.self) {
+        let failure = caughtError(FixtureDecodingFailed.self) {
             try Fixture.decode(Envelope.self, named: "not-json", in: .module)
         }
 
+        #expect(failure != nil)
         #expect(failure?.keyPath == "")
         let prefix = "JSONFixtures/Broken/not-json.json didn't decode as Envelope: "
         #expect(failure?.description.hasPrefix(prefix) == true)
