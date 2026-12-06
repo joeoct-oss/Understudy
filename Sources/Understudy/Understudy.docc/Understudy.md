@@ -64,6 +64,7 @@ The test clock is here too: ``TestClock`` moves only when your test moves it. `@
 
 - ``Fixture``
 - ``FixtureNotFound``
+- ``FixtureDecodingFailed``
 - ``FixtureNameAmbiguous``
 
 ### Test traits

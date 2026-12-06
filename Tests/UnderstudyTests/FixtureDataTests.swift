@@ -13,15 +13,21 @@ import Understudy
 /// A test reads a JSON file its target ships as a resource by name, in one line, and a name that
 /// finds no file, or several, says what the bundle holds.
 ///
-/// The files are in `JSONFixtures`, which the test target copies with its folders:
-/// `profile.json`, `Orders/order.json`, `Archive/v1/receipt.json` and `Archive/v2/receipt.json`.
+/// The files are in `JSONFixtures`, which the test target copies with its folders. These tests
+/// read `profile.json`, `Orders/order.json`, `Archive/v1/receipt.json` and
+/// `Archive/v2/receipt.json`; the decode tests read the rest.
 @Suite("Fixture files are read from the test bundle")
 struct FixtureDataTests {
     /// Every `.json` file the test bundle holds, as the lookup lists them.
     let bundledFiles = [
         "JSONFixtures/Archive/v1/receipt.json",
         "JSONFixtures/Archive/v2/receipt.json",
+        "JSONFixtures/Broken/not-json.json",
+        "JSONFixtures/Broken/order-with-text-quantity.json",
+        "JSONFixtures/Broken/user-with-null-city.json",
+        "JSONFixtures/Broken/user-without-city.json",
         "JSONFixtures/Orders/order.json",
+        "JSONFixtures/Subscribers/subscriber.json",
         "JSONFixtures/profile.json",
     ]
 
