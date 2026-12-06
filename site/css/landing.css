@@ -154,33 +154,14 @@
     background: var(--us-surface);
 }
 
-.landing-install-text {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-}
-
-.landing-install-box code {
-    overflow: visible;
-    white-space: nowrap;
+.landing-install-box #package-line {
+    color: var(--us-code-text);
+    font-size: 13px;
 }
 
 .landing-install-label,
 .landing-package-address {
     display: none;
-}
-
-.landing-install-label {
-    color: var(--us-text-muted);
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-}
-
-.landing-package-address {
-    color: var(--us-code-string);
 }
 
 .landing-hero .us-install-box .us-copy-button {
