@@ -32,6 +32,10 @@
    buttons stay Cue on every module, so a reader always knows what is clickable. */
 
 :root {
+    /* The site's motion tokens (understudy.css), which DocC pages don't load. */
+    --us-motion-quick: 120ms;
+    --us-motion-base: 200ms;
+    --us-ease-move: cubic-bezier(0.4, 0, 0.2, 1);
     --us-product-day: #0369a1;
     --us-product-night: #38bdf8;
     --us-pass-day: #15803d;
@@ -181,4 +185,64 @@ main .aside.important .label {
 main .aside.warning .label,
 main .aside.deprecated .label {
     color: var(--us-fail);
+}
+
+/* Navigator titles wrap onto more lines instead of ending in "…": the navigator measures each
+   row, so a taller row pushes the next one down. A long symbol name breaks where it must. */
+.navigator-card .navigator-card-item .leaf-link {
+    overflow: visible;
+    white-space: normal;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+}
+
+.navigator-card .navigator-card-item .head-wrapper {
+    padding-block: 6px;
+}
+
+/* Motion, from the approved "Motion · Sections and controls" board: a group's arrow turns in
+   120 ms, a tutorial's code crossfades to the next step in 200 ms, and the on-this-page marker
+   slides to the current heading in 200 ms. Pages themselves load with no move. */
+.navigator-card .navigator-card-item .chevron {
+    transition: transform var(--us-motion-quick) var(--us-ease-move);
+}
+
+.asset-container .fade-enter-active,
+.asset-container .fade-leave-active {
+    transition-duration: var(--us-motion-base);
+}
+
+/* The marker runs down the list's left edge, inside the scrolling container that clips it. */
+.OnThisPageNav {
+    position: relative;
+    padding-inline-start: 12px;
+}
+
+/* DocC spaces the nav's children apart; the marker sits outside that flow. */
+.OnThisPageNav .us-on-this-page-marker {
+    position: absolute;
+    top: 0;
+    margin: 0;
+    left: 0;
+    width: 3px;
+    height: var(--us-marker-height, 0);
+    border-radius: 2px;
+    background: var(--us-product);
+    transform: translateY(var(--us-marker-top, 0));
+    transition:
+        transform var(--us-motion-base) var(--us-ease-move),
+        height var(--us-motion-base) var(--us-ease-move);
+    pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .navigator-card .navigator-card-item .chevron,
+    .OnThisPageNav .us-on-this-page-marker {
+        transition: none;
+    }
+
+    .asset-container .fade-enter-active,
+    .asset-container .fade-leave-active {
+        transition-duration: 0s;
+    }
 }
