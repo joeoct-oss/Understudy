@@ -104,20 +104,31 @@
         </div>
 
         <div class="landing-stage" aria-hidden="true">
-          <span class="landing-stage-light"></span>
-          <svg class="landing-stage-mark" width="300" height="316" viewBox="104 100 304 320">
-            <g data-entrance="outline">
-              <path class="us-mark-outline" d="M206 120 H386 V250 C386 330 336 380 296 380 C256 380 206 330 206 250 Z" fill="none" stroke="var(--us-accent)" stroke-width="10" stroke-linejoin="round" pathLength="27" stroke-dasharray="0.6 0.4"></path>
+          <span class="landing-stage-light" data-entrance="light"></span>
+          <svg class="landing-stage-mark" width="260" height="274" viewBox="104 100 304 320">
+            <defs>
+              <mask id="landing-outline-reveal" maskUnits="userSpaceOnUse" x="90" y="90" width="330" height="330">
+                <path data-entrance="outline" d="M206 136 A16 16 0 0 1 222 120 H370 A16 16 0 0 1 386 136 V250 C386 330 336 380 296 380 C256 380 206 330 206 250 Z" fill="none" stroke="#fff" stroke-width="20" pathLength="33" stroke-dasharray="33 33" stroke-dashoffset="0"></path>
+              </mask>
+            </defs>
+            <g fill="none" stroke="var(--us-accent)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="0.3 0.7" stroke-dashoffset="0.15" mask="url(#landing-outline-reveal)">
+              <path d="M210.686 124.686 A16 16 0 0 1 222 120 H370 A16 16 0 0 1 381.314 124.686" pathLength="8"></path>
+              <path d="M381.314 124.686 A16 16 0 0 1 386 136 V250 C386 330 336 380 296 380 C256 380 206 330 206 250 V136 A16 16 0 0 1 210.686 124.686" pathLength="26"></path>
             </g>
-            <g data-entrance="mask">
-              <path d="M126 150 H306 V280 C306 360 256 410 216 410 C176 410 126 360 126 280 Z" fill="var(--us-accent)" stroke="var(--us-bg)" stroke-width="14" paint-order="stroke"></path>
-              <ellipse cx="180" cy="232" rx="24" ry="15" fill="var(--us-bg)"></ellipse>
-              <ellipse cx="252" cy="232" rx="24" ry="15" fill="var(--us-bg)"></ellipse>
-              <path d="M178 318 Q216 350 254 318 Q216 334 178 318 Z" fill="var(--us-bg)"></path>
+            <g class="landing-mask-lean">
+              <g data-entrance="mask">
+                <path d="M126 150 H306 V280 C306 360 256 410 216 410 C176 410 126 360 126 280 Z" fill="var(--us-accent)" stroke="var(--us-bg)" stroke-width="10" paint-order="stroke"></path>
+                <g class="landing-mask-eyes" data-entrance="blink">
+                  <ellipse cx="180" cy="232" rx="24" ry="15" fill="var(--us-bg)"></ellipse>
+                  <ellipse cx="252" cy="232" rx="24" ry="15" fill="var(--us-bg)"></ellipse>
+                </g>
+                <path d="M178 318 Q216 350 254 318 Q216 334 178 318 Z" fill="var(--us-bg)"></path>
+              </g>
             </g>
           </svg>
-          <span class="landing-stage-line landing-stage-line-script" data-entrance="chip-first">productSpy.<span class="landing-call">willReturn</span>(.apple)</span>
-          <span class="landing-stage-line landing-stage-line-check" data-entrance="chip-second"><span class="landing-pass-mark">✓</span> productSpy.<span class="landing-call">calls</span> == [7]</span>
+          <svg class="landing-stage-link" width="2" height="30" viewBox="0 0 2 30" data-entrance="link"><path d="M1 0 V30" stroke="var(--us-accent)" stroke-width="2" stroke-linecap="round" stroke-dasharray="2 5" opacity="0.7"></path></svg>
+          <span class="landing-stage-line landing-stage-line-script" data-entrance="chip-first"><span>productSpy.<span class="landing-call">willReturn</span>(.apple)</span></span>
+          <span class="landing-stage-line landing-stage-line-check" data-entrance="chip-second"><svg class="landing-pass-mark" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path data-entrance="tick" d="M4 12.5l5 5L20 6.5" pathLength="1" stroke-dasharray="1 1" stroke-dashoffset="0"></path></svg><span>productSpy.<span class="landing-call">calls</span> == [7]</span></span>
         </div>
       </section>
       <a class="landing-scroll-cue" href="#features" aria-label="Next: what it covers" data-entrance="cue">
