@@ -126,7 +126,8 @@ struct SampleInitializer {
             guard parameter.secondName?.tokenKind == .wildcard else {
                 return nil
             }
-            let label = parameter.firstName.text
+            // A label written in backticks, such as `default`, is a plain word inside a name.
+            let label = parameter.firstName.text.filter { character in character != "`" }
             let base = "ignored" + label.prefix(1).uppercased() + label.dropFirst()
             let suffixes = [""] + (2...(takenNames.count + 2)).map { number in String(number) }
             let name =
@@ -162,7 +163,7 @@ struct SampleInitializer {
         return SampleParameter(
             name: name,
             declaredName: isUnlabeled || localName == label ? name : "\(label) \(localName)",
-            argument: isUnlabeled ? innerName : "\(label): \(localName)",
+            argument: isUnlabeled ? innerName : "\(SampleParameter.callLabel(label)): \(localName)",
             type: parameter.type.trimmedDescription,
             value: authorsValue ?? SampleParameter.defaultValue(of: valueType),
             numberedValue: authorsValue == nil ? SampleParameter.numberedValue(of: valueType, in: typeName) : nil

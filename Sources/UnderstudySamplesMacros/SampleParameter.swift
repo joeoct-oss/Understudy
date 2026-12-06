@@ -162,4 +162,10 @@ struct SampleParameter {
             return wholeNumbers.contains(name) ? "Swift.\(name)(truncatingIfNeeded: number)" : nil
         }
     }
+
+    /// A label as a call writes it: a keyword written in backticks, such as `default`, loses them,
+    /// since a call takes any keyword but `inout` as a label and warns about the backticks.
+    static func callLabel(_ label: String) -> String {
+        label == "`inout`" ? label : label.filter { character in character != "`" }
+    }
 }

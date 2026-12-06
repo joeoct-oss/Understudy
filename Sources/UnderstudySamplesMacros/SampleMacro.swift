@@ -174,7 +174,7 @@ public struct SampleMacro: MemberMacro {
     /// does. `stride` names its module, so a property of the struct named `stride` can't hide it.
     private static func samplesBody(of parameters: [SampleParameter]) -> String {
         let numbered = parameters.compactMap { parameter in
-            parameter.numberedValue.map { value in "\(parameter.name): \(value)" }
+            parameter.numberedValue.map { value in "\(SampleParameter.callLabel(parameter.name)): \(value)" }
         }
         let places = "Swift.stride(from: 1, through: count, by: 1)"
         guard !numbered.isEmpty else {

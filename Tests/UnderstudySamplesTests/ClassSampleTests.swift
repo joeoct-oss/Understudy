@@ -75,9 +75,9 @@ struct ClassSampleTests {
         #expect(gauge.level == 4)
     }
 
-    @Test("A class whose init ignores two parameters passes on the value the test gives each")
-    func classIgnoringTwoParametersGetsASample() {
-        let dial = Dial.sample(count: 1, Count: 2, ignoredCount: 5)
+    @Test("A class whose init ignores several parameters passes on the value the test gives each")
+    func classIgnoringSeveralParametersGetsASample() {
+        let dial = Dial.sample(count: 1, Count: 2, default: 3, ignoredCount: 5)
 
         #expect(dial.reading == 5)
     }
@@ -193,13 +193,14 @@ final class Gauge {
     }
 }
 
-/// A final class whose `init` ignores two parameters whose labels differ only in case, and reads a
-/// third named like the name `sample(...)` would give the first, so each needs a name of its own.
+/// A final class whose `init` ignores two parameters whose labels differ only in case and one
+/// labeled with a keyword, and reads a fourth named like the name `sample(...)` would give the
+/// first, so each needs a name of its own.
 @Sample
 final class Dial {
     let reading: Int
 
-    init(count _: Int, Count _: Int, ignoredCount: Int) {
+    init(count _: Int, Count _: Int, `default` _: Int, ignoredCount: Int) {
         reading = ignoredCount
     }
 }
