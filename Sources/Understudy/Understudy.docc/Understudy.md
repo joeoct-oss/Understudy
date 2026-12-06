@@ -60,6 +60,12 @@ The test clock is here too: ``TestClock`` moves only when your test moves it. `@
 - ``CallOrderBuilder``
 - ``VerificationLocation``
 
+### Fixture files
+
+- ``Fixture``
+- ``FixtureNotFound``
+- ``FixtureNameAmbiguous``
+
 ### Test traits
 
 - ``VerifiesMocks``

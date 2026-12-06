@@ -1,0 +1,111 @@
+//
+//  FixtureDataTests.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import Foundation
+import Testing
+import Understudy
+
+/// A test reads a JSON file its target ships as a resource by name, in one line, and a name that
+/// finds no file, or several, says what the bundle holds.
+///
+/// The files are in `JSONFixtures`, which the test target copies with its folders:
+/// `profile.json`, `Orders/order.json`, `Archive/v1/receipt.json` and `Archive/v2/receipt.json`.
+@Suite("Fixture files are read from the test bundle")
+struct FixtureDataTests {
+    /// Every `.json` file the test bundle holds, as the lookup lists them.
+    let bundledFiles = [
+        "JSONFixtures/Archive/v1/receipt.json",
+        "JSONFixtures/Archive/v2/receipt.json",
+        "JSONFixtures/Orders/order.json",
+        "JSONFixtures/profile.json",
+    ]
+
+    @Test("A fixture's bytes are the file's, exactly")
+    func fixtureDataReadsTheFile() throws {
+        let profileData = try Fixture.data(named: "profile", in: .module)
+
+        #expect(profileData == Data("{\"name\": \"Ana\", \"city\": \"Cairo\"}\n".utf8))
+    }
+
+    @Test("A fixture in a subfolder of the resources is found by its name alone")
+    func fixtureInASubfolderIsFound() throws {
+        let orderData = try Fixture.data(named: "order", in: .module)
+
+        #expect(orderData == Data("{\"number\": 7, \"total\": 12.5}\n".utf8))
+    }
+
+    @Test("A name with its folder picks that folder's file when two folders hold one")
+    func nameWithItsFolderPicksThatFile() throws {
+        let receiptData = try Fixture.data(named: "v2/receipt", in: .module)
+
+        #expect(receiptData == Data("{\"version\": 2}\n".utf8))
+    }
+
+    @Test("A name that is the file's whole path inside the resources is that file")
+    func wholePathNameIsThatFile() throws {
+        let receiptData = try Fixture.data(named: "JSONFixtures/Archive/v1/receipt", in: .module)
+
+        #expect(receiptData == Data("{\"version\": 1}\n".utf8))
+    }
+
+    @Test("A wrong name throws FixtureNotFound with the name, the files the bundle has and the line")
+    func missingFixtureThrowsWithTheFilesItHas() {
+        let lookupSite = #_sourceLocation
+
+        let failure = #expect(throws: FixtureNotFound.self) {
+            try Fixture.data(named: "profil", in: .module, sourceLocation: lookupSite)
+        }
+
+        #expect(failure?.name == "profil")
+        #expect(failure?.availableFiles == bundledFiles)
+        #expect(failure?.sourceLocation == lookupSite)
+        let bundleName = Bundle.module.bundleURL.lastPathComponent
+        let listedFiles = bundledFiles.joined(separator: ", ")
+        let expected = "No fixture named \"profil\" in \(bundleName). Its .json files: \(listedFiles)."
+        #expect(failure?.description == expected)
+    }
+
+    @Test("A bundle with no JSON files throws FixtureNotFound that names the resources line")
+    func bundleWithNoFilesNamesTheResourcesLine() throws {
+        let emptyFolder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: emptyFolder, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.removeItem(at: emptyFolder)
+        }
+        let emptyBundle = try #require(Bundle(url: emptyFolder))
+
+        let failure = #expect(throws: FixtureNotFound.self) {
+            try Fixture.data(named: "profile", in: emptyBundle)
+        }
+
+        let noFiles: [String] = []
+        #expect(failure?.availableFiles == noFiles)
+        let expected =
+            "No fixture named \"profile\" in \(emptyFolder.lastPathComponent). It holds no .json files: add"
+            + " their folder to the test target's resources in Package.swift, such as resources: [.copy(\"Fixtures\")]."
+        #expect(failure?.description == expected)
+    }
+
+    @Test("A name two folders hold throws FixtureNameAmbiguous with both files and the line")
+    func ambiguousNameThrowsWithTheMatches() {
+        let lookupSite = #_sourceLocation
+
+        let failure = #expect(throws: FixtureNameAmbiguous.self) {
+            try Fixture.data(named: "receipt", in: .module, sourceLocation: lookupSite)
+        }
+
+        let matches = ["JSONFixtures/Archive/v1/receipt.json", "JSONFixtures/Archive/v2/receipt.json"]
+        #expect(failure?.name == "receipt")
+        #expect(failure?.matchingFiles == matches)
+        #expect(failure?.sourceLocation == lookupSite)
+        let expected =
+            "Several fixtures are named \"receipt\": \(matches.joined(separator: ", ")). Name the folder too,"
+            + " such as \"JSONFixtures/Archive/v1/receipt\"."
+        #expect(failure?.description == expected)
+    }
+}
