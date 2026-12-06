@@ -70,11 +70,16 @@ pricing.priceSpy.willReturn(12)
 // the next two calls, then back to 12
 pricing.priceSpy.willReturnNext(1, then: 2)
 // worked out from the input
-pricing.priceSpy.willAnswer { productID in productID * 100 }
+pricing.priceSpy.willAnswer { productID in
+    productID * 100
+}
 
 // a function that throws
 loader.loadSpy.willThrow(LoadError.offline)
-loader.loadSpy.willGiveNext(.failure(LoadError.offline), then: .success("ok"))
+loader.loadSpy.willGiveNext(
+    .failure(LoadError.offline),
+    then: .success("ok")
+)
 ```
 
 `willReturn`, `willAnswer` and `willThrow` set the standing answer and drop any answers still queued or scripted by argument, so the `willAnswer` above answers every later call, `300` for product `3`. `willReturnNext` and `willGiveNext` replace any answers still queued with new ones for the next calls, once each, then go back to the standing answer. A call that an answer by argument matches gets that answer instead and leaves the queue as it is. See <doc:ScriptAnswersByArgument>.
@@ -86,7 +91,10 @@ A function that throws one error type, such as `throws(AuthError)`, works like a
 ```swift
 @GenerateSpies
 final class SpyAuth: AuthService {
-    @Spied func signIn(email: String, password: String) async throws(AuthError) -> Account
+    @Spied func signIn(
+        email: String,
+        password: String
+    ) async throws(AuthError) -> Account
 }
 ```
 

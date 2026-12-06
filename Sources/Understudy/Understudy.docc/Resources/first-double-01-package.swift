@@ -12,7 +12,10 @@ import PackageDescription
 let package = Package(
     name: "Restaurant",
     dependencies: [
-        .package(url: "https://github.com/joeoct-oss/Understudy", from: "1.4.0")
+        .package(
+            url: "https://github.com/joeoct-oss/Understudy",
+            from: "1.4.0"
+        )
     ],
     targets: [
         .target(name: "Restaurant"),
@@ -20,7 +23,10 @@ let package = Package(
             name: "RestaurantTests",
             dependencies: [
                 "Restaurant",
-                .product(name: "Understudy", package: "Understudy"),
+                .product(
+                    name: "Understudy",
+                    package: "Understudy"
+                ),
             ]
         ),
     ]

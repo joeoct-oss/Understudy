@@ -24,7 +24,9 @@ struct ExpectARangeOfCallsGuide {
     @Test("Browsing opens the gallery at least once, views one to five photos and closes it at most once")
     func browsingTracksARangeOfEvents() {
         analytics.trackSpy.expect("opened", times: 1...)
-        analytics.trackSpy.expect(times: 1...5) { event in event.hasPrefix("view") }
+        analytics.trackSpy.expect(times: 1...5) { event in
+            event.hasPrefix("view")
+        }
         analytics.trackSpy.expect("closed", times: ...1)
 
         gallery.browse()
@@ -35,7 +37,9 @@ struct ExpectARangeOfCallsGuide {
     @Test("Paying sends one payment event, whatever debug events come with it")
     func payingAllowsDebugEvents() {
         analytics.trackSpy.expect("paid")
-        analytics.trackSpy.expect(times: 0...) { event in event.hasPrefix("debug") }
+        analytics.trackSpy.expect(times: 0...) { event in
+            event.hasPrefix("debug")
+        }
 
         payment.confirm()
 

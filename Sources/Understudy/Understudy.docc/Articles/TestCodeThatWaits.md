@@ -45,7 +45,9 @@ Code that sleeps, such as a retry delay, a debounce or a timeout, takes a clock,
 final class Greeter: Sendable {
     private let clock: any Clock<Duration>
 
-    init(clock: any Clock<Duration> = ContinuousClock()) {
+    init(
+        clock: any Clock<Duration> = ContinuousClock()
+    ) {
         self.clock = clock
     }
 

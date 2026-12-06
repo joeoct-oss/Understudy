@@ -48,11 +48,15 @@ A `where` clause on an associated type or on the protocol becomes the spy's `whe
 ```swift
 @GenerateSpies
 protocol Shop {
-    associatedtype Page: Sequence where Page.Element == Product
-    associatedtype Cursor where Cursor: Hashable & Sendable
+    associatedtype Page: Sequence
+    where Page.Element == Product
+    associatedtype Cursor
+    where Cursor: Hashable & Sendable
     associatedtype ProductID where ProductID == Int
 
-    func page(after cursor: Cursor?) async throws -> Page
+    func page(
+        after cursor: Cursor?
+    ) async throws -> Page
     func product(id productID: ProductID) -> Product?
 }
 ```

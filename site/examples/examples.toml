@@ -28,9 +28,9 @@ file = "Tests/UnderstudyHTTPTests/RefreshTokenTests.swift"
 function = "refreshTokenRace"
 line = "let heldRefresh = tokenRoute.holdNextCall()"
 spotlight = [
-    "profileRoute.willReturn(.unauthorized",
+    ".unauthorized(.invalidToken),",
     "let heldRefresh = tokenRoute.holdNextCall()",
-    "heldRefresh.resume(returning:",
+    "heldRefresh.resume(",
 ]
 steps = [
     ["Script", "/me answers 401 to the old token and a user to the new one, by condition."],
@@ -86,7 +86,7 @@ story = "A stub that looks things up is one answer per argument. Script each one
 file = "Tests/UnderstudyTests/Guides/ScriptAnswersByArgumentGuide.swift"
 function = "catalogAnswersByProductID"
 line = "catalog.productSpy.willReturn(.lamp, for: 1)"
-spotlight = ["willReturn(.lamp, for: 1)", "willReturn(.chair, when:"]
+spotlight = ["willReturn(.lamp, for: 1)", "when: { productID in productID > 100 }"]
 uses = [
     ["Script answers by argument", "/documentation/understudy/scriptanswersbyargument"],
 ]
@@ -148,8 +148,8 @@ text = "The test names the price and its tags, and nothing else."
 story = "@Sample writes sample(...) for a struct, so a test passes only the values it is about and every other property gets its default. A class's sample(...) takes the parameters of the init it declares, and an enum gets a sample() that picks one of its cases."
 file = "Tests/UnderstudySamplesTests/SampleTests.swift"
 function = "sampleOverridesOnlyTheGivenProperties"
-line = "let free = Product.sample(price: 0, tags: tags)"
-spotlight = ["let free = Product.sample(price: 0, tags: tags)"]
+line = "let free = Product.sample("
+spotlight = ["let free = Product.sample("]
 uses = [
     ["UnderstudySamples", "/documentation/understudysamples"],
 ]

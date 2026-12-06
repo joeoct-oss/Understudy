@@ -38,7 +38,10 @@ struct SampleTests {
     @Test("A sample changes only the properties the test passes")
     func sampleOverridesOnlyTheGivenProperties() {
         let tags = ["home"]
-        let free = Product.sample(price: 0, tags: tags)
+        let free = Product.sample(
+            price: 0,
+            tags: tags
+        )
 
         let expected = Product(
             id: Product.sample().id,
@@ -57,6 +60,17 @@ struct SampleTests {
         let product = Product.sample()
 
         #expect(product.seller == Seller.sample())
+    }
+
+    @Test("A sample changes one field deep inside a value")
+    func sampleChangesOneFieldDeepInsideAValue() {
+        let product = Product.sample(
+            seller: .sample(name: "Ada")
+        )
+
+        let expectedSeller = Seller(name: "Ada", rating: 4.5)
+        #expect(product.seller == expectedSeller)
+        #expect(product.price == Product.sample().price)
     }
 
     @Test("A property's initial value is its default")
