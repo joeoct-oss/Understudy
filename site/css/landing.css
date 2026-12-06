@@ -813,6 +813,7 @@
         color: var(--us-bg);
     }
 
+    /* The marker is the picked pill here, so the tab's dark text sits on light. */
     .landing-example .us-code-tab-marker {
         border-radius: var(--us-radius-badge);
         background: var(--us-text);

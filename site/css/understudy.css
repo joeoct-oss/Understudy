@@ -1001,8 +1001,10 @@ h3,
         transition: none;
     }
 
-    .us-menu-panel {
-        transition-property: visibility;
+    /* Turning reduced motion on drops the reveal: an item not yet revealed fades in where it
+       stands, with no move, and a card's border colour still fades on hover. */
+    [data-reveal] {
+        transition-property: opacity, border-color;
     }
 }
 
@@ -1103,5 +1105,14 @@ h3,
     .us-top-bar.is-menu-open .us-menu-scrim {
         opacity: 1;
         pointer-events: auto;
+    }
+}
+
+/* Reduced motion: the drawer shows and hides at once. This comes after the phone rules, whose
+   selectors it matches, so it wins on source order. */
+@media (prefers-reduced-motion: reduce) {
+    .us-top-bar.has-menu .us-menu-panel,
+    .us-top-bar.is-menu-open .us-menu-panel {
+        transition: none;
     }
 }
