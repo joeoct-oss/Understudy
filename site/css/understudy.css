@@ -1005,6 +1005,7 @@ h3,
        stands, with no move, and a card's border colour still fades on hover. */
     [data-reveal] {
         transition-property: opacity, border-color;
+        transition-duration: var(--us-motion-quick);
     }
 }
 
