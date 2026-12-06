@@ -585,6 +585,7 @@ h3,
 /* Install box */
 
 .us-install-box {
+    container-type: inline-size;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -619,9 +620,11 @@ h3,
     text-transform: uppercase;
 }
 
+/* The address is 25 em wide, so its size follows the box's width, up to 12 px. The 56 px hold
+   the gap and the copy button, with 2 px to spare. */
 .us-install-text code {
     color: var(--us-code-string);
-    font-size: 12px;
+    font-size: min(12px, calc((100cqi - 56px) / 25));
 }
 
 .us-copy-button {

@@ -147,8 +147,10 @@
 }
 
 /* On a wide screen the install box holds the whole package line on one line; on a phone it holds
-   the address to paste into Xcode. */
+   the address to paste into Xcode. Its width follows its text, so it is no size container, and
+   the address takes its size from the screen's width below. */
 .landing-hero .us-install-box {
+    container-type: normal;
     width: max-content;
     max-width: 100%;
     background: var(--us-surface);

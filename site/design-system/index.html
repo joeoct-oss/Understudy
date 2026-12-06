@@ -38,6 +38,21 @@
         gap: var(--us-space-24);
       }
 
+      /* The install box shows the whole address at about 12 px where there is room: its panel is
+         the widest of its row, or takes a row of its own when the grid has two columns. Below
+         that the address shrinks to fit, so it is never cut off. */
+      @media (width >= 1100px) {
+        .catalog-grid-install {
+          grid-template-columns: 1fr 1fr 1.4fr;
+        }
+      }
+
+      @media (720px <= width < 1100px) {
+        #install {
+          grid-column: 1 / -1;
+        }
+      }
+
       .catalog-panel {
         display: flex;
         flex-direction: column;
@@ -225,7 +240,7 @@
         </div>
       </section>
 
-      <div class="catalog-grid">
+      <div class="catalog-grid catalog-grid-install">
         <section id="buttons" class="catalog-panel" aria-labelledby="buttons-heading">
           <h3 id="buttons-heading">Buttons and links</h3>
           <div class="catalog-row">
