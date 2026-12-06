@@ -998,9 +998,10 @@ h3,
         transition: none;
     }
 
-    /* Turning reduced motion on drops the reveal; an item not yet revealed then shows at once. */
+    /* Turning reduced motion on drops the reveal: an item not yet revealed fades in where it
+       stands, with no move, and a card's border colour still fades on hover. */
     [data-reveal] {
-        transition: none;
+        transition-property: opacity, border-color;
     }
 }
 
