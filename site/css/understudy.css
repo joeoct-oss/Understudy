@@ -705,7 +705,8 @@ h3,
     background: transparent;
 }
 
-.us-code.is-entering {
+.us-code.is-entering,
+.us-code-panel.is-entering {
     animation: us-fade-in var(--us-motion-quick) linear;
 }
 
@@ -728,8 +729,8 @@ h3,
     color: var(--us-code-text);
     font-size: 14px;
     line-height: 1.7;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
+    white-space: pre;
+    overflow-x: auto;
 }
 
 .us-code .us-code-keyword {
@@ -748,9 +749,11 @@ h3,
     color: var(--us-code-comment);
 }
 
-/* Spotlight marks the line the text talks about. */
+/* Spotlight marks the line the text talks about. Its band reaches the far edge of a line that
+   scrolls sideways. */
 .us-code .us-code-spotlight {
     display: block;
+    min-width: max-content;
     margin-inline: -18px;
     padding-inline: 15px;
     background: var(--us-spotlight-line);

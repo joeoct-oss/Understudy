@@ -7,9 +7,10 @@
   Copyright © 2026 Yousef Mohamed. MIT License.
 
   The landing page, from the approved "/ (landing)" and "Landing on a phone" boards of the
-  site design canvas. Documentation and example links go to the site's own pages.
+  site design canvas, with the hero entrance from the "Motion · Hero" board. Each home section is
+  one screen tall. Documentation and example links go to the site's own pages.
 -->
-<html lang="en">
+<html lang="en" class="landing-page">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -25,6 +26,26 @@
     <link rel="preload" href="fonts/inter-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="css/understudy.css">
     <link rel="stylesheet" href="css/landing.css">
+    <script>
+      // The hero plays once per visit, unless the reader asked for less motion. This runs before
+      // the first paint, so the page never shows its final frame and then jumps back.
+      (() => {
+        const storageKey = "understudy-hero-played";
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          return;
+        }
+        try {
+          if (window.sessionStorage.getItem(storageKey)) {
+            return;
+          }
+          window.sessionStorage.setItem(storageKey, "yes");
+        } catch {
+          // Storage is blocked, so a visit can't be told apart: show the page as it ends.
+          return;
+        }
+        document.documentElement.classList.add("plays-hero-entrance");
+      })();
+    </script>
   </head>
   <body>
     <a class="us-skip-link" href="#content">Skip to content</a>
@@ -56,18 +77,23 @@
     </header>
 
     <main id="content">
+      <div class="landing-screen landing-screen-first">
       <section class="us-container landing-hero" aria-labelledby="hero-heading">
         <div class="landing-hero-text">
-          <p class="us-eyebrow">Swift 6 · Apple <span class="landing-wide-text">platforms </span>and Linux · 1.4.0</p>
-          <h1 id="hero-heading">Plays the part.<br><span class="landing-hero-accent">Remembers every line.</span></h1>
-          <p class="us-lead">Mocks and fakes for your Swift tests, written for you. Mark what your double stands in for, and Understudy's macros record every call and answer the way your test says.</p>
-          <div class="landing-actions">
+          <p class="us-eyebrow" data-entrance="first">Swift 6 · Apple <span class="landing-wide-text">platforms </span>and Linux · 1.4.0</p>
+          <h1 id="hero-heading"><span class="landing-hero-line" data-entrance="first">Plays the part.</span> <span class="landing-hero-line landing-hero-accent" data-entrance="second">Remembers every line.</span></h1>
+          <p class="us-lead" data-entrance="third">Mocks and fakes for your Swift tests, written for you. Mark what your double stands in for, and Understudy's macros record every call<span class="landing-wide-text"> and answer the way your test says</span>.</p>
+          <div class="landing-actions" data-entrance="fourth">
             <a class="us-button us-button-primary" href="/tutorials/understudy/writeyourfirsttestdouble">Write your first double <span aria-hidden="true">→</span></a>
             <a class="us-button us-button-secondary" href="/documentation/understudy">Read the documentation</a>
           </div>
-          <div class="us-install-box">
-            <code id="package-line"><span class="landing-package-quiet">.package(url:</span> <span class="landing-package-string">"https://github.com/joeoct-oss/Understudy"</span><span class="landing-package-quiet">, from:</span> <span class="landing-package-string">"1.4.0"</span><span class="landing-package-quiet">)</span></code>
-            <button class="us-copy-button" type="button" data-copy-target="package-line" aria-label="Copy the package line">
+          <div class="us-install-box landing-install-box" data-entrance="fifth">
+            <span class="landing-install-text">
+              <span class="landing-install-label">Add in Xcode</span>
+              <code id="package-line"><span class="landing-package-quiet">.package(url:</span> <span class="landing-package-string">"https://github.com/joeoct-oss/Understudy"</span><span class="landing-package-quiet">, from:</span> <span class="landing-package-string">"1.4.0"</span><span class="landing-package-quiet">)</span></code>
+              <code id="package-address" class="landing-package-address">https://github.com/joeoct-oss/Understudy</code>
+            </span>
+            <button class="us-copy-button" type="button" data-copy-target="package-line package-address" aria-label="Copy the package">
               <span class="us-copy-icons" aria-hidden="true">
                 <svg class="us-copy-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h8"></path></svg>
                 <svg class="us-copied-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
@@ -80,22 +106,32 @@
         <div class="landing-stage" aria-hidden="true">
           <span class="landing-stage-light"></span>
           <svg class="landing-stage-mark" width="300" height="316" viewBox="104 100 304 320">
-            <path class="us-mark-outline" d="M206 120 H386 V250 C386 330 336 380 296 380 C256 380 206 330 206 250 Z" fill="none" stroke="var(--us-accent)" stroke-width="10" stroke-linejoin="round" pathLength="27" stroke-dasharray="0.6 0.4"></path>
-            <path d="M126 150 H306 V280 C306 360 256 410 216 410 C176 410 126 360 126 280 Z" fill="var(--us-accent)" stroke="var(--us-bg)" stroke-width="14" paint-order="stroke"></path>
-            <ellipse cx="180" cy="232" rx="24" ry="15" fill="var(--us-bg)"></ellipse>
-            <ellipse cx="252" cy="232" rx="24" ry="15" fill="var(--us-bg)"></ellipse>
-            <path d="M178 318 Q216 350 254 318 Q216 334 178 318 Z" fill="var(--us-bg)"></path>
+            <g data-entrance="outline">
+              <path class="us-mark-outline" d="M206 120 H386 V250 C386 330 336 380 296 380 C256 380 206 330 206 250 Z" fill="none" stroke="var(--us-accent)" stroke-width="10" stroke-linejoin="round" pathLength="27" stroke-dasharray="0.6 0.4"></path>
+            </g>
+            <g data-entrance="mask">
+              <path d="M126 150 H306 V280 C306 360 256 410 216 410 C176 410 126 360 126 280 Z" fill="var(--us-accent)" stroke="var(--us-bg)" stroke-width="14" paint-order="stroke"></path>
+              <ellipse cx="180" cy="232" rx="24" ry="15" fill="var(--us-bg)"></ellipse>
+              <ellipse cx="252" cy="232" rx="24" ry="15" fill="var(--us-bg)"></ellipse>
+              <path d="M178 318 Q216 350 254 318 Q216 334 178 318 Z" fill="var(--us-bg)"></path>
+            </g>
           </svg>
-          <span class="landing-stage-line landing-stage-line-script">productSpy.<span class="landing-call">willReturn</span>(.apple)</span>
-          <span class="landing-stage-line landing-stage-line-check"><span class="landing-pass-mark">✓</span> productSpy.<span class="landing-call">calls</span> == [7]</span>
+          <span class="landing-stage-line landing-stage-line-script" data-entrance="chip-first">productSpy.<span class="landing-call">willReturn</span>(.apple)</span>
+          <span class="landing-stage-line landing-stage-line-check" data-entrance="chip-second"><span class="landing-pass-mark">✓</span> productSpy.<span class="landing-call">calls</span> == [7]</span>
         </div>
       </section>
+      <a class="landing-scroll-cue" href="#features" aria-label="Next: what it covers" data-entrance="cue">
+        <span aria-hidden="true">What it covers</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+      </a>
+      </div>
 
+      <div class="landing-screen">
       <section id="features" data-reveal-section class="us-container landing-section" aria-labelledby="features-heading">
         <div class="landing-section-intro" data-reveal>
           <p class="us-eyebrow">What it covers</p>
           <h2 id="features-heading">Every call, from script to check</h2>
-          <p>Four tools for the parts of a test that aren't your code. Each has a guide.</p>
+          <p>Six tools for the parts of a test that aren't your code. Each has a guide.</p>
         </div>
         <div class="landing-card-grid">
           <article data-reveal class="us-feature-card landing-feature">
@@ -130,7 +166,9 @@
           </article>
         </div>
       </section>
+      </div>
 
+      <div class="landing-screen">
       <section id="products" data-reveal-section class="us-container landing-section" aria-labelledby="products-heading">
         <div class="landing-section-intro" data-reveal>
           <p class="us-eyebrow">Products</p>
@@ -167,7 +205,9 @@
           </article>
         </div>
       </section>
+      </div>
 
+      <div class="landing-screen">
       <section id="example" data-reveal-section class="us-container landing-section landing-example" aria-labelledby="example-heading">
         <div class="landing-example-text" data-reveal>
           <p class="us-eyebrow">Example</p>
@@ -194,8 +234,13 @@
             <span class="us-code-file-name landing-example-copy" data-for-tab="example-tab-clock" hidden>GreeterTests.swift</span>
             <span class="us-code-file-name landing-example-copy" data-for-tab="example-tab-network" hidden>APIClientTests.swift</span>
             <span class="us-code-file-name landing-example-copy" data-for-tab="example-tab-samples" hidden>Product.swift</span>
+            <button class="us-copy-button landing-example-copy-button" type="button" data-copy-target="example-code-spies-phone example-code-clock-phone example-code-network-phone example-code-samples-phone" aria-label="Copy code">
+              <span class="us-copy-icons" aria-hidden="true"> <svg class="us-copy-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h8"></path></svg> <svg class="us-copied-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg> </span>
+              <span class="us-copy-label" aria-live="polite"></span>
+            </button>
           </div>
-<pre class="us-code" id="example-panel-spies" role="tabpanel" aria-labelledby="example-tab-spies" tabindex="0"><span class="us-code-keyword">@GenerateSpies</span>
+<div class="us-code-panel" id="example-panel-spies" role="tabpanel" aria-labelledby="example-tab-spies" tabindex="0">
+<pre class="us-code landing-code-wide"><span class="us-code-keyword">@GenerateSpies</span>
 <span class="us-code-keyword">final class</span> SpyCatalog: Catalog {
     <span class="us-code-keyword">@Spied func</span> product(id productID: Int) -&gt; Product?
 }
@@ -209,7 +254,26 @@
     #expect(screen.title == <span class="us-code-string">"Apple"</span>)
     #expect(catalog.productSpy.<span class="us-code-call">calls</span> == [7])
 }</pre>
-<pre class="us-code" id="example-panel-clock" role="tabpanel" aria-labelledby="example-tab-clock" tabindex="0"><span class="us-code-keyword">@Test</span>(<span class="us-code-string">"Greets by name once the clock passes the delay"</span>)
+<pre class="us-code landing-code-phone" id="example-code-spies-phone"><span class="us-code-keyword">@GenerateSpies</span>
+<span class="us-code-keyword">final class</span> SpyCatalog: Catalog {
+    <span class="us-code-keyword">@Spied</span>
+    <span class="us-code-keyword">func</span> product(id productID: Int)
+        -&gt; Product?
+}
+
+<span class="us-code-keyword">let</span> catalog = SpyCatalog()
+catalog.productSpy
+    .<span class="us-code-call">willReturn</span>(.apple)
+<span class="us-code-keyword">let</span> screen = ProductScreen(
+    id: 7,
+    catalog: catalog
+)
+#expect(
+    catalog.productSpy.<span class="us-code-call">calls</span> == [7]
+)</pre>
+</div>
+<div class="us-code-panel" id="example-panel-clock" role="tabpanel" aria-labelledby="example-tab-clock" tabindex="0">
+<pre class="us-code landing-code-wide"><span class="us-code-keyword">@Test</span>(<span class="us-code-string">"Greets by name once the clock passes the delay"</span>)
 <span class="us-code-keyword">func</span> greetsAfterTheDelay() <span class="us-code-keyword">async throws</span> {
     <span class="us-code-keyword">let</span> clock = TestClock()
     <span class="us-code-keyword">let</span> greeter = Greeter(clock: clock)
@@ -219,7 +283,24 @@
 
     #expect(<span class="us-code-keyword">try await</span> greeting == <span class="us-code-string">"Hello, ana"</span>)
 }</pre>
-<pre class="us-code" id="example-panel-network" role="tabpanel" aria-labelledby="example-tab-network" tabindex="0"><span class="us-code-keyword">@Test</span>(<span class="us-code-string">"A server error reaches the client as its own error"</span>)
+<pre class="us-code landing-code-phone" id="example-code-clock-phone"><span class="us-code-keyword">@Test</span>
+<span class="us-code-keyword">func</span> greetsAfterTheDelay() <span class="us-code-keyword">async throws</span> {
+    <span class="us-code-keyword">let</span> clock = TestClock()
+    <span class="us-code-keyword">let</span> greeter = Greeter(clock: clock)
+
+    <span class="us-code-keyword">async let</span> greeting = greeter
+        .greet(<span class="us-code-string">"ana"</span>)
+    <span class="us-code-keyword">await</span> clock.<span class="us-code-call">advance</span>(
+        by: .milliseconds(400)
+    )
+
+    #expect(
+        <span class="us-code-keyword">try await</span> greeting == <span class="us-code-string">"Hello, ana"</span>
+    )
+}</pre>
+</div>
+<div class="us-code-panel" id="example-panel-network" role="tabpanel" aria-labelledby="example-tab-network" tabindex="0">
+<pre class="us-code landing-code-wide"><span class="us-code-keyword">@Test</span>(<span class="us-code-string">"A server error reaches the client as its own error"</span>)
 <span class="us-code-keyword">func</span> mapsAServerErrorToAppError() <span class="us-code-keyword">async</span> {
     <span class="us-code-keyword">let</span> server = StubServer()
     server.route(.get, <span class="us-code-string">"/me"</span>).<span class="us-code-call">willReturn</span>(.status(503))
@@ -229,7 +310,24 @@
         <span class="us-code-keyword">try await</span> apiClient.currentUser()
     }
 }</pre>
-<pre class="us-code" id="example-panel-samples" role="tabpanel" aria-labelledby="example-tab-samples" tabindex="0"><span class="us-code-keyword">@Sample</span>
+<pre class="us-code landing-code-phone" id="example-code-network-phone"><span class="us-code-keyword">@Test</span>
+<span class="us-code-keyword">func</span> mapsAServerErrorToAppError() <span class="us-code-keyword">async</span> {
+    <span class="us-code-keyword">let</span> server = StubServer()
+    server.route(.get, <span class="us-code-string">"/me"</span>)
+        .<span class="us-code-call">willReturn</span>(.status(503))
+    <span class="us-code-keyword">let</span> apiClient = APIClient(
+        session: server.session()
+    )
+
+    <span class="us-code-keyword">await</span> #expect(
+        throws: APIError.serviceUnavailable
+    ) {
+        <span class="us-code-keyword">try await</span> apiClient.currentUser()
+    }
+}</pre>
+</div>
+<div class="us-code-panel" id="example-panel-samples" role="tabpanel" aria-labelledby="example-tab-samples" tabindex="0">
+<pre class="us-code landing-code-wide"><span class="us-code-keyword">@Sample</span>
 <span class="us-code-keyword">struct</span> Product {
     <span class="us-code-keyword">let</span> id: UUID
     <span class="us-code-keyword">let</span> name: String
@@ -239,20 +337,34 @@
 
 <span class="us-code-comment">// Only the price matters to this test.</span>
 <span class="us-code-keyword">let</span> free = Product.<span class="us-code-call">sample</span>(price: 0)</pre>
-        </div>
-      </section>
+<pre class="us-code landing-code-phone" id="example-code-samples-phone"><span class="us-code-keyword">@Sample</span>
+<span class="us-code-keyword">struct</span> Product {
+    <span class="us-code-keyword">let</span> id: UUID
+    <span class="us-code-keyword">let</span> name: String
+    <span class="us-code-keyword">let</span> price: Decimal
+    <span class="us-code-keyword">var</span> stock: Int = 5
+}
 
-      <section data-reveal-section class="us-container landing-call-to-action" aria-labelledby="call-to-action-heading">
-        <div class="landing-call-to-action-box" data-reveal>
-          <h2 id="call-to-action-heading">Write your first double</h2>
-          <p><span class="landing-wide-text">Add the package, mark a class, script one answer and check one call. </span>The tutorial takes about ten minutes.</p>
-          <div class="landing-actions">
-            <a class="us-button us-button-primary" href="/tutorials/understudy/writeyourfirsttestdouble">Start the tutorial <span aria-hidden="true">→</span></a>
-            <a class="us-button us-button-secondary" href="/examples/">Browse examples</a>
-          </div>
+<span class="us-code-comment">// Only the price matters to this test.</span>
+<span class="us-code-keyword">let</span> free = Product.<span class="us-code-call">sample</span>(price: 0)</pre>
+</div>
         </div>
       </section>
+      </div>
+
     </main>
+
+    <div class="landing-screen landing-screen-last">
+    <section data-reveal-section class="us-container landing-call-to-action" aria-labelledby="call-to-action-heading">
+      <div class="landing-call-to-action-box" data-reveal>
+        <h2 id="call-to-action-heading">Write your first double</h2>
+        <p><span class="landing-wide-text">Add the package, mark a class, script one answer and check one call. </span>The tutorial takes about ten minutes.</p>
+        <div class="landing-actions">
+          <a class="us-button us-button-primary" href="/tutorials/understudy/writeyourfirsttestdouble">Start the tutorial <span aria-hidden="true">→</span></a>
+          <a class="us-button us-button-secondary" href="/examples/">Browse examples</a>
+        </div>
+      </div>
+    </section>
 
     <footer class="landing-footer">
       <div class="us-container landing-footer-columns">
@@ -285,6 +397,7 @@
         <span>Documentation built with DocC</span>
       </div>
     </footer>
+    </div>
 
     <script src="js/understudy.js" defer></script>
   </body>

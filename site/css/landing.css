@@ -6,8 +6,72 @@
   Copyright © 2026 Yousef Mohamed. MIT License.
 
   The landing page's own layout, from the approved "/ (landing)" and "Landing on a phone"
-  boards. Everything shared lives in understudy.css.
+  boards, and the hero entrance from the "Motion · Hero" board. Everything shared lives in
+  understudy.css.
 */
+
+/* Screens: each home section is one screen tall, the first one minus the top bar, with its
+   content in the middle. A section taller than a screen grows; nothing is cut. A scroll that
+   stops near a screen's edge settles on it, without trapping a reader mid-section. */
+
+.landing-page {
+    scroll-padding-top: var(--us-top-bar-height);
+    scroll-snap-type: y proximity;
+}
+
+.landing-screen {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 100vh;
+    min-height: 100svh;
+    border-top: 1px solid var(--us-surface);
+    scroll-snap-align: start;
+}
+
+.landing-screen-first {
+    position: relative;
+    min-height: calc(100vh - var(--us-top-bar-height));
+    min-height: calc(100svh - var(--us-top-bar-height));
+    border-top: 0;
+}
+
+/* The last screen holds the call to action, in the middle, and the footer at the bottom. */
+.landing-screen-last {
+    justify-content: space-between;
+}
+
+.landing-screen-last .landing-call-to-action {
+    display: flex;
+    flex-grow: 1;
+    flex-direction: column;
+    justify-content: center;
+}
+
+/* The scroll cue at the bottom of the first screen. */
+.landing-scroll-cue {
+    position: absolute;
+    right: 0;
+    bottom: 28px;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    width: max-content;
+    min-height: var(--us-target-size);
+    margin-inline: auto;
+    color: var(--us-text-muted);
+    font-family: var(--us-font-code);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-decoration: none;
+    text-transform: uppercase;
+}
+
+.landing-scroll-cue:hover {
+    color: var(--us-text);
+}
 
 /* Sections */
 
@@ -46,7 +110,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 56px;
-    padding-block: 88px var(--us-space-72);
+    padding-block: var(--us-space-48) var(--us-space-96);
 }
 
 .landing-hero-text {
@@ -61,6 +125,10 @@
     font-size: clamp(2.6rem, 6vw, 4rem);
     line-height: 1.03;
     letter-spacing: -0.035em;
+}
+
+.landing-hero-line {
+    display: block;
 }
 
 .landing-hero-accent {
@@ -78,9 +146,41 @@
     gap: var(--us-space-12);
 }
 
+/* On a wide screen the install box holds the whole package line on one line; on a phone it holds
+   the address to paste into Xcode. */
 .landing-hero .us-install-box {
-    max-width: 560px;
+    width: max-content;
+    max-width: 100%;
     background: var(--us-surface);
+}
+
+.landing-install-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.landing-install-box code {
+    overflow: visible;
+    white-space: nowrap;
+}
+
+.landing-install-label,
+.landing-package-address {
+    display: none;
+}
+
+.landing-install-label {
+    color: var(--us-text-muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.landing-package-address {
+    color: var(--us-code-string);
 }
 
 .landing-hero .us-install-box .us-copy-button {
@@ -149,6 +249,137 @@
 
 .landing-call {
     color: var(--us-code-call);
+}
+
+/* Hero entrance: played once per visit. The eyebrow and first line rise first, then the rest of
+   the text; the dashed outline fades in, the mask steps from the outline's place into its own,
+   the two code chips pop in, and the scroll cue bobs three times. The top bar never moves, and
+   links work from the first frame. With reduced motion the page shows the last frame. */
+
+.plays-hero-entrance [data-entrance] {
+    animation-duration: var(--us-motion-reveal);
+    animation-timing-function: var(--us-ease-enter);
+    animation-fill-mode: both;
+}
+
+.plays-hero-entrance [data-entrance="first"],
+.plays-hero-entrance [data-entrance="second"],
+.plays-hero-entrance [data-entrance="third"],
+.plays-hero-entrance [data-entrance="fourth"],
+.plays-hero-entrance [data-entrance="fifth"] {
+    animation-name: landing-rise;
+}
+
+.plays-hero-entrance [data-entrance="second"] {
+    animation-delay: 200ms;
+}
+
+.plays-hero-entrance [data-entrance="third"] {
+    animation-delay: 280ms;
+}
+
+.plays-hero-entrance [data-entrance="fourth"] {
+    animation-delay: 360ms;
+}
+
+.plays-hero-entrance [data-entrance="fifth"] {
+    animation-delay: 440ms;
+}
+
+.plays-hero-entrance [data-entrance="outline"] {
+    animation-name: landing-fade;
+    animation-duration: 200ms;
+    animation-delay: 400ms;
+}
+
+/* The mask is hidden for 600 ms, appears on its outline, and steps down and left into place. */
+.plays-hero-entrance [data-entrance="mask"] {
+    animation-name: landing-step-in;
+    animation-duration: 1000ms;
+    animation-timing-function: var(--us-ease-move);
+}
+
+.plays-hero-entrance [data-entrance="chip-first"],
+.plays-hero-entrance [data-entrance="chip-second"] {
+    animation-name: landing-pop;
+    animation-duration: 200ms;
+    animation-delay: 1000ms;
+}
+
+.plays-hero-entrance [data-entrance="chip-second"] {
+    animation-delay: 1080ms;
+}
+
+.plays-hero-entrance [data-entrance="cue"] {
+    animation-name: landing-cue;
+    animation-duration: 1400ms;
+    animation-timing-function: var(--us-ease-move);
+    animation-delay: 1200ms;
+}
+
+@keyframes landing-rise {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+}
+
+@keyframes landing-fade {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes landing-step-in {
+    0%,
+    59.9% {
+        opacity: 0;
+        transform: translate(80px, -30px);
+    }
+
+    60% {
+        opacity: 1;
+        transform: translate(80px, -30px);
+    }
+
+    100% {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes landing-pop {
+    from {
+        opacity: 0;
+        transform: scale(0.92);
+    }
+}
+
+@keyframes landing-cue {
+    0% {
+        opacity: 0;
+        transform: none;
+    }
+
+    14%,
+    42%,
+    70%,
+    100% {
+        opacity: 1;
+        transform: none;
+    }
+
+    28%,
+    56%,
+    84% {
+        transform: translateY(6px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .plays-hero-entrance [data-entrance] {
+        animation: none;
+    }
 }
 
 /* Features */
@@ -245,6 +476,13 @@
     line-height: 1.75;
 }
 
+/* Each tab's code comes twice: as written for a wide screen, and split by hand for a phone, so a
+   line never wraps by itself. The phone's copy button shows only on a phone. */
+.landing-code-phone,
+.landing-example-copy-button {
+    display: none;
+}
+
 /* The text beside the code follows the chosen tab. */
 .landing-example-copy[hidden] {
     display: none;
@@ -253,7 +491,7 @@
 /* Call to action */
 
 .landing-call-to-action {
-    padding-block: var(--us-space-24) var(--us-space-96);
+    padding-block: var(--us-space-72);
 }
 
 .landing-call-to-action-box {
@@ -357,6 +595,31 @@
     font-size: 13px;
 }
 
+/* The package line needs about 690 px; below 720 px the install box holds the address to paste
+   into Xcode instead. */
+
+@media (width <= 720px) {
+    .landing-hero .landing-install-label,
+    .landing-hero .landing-package-address {
+        display: block;
+    }
+
+    /* The whole address always fits beside the copy button: its size follows the screen's width,
+       up to 11.5 px. The 120 px hold the page's side padding, the box's border and padding, the
+       gap and the button, with a little to spare; the 40-character address is 25 em wide. */
+    .landing-hero .us-install-box {
+        gap: var(--us-space-8);
+    }
+
+    .landing-hero .us-install-box .landing-package-address {
+        font-size: min(11.5px, calc((100vw - 120px) / 25));
+    }
+
+    .landing-hero #package-line {
+        display: none;
+    }
+}
+
 /* Phone */
 
 @media (width <= 640px) {
@@ -366,7 +629,13 @@
 
     .landing-hero {
         gap: 18px;
-        padding-block: 40px var(--us-space-32);
+        padding-block: var(--us-space-24) 80px;
+    }
+
+    .landing-scroll-cue {
+        bottom: 20px;
+        gap: var(--us-space-4);
+        font-size: 11px;
     }
 
     .landing-hero-text {
@@ -384,6 +653,7 @@
     }
 
     .landing-hero .us-install-box {
+        width: 100%;
         padding: 4px 4px 4px 12px;
     }
 
@@ -391,9 +661,11 @@
         font-size: 12px;
     }
 
+
+
     .landing-stage {
         flex-basis: 100%;
-        height: 200px;
+        height: 150px;
     }
 
     .landing-stage-light {
@@ -413,7 +685,7 @@
 
     .landing-section {
         gap: 14px;
-        padding-block: var(--us-space-24);
+        padding-block: 40px;
     }
 
     .landing-section-intro h2,
@@ -516,7 +788,8 @@
     }
 
     .landing-example .us-code-tabs {
-        padding: 0 0 var(--us-space-12);
+        gap: 6px;
+        padding: 0;
         border-bottom: 0;
         background: var(--us-bg);
     }
@@ -528,6 +801,7 @@
     }
 
     .landing-example .us-code-tab {
+        min-height: 40px;
         border: 1px solid var(--us-border);
         border-radius: var(--us-radius-badge);
         color: var(--us-text-soft);
@@ -539,20 +813,52 @@
         color: var(--us-bg);
     }
 
-    .landing-example .us-code-file-name {
+    .landing-example .us-code-tab-marker {
+        border-radius: var(--us-radius-badge);
+        background: var(--us-text);
+    }
+
+    .landing-example .us-code-file-name:not([hidden]) {
+        flex-basis: 100%;
+        margin: 6px 0 0;
+        padding: 9px 16px;
+        border: 1px solid var(--us-border);
+        border-radius: 14px 14px 0 0;
+        background: var(--us-surface);
+    }
+
+    .landing-example .landing-example-copy-button {
+        position: absolute;
+        right: 4px;
+        bottom: 4px;
+        z-index: 1;
+        display: inline-flex;
+        min-width: 32px;
+        height: 32px;
+        padding-inline: 6px;
+        border-radius: var(--us-radius-chip);
+        background: var(--us-bg);
+    }
+
+    .landing-code-wide {
         display: none;
+    }
+
+    .landing-code-phone {
+        display: block;
     }
 
     .landing-example .us-code {
         border: 1px solid var(--us-border);
-        border-radius: 14px;
+        border-top: 0;
+        border-radius: 0 0 14px 14px;
         background: var(--us-surface);
         font-size: 11.5px;
         line-height: 1.7;
     }
 
     .landing-call-to-action {
-        padding-block: var(--us-space-24) 40px;
+        padding-block: 40px;
     }
 
     .landing-call-to-action-box {
