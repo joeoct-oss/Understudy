@@ -23,7 +23,8 @@ public struct Dish {
 
 /// Where the app looks dishes up.
 public protocol Menu {
-    /// The dish with this number, or `nil` when the menu has none.
+    /// The dish with this number, or `nil`
+    /// when the menu has none.
     func dish(number: Int) -> Dish?
 }
 
@@ -32,8 +33,11 @@ public final class DishScreen {
     /// The name of the dish, or "Not found".
     public let title: String
 
-    /// Opens the screen on the dish with this number, looked up in `menu`.
+    /// Opens the screen on the dish with this
+    /// number, looked up in `menu`.
     public init(number: Int, menu: some Menu) {
-        title = menu.dish(number: number)?.name ?? "Not found"
+        title =
+            menu.dish(number: number)?.name
+            ?? "Not found"
     }
 }

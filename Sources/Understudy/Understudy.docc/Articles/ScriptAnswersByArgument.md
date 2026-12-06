@@ -8,7 +8,10 @@ A stub that looks things up, such as a catalog that finds a product by its id, i
 
 ```swift
 catalog.productSpy.willReturn(.lamp, for: 1)
-catalog.productSpy.willReturn(.chair, when: { productID in productID > 100 })
+catalog.productSpy.willReturn(
+    .chair,
+    when: { productID in productID > 100 }
+)
 
 #expect(catalog.product(id: 1) == .lamp)
 #expect(catalog.product(id: 101) == .chair)
@@ -22,8 +25,14 @@ catalog.productSpy.willReturn(.chair, when: { productID in productID > 100 })
 A throwing spy throws by argument the same way, and returns for the rest:
 
 ```swift
-auth.signInSpy.willThrow(AuthError.locked, for: "blocked")
-auth.signInSpy.willReturn("guest", when: { userName in userName.isEmpty })
+auth.signInSpy.willThrow(
+    AuthError.locked,
+    for: "blocked"
+)
+auth.signInSpy.willReturn(
+    "guest",
+    when: { userName in userName.isEmpty }
+)
 
 #expect(throws: AuthError.locked) {
     try auth.signIn(userName: "blocked")
@@ -36,10 +45,17 @@ auth.signInSpy.willReturn("guest", when: { userName in userName.isEmpty })
 A function with several parameters records a labelled tuple, which isn't `Equatable`, so it uses `when:` and reads each parameter by its label:
 
 ```swift
-orders.placeSpy.willReturn(.paid, when: { order in order.productID == 7 && order.express })
+orders.placeSpy.willReturn(
+    .paid,
+    when: { order in
+        order.productID == 7 && order.express
+    }
+)
 
-#expect(orders.place(productID: 7, express: true) == .paid)
-#expect(orders.place(productID: 7, express: false) == .pending)
+let express = orders.place(productID: 7, express: true)
+#expect(express == .paid)
+let standard = orders.place(productID: 7, express: false)
+#expect(standard == .pending)
 ```
 
 ### Which answer a call gets

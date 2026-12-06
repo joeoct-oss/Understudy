@@ -32,8 +32,14 @@ import UnderstudyHTTP
         @Test("Three requests that get a 401 share one refresh, then retry with the new token", .verifiesMocks)
         func refreshTokenRace() async throws {
             let profileRoute = server.route(.get, "/me")
-            profileRoute.willReturn(.unauthorized(.invalidToken), when: { request in request.bearerToken == "old" })
-            profileRoute.willReturn(try .json(User(name: "Ana")), when: { request in request.bearerToken == "new" })
+            profileRoute.willReturn(
+                .unauthorized(.invalidToken),
+                when: { request in request.bearerToken == "old" }
+            )
+            profileRoute.willReturn(
+                try .json(User(name: "Ana")),
+                when: { request in request.bearerToken == "new" }
+            )
             let tokenRoute = server.route(.post, "/oauth/token")
             let heldRefresh = tokenRoute.holdNextCall()
 
@@ -45,15 +51,34 @@ import UnderstudyHTTP
             for _ in 1...3 {
                 _ = await profileRoute.nextCall(within: 5)
             }
-            heldRefresh.resume(returning: .oauthToken(access: "new", refresh: "second", expiresIn: 3_600))
+            heldRefresh.resume(
+                returning: .oauthToken(
+                    access: "new",
+                    refresh: "second",
+                    expiresIn: 3_600
+                )
+            )
             let users = try await [firstProfile, secondProfile, thirdProfile]
 
-            #expect(refreshRequest?.oauthTokenRequest?.grant == .refreshToken("first"))
-            #expect(users == Array(repeating: User(name: "Ana"), count: 3))
+            let grant = refreshRequest?.oauthTokenRequest?.grant
+            #expect(grant == .refreshToken("first"))
+            let expectedUsers = Array(
+                repeating: User(name: "Ana"),
+                count: 3
+            )
+            #expect(users == expectedUsers)
             tokenRoute.expect(times: 1)
-            profileRoute.expect(times: 3, where: { request in request.bearerToken == "old" })
-            profileRoute.expect(times: 3, where: { request in request.bearerToken == "new" })
-            tokenStore.saveSpy.expect(Tokens(access: "new", refresh: "second"))
+            profileRoute.expect(
+                times: 3,
+                where: { request in request.bearerToken == "old" }
+            )
+            profileRoute.expect(
+                times: 3,
+                where: { request in request.bearerToken == "new" }
+            )
+            tokenStore.saveSpy.expect(
+                Tokens(access: "new", refresh: "second")
+            )
         }
 
         @Test("A 401 for the new token while it is being saved starts a refresh of its own, saved after the first")
@@ -140,8 +165,14 @@ import UnderstudyHTTP
                 tokenStore: tokenStore
             )
             let profileRoute = server.route(.get, "/me")
-            profileRoute.willReturn(.unauthorized(.invalidToken), when: { request in request.bearerToken == "old" })
-            profileRoute.willReturn(try .json(User(name: "Ana")), when: { request in request.bearerToken == "new" })
+            profileRoute.willReturn(
+                .unauthorized(.invalidToken),
+                when: { request in request.bearerToken == "old" }
+            )
+            profileRoute.willReturn(
+                try .json(User(name: "Ana")),
+                when: { request in request.bearerToken == "new" }
+            )
             let tokenRoute = server.route(.post, "/oauth/token")
             tokenRoute.willReturn(.oauthToken(access: "new"))
 

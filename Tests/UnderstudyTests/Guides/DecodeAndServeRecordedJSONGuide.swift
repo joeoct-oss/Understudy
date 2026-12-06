@@ -42,7 +42,11 @@ private struct Address: Decodable {
 struct DecodeAndServeRecordedJSONGuide {
     @Test("A fixture decodes into the type the test names")
     func decodesTheProfile() throws {
-        let profile = try Fixture.decode(Profile.self, named: "profile", in: .module)
+        let profile = try Fixture.decode(
+            Profile.self,
+            named: "profile",
+            in: .module
+        )
 
         #expect(profile.name == "Ana")
     }
@@ -53,7 +57,12 @@ struct DecodeAndServeRecordedJSONGuide {
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         decoder.dateDecodingStrategy = .iso8601
 
-        let subscriber = try Fixture.decode(Subscriber.self, named: "subscriber", in: .module, decoder: decoder)
+        let subscriber = try Fixture.decode(
+            Subscriber.self,
+            named: "subscriber",
+            in: .module,
+            decoder: decoder
+        )
 
         #expect(subscriber.address.city == "Cairo")
     }

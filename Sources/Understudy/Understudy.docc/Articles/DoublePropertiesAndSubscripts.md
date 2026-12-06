@@ -13,11 +13,14 @@ Mark a `var` with ``SpiedProperty()`` and give it a type. Give it a first value 
 ```swift
 @GenerateSpies
 final class SpySession: Session {
-    // `var` because the code under test signs a different user in.
+    // `var` because the code under test
+    // signs a different user in.
     @SpiedProperty var user: String
-    // `var` because the code under test sets the token after signing in.
+    // `var` because the code under test sets
+    // the token after signing in.
     @SpiedProperty var token: String?
-    // `var` because the code under test changes the theme.
+    // `var` because the code under test
+    // changes the theme.
     // starts as "light"; the init doesn't ask
     @SpiedProperty var theme: String = "light"
 }
@@ -41,7 +44,8 @@ session.userSpy.willReturn("bo")
 For a double written by hand, with no macro, use the ``Recorded`` property wrapper. `$user` is its spy:
 
 ```swift
-// `var` because the code under test signs a different user in.
+// `var` because the code under test
+// signs a different user in.
 @Recorded var user = "ana"
 ```
 
@@ -78,7 +82,8 @@ let expectedGets = [0]
 let expectedSets = [2]
 #expect(list[0] == .pear)
 #expect(list.subscriptSpy.calls == expectedGets)
-#expect(list.subscriptSetSpy.calls.map(\.index) == expectedSets)
+let setIndexes = list.subscriptSetSpy.calls.map(\.index)
+#expect(setIndexes == expectedSets)
 ```
 
 Gets go to `subscriptSpy` and sets to `subscriptSetSpy`, which keeps the index and the `newValue`. A get-only subscript has only `subscriptSpy`. Several indices are kept as a labelled tuple, and overloads add the index names, such as `subscriptRowColumnSpy` for `subscript(row:column:)`.
