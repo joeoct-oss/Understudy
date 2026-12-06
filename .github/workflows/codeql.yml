@@ -25,9 +25,9 @@
 #   04:00 UTC; 7:00 AM in Cairo during Egypt's summer time). It also scans each merge group in
 #   main's merge queue, so CodeQL gate reports on that commit.
 # - The Swift in Sources/ is scanned by codeql-swift.yml on macOS, where a scan takes 12 to 25
-#   minutes, when a pull request or push to main changes Sources/, Package.swift or
-#   Package.resolved; another pull request reuses main's latest Swift result (Yousef, 2026-12-04).
-#   Its own required CodeQL Swift gate judges it, so this gate doesn't wait for it.
+#   minutes, when a pull request or push to main changes the Swift it reads; another pull request
+#   reuses main's latest Swift result (Yousef, 2026-12-04). codeql-swift.yml's header says which
+#   files count. Its own required CodeQL Swift gate judges it, so this gate doesn't wait for it.
 # Hardening as in ci.yml: free GitHub-hosted runners, actions pinned to a full commit SHA, the
 # checkout keeps no token, and each job gets only the permissions it uses.
 name: CodeQL
