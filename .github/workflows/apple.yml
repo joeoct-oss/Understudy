@@ -30,8 +30,8 @@
 # - Oldest Xcode: Xcode 16.0, the first with Swift 6.0, the tools version in Package.swift, and
 #   the lowest swift-syntax Package.swift allows, as the Linux lowest versions job does.
 # - CodeQL's Swift scan isn't here: codeql-swift.yml runs it when a pull request or push to main
-#   changes Sources/, Package.swift or Package.resolved, another pull request reuses main's
-#   result, and its required CodeQL Swift gate judges it (Yousef, 2026-12-04).
+#   changes the Swift it reads (its header says which files count), another pull request reuses
+#   main's result, and its required CodeQL Swift gate judges it (Yousef, 2026-12-04).
 # - Lowest platform versions: the package's tests (ApplePlatforms/Package.swift) built for iOS 16,
 #   tvOS 16, watchOS 9 and visionOS 1 with Xcode 16.4, so an API newer than a platform's floor
 #   fails here. Xcode 16 deploys back to iOS 12, so each floor is built as declared, and 16.4 is
