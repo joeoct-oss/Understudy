@@ -43,9 +43,9 @@
 #   home (Yousef, 2026-11-27), read by scripts/ci-legs.py, which reads a merge group as it
 #   reads a pull request, from its base on main. A pull request that changes only Markdown at
 #   the root or config, or a merge from main that brings only those, runs stages 1 and 2 and
-#   skips the tests. A change to a product's DocC catalog or scripts/build-docs.sh runs the
-#   Linux checks, which build the docs. A skipped Linux or Apple leg still reports its gate as a
-#   pass, so it can merge.
+#   skips the tests. A change to a product's DocC catalog or scripts/build-docs.sh runs only the
+#   docs leg, the Linux checks' docs build, not their Swift jobs (engineering-standards#78). A
+#   skipped Linux or Apple leg still reports its gate as a pass, so it can merge.
 # - CodeRabbit, CodeQL and Gitar are apps outside this workflow, and each gates the merge itself
 #   (Yousef, 2026-11-27). CodeRabbit and Gitar must both approve the head commit, which the
 #   required "Reviewer approvals" check (reviewer-approvals.yml) decides in the merge queue
@@ -54,9 +54,10 @@
 #   the required "CodeQL gate" check (codeql.yml) fails a pull request or merge group with a new
 #   alert of high severity or higher, or any error, in the Python scripts, and the required
 #   "CodeQL Swift gate" (codeql-swift.yml) does the same for the Swift on every pull request,
-#   scanned on macOS only when Sources/, Package.swift or Package.resolved change. The Security
-#   alerts workflow posts what main's scans find. Gitar: its approval, held through Reviewer
-#   approvals, and changes requested on any finding of important severity or higher.
+#   scanned on macOS only when Sources/ outside the DocC catalogs, Package.swift or
+#   Package.resolved change. The Security alerts workflow posts what main's scans find. Gitar: its
+#   approval, held through Reviewer approvals, and changes requested on any finding of important
+#   severity or higher.
 # - Reusable workflows are called as ./.github/workflows/<file>, at the same commit. zizmor prefers
 #   GitHub's newer $/ form, which actionlint doesn't accept yet, so each call ignores that finding.
 # - The branch name check stays in its own workflow: it runs no package code and is the same file
@@ -103,6 +104,7 @@ jobs:
       pull-requests: read # a merge group's pull request, for scripts/ci-legs.py
     outputs:
       linux: ${{ steps.changes.outputs.linux }}
+      docs: ${{ steps.changes.outputs.docs }}
       apple: ${{ steps.changes.outputs.apple }}
       benchmarks: ${{ steps.changes.outputs.benchmarks }}
       mutation: ${{ steps.changes.outputs.mutation }}
@@ -402,6 +404,7 @@ jobs:
     uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository] actionlint refuses $/
     with:
       skip-tests: ${{ needs.fast.outputs.linux == 'false' }}
+      skip-docs: ${{ needs.fast.outputs.docs == 'false' }}
       # Swift 6.4, the lowest versions and the Swift 5 mode are enough in the queue: 6.1 to 6.3
       # would only repeat them (Yousef, 2026-12-04). They run only by hand, or from the release
       # workflow for a push to main that skipped the queue.
