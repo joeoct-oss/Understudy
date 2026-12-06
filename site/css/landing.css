@@ -254,7 +254,8 @@
 /* Hero entrance: played once per visit. The eyebrow and first line rise first, then the rest of
    the text; the dashed outline fades in, the mask steps from the outline's place into its own,
    the two code chips pop in, and the scroll cue bobs three times. The top bar never moves, and
-   links work from the first frame. With reduced motion the page shows the last frame. */
+   links work from the first frame. With reduced motion the page shows the last frame. The parts
+   use the motion tokens where one fits; the cue starts bobbing at --us-motion-entrance. */
 
 .plays-hero-entrance [data-entrance] {
     animation-duration: var(--us-motion-reveal);
@@ -288,7 +289,7 @@
 
 .plays-hero-entrance [data-entrance="outline"] {
     animation-name: landing-fade;
-    animation-duration: 200ms;
+    animation-duration: var(--us-motion-base);
     animation-delay: 400ms;
 }
 
@@ -302,7 +303,7 @@
 .plays-hero-entrance [data-entrance="chip-first"],
 .plays-hero-entrance [data-entrance="chip-second"] {
     animation-name: landing-pop;
-    animation-duration: 200ms;
+    animation-duration: var(--us-motion-base);
     animation-delay: 1000ms;
 }
 
@@ -314,7 +315,7 @@
     animation-name: landing-cue;
     animation-duration: 1400ms;
     animation-timing-function: var(--us-ease-move);
-    animation-delay: 1200ms;
+    animation-delay: var(--us-motion-entrance);
 }
 
 @keyframes landing-rise {
