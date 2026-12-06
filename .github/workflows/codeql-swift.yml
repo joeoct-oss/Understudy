@@ -7,11 +7,12 @@
 # - CodeQL reads Swift only on macOS and a scan takes 12 to 25 minutes, and the whole account gets
 #   5 macOS jobs at once, which the merge queue's Apple checks fill. So only a change to Sources/,
 #   Package.swift or Package.resolved is scanned, on a pull request or a push to main (Yousef,
-#   2026-12-04). A pull request that touches none of them has main's Swift, so a Linux job
-#   uploads main's newest Swift result again for its commit, when no Swift changed on main since
-#   that result, after the waits below; a push to main that touches none isn't scanned again. A
-#   renamed file counts by its old path too, and a pull request with too many files to list is
-#   scanned.
+#   2026-12-04), and not one to the DocC catalogs in Sources/ alone, which compile no Swift
+#   (engineering-standards#78). A pull request that touches none of them has main's Swift, so a
+#   Linux job uploads main's newest Swift result again for its commit, when no Swift changed on
+#   main since that result, after the waits below; a push to main that touches none isn't scanned
+#   again. A renamed file counts by its old path too, and a pull request with too many files to
+#   list is scanned.
 # - A pull request is scanned only once its "Fast checks" passed, so a head that can't merge
 #   doesn't take a macOS slot; when they fail, the CodeQL Swift gate fails and says so. Fast checks
 #   that haven't reported within the wait limit don't hold the scan back

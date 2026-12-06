@@ -27,6 +27,9 @@
 # - A push to main is scanned when it touches the Swift.
 # - The nightly run on main is skipped when main's newest Swift result is from main's current
 #   commit. Every other run scans.
+# - The Swift the scan reads is Sources/, Package.swift and Package.resolved, but not the DocC
+#   catalogs (Sources/<module>/<module>.docc): SwiftPM compiles nothing in them, so a change to
+#   them alone reuses main's result (engineering-standards#78).
 # - A file counts by its path or, for a renamed file, its old path. A list of changed files that
 #   can't be read, or that GitHub cuts at 300 files, counts as touching the Swift, and so does a
 #   newest Swift result that can't be read: when in doubt, the Swift is scanned.
@@ -44,8 +47,9 @@ output() {
     echo "$1" >> "$GITHUB_OUTPUT"
 }
 
-# Whether the commits from $1 to $2 touch the Swift the scan reads. The matching paths are
-# printed, so the log shows why.
+# Whether the commits from $1 to $2 touch the Swift the scan reads: Sources/ outside the DocC
+# catalogs, Package.swift and Package.resolved. The matching paths are printed, so the log shows
+# why.
 touches_swift() {
     local files
     if ! files=$(gh api "repos/$GH_REPO/compare/$1...$2" \
@@ -53,7 +57,8 @@ touches_swift() {
         echo "The changed files couldn't be listed, so the Swift is scanned."
         return 0
     fi
-    grep --extended-regexp '^(Sources/|Package\.swift$|Package\.resolved$)' <<< "$files"
+    grep --extended-regexp '^(Sources/|Package\.swift$|Package\.resolved$)' <<< "$files" |
+        grep --extended-regexp --invert-match '^Sources/.*\.docc/'
 }
 
 # GitHub Actions' app, so a check run another app names the same can't stand in for "Fast checks".

@@ -4,6 +4,10 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ## Unreleased
 
+### Changed
+
+- For contributors: a pull request that changes only the DocC catalogs (`Sources/<module>/<module>.docc`) or [`scripts/build-docs.sh`](scripts/build-docs.sh) now runs only the Linux checks' **Docs build**, not their Swift tests, and CodeQL's Swift scan reuses main's latest Swift result for it instead of scanning on macOS, since SwiftPM compiles nothing in a catalog. The docs build is a leg of its own in [`.github/ci-legs.toml`](.github/ci-legs.toml), and **Linux build and tests** still counts it. A change to any Swift file beside it still runs every check, on the pull request and in the merge queue ([`.github/workflows/ci.yml`](.github/workflows/ci.yml), [`scripts/codeql-swift-scope.sh`](scripts/codeql-swift-scope.sh)). Nothing in the package changes.
+
 ## 1.4.0 - 2026-12-06
 
 Fixtures beyond one sample. In `UnderstudySamples`, `@Sample` now writes `samples(_:)`, a list of values that differ, and works on enums (with `@SampleCase` to pick the case), on classes, and on structs that declare their own `init` (with `@SampleInit` to pick it). `Understudy` reads and decodes JSON fixture files from the test bundle with `Fixture`, and `UnderstudyHTTP` serves them as stub answers with `StubResponse.fixture`. A few narrow breaks, each named in its entry below, touch only a `@Sample` struct that already declares `samples(_ count: Int)` or that declares its own `init`.
