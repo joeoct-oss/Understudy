@@ -126,9 +126,33 @@
     text-decoration: none;
 }
 
+.examples-card {
+    transition:
+        border-color var(--us-motion-quick),
+        transform var(--us-motion-quick);
+}
+
 .examples-card:hover {
     border-color: var(--us-product);
     color: var(--us-text);
+}
+
+/* On a pointer, a card lifts 2 px as its border takes its product colour. */
+@media (hover: hover) {
+    .examples-card:hover {
+        transform: translateY(-2px);
+    }
+}
+
+/* A card the filter brings back fades in where it stands; nothing reshuffles. */
+.examples-card.is-entering {
+    animation: us-fade-in var(--us-motion-base) linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .examples-card:hover {
+        transform: none;
+    }
 }
 
 .examples-card[hidden],

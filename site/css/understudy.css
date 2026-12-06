@@ -7,7 +7,8 @@
 
   The site's design system, built from the approved "Foundations" and "Components" boards of
   the site design canvas: the identity's --us-* colour tokens, the type scale, space and shape,
-  layout widths, and the parts every page is built from.
+  layout widths, and the parts every page is built from. Motion follows the approved "Motion"
+  boards: four durations, two curves, and only opacity and transform ever animate.
 
   Schemes: night is the default and the landing page always uses it. A docs page sets
   data-theme on <html>: "day" or "night" when the reader picked one, "auto" to follow the
@@ -88,6 +89,14 @@
     --us-top-bar-height: 64px;
     --us-target-size: 44px;
 
+    /* Motion: four durations and two curves cover every animation on the site. */
+    --us-motion-quick: 120ms;
+    --us-motion-base: 200ms;
+    --us-motion-reveal: 400ms;
+    --us-motion-entrance: 1200ms;
+    --us-ease-enter: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --us-ease-move: cubic-bezier(0.4, 0, 0.2, 1);
+
     color-scheme: dark;
 }
 
@@ -164,6 +173,9 @@ body {
     margin: 0;
     background: var(--us-bg);
     color: var(--us-text);
+    transition:
+        background-color var(--us-motion-base),
+        color var(--us-motion-base);
     font-family: var(--us-font-text);
     font-size: 17px;
     line-height: 1.65;
@@ -188,11 +200,18 @@ a:hover {
     color: var(--us-accent-hover);
 }
 
-/* Body links are underlined inside paragraphs. */
+/* Body links are underlined inside paragraphs. A link that isn't underlined at rest fades its
+   underline in on hover. */
 p a,
 li a {
     text-decoration-thickness: 1px;
     text-underline-offset: 3px;
+}
+
+a {
+    transition:
+        color var(--us-motion-quick),
+        text-decoration-color var(--us-motion-quick);
 }
 
 code,
@@ -368,7 +387,16 @@ h3,
     color: var(--us-text);
 }
 
-/* The menu button only shows on a phone, where it opens the top bar's links. */
+/* On a wide screen the menu panel is only a wrapper: its links and button sit in the top bar. */
+.us-menu-panel {
+    display: contents;
+}
+
+.us-menu-scrim {
+    display: none;
+}
+
+/* The menu button only shows on a phone, where it opens the top bar's links in a drawer. */
 .us-menu-button {
     display: none;
     align-items: center;
@@ -417,6 +445,16 @@ h3,
     line-height: 1.2;
     text-decoration: none;
     cursor: pointer;
+    transition:
+        background-color var(--us-motion-quick),
+        border-color var(--us-motion-quick),
+        color var(--us-motion-quick),
+        transform var(--us-motion-quick);
+}
+
+.us-button:active,
+.us-copy-button:active {
+    transform: scale(0.98);
 }
 
 .us-button-primary {
@@ -586,13 +624,27 @@ h3,
     color: var(--us-text);
 }
 
+/* The two icons share one place and cross-fade; the check and the word carry the change, so it
+   never relies on colour alone. */
+.us-copy-icons {
+    display: grid;
+}
+
+.us-copy-icons svg {
+    grid-area: 1 / 1;
+    transition: opacity var(--us-motion-quick);
+}
+
 .us-copy-button .us-copied-icon,
 .us-copy-button.is-copied .us-copy-icon {
-    display: none;
+    opacity: 0;
 }
 
 .us-copy-button.is-copied .us-copied-icon {
-    display: block;
+    opacity: 1;
+}
+
+.us-copy-button.is-copied {
     color: var(--us-pass);
 }
 
@@ -605,6 +657,7 @@ h3,
 }
 
 .us-code-tabs {
+    position: relative;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -615,6 +668,8 @@ h3,
 }
 
 .us-code-tab {
+    position: relative;
+    z-index: 1;
     min-height: var(--us-target-size);
     padding: 0 var(--us-space-12);
     border: 0;
@@ -633,6 +688,31 @@ h3,
     background: var(--us-bg);
     color: var(--us-text);
     font-weight: 600;
+}
+
+/* With the script, one marker sits under the picked tab and slides to the next one, so only the
+   marker moves and the code never slides sideways. */
+.us-code-tab-marker {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border-radius: var(--us-radius-chip);
+    background: var(--us-bg);
+    transition: transform var(--us-motion-base) var(--us-ease-move);
+}
+
+.us-code-tabs.has-marker .us-code-tab[aria-selected="true"] {
+    background: transparent;
+}
+
+.us-code.is-entering {
+    animation: us-fade-in var(--us-motion-quick) linear;
+}
+
+@keyframes us-fade-in {
+    from {
+        opacity: 0;
+    }
 }
 
 .us-code-file-name {
@@ -724,9 +804,38 @@ h3,
     background: var(--us-surface);
 }
 
+.us-feature-card {
+    transition:
+        border-color var(--us-motion-quick),
+        transform var(--us-motion-quick);
+}
+
 .us-feature-card:hover,
 .us-feature-card:focus-within {
     border-color: var(--us-accent);
+}
+
+/* On a pointer, a card lifts 2 px as its border turns to Cue. */
+@media (hover: hover) {
+    .us-feature-card:hover {
+        transform: translateY(-2px);
+    }
+}
+
+/* Section reveal: with the script, a home screen's content rises into place the first time 30 %
+   of the screen is in view. The content is in the page from the start, so search, links and
+   screen readers never wait for it. */
+.has-reveal [data-reveal]:not(.is-revealed) {
+    opacity: 0;
+    transform: translateY(12px);
+}
+
+.has-reveal [data-reveal] {
+    transition:
+        opacity var(--us-motion-reveal) var(--us-ease-enter),
+        transform var(--us-motion-reveal) var(--us-ease-enter),
+        border-color var(--us-motion-quick);
+    transition-delay: var(--us-reveal-delay, 0ms);
 }
 
 /* The whole card is the link: the title's link covers the card. */
@@ -871,6 +980,29 @@ h3,
     box-shadow: inset 3px 0 0 var(--us-accent);
 }
 
+/* Reduced motion: every move is off and content is simply there. Colour and opacity changes stay,
+   at the quick duration, so a state change such as "Copied" or a picked tab still shows. */
+
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+
+    .us-button:active,
+    .us-copy-button:active,
+    .us-feature-card:hover {
+        transform: none;
+    }
+
+    .us-code-tab-marker {
+        transition: none;
+    }
+
+    .us-menu-panel {
+        transition-property: visibility;
+    }
+}
+
 /* Breakpoints: 1024 (the navigator becomes a drawer, built with the docs pages) and 640 (one
    column, buttons full width). */
 
@@ -909,33 +1041,64 @@ h3,
         order: 1;
     }
 
-    /* Once the script sets up the menu, the top bar keeps the brand and the menu button; the
-       menu opens the links under it, one per row. */
-    .us-top-bar.has-menu .us-main-nav,
-    .us-top-bar.has-menu .us-button-pill {
-        display: none;
+    /* Once the script sets up the menu, the top bar keeps the brand and the menu button, and the
+       menu is a drawer that slides in from the left over the dimmed page. The bar is solid here:
+       a blurred bar would hold the drawer inside itself. */
+    .us-top-bar.has-menu {
+        background: var(--us-bg);
+        backdrop-filter: none;
     }
 
     .us-top-bar.has-menu .us-menu-button {
         display: inline-flex;
     }
 
-    .us-top-bar.is-menu-open {
-        background: var(--us-bg);
-    }
-
-    .us-top-bar.is-menu-open .us-main-nav {
+    .us-top-bar.has-menu .us-menu-panel {
+        position: fixed;
+        inset: 0 auto 0 0;
+        z-index: 2;
         display: flex;
-        flex-basis: 100%;
         flex-direction: column;
-        order: 1;
-        padding-bottom: var(--us-space-8);
+        gap: var(--us-space-16);
+        width: min(320px, 85vw);
+        padding: var(--us-space-16);
+        overflow-y: auto;
+        border-right: 1px solid var(--us-border);
+        background: var(--us-bg);
+        visibility: hidden;
+        transform: translateX(-100%);
+        transition:
+            transform var(--us-motion-base) var(--us-ease-move),
+            visibility 0s var(--us-motion-base);
     }
 
-    .us-top-bar.is-menu-open .us-button-pill {
-        display: inline-flex;
-        flex-basis: 100%;
-        order: 2;
-        margin-bottom: var(--us-space-12);
+    .us-top-bar.has-menu .us-main-nav {
+        flex-direction: column;
+    }
+
+    .us-top-bar.has-menu .us-button-pill {
+        width: 100%;
+    }
+
+    .us-top-bar.has-menu .us-menu-scrim {
+        position: fixed;
+        inset: 0;
+        z-index: 1;
+        display: block;
+        background: rgb(2 6 23 / 40%);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity var(--us-motion-base) var(--us-ease-move);
+    }
+
+    .us-top-bar.is-menu-open .us-menu-panel {
+        visibility: visible;
+        transform: none;
+        transition: transform var(--us-motion-base) var(--us-ease-move);
+    }
+
+    .us-top-bar.is-menu-open .us-menu-scrim {
+        opacity: 1;
+        pointer-events: auto;
     }
 }

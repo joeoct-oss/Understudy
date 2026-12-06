@@ -40,16 +40,18 @@
           </svg>
           Understudy
         </a>
-        <button class="us-menu-button" type="button" aria-expanded="false" aria-controls="main-nav" aria-label="Open the menu">
+        <button class="us-menu-button" type="button" aria-expanded="false" aria-controls="main-menu" aria-label="Open the menu">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
         </button>
-        <nav id="main-nav" class="us-main-nav" aria-label="Main">
-          <a href="#features">Features</a>
-          <a href="#products">Products</a>
-          <a href="/examples/">Examples</a>
-          <a href="/documentation/understudy">Documentation</a>
-        </nav>
-        <a class="us-button us-button-primary us-button-pill" href="/tutorials/understudy/writeyourfirsttestdouble">Get started</a>
+        <div id="main-menu" class="us-menu-panel">
+          <nav id="main-nav" class="us-main-nav" aria-label="Main">
+            <a href="#features">Features</a>
+            <a href="#products">Products</a>
+            <a href="/examples/">Examples</a>
+            <a href="/documentation/understudy">Documentation</a>
+          </nav>
+          <a class="us-button us-button-primary us-button-pill" href="/tutorials/understudy/writeyourfirsttestdouble">Get started</a>
+        </div>
       </div>
     </header>
 
@@ -66,8 +68,10 @@
           <div class="us-install-box">
             <code id="package-line"><span class="landing-package-quiet">.package(url:</span> <span class="landing-package-string">"https://github.com/joeoct-oss/Understudy"</span><span class="landing-package-quiet">, from:</span> <span class="landing-package-string">"1.4.0"</span><span class="landing-package-quiet">)</span></code>
             <button class="us-copy-button" type="button" data-copy-target="package-line" aria-label="Copy the package line">
-              <svg class="us-copy-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h8"></path></svg>
-              <svg class="us-copied-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+              <span class="us-copy-icons" aria-hidden="true">
+                <svg class="us-copy-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h8"></path></svg>
+                <svg class="us-copied-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+              </span>
               <span class="us-copy-label" aria-live="polite"></span>
             </button>
           </div>
@@ -87,39 +91,39 @@
         </div>
       </section>
 
-      <section id="features" class="us-container landing-section" aria-labelledby="features-heading">
-        <div class="landing-section-intro">
+      <section id="features" data-reveal-section class="us-container landing-section" aria-labelledby="features-heading">
+        <div class="landing-section-intro" data-reveal>
           <p class="us-eyebrow">What it covers</p>
           <h2 id="features-heading">Every call, from script to check</h2>
           <p>Four tools for the parts of a test that aren't your code. Each has a guide.</p>
         </div>
         <div class="landing-card-grid">
-          <article class="us-feature-card landing-feature">
+          <article data-reveal class="us-feature-card landing-feature">
             <span class="us-icon-tile" aria-hidden="true">@</span>
             <h3><a href="/documentation/understudy/scriptaspyandreaditscalls">Spies, written for you</a></h3>
             <p><span class="landing-wide-text">@GenerateSpies writes a double for your protocol: functions, properties, subscripts, async and throwing calls, generics and actors.</span><span class="landing-phone-text">A double for your protocol from one macro.</span></p>
           </article>
-          <article class="us-feature-card landing-feature">
+          <article data-reveal class="us-feature-card landing-feature">
             <span class="us-icon-tile" aria-hidden="true">→</span>
             <h3><a href="/documentation/understudy/scriptanswersbyargument">Answers you script</a></h3>
             <p><span class="landing-wide-text">willReturn, willThrow, willGiveNext, and answers by argument with when:. Give a spy an expectation and it becomes a strict mock.</span><span class="landing-phone-text">willReturn, willThrow and answers by argument.</span></p>
           </article>
-          <article class="us-feature-card landing-feature">
+          <article data-reveal class="us-feature-card landing-feature">
             <span class="us-icon-tile" aria-hidden="true">✓</span>
             <h3><a href="/documentation/understudy/checkcallsacrossdoubles">Calls you can check</a></h3>
             <p><span class="landing-wide-text">Read calls, expect a count or a range, and check order across doubles with CallOrder. Failures point at the line.</span><span class="landing-phone-text">Counts, ranges and order across doubles.</span></p>
           </article>
-          <article class="us-feature-card landing-feature landing-feature-wait">
+          <article data-reveal class="us-feature-card landing-feature landing-feature-wait">
             <span class="us-icon-tile" aria-hidden="true">⏸</span>
             <h3><a href="/documentation/understudy/testcodethatwaits">Code that waits</a></h3>
             <p><span class="landing-wide-text">Hold a call and release it when the test is ready. TestClock moves time only when the test moves it.</span><span class="landing-phone-text">Held calls and a clock your test moves.</span></p>
           </article>
-          <article class="us-feature-card landing-feature landing-feature-network">
+          <article data-reveal class="us-feature-card landing-feature landing-feature-network">
             <span class="us-icon-tile" aria-hidden="true">⇄</span>
             <h3><a href="/documentation/understudyhttp">A network with no network</a></h3>
             <p><span class="landing-wide-text">StubServer gives a real URLSession scripted routes. Tests run in parallel, and a credential never reaches a report.</span><span class="landing-phone-text">A real URLSession with scripted routes.</span></p>
           </article>
-          <article class="us-feature-card landing-feature landing-feature-samples">
+          <article data-reveal class="us-feature-card landing-feature landing-feature-samples">
             <span class="us-icon-tile" aria-hidden="true">{}</span>
             <h3><a href="/documentation/understudysamples">Complete sample values</a></h3>
             <p><span class="landing-wide-text">@Sample writes sample(...) for structs, classes and enums, so a test gets a complete value in one call.</span><span class="landing-phone-text">@Sample writes sample(...) for structs, classes and enums.</span></p>
@@ -127,14 +131,14 @@
         </div>
       </section>
 
-      <section id="products" class="us-container landing-section" aria-labelledby="products-heading">
-        <div class="landing-section-intro">
+      <section id="products" data-reveal-section class="us-container landing-section" aria-labelledby="products-heading">
+        <div class="landing-section-intro" data-reveal>
           <p class="us-eyebrow">Products</p>
           <h2 id="products-heading">Three products, one cast</h2>
           <p>Add only what a target needs. Spies and the clock go in test targets; samples can live next to your types, even in an app target.</p>
         </div>
         <div class="landing-card-grid">
-          <article class="us-product-card landing-product-card us-product-core">
+          <article data-reveal class="us-product-card landing-product-card us-product-core">
             <div class="us-product-card-body">
               <code class="us-product-card-import">import Understudy</code>
               <h3>Understudy</h3>
@@ -143,7 +147,7 @@
               <a class="us-more-link us-product-core" href="/documentation/understudy">Spies and the clock</a>
             </div>
           </article>
-          <article class="us-product-card landing-product-card us-product-http">
+          <article data-reveal class="us-product-card landing-product-card us-product-http">
             <div class="us-product-card-body">
               <code class="us-product-card-import">import UnderstudyHTTP</code>
               <h3>Understudy<span class="us-product-name">HTTP</span></h3>
@@ -152,7 +156,7 @@
               <a class="us-more-link us-product-http" href="/documentation/understudyhttp/stubserver">Stub the network</a>
             </div>
           </article>
-          <article class="us-product-card landing-product-card us-product-samples">
+          <article data-reveal class="us-product-card landing-product-card us-product-samples">
             <div class="us-product-card-body">
               <code class="us-product-card-import">import UnderstudySamples</code>
               <h3>Understudy<span class="us-product-name">Samples</span></h3>
@@ -164,8 +168,8 @@
         </div>
       </section>
 
-      <section id="example" class="us-container landing-section landing-example" aria-labelledby="example-heading">
-        <div class="landing-example-text">
+      <section id="example" data-reveal-section class="us-container landing-section landing-example" aria-labelledby="example-heading">
+        <div class="landing-example-text" data-reveal>
           <p class="us-eyebrow">Example</p>
           <h2 id="example-heading">
             <span class="landing-example-copy" data-for-tab="example-tab-spies">A double is a class with marks on it</span>
@@ -180,7 +184,7 @@
           <a class="us-more-link" href="/examples/">More examples</a>
         </div>
 
-        <div class="us-code-block">
+        <div class="us-code-block" data-reveal>
           <div class="us-code-tabs" role="tablist" aria-label="Example">
             <button class="us-code-tab" type="button" role="tab" id="example-tab-spies" aria-controls="example-panel-spies" aria-selected="true">Spies</button>
             <button class="us-code-tab" type="button" role="tab" id="example-tab-clock" aria-controls="example-panel-clock" aria-selected="false" tabindex="-1">Clock</button>
@@ -238,8 +242,8 @@
         </div>
       </section>
 
-      <section class="us-container landing-call-to-action" aria-labelledby="call-to-action-heading">
-        <div class="landing-call-to-action-box">
+      <section data-reveal-section class="us-container landing-call-to-action" aria-labelledby="call-to-action-heading">
+        <div class="landing-call-to-action-box" data-reveal>
           <h2 id="call-to-action-heading">Write your first double</h2>
           <p><span class="landing-wide-text">Add the package, mark a class, script one answer and check one call. </span>The tutorial takes about ten minutes.</p>
           <div class="landing-actions">

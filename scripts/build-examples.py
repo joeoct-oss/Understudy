@@ -310,8 +310,7 @@ def detail_page(example: Example, examples: list[Example]) -> str:
           <div class="us-code-tabs">
             <span class="us-code-file-name">{escape(file_name)}</span>
             <button class="us-copy-button" type="button" data-copy-target="example-code" aria-label="Copy the test">
-              {COPY_ICON}
-              {COPIED_ICON}
+              <span class="us-copy-icons" aria-hidden="true">{COPY_ICON}{COPIED_ICON}</span>
               <span class="us-copy-label" aria-live="polite"></span>
             </button>
           </div>
