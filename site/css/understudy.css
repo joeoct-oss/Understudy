@@ -58,7 +58,6 @@
     --us-code-string: #a7f3d0;
     --us-code-comment: #94a3b8;
     --us-spotlight-line: rgb(251 191 36 / 12%);
-    --us-top-bar-glass: rgb(15 23 42 / 80%);
 
     /* Type. */
     --us-font-text: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -123,7 +122,6 @@
     --us-code-string: #047857;
     --us-code-comment: #475569;
     --us-spotlight-line: rgb(180 83 9 / 10%);
-    --us-top-bar-glass: rgb(255 255 255 / 80%);
 
     color-scheme: light;
 }
@@ -150,7 +148,6 @@
         --us-code-string: #047857;
         --us-code-comment: #475569;
         --us-spotlight-line: rgb(180 83 9 / 10%);
-        --us-top-bar-glass: rgb(255 255 255 / 80%);
 
         color-scheme: light;
     }
@@ -315,15 +312,15 @@ h3,
     padding-inline: var(--us-side-padding);
 }
 
-/* Top bar: 64 px, sticky, blurs the page under it. */
+/* Top bar: 64 px, sticky, on a solid background. No blur: a backdrop filter repaints the page
+   under the bar on every scroll frame. */
 
 .us-top-bar {
     position: sticky;
     top: 0;
     z-index: 10;
     border-bottom: 1px solid var(--us-border);
-    background: var(--us-top-bar-glass);
-    backdrop-filter: blur(12px);
+    background: var(--us-bg);
 }
 
 .us-top-bar-inner {
@@ -1087,13 +1084,7 @@ h3,
     }
 
     /* Once the script sets up the menu, the top bar keeps the brand and the menu button, and the
-       menu is a drawer that slides in from the left over the dimmed page. The bar is solid here:
-       a blurred bar would hold the drawer inside itself. */
-    .us-top-bar.has-menu {
-        background: var(--us-bg);
-        backdrop-filter: none;
-    }
-
+       menu is a drawer that slides in from the left over the dimmed page. */
     .us-top-bar.has-menu .us-menu-button {
         display: inline-flex;
     }
