@@ -25,7 +25,12 @@ function setUpCopyButtons() {
         const restingLabel = label ? label.textContent : "";
         let resetTimer = 0;
         copyButton.addEventListener("click", async () => {
-            const target = document.getElementById(copyButton.dataset.copyTarget);
+            // A button can name several targets, such as a line for wide screens and one for
+            // phones: it copies the one on screen.
+            const target = copyButton.dataset.copyTarget
+                .split(" ")
+                .map((targetID) => document.getElementById(targetID))
+                .find((element) => element && element.getClientRects().length > 0);
             if (!target || !navigator.clipboard) {
                 return;
             }

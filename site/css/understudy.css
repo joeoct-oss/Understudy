@@ -8,7 +8,8 @@
   The site's design system, built from the approved "Foundations" and "Components" boards of
   the site design canvas: the identity's --us-* colour tokens, the type scale, space and shape,
   layout widths, and the parts every page is built from. Motion follows the approved "Motion"
-  boards: four durations, two curves, and only opacity and transform ever animate.
+  boards: four durations, two curves, and only opacity and transform ever animate. The hero
+  entrance alone adds timings of its own, listed in the design system page's Motion section.
 
   Schemes: night is the default and the landing page always uses it. A docs page sets
   data-theme on <html>: "day" or "night" when the reader picked one, "auto" to follow the
@@ -89,7 +90,7 @@
     --us-top-bar-height: 64px;
     --us-target-size: 44px;
 
-    /* Motion: four durations and two curves cover every animation on the site. */
+    /* Motion: four durations and two curves. Only the hero entrance adds timings of its own. */
     --us-motion-quick: 120ms;
     --us-motion-base: 200ms;
     --us-motion-reveal: 400ms;
@@ -705,7 +706,8 @@ h3,
     background: transparent;
 }
 
-.us-code.is-entering {
+.us-code.is-entering,
+.us-code-panel.is-entering {
     animation: us-fade-in var(--us-motion-quick) linear;
 }
 
@@ -728,8 +730,8 @@ h3,
     color: var(--us-code-text);
     font-size: 14px;
     line-height: 1.7;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
+    white-space: pre;
+    overflow-x: auto;
 }
 
 .us-code .us-code-keyword {
@@ -748,9 +750,11 @@ h3,
     color: var(--us-code-comment);
 }
 
-/* Spotlight marks the line the text talks about. */
+/* Spotlight marks the line the text talks about. Its band reaches the far edge of a line that
+   scrolls sideways. */
 .us-code .us-code-spotlight {
     display: block;
+    min-width: max-content;
     margin-inline: -18px;
     padding-inline: 15px;
     background: var(--us-spotlight-line);
@@ -1002,6 +1006,7 @@ h3,
        stands, with no move, and a card's border colour still fades on hover. */
     [data-reveal] {
         transition-property: opacity, border-color;
+        transition-duration: var(--us-motion-quick);
     }
 }
 
