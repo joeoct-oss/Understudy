@@ -25,6 +25,7 @@ The test clock is here too: ``TestClock`` moves only when your test moves it. `@
 - <doc:CheckThatAMockWasUsed>
 - <doc:ExpectARangeOfCalls>
 - <doc:DoubleAProtocolThatDeclaresAnInitializer>
+- <doc:DecodeAndServeRecordedJSON>
 
 ### Writing doubles
 
