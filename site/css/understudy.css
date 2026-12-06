@@ -8,7 +8,8 @@
   The site's design system, built from the approved "Foundations" and "Components" boards of
   the site design canvas: the identity's --us-* colour tokens, the type scale, space and shape,
   layout widths, and the parts every page is built from. Motion follows the approved "Motion"
-  boards: four durations, two curves, and only opacity and transform ever animate.
+  boards: four durations, two curves, and only opacity and transform ever animate. The hero
+  entrance alone adds timings of its own, listed in the design system page's Motion section.
 
   Schemes: night is the default and the landing page always uses it. A docs page sets
   data-theme on <html>: "day" or "night" when the reader picked one, "auto" to follow the
@@ -89,7 +90,7 @@
     --us-top-bar-height: 64px;
     --us-target-size: 44px;
 
-    /* Motion: four durations and two curves cover every animation on the site. */
+    /* Motion: four durations and two curves. Only the hero entrance adds timings of its own. */
     --us-motion-quick: 120ms;
     --us-motion-base: 200ms;
     --us-motion-reveal: 400ms;
