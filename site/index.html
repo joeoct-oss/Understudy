@@ -122,7 +122,7 @@
           <article class="us-feature-card landing-feature landing-feature-samples">
             <span class="us-icon-tile" aria-hidden="true">{}</span>
             <h3><a href="/documentation/understudysamples">Complete sample values</a></h3>
-            <p><span class="landing-wide-text">@Sample writes sample(...) for a struct, so a test passes only the values it cares about.</span><span class="landing-phone-text">@Sample writes sample(...) for a struct.</span></p>
+            <p><span class="landing-wide-text">@Sample writes sample(...) for a struct, a class or an enum, so a test passes only the values it cares about.</span><span class="landing-phone-text">@Sample writes sample(...) for a struct, a class or an enum.</span></p>
           </article>
         </div>
       </section>
@@ -131,7 +131,7 @@
         <div class="landing-section-intro">
           <p class="us-eyebrow">Products</p>
           <h2 id="products-heading">Three products, one cast</h2>
-          <p>Add only what a target needs. Spies and the clock go in test targets; samples can live next to your structs, even in an app target.</p>
+          <p>Add only what a target needs. Spies and the clock go in test targets; samples can live next to your types, even in an app target.</p>
         </div>
         <div class="landing-card-grid">
           <article class="us-product-card landing-product-card us-product-core">
@@ -157,7 +157,7 @@
               <code class="us-product-card-import">import UnderstudySamples</code>
               <h3>Understudy<span class="us-product-name">Samples</span></h3>
               <span class="landing-product-subtitle">Make sample values</span>
-              <p>@Sample writes sample(...) for a struct, so a test gets a complete value in one call and names only what it's about.</p>
+              <p>@Sample writes sample(...) for a struct, a class or an enum, so a test gets a complete value in one call and names only what it's about.</p>
               <a class="us-more-link us-product-samples" href="/documentation/understudysamples">Make sample values</a>
             </div>
           </article>
@@ -176,7 +176,7 @@
           <p class="landing-example-copy" data-for-tab="example-tab-spies">Write a class that conforms to your protocol, mark it, and leave the bodies out. The macro writes them, plus a spy for each one that records calls and gives the answers you script.</p>
           <p class="landing-example-copy" data-for-tab="example-tab-clock" hidden>Code that sleeps takes a clock. The test passes a TestClock and advances it, so a 400 ms delay passes in no real time.</p>
           <p class="landing-example-copy" data-for-tab="example-tab-network" hidden>StubServer answers scripted routes. Each route is a spy, so held calls, answers by condition and expectations all work on requests.</p>
-          <p class="landing-example-copy" data-for-tab="example-tab-samples" hidden>Mark a struct with @Sample and a test names only the properties it is about. Everything else gets a sensible default.</p>
+          <p class="landing-example-copy" data-for-tab="example-tab-samples" hidden>Mark a struct, a class or an enum with @Sample and a test names only the properties it is about. Everything else gets a sensible default.</p>
           <a class="us-more-link" href="/examples/">More examples</a>
         </div>
 
