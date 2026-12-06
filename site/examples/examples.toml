@@ -13,7 +13,8 @@
 # - slug: its address, /examples/<slug>/.
 # - product: Understudy, UnderstudyHTTP or UnderstudySamples. tool: the filter it sits under.
 # - title, text: the card's words. story: the words under the title on its own page.
-# - file, function: the test it shows. line: the card's code line, which the test must hold.
+# - file, function: the test it shows. line: the card's code, split by hand into lines that fit
+#   the card; the test must hold it word for word, wherever either breaks its lines.
 # - spotlight: lines the page marks, each a piece of the line's code. steps: optional, the
 #   story in steps. uses: the API it uses, each a name and a link.
 
@@ -26,7 +27,9 @@ text = "Hold the token refresh, let three 401s arrive, then check each request r
 story = "A refresh-token race reads as the flow it tests: three requests get a 401, one refresh is held while they wait, and each retries with the new token."
 file = "Tests/UnderstudyHTTPTests/RefreshTokenTests.swift"
 function = "refreshTokenRace"
-line = "let heldRefresh = tokenRoute.holdNextCall()"
+line = """
+let heldRefresh = tokenRoute
+    .holdNextCall()"""
 spotlight = [
     ".unauthorized(.invalidToken),",
     "let heldRefresh = tokenRoute.holdNextCall()",
@@ -53,7 +56,9 @@ text = "A 503 from /me becomes APIError.serviceUnavailable in the app."
 story = "Script a status code on a route and check the error the app's own client turns it into, with no network."
 file = "Tests/UnderstudyHTTPTests/RefreshTokenTests.swift"
 function = "mapsAServerErrorToAppError"
-line = "server.route(.get, \"/me\").willReturn(.status(503))"
+line = """
+server.route(.get, "/me")
+    .willReturn(.status(503))"""
 spotlight = ["willReturn(.status(503))"]
 uses = [
     ["StubServer", "/documentation/understudyhttp/stubserver"],
@@ -69,7 +74,11 @@ text = "Call the double twice, then read what it was called with."
 story = "A spy records each call's arguments, so the test reads what the code asked for instead of guessing from the result."
 file = "Tests/UnderstudyTests/Guides/ScriptASpyAndReadItsCallsGuide.swift"
 function = "spyKeepsEveryCall"
-line = "#expect(catalog.productSpy.calls == expectedIDs)"
+line = """
+#expect(
+    catalog.productSpy.calls
+        == expectedIDs
+)"""
 spotlight = ["#expect(catalog.productSpy.calls == expectedIDs)"]
 uses = [
     ["Spy", "/documentation/understudy/spy"],
@@ -85,7 +94,11 @@ text = "A lamp for id 1, a chair for anything over 100, nil for the rest."
 story = "A stub that looks things up is one answer per argument. Script each one on the spy instead of writing a closure that looks the argument up."
 file = "Tests/UnderstudyTests/Guides/ScriptAnswersByArgumentGuide.swift"
 function = "catalogAnswersByProductID"
-line = "catalog.productSpy.willReturn(.lamp, for: 1)"
+line = """
+catalog.productSpy
+    .willReturn(
+        .lamp, for: 1
+    )"""
 spotlight = ["willReturn(.lamp, for: 1)", "when: { productID in productID > 100 }"]
 uses = [
     ["Script answers by argument", "/documentation/understudy/scriptanswersbyargument"],
@@ -100,7 +113,11 @@ text = "Watch two doubles with one CallOrder and check the order the code called
 story = "Some code is right only in one order. CallOrder watches several spies at once and names the calls in the order they came."
 file = "Tests/UnderstudyTests/Guides/CheckCallsAcrossDoublesGuide.swift"
 function = "checkoutSavesBeforeItSends"
-line = "#expect(order.names == expectedOrder)"
+line = """
+#expect(
+    order.names
+        == expectedOrder
+)"""
 spotlight = ["let order = CallOrder {", "#expect(order.names == expectedOrder)"]
 uses = [
     ["CallOrder", "/documentation/understudy/callorder"],
@@ -116,7 +133,9 @@ text = "Give the analytics spy expectations and the test fails on a missing or e
 story = "An expectation turns a spy into a strict mock: verify() fails the test for an event that never came or one nobody expected."
 file = "Tests/UnderstudyTests/Guides/CheckThatAMockWasUsedGuide.swift"
 function = "checkoutTracksItsEvents"
-line = "analytics.trackSpy.expect(\"checkout\")"
+line = """
+analytics.trackSpy
+    .expect("checkout")"""
 spotlight = ["analytics.trackSpy.expect(\"checkout\")", "analytics.trackSpy.verify()"]
 uses = [
     ["Check that a mock was used", "/documentation/understudy/checkthatamockwasused"],
@@ -132,7 +151,10 @@ text = "A 400 ms sleep passes in no real time with TestClock."
 story = "Code that sleeps takes a clock. The test passes a TestClock and advances it, so the delay passes in no real time and the test never waits."
 file = "Tests/UnderstudyTests/Guides/TestCodeThatWaitsGuide.swift"
 function = "greetsAfterTheDelay"
-line = "await clock.advance(by: .milliseconds(400))"
+line = """
+await clock.advance(
+    by: .milliseconds(400)
+)"""
 spotlight = ["await clock.advance(by: .milliseconds(400))"]
 uses = [
     ["TestClock", "/documentation/understudy/testclock"],
@@ -148,8 +170,32 @@ text = "The test names the price and its tags, and nothing else."
 story = "@Sample writes sample(...) for a struct, so a test passes only the values it is about and every other property gets its default. A class's sample(...) takes the parameters of the init it declares, and an enum gets a sample() that picks one of its cases."
 file = "Tests/UnderstudySamplesTests/SampleTests.swift"
 function = "sampleOverridesOnlyTheGivenProperties"
-line = "let free = Product.sample("
+line = """
+let free = Product.sample(
+    price: 0,
+    tags: tags
+)"""
 spotlight = ["let free = Product.sample("]
+uses = [
+    ["UnderstudySamples", "/documentation/understudysamples"],
+]
+
+[[examples]]
+slug = "one-field-deep-inside"
+product = "UnderstudySamples"
+tool = "Samples"
+title = "Change one field deep inside a value"
+text = "A product whose seller is called Ada; every other field keeps its sample value."
+story = "A sample can take another sample as one of its values, so a test reaches one field deep inside a value and names only that field. Here the seller's name is Ada, and the product's price, the seller's rating and every other field keep their sample values."
+file = "Tests/UnderstudySamplesTests/SampleTests.swift"
+function = "sampleChangesOneFieldDeepInsideAValue"
+line = """
+let product = Product.sample(
+    seller: .sample(
+        name: "Ada"
+    )
+)"""
+spotlight = ["seller: .sample(name: \"Ada\")"]
 uses = [
     ["UnderstudySamples", "/documentation/understudysamples"],
 ]
