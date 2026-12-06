@@ -147,40 +147,23 @@
 }
 
 /* On a wide screen the install box holds the whole package line on one line; on a phone it holds
-   the address to paste into Xcode. */
+   the address to paste into Xcode. Its width follows its text, so it is no size container, and
+   the address takes its size from the screen's width below. */
 .landing-hero .us-install-box {
+    container-type: normal;
     width: max-content;
     max-width: 100%;
     background: var(--us-surface);
 }
 
-.landing-install-text {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-}
-
-.landing-install-box code {
-    overflow: visible;
-    white-space: nowrap;
+.landing-install-box #package-line {
+    color: var(--us-code-text);
+    font-size: 13px;
 }
 
 .landing-install-label,
 .landing-package-address {
     display: none;
-}
-
-.landing-install-label {
-    color: var(--us-text-muted);
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-}
-
-.landing-package-address {
-    color: var(--us-code-string);
 }
 
 .landing-hero .us-install-box .us-copy-button {
@@ -614,6 +597,19 @@
 
     .landing-hero .us-install-box .landing-package-address {
         font-size: min(11.5px, calc((100vw - 120px) / 25));
+    }
+
+    /* As in understudy.css, a phone too narrow for the address beside the widened button keeps
+       the check alone on screen when the address is copied. */
+    @media (width <= 480px) {
+        .landing-hero .us-install-box .us-copy-label {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+            white-space: nowrap;
+        }
     }
 
     .landing-hero #package-line {

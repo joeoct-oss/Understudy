@@ -33,8 +33,7 @@ FRAME = REPOSITORY / "site" / "templates" / "page.html"
 SOURCE_LINK = "https://github.com/joeoct-oss/Understudy/blob/main/"
 FILTERS = ("All", "Spies", "Clock", "Network", "Samples")
 INDEX_LEAD = (
-    "Each example is a test from Understudy's own suite, which builds and passes in CI. "
-    "Read the short story of what it checks, then copy the test."
+    "Each example is one whole test that builds and passes. Read the short story of what it checks, then copy the test."
 )
 PRODUCT_CLASSES = {
     "Understudy": "us-product-core",
@@ -128,6 +127,88 @@ def test_code(source: str, function: str) -> str:
     raise ExampleError(message)
 
 
+def is_word_character(character: str) -> bool:
+    """Returns whether the character can be part of a Swift name or number."""
+    return character.isalnum() or character == "_"
+
+
+def end_of_gap(code: str, position: int) -> int:
+    """Returns where the run of spaces, line breaks and comments that starts at position ends.
+
+    A comment counts as a gap between tokens, like a space, so it never joins two parts of a name.
+    """
+    length = len(code)
+    while position < length:
+        if code[position].isspace():
+            position += 1
+        elif code.startswith("//", position):
+            closing = code.find("\n", position)
+            position = length if closing == -1 else closing
+        elif code.startswith("/*", position):
+            position = end_of_block_comment(code, position)
+        else:
+            break
+    return position
+
+
+def end_of_block_comment(code: str, position: int) -> int:
+    """Returns where the block comment that starts at position ends.
+
+    Swift block comments nest, so `/* outer /* inner */ still outer */` is one comment.
+    """
+    length = len(code)
+    depth = 0
+    while position < length:
+        if code.startswith("/*", position):
+            depth += 1
+            position += 2
+        elif code.startswith("*/", position):
+            depth -= 1
+            position += 2
+            if depth == 0:
+                return position
+        else:
+            position += 1
+    return length
+
+
+def without_spaces(code: str) -> str:
+    """Returns the code with the spaces and line breaks between its tokens taken out.
+
+    A run of spaces between two names, such as `let product`, becomes one space, so a name split
+    in two never matches the whole name. String literals are kept as they are, since the spaces
+    in "check out" are part of the code's meaning. Comments count as spaces, so a card may leave
+    out a test's comments, a quote inside a comment starts no string, and a comment never joins
+    two parts of a name.
+
+    Returns:
+        The code, so two splits of the same code compare equal.
+    """
+    kept: list[str] = []
+    position = 0
+    length = len(code)
+    while position < length:
+        character = code[position]
+        if character == '"':
+            closing = position + 1
+            while closing < length and code[closing] != '"':
+                closing += 2 if code[closing] == "\\" else 1
+            kept.append(code[position : closing + 1])
+            position = closing + 1
+        elif character.isspace() or code.startswith(("//", "/*"), position):
+            following = end_of_gap(code, position)
+            between_words = (
+                kept and following < length and is_word_character(kept[-1][-1]) and is_word_character(code[following])
+            )
+            if between_words:
+                kept.append(" ")
+            position = following
+        else:
+            kept.append(character)
+            position += 1
+    return "".join(kept)
+
+
 def dedent(lines: list[str]) -> str:
     """Removes the indentation every non-blank line shares.
 
@@ -200,8 +281,16 @@ def load_examples() -> list[Example]:
         except ExampleError as error:
             message = f"{settings['slug']}: {error} in {settings['file']}"
             raise ExampleError(message) from error
-        for piece in [settings["line"], *settings.get("spotlight", [])]:
-            if piece not in code:
+        # The card's code is split by hand for the card, so it may break lines where the test
+        # doesn't: it only has to match the test word for word. A spotlight marks one line of
+        # the test on the page, so it must match that line exactly.
+        lines = code.split("\n")
+        pieces = [
+            (settings["line"], without_spaces(settings["line"]) in without_spaces(code)),
+            *((piece, any(piece in line for line in lines)) for piece in settings.get("spotlight", [])),
+        ]
+        for piece, found in pieces:
+            if not found:
                 message = f"{settings['slug']}: {settings['function']} no longer holds {piece!r}"
                 raise ExampleError(message)
         examples.append(Example(settings, code))

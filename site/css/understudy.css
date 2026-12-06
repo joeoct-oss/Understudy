@@ -585,6 +585,7 @@ h3,
 /* Install box */
 
 .us-install-box {
+    container-type: inline-size;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -594,13 +595,36 @@ h3,
     background: var(--us-bg);
 }
 
+/* Its text is never cut off or wrapped: a wide screen shows the whole package line, and a narrow
+   card or a phone shows the address to paste into Xcode, under a label. */
 .us-install-box code {
     flex-grow: 1;
-    overflow: hidden;
     color: var(--us-code-text);
     font-size: 13px;
     white-space: nowrap;
-    text-overflow: ellipsis;
+}
+
+.us-install-text {
+    display: flex;
+    flex-grow: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.us-install-label {
+    color: var(--us-text-muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+/* The address is 25 em wide, so its size follows the box's width, up to 12 px. The 56 px hold
+   the gap and the copy button, with 2 px to spare. */
+.us-install-text code {
+    color: var(--us-code-string);
+    font-size: min(12px, calc((100cqi - 56px) / 25));
 }
 
 .us-copy-button {
@@ -647,6 +671,20 @@ h3,
 
 .us-copy-button.is-copied {
     color: var(--us-pass);
+}
+
+/* "Copied" widens the button by about 50 px. A box narrower than the address, the gap and that
+   wider button keeps the check alone on screen, so the address never slides under the button;
+   screen readers still hear the word. */
+@container (width < 440px) {
+    .us-install-box .us-copy-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
 }
 
 /* Code blocks with tabs */
