@@ -942,6 +942,22 @@ h3,
     color: var(--us-product, var(--us-accent));
 }
 
+/* Page footer: the copyright and the DocC credit, on every page the site build frames. */
+
+.us-page-footer {
+    border-top: 1px solid var(--us-surface);
+}
+
+.us-page-footer-inner {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--us-space-12);
+    padding-block: var(--us-space-24);
+    color: var(--us-text-muted);
+    font-size: 13px;
+}
+
 /* Docs navigator */
 
 .us-navigator {

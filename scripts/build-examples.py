@@ -43,7 +43,7 @@ PRODUCT_CLASSES = {
 SWIFT_KEYWORDS = frozenset((
     "let", "var", "func", "async", "await", "throws", "throw", "try", "in", "for", "if", "else",
     "return", "struct", "class", "final", "private", "import", "nil", "true", "false", "some",
-    "any", "guard", "where", "as", "is",
+    "any", "guard", "where", "as", "is", "public", "protocol", "init", "self", "static", "enum", "case",
 ))  # fmt: skip
 # Spy and clock calls take the call colour, as on the landing page.
 SPY_CALLS = frozenset((
@@ -410,15 +410,34 @@ def detail_page(example: Example, examples: list[Example]) -> str:
 
 
 def write_page(site: Path, address: str, title: str, description: str, content: str) -> None:
-    """Writes one page, in the frame, at an address in the site folder."""
+    """Writes one page, in the frame, at an address in the site folder.
+
+    The address's first part, examples or tutorials, is the page's section: the page loads
+    /css/<section>.css and /js/<section>.js, and the main menu marks the link to /<section>/ if
+    it has one.
+
+    Args:
+        site: The site folder.
+        address: The page's address, such as /examples/.
+        title: The page's title, before " · Understudy".
+        description: The page's description for search results.
+        content: The page's main content, as HTML.
+    """
+    section = address.strip("/").split("/")[0]
     frame = FRAME.read_text(encoding="utf-8")
     frame = frame[frame.index("<html") :]
-    page = "<!doctype html>\n" + frame.replace("{{title}}", html.escape(title)).replace(
-        "{{description}}", html.escape(description)
-    ).replace("{{canonical}}", address).replace("{{content}}", content)
+    own_link = f'<a href="/{section}/">'
+    frame = frame.replace(own_link, f'<a href="/{section}/" aria-current="page">')
+    filled = (
+        frame.replace("{{title}}", html.escape(title))
+        .replace("{{description}}", html.escape(description))
+        .replace("{{canonical}}", address)
+        .replace("{{section}}", section)
+        .replace("{{content}}", content)
+    )
     folder = site / address.strip("/")
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "index.html").write_text(page, encoding="utf-8")
+    (folder / "index.html").write_text("<!doctype html>\n" + filled, encoding="utf-8")
 
 
 def check_docs_links(site: Path, examples: list[Example]) -> None:

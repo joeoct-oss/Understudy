@@ -10,7 +10,8 @@
   DocC page for what the settings can't reach: the fonts themselves, the top bar that links back
   to the landing page, DocC's bar on a solid background, the product colour of each module, the
   asides, navigator titles that wrap instead of being cut off, and the docs motion: the arrow
-  turn, the tutorial crossfade and the on-this-page marker. It restyles DocC's own pages; the only
+  turn and the on-this-page marker. The tutorial pages are the site's own, which
+  scripts/build-tutorials.py writes over DocC's. It restyles DocC's own pages; the only
   element it adds is that marker, one span that docc.js puts inside each .OnThisPageNav.
 */
 
@@ -100,7 +101,7 @@ body[data-color-scheme="dark"] {
 }
 
 /* Only a module's own page keeps the dark intro band, with light text on it. An article, a
-   symbol or a tutorial opens on the page colour, its kind label in Spotlight. */
+   symbol opens on the page colour, its kind label in Spotlight. */
 
 :root[data-module-page] .documentation-hero {
     --color-documentation-intro-title: #f1f5f9;
@@ -211,15 +212,9 @@ main .aside.deprecated .label {
 }
 
 /* Motion, from the approved "Motion · Sections and controls" board: a group's arrow turns in
-   120 ms, a tutorial's code crossfades to the next step in 200 ms, and the on-this-page marker
-   slides to the current heading in 200 ms. Pages themselves load with no move. */
+   120 ms, and the on-this-page marker slides to the current heading in 200 ms. Pages themselves load with no move. */
 .navigator-card .navigator-card-item .chevron {
     transition: transform var(--us-motion-quick) var(--us-ease-move);
-}
-
-.asset-container .fade-enter-active,
-.asset-container .fade-leave-active {
-    transition-duration: var(--us-motion-base);
 }
 
 /* The marker runs down the list's left edge, inside the scrolling container that clips it. */
@@ -249,10 +244,5 @@ main .aside.deprecated .label {
     .navigator-card .navigator-card-item .chevron,
     .OnThisPageNav .us-on-this-page-marker {
         transition: none;
-    }
-
-    .asset-container .fade-enter-active,
-    .asset-container .fade-leave-active {
-        transition-duration: 0s;
     }
 }

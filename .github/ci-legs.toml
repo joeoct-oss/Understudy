@@ -63,9 +63,9 @@ legs = []
 pattern = 'scripts/(check-pr-rules\.py|codeql-gate\.sh|codeql-swift-scope\.sh|main-swift-result\.sh|post-security-alerts\.sh|release-notes\.sh|sonar-scan\.sh|check-doc-examples\.py|delete-unused-claude-branches\.py|publish-github-text\.py|check-reviewer-approvals\.py|auto-merge\.sh|review-gate\.sh|set-pr-type-label\.sh)'
 legs = []
 
-# The website, its build script and its deploy workflow (site.yml): no leg reads them.
+# The website, its build scripts and its deploy workflow (site.yml): no leg reads them.
 [[rules]]
-pattern = 'site/.*|scripts/build-(site\.sh|examples\.py)|\.github/workflows/site\.yml'
+pattern = 'site/.*|scripts/build-(site\.sh|examples\.py|tutorials\.py)|\.github/workflows/site\.yml'
 legs = []
 
 # ci.yml holds the docs build too.
@@ -114,7 +114,7 @@ paths = ["CHANGELOG.md", ".gitignore"]
 legs = []
 
 [[cases]]
-paths = ["site/index.html", "scripts/build-site.sh", "scripts/build-examples.py", ".github/workflows/site.yml"]
+paths = ["site/index.html", "scripts/build-site.sh", "scripts/build-examples.py", "scripts/build-tutorials.py", ".github/workflows/site.yml"]
 legs = []
 
 [[cases]]

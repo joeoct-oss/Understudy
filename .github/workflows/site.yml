@@ -4,8 +4,9 @@
 # forks get no deployment, since they get no secrets.
 # - Two jobs with no secret build the site with scripts/build-site.sh: the docs job, in the Swift
 #   container, builds and merges the three products' DocC archives, and the build job, on the
-#   runner, which has the Python the examples script needs, makes the site: the pages in site/,
-#   the DocC pages restyled, and the examples pages from the tests they show. Any change under
+#   runner, which has the Python the examples and tutorials scripts need, makes the site: the
+#   pages in site/, the DocC pages restyled, the examples pages from the tests they show, and the
+#   tutorial pages from the .tutorial files they show. Any change under
 #   Sources/ or Tests/ can change the docs or an example, so it rebuilds the site too. The deploy
 #   job only uploads the built folder.
 # - The Cloudflare token is UNDERSTUDY_CLOUDFLARE_PAGES_TOKEN, a secret of two environments
@@ -34,6 +35,7 @@ on:
       - "Tests/**"
       - "scripts/build-site.sh"
       - "scripts/build-examples.py"
+      - "scripts/build-tutorials.py"
       - "scripts/build-docs.sh"
       - "Package.swift"
       - "Package.resolved"
@@ -46,6 +48,7 @@ on:
       - "Tests/**"
       - "scripts/build-site.sh"
       - "scripts/build-examples.py"
+      - "scripts/build-tutorials.py"
       - "scripts/build-docs.sh"
       - "Package.swift"
       - "Package.resolved"
