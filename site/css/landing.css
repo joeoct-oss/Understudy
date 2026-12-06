@@ -209,8 +209,9 @@
     transform-origin: 216px 232px;
 }
 
-/* On a pointer device, hovering the mark makes the mask lean 6 px back toward its outline. */
-@media (hover: hover) and (pointer: fine) {
+/* On a pointer device, hovering the mark makes the mask lean 6 px back toward its outline,
+   unless the reader asked for less motion. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
     .landing-mask-lean {
         transition: transform var(--us-motion-base) var(--us-ease-move);
     }
