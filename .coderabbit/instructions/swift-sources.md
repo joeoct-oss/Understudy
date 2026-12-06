@@ -28,7 +28,8 @@ Understudy's own rules, each an inline should-fix finding (major severity):
   - `Sources/Understudy/`: `Macros.swift` (the macro declarations, the runtime's entry point);
     `Spies/` (`Spy`, `ThrowingSpy`, `PropertySpy`, `@Recorded` and their ledger); `Waiting/`
     (held calls and their delivery); `Checking/` (call order and verification); `Traits/`
-    (`.freshSpies` and `.verifiesMocks`); `Clock/` (`TestClock`).
+    (`.freshSpies` and `.verifiesMocks`); `Clock/` (`TestClock`); `Fixtures/` (`Fixture`, which
+    reads JSON files from a test bundle, and its errors).
   - `Sources/UnderstudyMacros/`: `Macros/` (the macros and the compiler plugin); `Requirements/`
     (reading a requirement and the types it records); `Protocols/` (the spy written next to a
     protocol); `Writing/` (the code the macros write: storage, forwarding, generated names and
