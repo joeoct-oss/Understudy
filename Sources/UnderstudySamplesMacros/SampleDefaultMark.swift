@@ -37,13 +37,48 @@ struct SampleDefaultMark {
     /// initial value, so its mark is kept, and is an error when the chosen `init` has no parameter
     /// for it, as for any other stored property. A lazy one's mark is kept too, and used when a
     /// parameter matches it, but never an error.
-    static func marks(in members: MemberBlockItemListSyntax) -> [SampleDefaultMark] {
-        members
+    ///
+    /// - Throws: `SampleError` at a mark inside an `#if`, at any depth: `sample(...)` is written
+    ///   once for every build, so it can't follow a clause that may not be the active one.
+    static func marks(in members: MemberBlockItemListSyntax) throws -> [SampleDefaultMark] {
+        try requireNoMarkInsideCondition(in: members, isInsideCondition: false)
+        return
+            members
             .compactMap { member in member.decl.as(VariableDeclSyntax.self) }
             .filter { variable in
                 !variable.modifiers.contains { modifier in ["static", "class"].contains(modifier.name.text) }
             }
             .flatMap { variable in marks(on: variable) }
+    }
+
+    /// Checks that no property inside an `#if` of a member list, at any depth, has a mark.
+    ///
+    /// - Throws: `SampleError` at the first such mark.
+    private static func requireNoMarkInsideCondition(
+        in members: MemberBlockItemListSyntax,
+        isInsideCondition: Bool
+    ) throws {
+        for member in members {
+            // Only a mark that would set a parameter is refused, as one on a static property or a
+            // `let` with its value is left alone anywhere.
+            if isInsideCondition, let variable = member.decl.as(VariableDeclSyntax.self),
+                !variable.modifiers.contains(where: { modifier in ["static", "class"].contains(modifier.name.text) }),
+                !marks(on: variable).isEmpty,
+                let attribute = SampleAttributeName.first(named: "SampleDefault", in: variable.attributes)
+            {
+                throw SampleError(
+                    "move @SampleDefault out of #if; sample(...) is written once for every build, so it "
+                        + "can't follow a clause that may not be the active one",
+                    at: attribute
+                )
+            }
+            let nestedLists =
+                member.decl.as(IfConfigDeclSyntax.self)?.clauses
+                .compactMap { clause in clause.elements?.as(MemberBlockItemListSyntax.self) } ?? []
+            for nested in nestedLists {
+                try requireNoMarkInsideCondition(in: nested, isInsideCondition: true)
+            }
+        }
     }
 
     /// Checks that every mark that needs one is for a parameter of the `init` that `sample(...)`
@@ -52,7 +87,7 @@ struct SampleDefaultMark {
     /// - Throws: `SampleError` at the first mark that is for none of them.
     static func requireUsed(_ marks: [SampleDefaultMark], by parameters: [FunctionParameterSyntax]) throws {
         let unused = marks.first { mark in
-            mark.needsParameter && !parameters.contains { parameter in mark.isFor(parameter) }
+            mark.needsParameter && mark.parameterIndex(in: parameters) == nil
         }
         guard let unused else {
             return
@@ -91,11 +126,24 @@ struct SampleDefaultMark {
         }
     }
 
-    /// Whether the mark is for an `init` parameter: one named like the property, by its label or
-    /// by the name the `init` reads it with, whose type is written as the property's is.
-    func isFor(_ parameter: FunctionParameterSyntax) -> Bool {
-        let names = [parameter.firstName.text, parameter.secondName?.text]
-        let sameType = propertyType.map { type in type == parameter.type.trimmedDescription } ?? true
-        return names.contains(propertyName) && sameType
+    /// The place of the one `init` parameter the mark sets, or `nil` when none fits: of the
+    /// parameters whose type is written as the property's is, the first one the `init` reads by the
+    /// property's name, or else the first one labeled with it. So a mark sets one parameter only,
+    /// even when the property's name is one parameter's label and another's inner name.
+    func parameterIndex(in parameters: [FunctionParameterSyntax]) -> Int? {
+        let sameType = parameters.map { parameter in
+            propertyType.map { type in type == parameter.type.trimmedDescription } ?? true
+        }
+        let readByName = parameters.indices.first { index in
+            let parameter = parameters[index]
+            // `count _: Int` reads nothing, so it can only be found by its label, below.
+            let readsNothing = parameter.secondName?.tokenKind == .wildcard
+            let innerName = parameter.secondName ?? parameter.firstName
+            return !readsNothing && innerName.text == propertyName && sameType[index]
+        }
+        return readByName
+            ?? parameters.indices.first { index in
+                parameters[index].firstName.text == propertyName && sameType[index]
+            }
     }
 }

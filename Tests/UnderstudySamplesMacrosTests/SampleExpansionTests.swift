@@ -46,6 +46,12 @@ struct SampleExpansionTests {
         ("private struct", nil),
     ]
 
+    /// What the macro says at a `@SampleDefault` mark inside `#if`, in a type whose sample calls
+    /// an `init`.
+    static let markInsideCondition =
+        "move @SampleDefault out of #if; sample(...) is written once for every build, so it can't "
+        + "follow a clause that may not be the active one"
+
     static let accepted: [Accepted] = [
         Accepted(
             name: "a property of every type with a fixed default",
@@ -121,36 +127,7 @@ struct SampleExpansionTests {
         ),
     ]
 
-    /// What the macro says when it is attached to anything but a struct or an enum.
-    private static let structOrEnumOnly =
-        "attach it to a struct or an enum; sample() builds a struct with one of its initializers "
-        + "and an enum with one of its cases"
-
     static let refused: [Refused] = [
-        Refused(
-            name: "a class",
-            source: """
-                @Sample
-                final class Seller {
-                    let name: String
-                }
-                """,
-            message: structOrEnumOnly,
-            line: 1,
-            column: 1
-        ),
-        Refused(
-            name: "an actor",
-            source: """
-                @Sample
-                actor Inventory {
-                    let count: Int
-                }
-                """,
-            message: structOrEnumOnly,
-            line: 1,
-            column: 1
-        ),
         Refused(
             name: "a stored property with no type",
             source: """

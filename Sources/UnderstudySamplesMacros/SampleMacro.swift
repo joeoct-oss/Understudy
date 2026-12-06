@@ -11,16 +11,17 @@ import SwiftSyntax
 import SwiftSyntaxBuilder
 import SwiftSyntaxMacros
 
-/// `@Sample`: writes `static func sample(...)` on a struct, inside `#if DEBUG`, with a default for
-/// each parameter and a body that calls the struct's initializer: for a struct without an `init`
-/// of its own, one parameter per property the memberwise initializer takes; for one with its own,
-/// one per parameter of the `init` it chooses; and beside it `static func samples(_:)`, a list of
-/// samples whose ids, whole numbers and strings differ by their place in it. On an enum it writes
-/// `static func sample()`, which returns the case marked `@SampleCase`, or else the first case it
-/// doesn't skip, with a default for each of its associated values.
+/// `@Sample`: writes `static func sample(...)` on a struct or a class, inside `#if DEBUG`, with a
+/// default for each parameter and a body that calls the type's initializer: the `init` it chooses
+/// among the type's own, with one parameter per parameter of that `init`, or else a struct's
+/// memberwise initializer, with one parameter per property it takes, or a class's implicit
+/// `init()`; and beside it `static func samples(_:)`, a list of samples whose ids, whole numbers
+/// and strings differ by their place in it. On an enum it writes `static func sample()`, which
+/// returns the case marked `@SampleCase`, or else the first case it doesn't skip, with a default
+/// for each of its associated values.
 public struct SampleMacro: MemberMacro {
-    /// The `sample(...)` and `samples(_:)` functions of a struct, or the `sample()` of an enum,
-    /// inside `#if DEBUG`.
+    /// The `sample(...)` and `samples(_:)` functions of a struct or a class, or the `sample()` of
+    /// an enum, inside `#if DEBUG`.
     public static func expansion(
         of node: AttributeSyntax,
         providingMembersOf declaration: some DeclGroupSyntax,
@@ -39,22 +40,75 @@ public struct SampleMacro: MemberMacro {
         }
     }
 
-    /// The `sample(...)` and `samples(_:)` functions of a struct, as visible as the struct.
+    /// The `sample(...)` and `samples(_:)` functions of a struct or a class.
+    ///
+    /// - Throws: `SampleError` for an actor or any other declaration.
     private static func sample(of declaration: some DeclGroupSyntax) throws -> DeclSyntax {
-        guard let type = declaration.as(StructDeclSyntax.self) else {
+        if let type = declaration.as(StructDeclSyntax.self) {
+            return try sample(of: type)
+        }
+        if let type = declaration.as(ClassDeclSyntax.self) {
+            return try sample(of: type)
+        }
+        if declaration.is(ActorDeclSyntax.self) {
             throw SampleError(
-                "attach it to a struct or an enum; sample() builds a struct with one of its initializers "
-                    + "and an enum with one of its cases"
+                "an actor gets no sample(...) yet; attach it to a struct, a class or an enum, whose values "
+                    + "a test can build in one plain call"
             )
         }
-        let name = structName(of: type)
+        throw SampleError(
+            "attach it to a struct, a class or an enum; sample() builds a struct or a class with an "
+                + "initializer and an enum with one of its cases"
+        )
+    }
+
+    /// The `sample(...)` and `samples(_:)` functions of a struct, as visible as the struct: they
+    /// call the struct's own `init`, or else its memberwise initializer.
+    private static func sample(of type: StructDeclSyntax) throws -> DeclSyntax {
+        let name = plainName(of: type.name)
         let members = type.memberBlock.members
         let initializer = try SampleInitializer.chosen(in: members, of: type.name)
         let parameters =
             try initializer.map { initializer in
-                try initializer.parameters(in: name, marks: SampleDefaultMark.marks(in: members))
+                try initializer.parameters(in: name, marks: try SampleDefaultMark.marks(in: members))
             } ?? memberwiseParameters(of: members, in: name)
         let declarationPrefix = (initializer?.carriedAttributes ?? "") + accessPrefix(of: type.modifiers)
+        return functions(of: parameters, prefix: declarationPrefix, resultType: "Self", initializer: "Self")
+    }
+
+    /// The `sample(...)` and `samples(_:)` functions of a class, as visible as the class: they call
+    /// the class's own `init`, or else its implicit `init()`, and return the class's own type.
+    private static func sample(of type: ClassDeclSyntax) throws -> DeclSyntax {
+        let name = plainName(of: type.name)
+        let members = type.memberBlock.members
+        let marks = try SampleDefaultMark.marks(in: members)
+        let initializer = try SampleInitializer.chosen(in: members, of: type.name)
+        let parameters: [SampleParameter]
+        if let initializer {
+            parameters = try initializer.parameters(in: name, marks: marks)
+        } else {
+            try SampleClass.requireImplicitInitializer(in: members, marks: marks)
+            parameters = []
+        }
+        let declarationPrefix = (initializer?.carriedAttributes ?? "") + accessPrefix(of: type.modifiers)
+        // `.init`, because a parameter named like the class would hide the class's name in the
+        // body of `sample(...)`.
+        return functions(
+            of: parameters,
+            prefix: declarationPrefix,
+            resultType: SampleClass.resultType(of: type),
+            initializer: ".init"
+        )
+    }
+
+    /// The `sample(...)` that passes `parameters` to `initializer`, which builds a `resultType`,
+    /// and the `samples(_:)` beside it, each starting with `prefix`, inside `#if DEBUG`.
+    private static func functions(
+        of parameters: [SampleParameter],
+        prefix declarationPrefix: String,
+        resultType: String,
+        initializer: String
+    ) -> DeclSyntax {
         let fields = parameters.map { parameter in
             "\(parameter.declaredName): \(parameter.type) = \(parameter.value)"
         }
@@ -65,14 +119,14 @@ public struct SampleMacro: MemberMacro {
             /// A complete value for tests, with a default for every property the test doesn't name.
             \(raw: declarationPrefix)static func sample(
             \(raw: list)
-            ) -> Self {
-            Self(\(raw: arguments))
+            ) -> \(raw: resultType) {
+            \(raw: initializer)(\(raw: arguments))
             }
 
             /// `count` complete values for tests, the same on every call, whose UUIDs, whole numbers
             /// and strings differ by their place in the list, from 1. Every other property has the
             /// default `sample(...)` gives it.
-            \(raw: declarationPrefix)static func samples(_ count: Swift.Int) -> [Self] {
+            \(raw: declarationPrefix)static func samples(_ count: Swift.Int) -> [\(raw: resultType)] {
             \(raw: samplesBody(of: parameters))
             }
             #endif
@@ -103,15 +157,16 @@ public struct SampleMacro: MemberMacro {
     }
 
     /// The access level a generated function needs to be as visible as its type, with a space after
-    /// it: `public ` or `package `, and nothing for any other level, which is the default.
+    /// it: `public ` for an open or public type, `package `, and nothing for any other level.
     private static func accessPrefix(of modifiers: DeclModifierListSyntax) -> String {
-        let access = modifiers.first { modifier in modifier.name.text == "public" || modifier.name.text == "package" }
-        return access.map { modifier in modifier.name.text + " " } ?? ""
+        // An open class's members can't be open when they are static, so they are public.
+        let access = modifiers.first { modifier in ["open", "public", "package"].contains(modifier.name.text) }
+        return access.map { modifier in modifier.name.text == "open" ? "public " : modifier.name.text + " " } ?? ""
     }
 
-    /// The struct's name as a string in a sample, without the backticks a keyword name needs.
-    private static func structName(of type: StructDeclSyntax) -> String {
-        type.name.text.filter { character in character != "`" }
+    /// A type's name as a string in a sample, without the backticks a keyword name needs.
+    private static func plainName(of name: TokenSyntax) -> String {
+        name.text.filter { character in character != "`" }
     }
 
     /// The body of `samples(_:)`: the struct's `sample(...)` at each place from 1 to `count`,
@@ -119,7 +174,7 @@ public struct SampleMacro: MemberMacro {
     /// does. `stride` names its module, so a property of the struct named `stride` can't hide it.
     private static func samplesBody(of parameters: [SampleParameter]) -> String {
         let numbered = parameters.compactMap { parameter in
-            parameter.numberedValue.map { value in "\(parameter.name): \(value)" }
+            parameter.numberedValue.map { value in "\(SampleParameter.callLabel(parameter.name)): \(value)" }
         }
         let places = "Swift.stride(from: 1, through: count, by: 1)"
         guard !numbered.isEmpty else {

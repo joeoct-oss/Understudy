@@ -6,8 +6,8 @@
 //  Copyright © 2026 Yousef Mohamed. MIT License.
 //
 
-/// Writes `static func sample(...)` on a struct or an enum, so a test gets a complete value in one
-/// call and names only the values it is about:
+/// Writes `static func sample(...)` on a struct, a class or an enum, so a test gets a complete
+/// value in one call and names only the values it is about:
 ///
 /// ```swift
 /// @Sample
@@ -69,16 +69,43 @@
 /// ```
 ///
 /// A struct that declares several marks the one `sample(...)` calls with ``SampleInit()``. A
-/// ``SampleDefault(_:)`` mark on a stored property sets the default of the `init` parameter that
-/// has the property's name and type; a mark that matches no parameter is an error at the mark,
+/// ``SampleDefault(_:)`` mark on a stored property sets the default of one `init` parameter of
+/// the property's type: the one the `init` reads by the property's name, or else the one labeled
+/// with it. A mark that matches no parameter is an error at the mark,
 /// even on a `var` with an initial value. A mark on a property no `init` can set, such as a
 /// static one or a `let` with its value, is left alone, as without an `init`, and so is one on a
 /// lazy property that no parameter matches. An `init` marked `@MainActor` makes `sample(...)`
 /// and `samples(_:)` `@MainActor` too.
 /// `sample(...)` and `samples(_:)` carry the `@available` attributes of the `init` they call.
 ///
-/// Beside it, `static func samples(_ count: Int) -> [Self]` gives `count` complete values whose
-/// ids and names differ, the same on every call, for a test of a list or of `Identifiable` code:
+/// A class gets `sample(...)` and `samples(_:)` the same way: they call the `init` it declares,
+/// marked ``SampleInit()`` when there are several, or, when it declares none and every stored
+/// property has a value of its own, its implicit `init()`, so `sample()` takes no parameters. They
+/// return the class's own type, not `Self`, so a class that can be subclassed needs no
+/// `required init`; a subclass's sample is therefore its parent's type. Members of a class
+/// isolated to a global actor, such as a `@MainActor` view model, share its actor, so a test on
+/// that actor calls them directly:
+///
+/// ```swift
+/// @Sample
+/// @MainActor
+/// final class CartScreen {
+///     let title: String
+///
+///     init(title: String) {
+///         self.title = title
+///     }
+/// }
+///
+/// @Test @MainActor func showsItsTitle() {
+///     let screen = CartScreen.sample(title: "Cart")
+///     #expect(screen.title == "Cart")
+/// }
+/// ```
+///
+/// Beside it, `static func samples(_ count: Int) -> [Self]`, or a list of the class's own type
+/// for a class, gives `count` complete values whose ids and names differ, the same on every
+/// call, for a test of a list or of `Identifiable` code:
 ///
 /// ```swift
 /// let products = Product.samples(3)
@@ -87,15 +114,15 @@
 /// ```
 ///
 /// The value at place 1, 2, 3 ... is `sample(...)` with only these values changed, for each
-/// property that has no initial value and no ``SampleDefault(_:)``, or, for a struct whose
-/// `sample(...)` calls its own `init`, each `init` parameter with no default of its own and no
+/// property that has no initial value and no ``SampleDefault(_:)``, or, for a struct or class
+/// whose `sample(...)` calls an `init`, each `init` parameter with no default of its own and no
 /// ``SampleDefault(_:)``:
 ///
 /// | Type | Value at place `number` |
 /// |---|---|
 /// | `UUID` | the UUID whose last hex digits are `number`, such as `...0002` |
 /// | `Int` and the other whole-number types | `number` |
-/// | `String`, `Substring` | the struct's name and `number`, such as `"Product 2"` |
+/// | `String`, `Substring` | the type's name and `number`, such as `"Product 2"` |
 ///
 /// Every other property, and one with an initial value or ``SampleDefault(_:)``, has the same value
 /// in every element as in `sample(...)`, a nested `@Sample` type included. A whole number too
@@ -162,14 +189,27 @@
 /// ),
 /// ```
 ///
-/// `sample(...)` and `samples(_:)` are as visible as the struct, and an enum's `sample()` as the
-/// enum: a test that imports a module without `@testable` can call a public type's sample.
+/// `sample(...)` and `samples(_:)` are as visible as the struct or class, and an enum's `sample()`
+/// as the enum: a test that imports a module without `@testable` can call a public type's sample.
 ///
 /// Its limits:
 ///
-/// - **Structs and enums only**: a struct with its memberwise initializer, or with an `init` of its
-///   own. A class or an actor is refused.
-/// - **The `init` must be one `sample(...)` can call**: written in the struct's body, not in an
+/// - **Structs, classes and enums only**: a struct with its memberwise initializer, or with an
+///   `init` of its own; a class with an `init` of its own, or with a value of its own for every
+///   stored property. An actor is refused, and a class with neither is an error at the property
+///   with no value. A property with a property wrapper counts as having a value, since the macro
+///   can't see whether the wrapper has an `init()`; when it has none, the compiler says the class
+///   has no initializers.
+/// - **A subclass that declares no `init`** gets a `sample()` that calls `init()`, which it has
+///   only when its superclass has one, as the macro can't see the superclass. Declare the `init`
+///   to call in the subclass.
+/// - **One `@Sample` class in a hierarchy**: a subclass inherits its parent's `sample(...)` and
+///   `samples(_:)`, which return the parent's type. A subclass with `@Sample` of its own gets
+///   functions of the same names, so `samples(_:)` is ambiguous where the type isn't written,
+///   `sample()` may call the parent's, and the same parameters as the parent's don't build. The
+///   macro can't see whether a superclass has `@Sample`, so put it on the parent or on the
+///   subclasses, not on both.
+/// - **The `init` must be one `sample(...)` can call**: written in the type's body, not in an
 ///   extension, which the macro can't see; outside `#if`; and not failable, `throws`, `async` or
 ///   generic, with no `inout`, variadic or `@autoclosure` parameter. Several `init`s with none
 ///   marked ``SampleInit()``, or a chosen `init` that breaks one of these, is an error that says
@@ -190,10 +230,10 @@
 /// - **A type with no default and no `@Sample`**, such as a closure, stops the build at that
 ///   parameter with "has no member 'sample'". Give it one with ``SampleDefault(_:)``, such as
 ///   `@SampleDefault(Money(amount: 0))`.
-/// - **A struct that declares `sample` or `samples` itself**, or an enum with a case or member
-///   named `sample`, gets a redeclaration error: rename its own member.
-/// - **A nested type must be as visible as the struct or enum**, so a public struct or enum can't
-///   default to an internal type's `.sample()`.
+/// - **A struct or class that declares `sample` or `samples` itself**, or an enum with a case or
+///   member named `sample`, gets a redeclaration error: rename its own member.
+/// - **A nested type must be as visible as the type that holds it**, so a public struct, class or
+///   enum can't default to an internal type's `.sample()`.
 /// - **A default is copied as written**: a property's initial value, an `init` parameter's own
 ///   default and a ``SampleDefault(_:)`` value become defaults of the public `sample(...)` of a
 ///   public type, so one that names a less visible declaration, such as an internal
@@ -214,9 +254,9 @@
 @attached(member, names: named(sample), named(samples))
 public macro Sample() = #externalMacro(module: "UnderstudySamplesMacros", type: "SampleMacro")
 
-/// Sets the default of one property's `sample(...)` parameter, in a ``Sample()`` struct, or, in one
-/// that declares its own `init`, of the parameter of that `init` with the property's name and
-/// type:
+/// Sets the default of one property's `sample(...)` parameter, in a ``Sample()`` struct, or, in a
+/// struct or class whose sample calls an `init`, of one parameter of that `init` of the
+/// property's type: the one it reads by the property's name, or else the one labeled with it:
 ///
 /// ```swift
 /// @SampleDefault("EGP") let currency: String
@@ -224,9 +264,10 @@ public macro Sample() = #externalMacro(module: "UnderstudySamplesMacros", type: 
 /// ```
 ///
 /// Write the value's type in full, as in `Seller.sample(...)`, because the attribute can't see the
-/// property's type. In a struct with its own `init`, a mark that matches none of its parameters
-/// is an error at the mark; one on a static property or a `let` with its value is left alone,
-/// and so is one on a lazy property that no parameter matches.
+/// property's type. In a type whose sample calls an `init`, a mark that matches none of its
+/// parameters is an error at the mark, and so is a mark inside `#if`, because `sample(...)` is
+/// written once for every build; one on a static property or a `let` with its value is left
+/// alone, and so is one on a lazy property that no parameter matches.
 @attached(peer)
 public macro SampleDefault<Value>(_ value: Value) =
     #externalMacro(
@@ -251,8 +292,8 @@ public macro SampleDefault<Value>(_ value: Value) =
 @attached(peer)
 public macro SampleCase() = #externalMacro(module: "UnderstudySamplesMacros", type: "SampleCaseMacro")
 
-/// Marks the `init` of a ``Sample()`` struct that its `sample(...)` calls, when the struct declares
-/// more than one:
+/// Marks the `init` of a ``Sample()`` struct or class that its `sample(...)` calls, when the type
+/// declares more than one:
 ///
 /// ```swift
 /// @Sample

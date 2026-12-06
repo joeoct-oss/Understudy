@@ -112,14 +112,46 @@ struct SampleInitializer {
         }
     }
 
+    /// The names `sample(...)` gives the parameters its `init` ignores, in order, such as
+    /// `ignoredCount` for `count _: Int`, so each passes the caller's value on without its label
+    /// clashing with a name the `init` reads or with another ignored parameter's name; `nil` for
+    /// any other parameter. A number is added while a name is taken.
+    private static func ignoredNames(
+        of parameters: [FunctionParameterSyntax],
+        avoiding readNames: Set<String>
+    ) -> [String?] {
+        // `var` because each name handed out is taken for the parameters after it. A name read
+        // as `ignoredCount`, in backticks, takes `ignoredCount` too.
+        var takenNames = Set(readNames.map(SampleParameter.unescaped))
+        return parameters.map { parameter in
+            guard parameter.secondName?.tokenKind == .wildcard else {
+                return nil
+            }
+            // A label in backticks, such as `default` or the raw identifier `item count`, gives its
+            // words: `ignoredDefault`, `ignoredItemCount`.
+            let words = SampleParameter.unescaped(parameter.firstName.text)
+                .split { character in !(character.isLetter || character.isNumber || character == "_") }
+            let base = "ignored" + words.map { word in word.prefix(1).uppercased() + word.dropFirst() }.joined()
+            let suffixes = [""] + (2...(takenNames.count + 2)).map { number in String(number) }
+            let name =
+                suffixes.lazy.map { suffix in base + suffix }.first { candidate in
+                    !takenNames.contains(candidate)
+                } ?? base
+            takenNames.insert(name)
+            return name
+        }
+    }
+
     /// The `sample(...)` parameter of one `init` parameter. One with no label gets the name its
     /// `init` reads it with as its label, so a test names it as it names every other, and one the
-    /// `init` ignores, such as `value _: Int`, is read by its label. A specifier such as
-    /// `consuming` is kept in the declaration and left out when choosing the default.
+    /// `init` ignores, such as `value _: Int`, keeps its label and gets a name of its own. A
+    /// specifier such as `consuming` is kept in the declaration and left out when choosing the
+    /// default.
     private static func sampleParameter(
         of parameter: FunctionParameterSyntax,
         in typeName: String,
-        chosen: String?
+        chosen: String?,
+        ignoredName: String?
     ) -> SampleParameter {
         let label = parameter.firstName.text
         let secondName = parameter.secondName.flatMap { token in token.tokenKind == .wildcard ? nil : token.text }
@@ -128,10 +160,13 @@ struct SampleInitializer {
         let isUnlabeled = parameter.firstName.tokenKind == .wildcard
         let name = isUnlabeled ? innerName : label
         let authorsValue = chosen ?? parameter.defaultValue?.value.trimmedDescription
+        // An ignored parameter's value goes on under a name of its own, so its label can't clash
+        // with a name the init reads.
+        let localName = ignoredName ?? innerName
         return SampleParameter(
             name: name,
-            declaredName: isUnlabeled || innerName == label ? name : "\(label) \(innerName)",
-            argument: isUnlabeled ? innerName : "\(label): \(innerName)",
+            declaredName: isUnlabeled || localName == label ? name : "\(label) \(localName)",
+            argument: isUnlabeled ? innerName : "\(SampleParameter.callLabel(label)): \(localName)",
             type: parameter.type.trimmedDescription,
             value: authorsValue ?? SampleParameter.defaultValue(of: valueType),
             numberedValue: authorsValue == nil ? SampleParameter.numberedValue(of: valueType, in: typeName) : nil
@@ -161,16 +196,33 @@ struct SampleInitializer {
     }
 
     /// The `sample(...)` parameters of the `init`'s parameters, in order. Each gets the value of
-    /// the `@SampleDefault` mark on the property of its name and type, or else the `init`'s own
-    /// default, or else the default of its type, as a property does.
+    /// the `@SampleDefault` mark that sets it (see `SampleDefaultMark.parameterIndex(in:)`), or
+    /// else the `init`'s own default, or else the default of its type, as a property does.
     ///
     /// - Throws: `SampleError` at a `@SampleDefault` mark that is for none of the parameters.
     func parameters(in typeName: String, marks: [SampleDefaultMark]) throws -> [SampleParameter] {
         let parameters = Array(declaration.signature.parameterClause.parameters)
         try SampleDefaultMark.requireUsed(marks, by: parameters)
-        return parameters.map { parameter in
-            let chosen = marks.first { mark in mark.isFor(parameter) }?.value
-            return Self.sampleParameter(of: parameter, in: typeName, chosen: chosen)
+        // The first mark that sets a parameter wins, as the first matching mark always has.
+        let chosenValues = marks.reduce(into: [Int: String]()) { values, mark in
+            if let index = mark.parameterIndex(in: parameters), values[index] == nil {
+                values[index] = mark.value
+            }
+        }
+        let readNames = Set(
+            parameters.compactMap { parameter in
+                (parameter.secondName ?? parameter.firstName).tokenKind == .wildcard
+                    ? nil : (parameter.secondName ?? parameter.firstName).text
+            }
+        )
+        let ignoredNames = Self.ignoredNames(of: parameters, avoiding: readNames)
+        return parameters.enumerated().map { index, parameter in
+            Self.sampleParameter(
+                of: parameter,
+                in: typeName,
+                chosen: chosenValues[index],
+                ignoredName: ignoredNames[index]
+            )
         }
     }
 
