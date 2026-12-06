@@ -130,7 +130,7 @@ class Directive:
             TutorialError: It has no such argument, or it isn't a whole number.
         """
         value = self.argument(key)
-        if not value.isdigit():
+        if not (value.isascii() and value.isdigit()):
             message = f"{self.source.name}: @{self.name}'s {key} is {value!r}, not a whole number"
             raise TutorialError(message)
         return int(value)
@@ -346,8 +346,8 @@ def load_tutorial(source: Path, words: dict) -> Tutorial:
     """Reads one .tutorial file and its code files.
 
     Raises:
-        TutorialError: It lacks a directive the pages need, a code file is gone, or its step
-            titles in tutorials.toml don't match its steps one for one.
+        TutorialError: It lacks a directive the pages need or has no step, a code file is gone,
+            or its step titles in tutorials.toml don't match its steps one for one.
     """
     tutorial = parse(source.read_text(encoding="utf-8"), source)
     if len(tutorial) != 1 or tutorial[0].name != "Tutorial":
@@ -366,6 +366,9 @@ def load_tutorial(source: Path, words: dict) -> Tutorial:
             steps.append(load_step(source, number, step, shown))
         content = section.child("ContentAndMedia")
         sections.append(Section(section_number, section.argument("title"), content.text, steps))
+    if number == 0:
+        message = f"{source.name}: has no step"
+        raise TutorialError(message)
     if len(titles) != number:
         message = f"{source.name}: tutorials.toml gives {len(titles)} step titles for {number} steps"
         raise TutorialError(message)
