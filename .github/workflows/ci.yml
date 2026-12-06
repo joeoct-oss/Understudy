@@ -57,8 +57,8 @@ on:
     inputs:
       skip-tests:
         description: >-
-          Nothing these checks read changed since they passed, so every job is skipped but the
-          Swift 6.1 to 6.3 tests, which older-swift decides
+          Nothing the tests read changed since they passed, so the Swift jobs are skipped, except
+          the Swift 6.1 to 6.3 tests, which older-swift decides. The docs build follows skip-docs
         type: boolean
         default: false
       skip-docs:
