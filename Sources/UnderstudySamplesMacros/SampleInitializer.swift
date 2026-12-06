@@ -112,17 +112,30 @@ struct SampleInitializer {
         }
     }
 
-    /// The name `sample(...)` gives a parameter its `init` ignores, such as `ignoredCount` for
-    /// `count _: Int`, so it can pass the caller's value on without its label clashing with a name
-    /// the `init` reads; `nil` for any other parameter. A number is added while the name is taken.
-    private static func ignoredName(of parameter: FunctionParameterSyntax, avoiding readNames: Set<String>) -> String? {
-        guard parameter.secondName?.tokenKind == .wildcard else {
-            return nil
+    /// The names `sample(...)` gives the parameters its `init` ignores, in order, such as
+    /// `ignoredCount` for `count _: Int`, so each passes the caller's value on without its label
+    /// clashing with a name the `init` reads or with another ignored parameter's name; `nil` for
+    /// any other parameter. A number is added while a name is taken.
+    private static func ignoredNames(
+        of parameters: [FunctionParameterSyntax],
+        avoiding readNames: Set<String>
+    ) -> [String?] {
+        // `var` because each name handed out is taken for the parameters after it.
+        var takenNames = readNames
+        return parameters.map { parameter in
+            guard parameter.secondName?.tokenKind == .wildcard else {
+                return nil
+            }
+            let label = parameter.firstName.text
+            let base = "ignored" + label.prefix(1).uppercased() + label.dropFirst()
+            let suffixes = [""] + (2...(takenNames.count + 2)).map { number in String(number) }
+            let name =
+                suffixes.lazy.map { suffix in base + suffix }.first { candidate in
+                    !takenNames.contains(candidate)
+                } ?? base
+            takenNames.insert(name)
+            return name
         }
-        let label = parameter.firstName.text
-        let base = "ignored" + label.prefix(1).uppercased() + label.dropFirst()
-        let suffixes = [""] + (2...(readNames.count + 2)).map { number in String(number) }
-        return suffixes.lazy.map { suffix in base + suffix }.first { name in !readNames.contains(name) } ?? base
     }
 
     /// The `sample(...)` parameter of one `init` parameter. One with no label gets the name its
@@ -198,12 +211,13 @@ struct SampleInitializer {
                     ? nil : (parameter.secondName ?? parameter.firstName).text
             }
         )
+        let ignoredNames = Self.ignoredNames(of: parameters, avoiding: readNames)
         return parameters.enumerated().map { index, parameter in
             Self.sampleParameter(
                 of: parameter,
                 in: typeName,
                 chosen: chosenValues[index],
-                ignoredName: Self.ignoredName(of: parameter, avoiding: readNames)
+                ignoredName: ignoredNames[index]
             )
         }
     }

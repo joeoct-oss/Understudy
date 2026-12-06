@@ -75,6 +75,13 @@ struct ClassSampleTests {
         #expect(gauge.level == 4)
     }
 
+    @Test("A class whose init ignores two parameters passes on the value the test gives each")
+    func classIgnoringTwoParametersGetsASample() {
+        let dial = Dial.sample(count: 1, Count: 2, ignoredCount: 5)
+
+        #expect(dial.reading == 5)
+    }
+
     @Test("A main actor class gets a sample a main actor test calls directly")
     @MainActor
     func mainActorClassGetsASample() {
@@ -183,5 +190,16 @@ final class Gauge {
     // swiftlint:disable:next identifier_name
     init(Gauge: Int) {
         level = Gauge
+    }
+}
+
+/// A final class whose `init` ignores two parameters whose labels differ only in case, and reads a
+/// third named like the name `sample(...)` would give the first, so each needs a name of its own.
+@Sample
+final class Dial {
+    let reading: Int
+
+    init(count _: Int, Count _: Int, ignoredCount: Int) {
+        reading = ignoredCount
     }
 }
