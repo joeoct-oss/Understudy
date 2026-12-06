@@ -136,9 +136,9 @@ def without_spaces(code: str) -> str:
     """Returns the code with the spaces and line breaks between its tokens taken out.
 
     A run of spaces between two names, such as `let product`, becomes one space, so a name split
-    in two never matches the whole name. String literals and comments are kept as they are: the
-    spaces in "check out" are part of the code's meaning, and a quote inside a comment starts no
-    string.
+    in two never matches the whole name. String literals are kept as they are, since the spaces
+    in "check out" are part of the code's meaning. Comments are dropped, so a card may leave out
+    a test's comments, and a quote inside a comment starts no string.
 
     Returns:
         The code, so two splits of the same code compare equal.
@@ -156,14 +156,10 @@ def without_spaces(code: str) -> str:
             position = closing + 1
         elif code.startswith("//", position):
             closing = code.find("\n", position)
-            closing = length if closing == -1 else closing
-            kept.append(code[position:closing])
-            position = closing
+            position = length if closing == -1 else closing
         elif code.startswith("/*", position):
             closing = code.find("*/", position + 2)
-            closing = length if closing == -1 else closing + 2
-            kept.append(code[position:closing])
-            position = closing
+            position = length if closing == -1 else closing + 2
         elif character.isspace():
             following = position
             while following < length and code[following].isspace():
