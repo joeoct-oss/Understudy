@@ -16,6 +16,8 @@ const revealMilliseconds = 400;
 const revealStaggerMilliseconds = 60;
 const revealStaggerLimit = 6;
 const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+// The width at which the menu becomes a drawer; it matches the phone breakpoint in understudy.css.
+const phoneWidth = window.matchMedia("(width <= 640px)");
 
 function setUpCopyButtons() {
     for (const copyButton of document.querySelectorAll("[data-copy-target]")) {
@@ -108,7 +110,11 @@ function setUpCodeTabs() {
                 nextTab.focus();
             });
         }
-        // A tab can wrap onto another row when the width changes, so the marker follows it.
+        // A tab can wrap onto another row when the width changes, so the marker follows it. A
+        // browser without ResizeObserver keeps the marker where the last pick put it.
+        if (!("ResizeObserver" in window)) {
+            continue;
+        }
         new ResizeObserver(() => {
             const chosenTab = tabs.find((tab) => tab.getAttribute("aria-selected") === "true");
             if (chosenTab) {
@@ -153,9 +159,15 @@ function setUpMenuButtons() {
                 showMenu(false);
             }
         });
+        // Widening past the phone width puts the links back in the bar, so the drawer closes.
+        phoneWidth.addEventListener("change", (event) => {
+            if (!event.matches && isOpen()) {
+                showMenu(false);
+            }
+        });
         // Tab stays in the open drawer: past the last item it goes back to the first.
         menuPanel.addEventListener("keydown", (event) => {
-            if (event.key !== "Tab" || !isOpen()) {
+            if (event.key !== "Tab" || !isOpen() || !phoneWidth.matches) {
                 return;
             }
             const items = menuItems();
@@ -180,6 +192,12 @@ function setUpSectionReveal() {
         return;
     }
     document.documentElement.classList.add("has-reveal");
+    // Turning reduced motion on later shows every item where it stands, with no more moves.
+    prefersReducedMotion.addEventListener("change", (event) => {
+        if (event.matches) {
+            document.documentElement.classList.remove("has-reveal");
+        }
+    });
     const observer = new IntersectionObserver(
         (entries) => {
             for (const entry of entries) {

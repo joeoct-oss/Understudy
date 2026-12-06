@@ -85,16 +85,28 @@
       }
 
       /* Each curve's dot runs its track once per hover, so the page stays still at rest. */
+      /* Each curve is a button, so a keyboard runs it too: hover or focus sends the dot along. */
       .catalog-curve {
-        position: relative;
+        display: flex;
+        align-items: center;
         width: 220px;
         max-width: 100%;
+        min-height: var(--us-target-size);
+        padding: 0;
+        border: 0;
+        background: transparent;
+        cursor: pointer;
+      }
+
+      .catalog-curve-track {
+        position: relative;
+        width: 100%;
         height: 18px;
         border-radius: 9px;
         background: var(--us-surface);
       }
 
-      .catalog-curve span {
+      .catalog-curve-dot {
         position: absolute;
         top: 0;
         left: 0;
@@ -105,12 +117,13 @@
         transition: transform var(--us-motion-entrance) var(--us-curve);
       }
 
-      .catalog-curve:hover span {
+      .catalog-curve:hover .catalog-curve-dot,
+      .catalog-curve:focus-visible .catalog-curve-dot {
         transform: translateX(202px);
       }
 
       @media (prefers-reduced-motion: reduce) {
-        .catalog-curve span {
+        .catalog-curve-dot {
           transition: none;
         }
       }
@@ -206,9 +219,9 @@
         </ul>
         <div class="catalog-row">
           <code>--us-ease-enter</code>
-          <div class="catalog-curve" style="--us-curve: var(--us-ease-enter)" title="Hover to run"><span></span></div>
+          <button class="catalog-curve" type="button" style="--us-curve: var(--us-ease-enter)" aria-label="Run the --us-ease-enter curve"><span class="catalog-curve-track"><span class="catalog-curve-dot"></span></span></button>
           <code>--us-ease-move</code>
-          <div class="catalog-curve" style="--us-curve: var(--us-ease-move)" title="Hover to run"><span></span></div>
+          <button class="catalog-curve" type="button" style="--us-curve: var(--us-ease-move)" aria-label="Run the --us-ease-move curve"><span class="catalog-curve-track"><span class="catalog-curve-dot"></span></span></button>
         </div>
       </section>
 
