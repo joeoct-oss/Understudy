@@ -55,7 +55,9 @@ private protocol Cache {
 /// - `Cache`, so it stands in for the real cache.
 @GenerateSpies
 private final class SpyCache: Cache {
-    @Spied func value<Value: Decodable>(for key: String) -> Value?
+    @Spied func value<Value: Decodable>(
+        for key: String
+    ) -> Value?
 }
 
 /// Something a tagger can tag.
@@ -85,7 +87,9 @@ private protocol Tagger {
 @GenerateSpies
 private final class SpyTagger: Tagger {
     // tagsSpy records [any Tag]
-    @Spied func tags<Tagged: Tag>(_ items: [Tagged]) -> [Tagged]
+    @Spied func tags<Tagged: Tag>(
+        _ items: [Tagged]
+    ) -> [Tagged]
 }
 
 /// An item a store saves.

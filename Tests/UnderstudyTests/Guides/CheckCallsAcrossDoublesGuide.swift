@@ -16,7 +16,10 @@ struct CheckCallsAcrossDoublesGuide {
     func checkoutSavesBeforeItSends() {
         let store = CartStoreSpy()
         let sync = CartSyncSpy()
-        let checkout = OrderingCheckout(store: store, sync: sync)
+        let checkout = OrderingCheckout(
+            store: store,
+            sync: sync
+        )
 
         let order = CallOrder {
             Watched(store.saveSpy, as: "save")

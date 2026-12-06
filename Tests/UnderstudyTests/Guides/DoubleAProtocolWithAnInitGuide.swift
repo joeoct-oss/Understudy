@@ -65,7 +65,9 @@
                 #expect(SessionSpy.initSpy.calls == expectedUsers)
 
                 SessionSpy.initSpy.willThrow(SessionError.locked)
-                #expect(throws: SessionError.locked) { try start(SessionSpy.self) }
+                #expect(throws: SessionError.locked) {
+                    try start(SessionSpy.self)
+                }
 
                 #expect(SessionSpy.initSpy.callCount == 2)
             }

@@ -8,7 +8,9 @@ An exact count pins a detail the test may not care about, such as how many photo
 
 ```swift
 analytics.trackSpy.expect("opened", times: 1...)
-analytics.trackSpy.expect(times: 1...5) { event in event.hasPrefix("view") }
+analytics.trackSpy.expect(times: 1...5) { event in
+    event.hasPrefix("view")
+}
 analytics.trackSpy.expect("closed", times: ...1)
 
 gallery.browse()
@@ -24,7 +26,9 @@ A strict spy reports a call no expectation accepts, so `times: 0...` lets the te
 
 ```swift
 analytics.trackSpy.expect("paid")
-analytics.trackSpy.expect(times: 0...) { event in event.hasPrefix("debug") }
+analytics.trackSpy.expect(times: 0...) { event in
+    event.hasPrefix("debug")
+}
 
 payment.confirm()
 

@@ -6,6 +6,7 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ### Changed
 
+- Docs: the code in the guides and the *Write your first test double* tutorial is split by hand, one argument per line, so each line fits a phone screen and none wraps by itself. Only the layout of the examples changes, with a named value in place of a long expression in a few; each one does what it did, and its guide test matches it ([`ScriptAnswersByArgument.md`](Sources/Understudy/Understudy.docc/Articles/ScriptAnswersByArgument.md)).
 - For contributors: a change to the DocC catalogs alone no longer runs the Linux checks' Swift tests, and CodeQL no longer counts the catalogs as Swift, since SwiftPM compiles nothing in a catalog. The docs build is a leg of its own, which **Linux build and tests** still counts; [`.github/ci-legs.toml`](.github/ci-legs.toml) and [`scripts/codeql-swift-scope.sh`](scripts/codeql-swift-scope.sh) hold the rules for what runs. Nothing in the package changes.
 
 ## 1.4.0 - 2026-12-06

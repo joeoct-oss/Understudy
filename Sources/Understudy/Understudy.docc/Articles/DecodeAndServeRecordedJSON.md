@@ -14,8 +14,14 @@ Add the folder to the test target's resources in `Package.swift`:
     name: "AppTests",
     dependencies: [
         "App",
-        .product(name: "Understudy", package: "Understudy"),
-        .product(name: "UnderstudyHTTP", package: "Understudy"),
+        .product(
+            name: "Understudy",
+            package: "Understudy"
+        ),
+        .product(
+            name: "UnderstudyHTTP",
+            package: "Understudy"
+        ),
     ],
     resources: [.copy("Fixtures")]
 )
@@ -28,7 +34,11 @@ Add the folder to the test target's resources in `Package.swift`:
 ``Fixture/decode(_:named:in:decoder:sourceLocation:)`` reads the file by its name, without `.json`, from any folder of the resources, and decodes it:
 
 ```swift
-let profile = try Fixture.decode(Profile.self, named: "profile", in: .module)
+let profile = try Fixture.decode(
+    Profile.self,
+    named: "profile",
+    in: .module
+)
 
 #expect(profile.name == "Ana")
 ```
@@ -40,7 +50,12 @@ let decoder = JSONDecoder()
 decoder.keyDecodingStrategy = .convertFromSnakeCase
 decoder.dateDecodingStrategy = .iso8601
 
-let subscriber = try Fixture.decode(Subscriber.self, named: "subscriber", in: .module, decoder: decoder)
+let subscriber = try Fixture.decode(
+    Subscriber.self,
+    named: "subscriber",
+    in: .module,
+    decoder: decoder
+)
 
 #expect(subscriber.address.city == "Cairo")
 ```
@@ -54,7 +69,9 @@ In `UnderstudyHTTP`, `StubResponse.fixture(named:in:status:headers:)` answers wi
 <!-- not compiled: it needs UnderstudyHTTP and an app's API client; FixtureResponseTests serves a fixture the same way -->
 ```swift
 let server = StubServer()
-server.route(.get, "/me").willReturn(try .fixture(named: "profile", in: .module))
+server.route(.get, "/me").willReturn(
+    try .fixture(named: "profile", in: .module)
+)
 let apiClient = APIClient(session: server.session())
 
 #expect(try await apiClient.currentUser().name == "Ana")

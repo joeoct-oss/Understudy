@@ -49,7 +49,8 @@ struct DoublePropertiesAndSubscriptsGuide {
             let expectedSets = [2]
             #expect(list[0] == .pear)
             #expect(list.subscriptSpy.calls == expectedGets)
-            #expect(list.subscriptSetSpy.calls.map(\.index) == expectedSets)
+            let setIndexes = list.subscriptSetSpy.calls.map(\.index)
+            #expect(setIndexes == expectedSets)
         }
     #endif
 }
@@ -70,11 +71,14 @@ private protocol Session: AnyObject {
 /// - `Session`, so it stands in for the real session.
 @GenerateSpies
 private final class SpySession: Session {
-    // `var` because the code under test signs a different user in.
+    // `var` because the code under test
+    // signs a different user in.
     @SpiedProperty var user: String
-    // `var` because the code under test sets the token after signing in.
+    // `var` because the code under test sets
+    // the token after signing in.
     @SpiedProperty var token: String?
-    // `var` because the code under test changes the theme.
+    // `var` because the code under test
+    // changes the theme.
     // starts as "light"; the init doesn't ask
     @SpiedProperty var theme: String = "light"
 }
@@ -84,7 +88,8 @@ private final class SpySession: Session {
 /// Conformances:
 /// - `Session`, so it stands in for the real session.
 private final class HandWrittenSession: Session {
-    // `var` because the code under test signs a different user in.
+    // `var` because the code under test
+    // signs a different user in.
     @Recorded var user = "ana"
     // `var` because the protocol asks for a settable token.
     var token: String?

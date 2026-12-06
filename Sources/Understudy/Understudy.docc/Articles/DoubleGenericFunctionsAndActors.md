@@ -13,7 +13,9 @@ A generic function can be ``Spied()`` when each generic parameter is a whole typ
 ```swift
 @GenerateSpies
 final class SpyCache: Cache {
-    @Spied func value<Value: Decodable>(for key: String) -> Value?
+    @Spied func value<Value: Decodable>(
+        for key: String
+    ) -> Value?
 }
 ```
 
@@ -29,7 +31,9 @@ A parameter inside an array is recorded in an array:
 @GenerateSpies
 final class SpyTagger: Tagger {
     // tagsSpy records [any Tag]
-    @Spied func tags<Tagged: Tag>(_ items: [Tagged]) -> [Tagged]
+    @Spied func tags<Tagged: Tag>(
+        _ items: [Tagged]
+    ) -> [Tagged]
 }
 ```
 

@@ -96,7 +96,9 @@ private final class FeedScreen {
 private final class Greeter: Sendable {
     private let clock: any Clock<Duration>
 
-    init(clock: any Clock<Duration> = ContinuousClock()) {
+    init(
+        clock: any Clock<Duration> = ContinuousClock()
+    ) {
         self.clock = clock
     }
 
