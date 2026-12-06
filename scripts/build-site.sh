@@ -16,8 +16,9 @@
 # - pages, which needs Python 3.11 or later and perl: the combined archive and site/ go into
 #   .build/site, every DocC page gets the site's second theme layer (site/css/docc.css,
 #   site/js/docc.js, and site/docc/header.html as DocC's custom header, the top bar that links
-#   back to the landing page), and scripts/build-examples.py writes the examples pages from the
-#   tests they show.
+#   back to the landing page), scripts/build-examples.py writes the examples pages from the
+#   tests they show, and scripts/build-tutorials.py writes the site's own tutorial pages from the
+#   .tutorial files, over DocC's.
 #
 # Usage: scripts/build-site.sh [docs | pages]
 
@@ -60,8 +61,10 @@ cp -R "$docs/Combined.doccarchive/." "$output/"
 # page has its own index.html under /documentation/ or /tutorials/, so none needs the root one.
 rm -f -- "$output/index.html" "$output/favicon.ico"
 cp -R site/. "$output/"
-# The header, the examples' frame and their list are build inputs, not pages.
-rm -rf -- "${output:?}/docc" "${output:?}/templates" "${output:?}/examples/examples.toml"
+# The header, the pages' frame and the examples' and tutorials' word lists are build inputs, not
+# pages.
+rm -rf -- "${output:?}/docc" "${output:?}/templates" "${output:?}/examples/examples.toml" \
+    "${output:?}/tutorials/tutorials.toml"
 
 # The header without its file comment, on one line, for DocC's custom-header template.
 header=$(sed '/^<!--/,/^-->/d' site/docc/header.html | tr '\n' ' ')
@@ -97,5 +100,6 @@ if ((pages == 0)); then
 fi
 
 python3 -I scripts/build-examples.py "$output"
+python3 -I scripts/build-tutorials.py "$output"
 
 echo "The site is in $output, with $pages DocC pages restyled."

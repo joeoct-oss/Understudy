@@ -1,0 +1,45 @@
+# tutorials.toml
+# Understudy website
+#
+# Created by Yousef Mohamed youseef.elserwey@gmail.com.
+# Copyright © 2026 Yousef Mohamed. MIT License.
+#
+# The words the tutorial pages need that the DocC tutorial files don't hold, from the approved
+# "Tutorials" boards. scripts/build-tutorials.py reads the chapters, sections, steps and code from
+# the .tutorial files in Sources/Understudy/Understudy.docc/Tutorials, and these words from here.
+# The build fails when a tutorial's step titles don't match its steps one for one.
+#
+# [overview] is the /tutorials/understudy/ page:
+# - needs: the "You need" list. builds: the "You'll build" line, with `code` spans.
+#
+# Each [tutorials.<file>] table is one tutorial, named by its .tutorial file without the
+# extension:
+# - steps: a short title for each step, in order, which the overview lists.
+# - done_title, done_text: the closing card at the end of the steps page.
+# - next: the closing card's links, each a label and an address; the first is the main one.
+
+[overview]
+needs = [
+    "A Swift 6 toolchain",
+    "A package or app with a test target",
+    "Nothing to install by hand: SwiftPM fetches Understudy",
+]
+builds = "A double of a restaurant's `Menu`, and three tests for the screen that uses it."
+
+[tutorials.WriteYourFirstTestDouble]
+steps = [
+    "Add the package and the product to your test target",
+    "Read the code under test",
+    "Write a class that conforms to Menu",
+    "Mark it and let the macros write it",
+    "Pass the double to the screen",
+    "Script the answer with willReturn",
+    "Read the calls",
+    "Turn the double into a strict mock",
+]
+done_title = "You wrote a double without writing its code"
+done_text = "Next, script answers by argument, or see a real test file."
+next = [
+    ["Script answers by argument", "/documentation/understudy/scriptanswersbyargument"],
+    ["Browse examples", "/examples/"],
+]

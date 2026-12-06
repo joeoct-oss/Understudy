@@ -332,20 +332,6 @@
     gap: var(--us-space-16);
 }
 
-.examples-footer {
-    border-top: 1px solid var(--us-surface);
-}
-
-.examples-footer-inner {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: var(--us-space-12);
-    padding-block: var(--us-space-24);
-    color: var(--us-text-muted);
-    font-size: 13px;
-}
-
 @media (width <= 640px) {
     .examples-intro {
         padding-top: 40px;

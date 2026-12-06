@@ -6,8 +6,10 @@
   Created by Yousef Mohamed youseef.elserwey@gmail.com.
   Copyright © 2026 Yousef Mohamed. MIT License.
 
-  The frame of each examples page, which scripts/build-examples.py fills: {{title}},
-  {{description}}, {{canonical}} and {{content}}. The build leaves this folder out of the site.
+  The frame of each examples and tutorials page, which scripts/build-examples.py fills:
+  {{title}}, {{description}}, {{canonical}}, {{section}} (examples or tutorials, which names the
+  page's own stylesheet and script, and marks its link in the main menu) and {{content}}. The
+  build leaves this folder out of the site.
 -->
 <html lang="en">
   <head>
@@ -20,7 +22,7 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="preload" href="/fonts/inter-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/css/understudy.css">
-    <link rel="stylesheet" href="/css/examples.css">
+    <link rel="stylesheet" href="/css/{{section}}.css">
   </head>
   <body>
     <a class="us-skip-link" href="#content">Skip to content</a>
@@ -43,7 +45,7 @@
           <nav id="main-nav" class="us-main-nav" aria-label="Main">
             <a href="/#features">Features</a>
             <a href="/#products">Products</a>
-            <a href="/examples/" aria-current="page">Examples</a>
+            <a href="/examples/">Examples</a>
             <a href="/documentation/understudy">Documentation</a>
           </nav>
           <a class="us-button us-button-primary us-button-pill" href="/tutorials/understudy">Get started</a>
@@ -55,14 +57,14 @@
 {{content}}
     </main>
 
-    <footer class="examples-footer">
-      <div class="us-container examples-footer-inner">
+    <footer class="us-page-footer">
+      <div class="us-container us-page-footer-inner">
         <span>© 2026 Yousef Mohamed · Released under the MIT License</span>
         <span>Documentation built with DocC</span>
       </div>
     </footer>
 
     <script src="/js/understudy.js" defer></script>
-    <script src="/js/examples.js" defer></script>
+    <script src="/js/{{section}}.js" defer></script>
   </body>
 </html>
