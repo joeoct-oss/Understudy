@@ -57,10 +57,11 @@ struct FixtureDataTests {
     func missingFixtureThrowsWithTheFilesItHas() {
         let lookupSite = #_sourceLocation
 
-        let failure = #expect(throws: FixtureNotFound.self) {
+        let failure = caughtError(FixtureNotFound.self) {
             try Fixture.data(named: "profil", in: .module, sourceLocation: lookupSite)
         }
 
+        #expect(failure != nil)
         #expect(failure?.name == "profil")
         #expect(failure?.availableFiles == bundledFiles)
         #expect(failure?.sourceLocation == lookupSite)
@@ -79,11 +80,12 @@ struct FixtureDataTests {
         }
         let emptyBundle = try #require(Bundle(url: emptyFolder))
 
-        let failure = #expect(throws: FixtureNotFound.self) {
+        let failure = caughtError(FixtureNotFound.self) {
             try Fixture.data(named: "profile", in: emptyBundle)
         }
 
         let noFiles: [String] = []
+        #expect(failure != nil)
         #expect(failure?.availableFiles == noFiles)
         let expected =
             "No fixture named \"profile\" in \(emptyFolder.lastPathComponent). It holds no .json files: add"
@@ -95,11 +97,12 @@ struct FixtureDataTests {
     func ambiguousNameThrowsWithTheMatches() {
         let lookupSite = #_sourceLocation
 
-        let failure = #expect(throws: FixtureNameAmbiguous.self) {
+        let failure = caughtError(FixtureNameAmbiguous.self) {
             try Fixture.data(named: "receipt", in: .module, sourceLocation: lookupSite)
         }
 
         let matches = ["JSONFixtures/Archive/v1/receipt.json", "JSONFixtures/Archive/v2/receipt.json"]
+        #expect(failure != nil)
         #expect(failure?.name == "receipt")
         #expect(failure?.matchingFiles == matches)
         #expect(failure?.sourceLocation == lookupSite)
