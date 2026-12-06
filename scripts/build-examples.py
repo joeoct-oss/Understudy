@@ -127,32 +127,56 @@ def test_code(source: str, function: str) -> str:
     raise ExampleError(message)
 
 
-def without_spaces(code: str) -> str:
-    """Returns the code with every space and line break outside its string literals taken out.
+def is_word_character(character: str) -> bool:
+    """Returns whether the character can be part of a Swift name or number."""
+    return character.isalnum() or character == "_"
 
-    Spaces inside a string literal are part of the code's meaning, so they stay: "check out"
-    never matches "checkout".
+
+def without_spaces(code: str) -> str:
+    """Returns the code with the spaces and line breaks between its tokens taken out.
+
+    A run of spaces between two names, such as `let product`, becomes one space, so a name split
+    in two never matches the whole name. String literals and comments are kept as they are: the
+    spaces in "check out" are part of the code's meaning, and a quote inside a comment starts no
+    string.
 
     Returns:
         The code, so two splits of the same code compare equal.
     """
     kept: list[str] = []
-    in_string = False
-    escaped = False
-    for character in code:
-        if in_string:
+    position = 0
+    length = len(code)
+    while position < length:
+        character = code[position]
+        if character == '"':
+            closing = position + 1
+            while closing < length and code[closing] != '"':
+                closing += 2 if code[closing] == "\\" else 1
+            kept.append(code[position : closing + 1])
+            position = closing + 1
+        elif code.startswith("//", position):
+            closing = code.find("\n", position)
+            closing = length if closing == -1 else closing
+            kept.append(code[position:closing])
+            position = closing
+        elif code.startswith("/*", position):
+            closing = code.find("*/", position + 2)
+            closing = length if closing == -1 else closing + 2
+            kept.append(code[position:closing])
+            position = closing
+        elif character.isspace():
+            following = position
+            while following < length and code[following].isspace():
+                following += 1
+            between_words = (
+                kept and following < length and is_word_character(kept[-1][-1]) and is_word_character(code[following])
+            )
+            if between_words:
+                kept.append(" ")
+            position = following
+        else:
             kept.append(character)
-            if escaped:
-                escaped = False
-            elif character == "\\":
-                escaped = True
-            elif character == '"':
-                in_string = False
-        elif character == '"':
-            in_string = True
-            kept.append(character)
-        elif not character.isspace():
-            kept.append(character)
+            position += 1
     return "".join(kept)
 
 
