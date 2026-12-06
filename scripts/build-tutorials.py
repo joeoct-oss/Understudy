@@ -25,8 +25,11 @@ The chapters, sections, step text and code come from the .tutorial files and the
 so the pages always match the tutorial DocC builds. The words DocC's files don't hold, such as a
 short title for each step, come from site/tutorials/tutorials.toml. Code is coloured here, with
 the examples pages' colouring, so the browser runs no highlighter. It fails, naming the file,
-when a directive it needs is missing, when a code file is gone, or when DocC made no page at an
-address it would write.
+when a directive it needs is missing, when a code file is gone or lies outside Resources, when
+a tutorial has no step, when Understudy.tutorial lists a tutorial with no .tutorial file, when
+a catalog, tutorial or code file name holds anything but letters, digits, - and _, when a whole
+number isn't one or runs past the digits Python reads, or when DocC made no page at an address
+it would write.
 
 Usage: python3 -I scripts/build-tutorials.py <site folder>
 """
@@ -56,6 +59,8 @@ SNIPPET_CONTEXT = 1
 # A run of unchanged lines shorter than this stays open: a fold row would save little.
 SHORTEST_FOLD = 3
 DIRECTIVE = re.compile(r"@(?P<name>\w+)(?:\((?P<arguments>[^)]*)\))?")
+# A name the pages put in addresses, ids and attributes: a file name without its extension.
+PLAIN_NAME = re.compile(r"[A-Za-z0-9_-]+")
 ARGUMENT = re.compile(r'(?P<key>\w+):\s*(?:"(?P<text>[^"]*)"|(?P<word>[^,\s]+))')
 
 
@@ -130,10 +135,13 @@ class Directive:
             TutorialError: It has no such argument, or it isn't a whole number.
         """
         value = self.argument(key)
+        message = f"{self.source.name}: @{self.name}'s {key} is {value!r}, not a whole number"
         if not (value.isascii() and value.isdigit()):
-            message = f"{self.source.name}: @{self.name}'s {key} is {value!r}, not a whole number"
             raise TutorialError(message)
-        return int(value)
+        try:
+            return int(value)
+        except ValueError as error:  # Past Python's limit on the digits int() reads.
+            raise TutorialError(message) from error
 
     def all(self, name: str) -> list["Directive"]:
         """Returns the child directives with this name, in order."""
@@ -313,6 +321,18 @@ def licence_header(lines: list[str]) -> range:
     return range(first, end)
 
 
+def plain_name(source: Path, what: str, value: str) -> str:
+    """Returns the name when the pages can use it as it is in an address, an id or an attribute.
+
+    Raises:
+        TutorialError: It holds anything but letters, digits, hyphens and underscores.
+    """
+    if not PLAIN_NAME.fullmatch(value):
+        message = f"{source.name}: {what} {value!r} may hold only letters, digits, - and _"
+        raise TutorialError(message)
+    return value
+
+
 def load_step(source: Path, number: int, step: Directive, shown: dict[str, list[str]]) -> Step:
     """Reads one step's code, and finds the lines it changed since the file last showed.
 
@@ -327,6 +347,7 @@ def load_step(source: Path, number: int, step: Directive, shown: dict[str, list[
     if not resource.is_file():
         message = f"{source.name}: step {number}'s code file {resource.name} is gone"
         raise TutorialError(message)
+    plain_name(source, f"step {number}'s code file name", resource.stem)
     all_lines = resource.read_text(encoding="utf-8").rstrip("\n").split("\n")
     header = licence_header(all_lines)
     lines = all_lines[: header.start] + all_lines[header.stop :]
@@ -724,12 +745,15 @@ def build(site: Path) -> int:
         message = f"{overview_source.name}: holds no single @Tutorials"
         raise TutorialError(message)
     overview = parsed[0]
-    name = overview.argument("name").lower()
+    name = plain_name(overview_source, "the @Tutorials name", overview.argument("name").lower())
     chapters = []
     for chapter in overview.all("Chapter"):
         tutorials = []
         for reference in chapter.all("TutorialReference"):
-            stem = reference.argument("tutorial").removeprefix("doc:")
+            stem = plain_name(overview_source, "the tutorial", reference.argument("tutorial").removeprefix("doc:"))
+            if not (TUTORIALS / f"{stem}.tutorial").is_file():
+                message = f"{overview_source.name}: lists {stem}, which has no .tutorial file"
+                raise TutorialError(message)
             tutorial_words = words.get("tutorials", {}).get(stem, {})
             tutorials.append(load_tutorial(TUTORIALS / f"{stem}.tutorial", tutorial_words))
         if not tutorials:
