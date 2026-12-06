@@ -82,6 +82,7 @@ struct ClassSampleExpansionTests {
                     lazy var cache: [String] = []
                     let theme = "light"
                     var nickname: String?
+                    var first, second: String?
                     var photo: Data!
                     var badge: Optional<String>
                     var count = 0 {
