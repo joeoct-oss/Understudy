@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 #
 #  set-pr-type-label.sh
-#  Understudy
+#  engineering-standards
 #
 #  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
 #  Copyright © 2026 Yousef Mohamed. MIT License.
 #
-
+# This is a shared file. Its home is engineering-standards' workflows/ folder, and each
+# repository holds an unchanged copy at scripts/set-pr-type-label.sh, so change it only in
+# engineering-standards.
+#
 # Gives a pull request the type label its title's purpose names, such as `fix` for
 # "[Fix] Stop the clock hop", and takes off any other type label, so a retitled pull request
 # moves to its new type (Yousef, 2026-11-30). Every other label, `breaking` and `hold` included,

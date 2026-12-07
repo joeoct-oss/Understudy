@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 #
 #  codeql-gate.sh
-#  Understudy
+#  engineering-standards
 #
 #  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
 #  Copyright © 2026 Yousef Mohamed. MIT License.
 #
-
+# This is a shared file. Its home is engineering-standards' workflows/ folder, and each
+# repository holds an unchanged copy at scripts/codeql-gate.sh, so change it only in
+# engineering-standards.
+#
 # The CodeQL gates' one rule, for codeql.yml's "CodeQL gate" (category /language:python) and
 # codeql-swift.yml's "CodeQL Swift gate" (/language:swift): a pull request or merge group fails
 # when its scan didn't pass, when GitHub hasn't finished processing the scan's upload, or when its

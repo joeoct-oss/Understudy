@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 #
 #  main-swift-result.sh
-#  Understudy
+#  engineering-standards
 #
 #  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
 #  Copyright © 2026 Yousef Mohamed. MIT License.
 #
-
+# This is a shared file. Its home is engineering-standards' workflows/ folder, and each
+# repository holds an unchanged copy at scripts/main-swift-result.sh, so change it only in
+# engineering-standards.
+#
 # Prints "<analysis id> <commit>" for main's newest CodeQL Swift result, or nothing when main has
 # none. codeql-swift.yml runs it to decide whether tonight's scan is needed, and to fetch the
 # result a pull request that touches no Swift uploads again for its own commit.
