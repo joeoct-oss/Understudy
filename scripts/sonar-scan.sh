@@ -46,13 +46,25 @@ if [[ -z "${SONAR_TOKEN:-}" ]]; then
     exit 1
 fi
 
+# Whether the file at $2 has the sha256 $1, with sha256sum on Linux and shasum on a Mac.
+has_sha256() {
+    local expected="$1" path="$2" found
+    [[ -f "$path" ]] || return 1
+    if command -v sha256sum > /dev/null; then
+        found="$(sha256sum "$path")"
+    else
+        found="$(shasum -a 256 "$path")"
+    fi
+    [[ "${found%% *}" == "$expected" ]]
+}
+
 work_dir="${RUNNER_TEMP:-$(mktemp -d)}"
 # The jar is kept in ~/.cache/sonar-scanner (the checks workflow caches it on pull requests) and
 # used when its checksum matches, so most runs download nothing.
 cache_dir="${SONAR_SCANNER_CACHE:-$HOME/.cache/sonar-scanner}"
 mkdir -p "$cache_dir"
 jar="$cache_dir/sonar-scanner-cli-$scanner_version.jar"
-if ! echo "$scanner_sha256  $jar" | sha256sum --check --status 2> /dev/null; then
+if ! has_sha256 "$scanner_sha256" "$jar"; then
     # From SonarSource's own download site, since Maven Central answers 429 (too many requests) to
     # shared runners. The download waits longer each time it fails: 15, 30, 60 and 120 seconds.
     zip=$(mktemp "$work_dir/sonar-scanner-cli.XXXXXX")
@@ -68,9 +80,15 @@ if ! echo "$scanner_sha256  $jar" | sha256sum --check --status 2> /dev/null; the
         echo "::warning::The scanner download failed. Retrying in $delay seconds." >&2
         sleep "$delay"
     done
-    echo "$zip_sha256  $zip" | sha256sum --check --status
+    if ! has_sha256 "$zip_sha256" "$zip"; then
+        echo "::error::The SonarQube scanner download doesn't match its sha256." >&2
+        exit 1
+    fi
     unzip -p "$zip" "sonar-scanner-$scanner_version/lib/sonar-scanner-cli-$scanner_version.jar" > "$jar"
-    echo "$scanner_sha256  $jar" | sha256sum --check --status
+    if ! has_sha256 "$scanner_sha256" "$jar"; then
+        echo "::error::The SonarQube scanner jar doesn't match its sha256." >&2
+        exit 1
+    fi
 fi
 
 version="$(sed -n -E 's/^## ([0-9]+\.[0-9]+\.[0-9]+) - [0-9]{4}-[0-9]{2}-[0-9]{2}[[:space:]]*$/\1/p' \

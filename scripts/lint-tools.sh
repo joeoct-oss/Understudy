@@ -132,7 +132,9 @@ find_swiftlint() {
     if [[ -z "${SWIFTLINT:-}" ]]; then
         if [[ "$(uname -s)" == "Darwin" ]]; then
             SWIFTLINT="$(from_mise swiftlint)"
-        elif [[ -x .tools/bin/swiftlint ]]; then
+        elif [[ -x .tools/bin/swiftlint && "$(.tools/bin/swiftlint version)" == "$SWIFTLINT_VERSION" ]]; then
+            # A link left by an older pin is passed over, so the install below brings the pinned
+            # release. A $SWIFTLINT set by hand is the caller's choice, checked only by its version.
             SWIFTLINT=.tools/bin/swiftlint
         fi
     fi

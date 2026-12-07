@@ -65,6 +65,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -106,12 +107,13 @@ ATTRIBUTION = [
     # claude.ai.example.com or one that only ends in the name, such as not-claude.ai, passes. A
     # link's user information, which ends before any "?" or "#", is skipped, so the host after an
     # "@" is the one that counts, and a path on another host, such as example.com/claude.ai/docs,
-    # isn't the site. A link with no scheme, such as //claude.ai/code, is the site too, but not a
-    # // inside another link's path.
+    # isn't the site. A link with no scheme, such as //claude.ai/code, is the site too, but only
+    # where a link starts: after a space, an opening bracket or quote, or an "=". A // inside
+    # another link's path, such as example.com/docs;//claude.ai, is part of that link.
     re.compile(
         r"(?<![\w.@/-])([\w-]+\.)*claude\.ai/"
         r"|https?://([^\s/?#@]*@)?([\w-]+\.)*claude\.ai(?![\w@-]|\.\w)"
-        r"|(?<![\w.@/:-])//([^\s/?#@]*@)?([\w-]+\.)*claude\.ai(?![\w@-]|\.\w)",
+        r"|(?<![^\s(<\[\"'`=])//([^\s/?#@]*@)?([\w-]+\.)*claude\.ai(?![\w@-]|\.\w)",
         re.IGNORECASE,
     ),
     # The hidden credit comment at the top of a generated body.
@@ -468,6 +470,18 @@ def base_file(base: str, path: str) -> str | None:
     return git("show", f"{base}:{path}")
 
 
+def base_or_checkout(base: str, path: str) -> str:
+    """The file at path in the base commit, or the checkout's copy when the base has none.
+
+    A pull request can't turn off a rule it breaks: only a base that has no such file yet, as when
+    a repository first adds it, reads the pull request's. A failed read of the base raises.
+    """
+    text = base_file(base, path)
+    if text is None:
+        text = Path(path).read_text(encoding="utf-8")
+    return text
+
+
 def added_lines(patch: str) -> list[tuple[int, str]]:
     """The lines a -U0 patch of one file adds, each with its line number in the new file.
 
@@ -521,15 +535,9 @@ def run() -> int:
     body = os.environ.get("PR_BODY", "")
     base = os.environ["BASE_SHA"]
     head = os.environ["HEAD_SHA"]
-    # The base's settings and template, so a pull request can't turn off a rule it breaks. Only a
-    # base that has no such file yet, as when a repository first adds it, reads the pull request's.
-    settings_text = base_file(base, SETTINGS)
-    if settings_text is None:
-        settings_text = Path(SETTINGS).read_text(encoding="utf-8")
-    rules = parse_rules(settings_text)
-    template = base_file(base, TEMPLATE)
-    if template is None:
-        template = Path(TEMPLATE).read_text(encoding="utf-8")
+    # The base's settings and template, so a pull request can't turn off a rule it breaks.
+    rules = parse_rules(base_or_checkout(base, SETTINGS))
+    template = base_or_checkout(base, TEMPLATE)
     changed = [f for f in git("diff", "--name-only", "-z", f"{base}...{head}").split("\0") if f]
     added, numbers = added_by_file(base, head, changed)
     messages = git("log", "--format=%B%x00", f"{base}..{head}").split("\0")
@@ -646,6 +654,7 @@ HYPHENATED_HOST = "See https://not-claude" + ".ai/docs and docs.not-claude" + ".
 BARE_SUBDOMAIN_PATH = "See www.claude" + ".ai/x"
 SCHEME_RELATIVE_LINK = "See [session](//claude" + ".ai/code/session_01ABC)"
 DOUBLE_SLASH_PATH = "See [docs](https://example.com//claude" + ".ai/docs)"
+PATH_PARAMETER_DOUBLE_SLASH = "See https://example.com/docs;//claude" + ".ai/help"
 QUERY_ADDRESS = "Mail https://example.com?contact=reader@claude" + ".ai or https://example.com#reader@claude" + ".ai"
 USER_INFO_LINK = "See https://reader@claude" + ".ai"
 OTHER_HOST_USER_INFO = "See https://claude" + ".ai@example.com/docs"
@@ -898,6 +907,11 @@ def title_and_host_cases() -> list[Case]:
         ("a subdomain path fails", attribution_errors(BARE_SUBDOMAIN_PATH, "", [], {}), 1),
         ("a link with no scheme fails", attribution_errors(SCHEME_RELATIVE_LINK, "", [], {}), 1),
         ("a // in another link's path passes", attribution_errors(DOUBLE_SLASH_PATH, "", [], {}), 0),
+        (
+            "a // after a path parameter in another link passes",
+            attribution_errors(PATH_PARAMETER_DOUBLE_SLASH, "", [], {}),
+            0,
+        ),
         ("an address in another link's query passes", attribution_errors(QUERY_ADDRESS, "", [], {}), 0),
         ("a link with user information fails", attribution_errors(USER_INFO_LINK, "", [], {}), 1),
         (
@@ -1130,6 +1144,46 @@ def settings_cases() -> list[Case]:
     return cases
 
 
+def base_settings_cases() -> list[Case]:
+    """Which copy of a settings file a check reads, in a scratch repository with no network."""
+    cases: list[Case] = []
+    start = Path.cwd()
+    with tempfile.TemporaryDirectory() as folder:
+        os.chdir(folder)
+        try:
+            git("init", "--quiet")
+            Path("on-base.toml").write_text("commit_story = true\n", encoding="utf-8")
+            git("add", "on-base.toml")
+            git(
+                "-c",
+                "user.name=self-check",
+                "-c",
+                "user.email=self-check@example.com",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "--quiet",
+                "-m",
+                "Base",
+            )
+            base = git("rev-parse", "HEAD").strip()
+            Path("on-base.toml").write_text("commit_story = false\n", encoding="utf-8")
+            Path("only-in-checkout.toml").write_text("commit_story = false\n", encoding="utf-8")
+            read = base_or_checkout(base, "on-base.toml")
+            cases.append(("the base's settings win over the checkout's", [] if "true" in read else [read], 0))
+            read = base_or_checkout(base, "only-in-checkout.toml")
+            cases.append(("a file the base lacks is read from the checkout", [] if "false" in read else [read], 0))
+            try:
+                base_or_checkout("0" * 40, "on-base.toml")
+                problem = ["a base git can't read fell back to the checkout"]
+            except subprocess.CalledProcessError:
+                problem = []
+            cases.append(("a base git can't read fails, never falling back", problem, 0))
+        finally:
+            os.chdir(start)
+    return cases
+
+
 def self_check_cases() -> list[Case]:
     """Each case is (name, errors found, errors expected): the table the self-check runs."""
     return (
@@ -1148,6 +1202,7 @@ def self_check_cases() -> list[Case]:
         + title_cases()
         + commit_cases()
         + settings_cases()
+        + base_settings_cases()
     )
 
 

@@ -314,6 +314,11 @@ def pull_request_number() -> str:
     return number
 
 
+def wrong_head(required_head: str, current_head: str) -> bool:
+    """Whether the pull request moved on from the commit REQUIRED_HEAD_SHA names; unset never is."""
+    return bool(required_head) and required_head != current_head
+
+
 def run() -> None:
     """Checks the reviews of the pull request the environment names, and exits with the verdict."""
     number = pull_request_number()
@@ -322,7 +327,7 @@ def run() -> None:
     reviews = pull_request_reviews(repository, number)
     current_head = head_commit(repository, number)
     required_head = os.environ.get("REQUIRED_HEAD_SHA", "")
-    if required_head and required_head != current_head:
+    if wrong_head(required_head, current_head):
         print(
             f"The head of #{number} is {current_head[:7]}, not {required_head[:7]}, the commit this run checks.",
             file=sys.stderr,
@@ -543,6 +548,14 @@ SETTLING_CASES = [
 ]
 
 
+# (REQUIRED_HEAD_SHA, whether the run stops with NOT_APPROVED, the promise), against HEAD.
+HEAD_CASES = [
+    (HEAD, False, "a run for the current head goes on to the verdict"),
+    ("", False, "a run that names no head checks the current one"),
+    (OLD, True, "a run for an older head stops, since the pull request moved on"),
+]
+
+
 def status_failures() -> int:
     """Runs the cases for the commit status, and returns how many failed."""
     failures = 0
@@ -572,13 +585,18 @@ def self_check() -> None:
         if found != expected:
             failures += 1
             print(f"FAIL: {promise}: expected {expected}, got {found}", *lines, sep="\n  ", file=sys.stderr)
+    for required_head, expected_wrong, promise in HEAD_CASES:
+        if wrong_head(required_head, HEAD) != expected_wrong:
+            failures += 1
+            print(f"FAIL: {promise}: expected {expected_wrong}", file=sys.stderr)
     lines = verdict([review(RABBIT, "APPROVED", OLD)], HEAD)[1]
     if "not the head commit" not in lines[0] or "hasn't approved" not in lines[1]:
         failures += 1
         print("FAIL: the summary says why each reviewer is missing", *lines, sep="\n  ", file=sys.stderr)
     if failures:
         sys.exit(1)
-    print(f"All {len(CASES) + len(WAIT_CASES) + len(STATUS_CASES) + len(SETTLING_CASES) + 1} cases pass.")
+    count = len(CASES) + len(WAIT_CASES) + len(STATUS_CASES) + len(SETTLING_CASES) + len(HEAD_CASES) + 1
+    print(f"All {count} cases pass.")
 
 
 def main() -> None:
