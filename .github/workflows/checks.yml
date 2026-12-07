@@ -139,8 +139,8 @@ jobs:
             fi
             printf '%s\n' "$value"
           }
-          version="$(pinned UNDERSTUDY_MISE_VERSION)"
-          checksum="$(pinned UNDERSTUDY_MISE_LINUX_X64_SHA256)"
+          version="$(pinned PIN_MISE_VERSION)"
+          checksum="$(pinned PIN_MISE_LINUX_X64_SHA256)"
           mkdir -p "$RUNNER_TEMP/mise-bin"
           curl -fsSL --proto '=https' --tlsv1.2 -o "$RUNNER_TEMP/mise-bin/mise" \
             "https://github.com/jdx/mise/releases/download/v$version/mise-v$version-linux-x64"
