@@ -52,7 +52,7 @@ pattern = 'scripts/(lint|lint-tools|format|bootstrap)\.sh|scripts/fix-swift-styl
 legs = []
 
 [[rules]]
-pattern = '\.github/(dependabot\.yml|zizmor\.yml|pull_request_template\.md|assets/.*)'
+pattern = '\.github/(dependabot\.yml|zizmor\.yml|pull_request_template\.md|review-gate\.toml|codeql-swift\.toml|assets/.*)'
 legs = []
 
 [[rules]]
@@ -60,7 +60,7 @@ pattern = '\.github/workflows/(branch-name|pr-rules|codeql|codeql-swift|security
 legs = []
 
 [[rules]]
-pattern = 'scripts/(check-pr-rules\.py|codeql-gate\.sh|codeql-swift-scope\.sh|main-swift-result\.sh|post-security-alerts\.sh|release-notes\.sh|sonar-scan\.sh|check-doc-examples\.py|delete-unused-claude-branches\.py|publish-github-text\.py|check-reviewer-approvals\.py|auto-merge\.sh|review-gate\.sh|set-pr-type-label\.sh)'
+pattern = 'scripts/(check-pr-rules\.py|codeql-gate\.sh|codeql-swift-scope\.sh|main-swift-result\.sh|post-security-alerts\.sh|release-notes\.sh|sonar-scan\.sh|check-doc-examples\.py|delete-unused-claude-branches\.py|publish-github-text\.py|check-reviewer-approvals\.py|auto-merge\.sh|review-gate\.sh|set-pr-type-label\.sh|install-cloud-tools\.sh)'
 legs = []
 
 # The website, its build scripts and its deploy workflow (site.yml): no leg reads them.
@@ -242,7 +242,11 @@ paths = [".github/workflows/pr-type-label.yml", "scripts/set-pr-type-label.sh"]
 legs = []
 
 [[cases]]
-paths = [".github/workflows/review-gate.yml", "scripts/review-gate.sh"]
+paths = [".github/workflows/review-gate.yml", "scripts/review-gate.sh", ".github/review-gate.toml"]
+legs = []
+
+[[cases]]
+paths = [".github/codeql-swift.toml", "scripts/install-cloud-tools.sh"]
 legs = []
 
 [[cases]]

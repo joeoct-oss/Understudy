@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 #
 #  codeql-swift-scope.sh
-#  Understudy
+#  engineering-standards
 #
 #  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
 #  Copyright © 2026 Yousef Mohamed. MIT License.
 #
-
+# This is a shared file. Its home is engineering-standards' workflows/ folder, and each
+# repository holds an unchanged copy at scripts/codeql-swift-scope.sh, so change it only in
+# engineering-standards.
+#
 # Decides whether codeql-swift.yml scans the Swift, and how, and writes the answer to
 # $GITHUB_OUTPUT: scan (true or false), mode (full scans on macOS; reuse uploads main's newest
 # Swift result again, on Linux) and, in reuse mode, reuse-analysis ("<analysis id> <commit>").
@@ -27,9 +30,10 @@
 # - A push to main is scanned when it touches the Swift.
 # - The nightly run on main is skipped when main's newest Swift result is from main's current
 #   commit. Every other run scans.
-# - The Swift the scan reads is Sources/, Package.swift and Package.resolved, but not the DocC
-#   catalogs (Sources/<module>/<module>.docc): SwiftPM compiles nothing in them, so a change to
-#   them alone reuses main's result (engineering-standards#78).
+# - The Swift the scan reads is every path the repository's .github/codeql-swift.toml matches with
+#   swift_paths, an extended regular expression, except those its ignored_paths matches, such as
+#   the DocC catalogs, in which SwiftPM compiles nothing, so a change to them alone reuses main's
+#   result (engineering-standards#78). ignored_paths may be left out.
 # - A file counts by its path or, for a renamed file, its old path. A list of changed files that
 #   can't be read, or that GitHub cuts at 300 files, counts as touching the Swift, and so does a
 #   newest Swift result that can't be read: when in doubt, the Swift is scanned.
@@ -38,27 +42,68 @@
 #        GITHUB_SHA=<commit> GITHUB_OUTPUT=<file> [PR_BASE=<sha> PR_HEAD=<sha>] \
 #        [PUSH_BEFORE=<sha>] [FAST_CHECKS_WAIT=<seconds, 1200>] [MAIN_SCAN_WAIT=<seconds, 2400>] \
 #        [POLL_SECONDS=<seconds, 30>] scripts/codeql-swift-scope.sh
+# It reads .github/codeql-swift.toml from the repository's root, with Python 3.11 or later.
 
 set -euo pipefail
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+settings_file="$script_dir/../.github/codeql-swift.toml"
+# What jq prints instead of the changed files when GitHub cut the list.
+too_many="(too many changed files to list)"
+
+# Prints the settings file's swift_paths on one line and its ignored_paths, or an empty line, on
+# the next, and stops when the file can't be read or has no swift_paths.
+read_swift_paths() {
+    python3 -I - "$settings_file" << 'PYTHON'
+import sys
+import tomllib
+
+path = sys.argv[1]
+try:
+    with open(path, "rb") as handle:
+        settings = tomllib.load(handle)
+except (OSError, tomllib.TOMLDecodeError) as error:
+    sys.exit(f"{path} can't be read: {error}")
+swift = settings.get("swift_paths")
+ignored = settings.get("ignored_paths", "")
+if not isinstance(swift, str) or not swift.strip() or not isinstance(ignored, str):
+    sys.exit(f"{path} needs swift_paths, and ignored_paths if any, as regular expressions")
+if "\n" in swift or "\n" in ignored:
+    sys.exit(f"{path}: swift_paths and ignored_paths are each one line")
+print(swift)
+print(ignored)
+PYTHON
+}
+
+swift_settings="$(read_swift_paths)"
+{
+    IFS= read -r swift_paths
+    IFS= read -r ignored_paths || true
+} <<< "$swift_settings"
 
 output() {
     echo "$1" >> "$GITHUB_OUTPUT"
 }
 
-# Whether the commits from $1 to $2 touch the Swift the scan reads: Sources/ outside the DocC
-# catalogs, Package.swift and Package.resolved. The matching paths are printed, so the log shows
-# why.
+# Whether the commits from $1 to $2 touch the Swift the scan reads: the paths swift_paths matches
+# and ignored_paths doesn't. The matching paths are printed, so the log shows why.
 touches_swift() {
     local files
     if ! files=$(gh api "repos/$GH_REPO/compare/$1...$2" \
-        --jq 'if (.files | length) >= 300 then "Sources/ (too many files to list)" else .files[] | .filename, (.previous_filename // empty) end'); then
+        --jq "if (.files | length) >= 300 then \"$too_many\" else .files[] | .filename, (.previous_filename // empty) end"); then
         echo "The changed files couldn't be listed, so the Swift is scanned."
         return 0
     fi
-    grep --extended-regexp '^(Sources/|Package\.swift$|Package\.resolved$)' <<< "$files" |
-        grep --extended-regexp --invert-match '^Sources/.*\.docc/'
+    if [[ "$files" == "$too_many" ]]; then
+        echo "$too_many, so the Swift is scanned."
+        return 0
+    fi
+    if [[ -z "$ignored_paths" ]]; then
+        grep --extended-regexp -- "$swift_paths" <<< "$files"
+        return
+    fi
+    grep --extended-regexp -- "$swift_paths" <<< "$files" |
+        grep --extended-regexp --invert-match -- "$ignored_paths"
 }
 
 # GitHub Actions' app, so a check run another app names the same can't stand in for "Fast checks".

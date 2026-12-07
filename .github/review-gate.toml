@@ -1,0 +1,6 @@
+# The check runs a pull request's head must pass before the review bots see it, for
+# scripts/review-gate.sh, the organization's shared script, whose header says how the gate works.
+# This file is their one home. Each is named as GitHub lists its check run: the fast checks
+# (format and lint among them) and the quick build of the package and its tests (checks.yml). The
+# Review gate workflow reads this file from main, as it does the script.
+required_checks = ["Fast checks", "Build (Swift 6.4)"]
