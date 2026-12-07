@@ -60,6 +60,8 @@ Usage: check-pr-rules.py             reads PR_TITLE, PR_BODY, PR_AUTHOR, HEAD_RE
        check-pr-rules.py --type-labels prints every type label, one per line
 """
 
+import contextlib
+import io
 import os
 import re
 import shutil
@@ -1184,6 +1186,72 @@ def base_settings_cases() -> list[Case]:
     return cases
 
 
+def scratch_commit(subject: str) -> str:
+    """Commits everything in the scratch repository with the given subject; returns its id."""
+    git("add", "--all")
+    git(
+        "-c",
+        "user.name=self-check",
+        "-c",
+        "user.email=self-check@example.com",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "--quiet",
+        "-m",
+        subject,
+    )
+    return git("rev-parse", "HEAD").strip()
+
+
+def story_errors_from_run(base_story: str, checkout_story: str) -> bool:
+    """Whether run() reports the story rule for a "WIP" commit in a scratch repository.
+
+    The base commit sets commit_story to base_story, and the pull request sets it to
+    checkout_story.
+    """
+    settings = Path(SETTINGS)
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    Path(TEMPLATE).write_text(SAMPLE_TEMPLATE, encoding="utf-8")
+    settings.write_text(SAMPLE_SETTINGS.replace("commit_story = true", base_story), encoding="utf-8")
+    base = scratch_commit("Add the settings")
+    settings.write_text(SAMPLE_SETTINGS.replace("commit_story = true", checkout_story), encoding="utf-8")
+    head = scratch_commit("WIP")
+    saved = {name: os.environ.get(name) for name in ("BASE_SHA", "HEAD_SHA", "PR_BODY", "PR_TITLE", "PR_AUTHOR")}
+    os.environ.update({"BASE_SHA": base, "HEAD_SHA": head, "PR_BODY": "", "PR_TITLE": "", "PR_AUTHOR": ""})
+    report = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(report), contextlib.redirect_stdout(io.StringIO()):
+            run()
+    finally:
+        for name, value in saved.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+    return "title=Commits tell the story" in report.getvalue()
+
+
+def run_settings_cases() -> list[Case]:
+    """Which settings run() itself follows, in scratch repositories with no network."""
+    cases: list[Case] = []
+    start = Path.cwd()
+    for base_story, checkout_story, expected, name in (
+        ("commit_story = true", "commit_story = false", True, "run() keeps a rule the base turns on"),
+        ("commit_story = false", "commit_story = true", False, "run() follows the base's switch, not the checkout's"),
+    ):
+        with tempfile.TemporaryDirectory() as folder:
+            os.chdir(folder)
+            try:
+                git("init", "--quiet")
+                found = story_errors_from_run(base_story, checkout_story)
+            finally:
+                os.chdir(start)
+        problem = [] if found == expected else [f"story rule reported: {found}"]
+        cases.append((name, problem, 0))
+    return cases
+
+
 def self_check_cases() -> list[Case]:
     """Each case is (name, errors found, errors expected): the table the self-check runs."""
     return (
@@ -1203,6 +1271,7 @@ def self_check_cases() -> list[Case]:
         + commit_cases()
         + settings_cases()
         + base_settings_cases()
+        + run_settings_cases()
     )
 
 

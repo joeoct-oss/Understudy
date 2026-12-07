@@ -67,6 +67,7 @@ Usage: check-reviewer-approvals.py               reads GH_TOKEN, GITHUB_REPOSITO
        check-reviewer-approvals.py --self-check  runs its own cases and exits
 """
 
+import contextlib
 import json
 import os
 import shutil
@@ -548,7 +549,11 @@ SETTLING_CASES = [
 ]
 
 
-# (REQUIRED_HEAD_SHA, whether the run stops with NOT_APPROVED, the promise), against HEAD.
+# The environment run() reads, which run_exit sets for a case and puts back after it.
+RUN_ENVIRONMENT = ("PULL_REQUEST_NUMBER", "GITHUB_REPOSITORY", "GITHUB_STEP_SUMMARY", "REQUIRED_HEAD_SHA")
+
+# (REQUIRED_HEAD_SHA, whether the run stops with NOT_APPROVED, the promise), against HEAD. Each
+# runs through wrong_head() and through run() itself, with both bots' approvals of HEAD.
 HEAD_CASES = [
     (HEAD, False, "a run for the current head goes on to the verdict"),
     ("", False, "a run that names no head checks the current one"),
@@ -572,9 +577,57 @@ def status_failures() -> int:
     return failures
 
 
+def run_exit(required_head: str) -> int | str | None:
+    """Runs run() with REQUIRED_HEAD_SHA set as given, and returns its exit status.
+
+    GitHub's answers are stood in for: pull request 1, with both bots' approvals of HEAD. The
+    status is None when run() returns.
+    """
+    module = globals()
+    stand_ins = {
+        "pull_request_reviews": lambda _repository, _number: [review(RABBIT, "APPROVED"), review(GITAR, "APPROVED")],
+        "head_commit": lambda _repository, _number: HEAD,
+    }
+    saved_functions = {name: module[name] for name in stand_ins}
+    saved_environment = {name: os.environ.get(name) for name in RUN_ENVIRONMENT}
+    module.update(stand_ins)
+    os.environ.update({"PULL_REQUEST_NUMBER": "1", "GITHUB_REPOSITORY": "owner/repo"})
+    os.environ.pop("GITHUB_STEP_SUMMARY", None)
+    os.environ["REQUIRED_HEAD_SHA"] = required_head
+    try:
+        with (
+            open(os.devnull, "w", encoding="utf-8") as quiet,
+            contextlib.redirect_stdout(quiet),
+            contextlib.redirect_stderr(quiet),
+        ):
+            run()
+    except SystemExit as stopped:
+        return stopped.code
+    finally:
+        module.update(saved_functions)
+        for name, value in saved_environment.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+    return None
+
+
+def run_failures() -> int:
+    """Runs HEAD_CASES through run() itself, and returns how many failed."""
+    failures = 0
+    for required_head, expected_wrong, promise in HEAD_CASES:
+        expected_exit = NOT_APPROVED if expected_wrong else None
+        found_exit = run_exit(required_head)
+        if found_exit != expected_exit:
+            failures += 1
+            print(f"FAIL: {promise} (run): expected exit {expected_exit}, got {found_exit}", file=sys.stderr)
+    return failures
+
+
 def self_check() -> None:
     """Runs the script's own cases, and exits with a failure when one fails."""
-    failures = status_failures()
+    failures = status_failures() + run_failures()
     for latest_checks, reviewed, expected_reviewing, promise in WAIT_CASES:
         found_reviewing = still_reviewing(latest_checks, reviewed)
         if found_reviewing != expected_reviewing:
@@ -595,7 +648,7 @@ def self_check() -> None:
         print("FAIL: the summary says why each reviewer is missing", *lines, sep="\n  ", file=sys.stderr)
     if failures:
         sys.exit(1)
-    count = len(CASES) + len(WAIT_CASES) + len(STATUS_CASES) + len(SETTLING_CASES) + len(HEAD_CASES) + 1
+    count = len(CASES) + len(WAIT_CASES) + len(STATUS_CASES) + len(SETTLING_CASES) + 2 * len(HEAD_CASES) + 1
     print(f"All {count} cases pass.")
 
 
