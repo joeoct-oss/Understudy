@@ -6,6 +6,8 @@
 [global]
 # Off: most files keep each paragraph on one line, so a line is as long as its paragraph.
 disable = ["MD013"]
+# Vendored files keep their upstream text, such as a docs theme's libraries.
+exclude = ["docs-theme/vendor"]
 
 # A rule file repeats its front matter title as its heading.
 [MD025]
@@ -14,9 +16,9 @@ front-matter-title = ""
 [MD041]
 front-matter-title = ""
 
-# A README's centered banner, which Markdown can't center.
+# A README's centered banner or badge row, which Markdown can't center, with each badge's link.
 [MD033]
-allowed-elements = ["p", "img"]
+allowed-elements = ["p", "img", "a"]
 
 [per-file-ignores]
 # A pull request template opens with instructions in an HTML comment and its "Closes" line, not
@@ -27,3 +29,5 @@ allowed-elements = ["p", "img"]
 # Released entries keep their text, so a link there to a file removed since stays as it was
 # written.
 "CHANGELOG.md" = ["MD057"]
+# DocC shows two asides in a row only when a blank line parts them.
+"**/*.docc/**/*.md" = ["MD028"]
