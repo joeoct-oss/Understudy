@@ -3,8 +3,9 @@
 # among them, and the quick build pass on its head, then marks it ready. Gitar reviews pushes to a
 # draft that was ready once, so the pull request also carries the gitar-skip label and the script
 # asks Gitar for each review with a "gitar review" comment once it marks it ready.
-# scripts/review-gate.sh is the one home for the rule; this file only starts it with the pull
-# request's number, and the script reads the rest from the pull request as it is when it runs.
+# scripts/review-gate.sh is the one home for the rule, and .github/review-gate.toml for the checks
+# it waits for; this file only starts it with the pull request's number, and the script reads the
+# rest from the pull request as it is when it runs.
 # - An author asks for review with the review-when-green label instead of marking the pull request
 #   ready. A push to a pull request that is ready turns it back into a draft until that push
 #   passes too.
@@ -96,7 +97,9 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-          sparse-checkout: scripts/review-gate.sh
+          sparse-checkout: |
+            scripts/review-gate.sh
+            .github/review-gate.toml
           sparse-checkout-cone-mode: false
 
       - name: Hold the pull request as a draft until its checks pass

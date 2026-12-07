@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 #
 #  check-shared-codeql-rules.sh
-#  Understudy
+#  engineering-standards
 #
 #  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
 #  Copyright © 2026 Yousef Mohamed. MIT License.
 #
-
+# This is a shared file. Its home is engineering-standards' workflows/ folder, and each
+# repository holds an unchanged copy at scripts/check-shared-codeql-rules.sh, so change it only in
+# engineering-standards.
+#
 # Checks, before a CodeQL scan starts, that it can read the organization's shared CodeQL rules,
 # so a missing or revoked secret fails with its name instead of inside the CodeQL action. Both
 # CodeQL workflows (codeql.yml, codeql-swift.yml) run it from the repository's root.

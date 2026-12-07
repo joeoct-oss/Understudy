@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 #
 #  review-gate.sh
-#  Understudy
+#  engineering-standards
 #
 #  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
 #  Copyright © 2026 Yousef Mohamed. MIT License.
 #
-
+# This is a shared file. Its home is engineering-standards' workflows/ folder, and each
+# repository holds an unchanged copy at scripts/review-gate.sh, so change it only in
+# engineering-standards.
+#
 # Starts the review bots only on a head whose checks passed (Yousef, 2026-12-04). The Review gate
 # workflow runs it; this file is the one home for when a pull request is a draft and when it is
 # ready for review.
@@ -15,7 +18,7 @@
 # is marked ready. So a pull request stays a draft until its head is green, and the bots never
 # spend a review on a head that isn't formatted, linted and building.
 # - Gitar skips only a draft that was never ready: once a pull request has been ready, Gitar
-#   reviews every later push, draft or not (Understudy #198 to #205, 2026-12-04). So every pull
+#   reviews every later push, draft or not (seen on six pull requests, 2026-12-04). So every pull
 #   request this script manages carries the gitar-skip label, which stops Gitar's automatic
 #   reviews, CI analysis and rule checks, and each time this script marks one ready it asks Gitar
 #   for one review of that head with a "gitar review" comment, which Gitar takes despite the
@@ -23,10 +26,11 @@
 #   request. A later run that finds a ready, green pull request with the review-when-green label
 #   and no Gitar review of its head asks again, in case a request failed; one marked ready by hand
 #   without that label gets no Gitar review until someone comments "gitar review".
-# - Green: every check in REQUIRED_CHECKS passed on the head commit, in its latest run by GitHub
-#   Actions: the fast checks (format and lint among them) and the quick build of the package and
-#   its tests. The SonarQube analysis, the tests and the rest run beside the review and still
-#   hold the merge.
+# - Green: every check the repository's .github/review-gate.toml lists under required_checks passed
+#   on the head commit, in its latest run by GitHub Actions: its fast checks (format and lint
+#   among them) and a quick build of its code and tests. The SonarQube analysis, the tests and the
+#   rest run beside the review and still hold the merge. When that file can't be read, no head is
+#   green: a pushed head is still held as a draft, none is marked ready, and the run fails.
 # - A draft with the review-when-green label is marked ready once its head is green. The label is
 #   how the author asks for review, so a draft that is unfinished on purpose is never marked
 #   ready, and Auto-merge never merges one. Once marked, the head is read again: a push that
@@ -46,7 +50,8 @@
 #
 # Usage: scripts/review-gate.sh   reads PULL_REQUEST_NUMBER, and PUSHED, "true" when a push or an
 #                                 opening started the run; the rest it reads from the pull request
-#                                 as it is now.
+#                                 as it is now, and the checks from .github/review-gate.toml, with
+#                                 Python 3.11 or later.
 # Environment: GITHUB_REPOSITORY (owner/name), GH_TOKEN, GITHUB_STEP_SUMMARY (optional)
 
 set -euo pipefail
@@ -57,11 +62,39 @@ summary_file="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
 label="review-when-green"
 gitar_skip_label="gitar-skip"
 gitar_login="gitar-bot[bot]"
-# The check runs a head must pass before review, by the names GitHub lists them under.
-REQUIRED_CHECKS=(
-    "Fast checks"
-    "Build (Swift 6.4)"
-)
+settings_file="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.github/review-gate.toml"
+
+# Prints each check run the settings file's required_checks lists, one a line, and fails when the
+# file can't be read or lists none.
+read_required_checks() {
+    python3 -I - "$settings_file" << 'PYTHON'
+import sys
+import tomllib
+
+path = sys.argv[1]
+try:
+    with open(path, "rb") as handle:
+        checks = tomllib.load(handle).get("required_checks")
+except (OSError, tomllib.TOMLDecodeError) as error:
+    sys.exit(f"{path} can't be read: {error}")
+if not isinstance(checks, list) or not checks:
+    sys.exit(f"{path} lists no required_checks")
+if not all(isinstance(check, str) and check.strip() and "\n" not in check for check in checks):
+    sys.exit(f"{path}: each of required_checks is a check run's name on one line")
+print("\n".join(checks))
+PYTHON
+}
+
+# The check runs a head must pass before review, by the names GitHub lists them under. Settings
+# that can't be read leave no head green, so a pushed head is still held as a draft and none is
+# marked ready, and the run then fails, naming the file.
+REQUIRED_CHECKS=()
+settings_error=""
+if required_checks_text="$(read_required_checks)"; then
+    mapfile -t REQUIRED_CHECKS <<< "$required_checks_text"
+else
+    settings_error="$settings_file can't be read"
+fi
 # GitHub Actions' app, so a check run another app names the same can't stand in for one.
 actions_app_id=15368
 
@@ -85,6 +118,10 @@ is_managed() {
 # draft change, so it can be run again: it is called inside if, where set -e doesn't apply.
 is_green() {
     local sha="$1" check conclusion
+    if [[ -n "$settings_error" ]]; then
+        missing="$settings_error"
+        return 1
+    fi
     for check in "${REQUIRED_CHECKS[@]}"; do
         if ! conclusion=$(gh api -X GET "repos/$repo/commits/$sha/check-runs" \
             -f check_name="$check" -f filter=latest -F app_id="$actions_app_id" \
@@ -206,3 +243,7 @@ gate() {
 }
 
 gate
+if [[ -n "$settings_error" ]]; then
+    echo "::error::$settings_error, so no pull request is marked ready." >&2
+    exit 1
+fi

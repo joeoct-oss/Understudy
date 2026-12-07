@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 #
 #  auto-merge.sh
-#  Understudy
+#  engineering-standards
 #
 #  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
 #  Copyright © 2026 Yousef Mohamed. MIT License.
 #
-
+# This is a shared file. Its home is engineering-standards' workflows/ folder, and each
+# repository holds an unchanged copy at scripts/auto-merge.sh, so change it only in
+# engineering-standards.
+#
 # Lets pull requests into main merge on their own once every required check and review passes
 # (Yousef, 2026-11-28). The Auto-merge workflow runs it; this file is the one home for which
 # pull requests merge on their own.
