@@ -33,7 +33,9 @@
 # - The Swift the scan reads is every path the repository's .github/codeql-swift.toml matches with
 #   swift_paths, an extended regular expression, except those its ignored_paths matches, such as
 #   the DocC catalogs, in which SwiftPM compiles nothing, so a change to them alone reuses main's
-#   result (engineering-standards#78). ignored_paths may be left out.
+#   result (engineering-standards#78). ignored_paths may be left out. A pull request is judged by
+#   the file at its base, read through the API, so a change to the file never decides its own
+#   scan. Settings that can't be read, or a pattern grep can't read, mean the Swift is scanned.
 # - A file counts by its path or, for a renamed file, its old path. A list of changed files that
 #   can't be read, or that GitHub cuts at 300 files, counts as touching the Swift, and so does a
 #   newest Swift result that can't be read: when in doubt, the Swift is scanned.
@@ -42,19 +44,22 @@
 #        GITHUB_SHA=<commit> GITHUB_OUTPUT=<file> [PR_BASE=<sha> PR_HEAD=<sha>] \
 #        [PUSH_BEFORE=<sha>] [FAST_CHECKS_WAIT=<seconds, 1200>] [MAIN_SCAN_WAIT=<seconds, 2400>] \
 #        [POLL_SECONDS=<seconds, 30>] scripts/codeql-swift-scope.sh
-# It reads .github/codeql-swift.toml from the repository's root, with Python 3.11 or later.
+# It reads .github/codeql-swift.toml from the repository's root, or a pull request's base, with
+# Python 3.11 or later.
 
 set -euo pipefail
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-settings_file="$script_dir/../.github/codeql-swift.toml"
+settings_path=".github/codeql-swift.toml"
+swift_paths=""
+ignored_paths=""
 # What jq prints instead of the changed files when GitHub cut the list.
 too_many="(too many changed files to list)"
 
-# Prints the settings file's swift_paths on one line and its ignored_paths, or an empty line, on
-# the next, and stops when the file can't be read or has no swift_paths.
+# Prints the settings file $1's swift_paths on one line and its ignored_paths, or an empty line,
+# on the next, and fails when the file can't be read or has no swift_paths.
 read_swift_paths() {
-    python3 -I - "$settings_file" << 'PYTHON'
+    python3 -I - "$1" << 'PYTHON'
 import sys
 import tomllib
 
@@ -75,11 +80,45 @@ print(ignored)
 PYTHON
 }
 
-swift_settings="$(read_swift_paths)"
-{
-    IFS= read -r swift_paths
-    IFS= read -r ignored_paths || true
-} <<< "$swift_settings"
+# Sets swift_paths and ignored_paths from the settings file $1, named $2 in messages. Fails,
+# with a warning, when the file can't be read or grep can't read a pattern, so the caller scans.
+load_scope() {
+    local file="$1" name="$2" settings pattern status
+    if ! settings=$(read_swift_paths "$file"); then
+        echo "::warning::$name couldn't be read, so the Swift is scanned."
+        return 1
+    fi
+    {
+        IFS= read -r swift_paths
+        IFS= read -r ignored_paths || true
+    } <<< "$settings"
+    for pattern in "$swift_paths" "$ignored_paths"; do
+        [[ -n "$pattern" ]] || continue
+        status=0
+        grep --extended-regexp -- "$pattern" < /dev/null > /dev/null || status=$?
+        if ((status > 1)); then
+            echo "::warning::$name: grep can't read $pattern as an extended regular expression, so the Swift is scanned."
+            return 1
+        fi
+    done
+}
+
+# Loads the scope from the settings file at the pull request's base, not its own, which may
+# change it. Fails when the base has none, as before the file was added, so the caller scans.
+load_base_scope() {
+    local base_file
+    base_file=$(mktemp)
+    if ! gh api -H "Accept: application/vnd.github.raw+json" \
+        "repos/$GH_REPO/contents/$settings_path?ref=$PR_BASE" > "$base_file"; then
+        rm -f -- "$base_file"
+        echo "::warning::The base ${PR_BASE:0:7} has no $settings_path that can be read, so the Swift is scanned."
+        return 1
+    fi
+    local loaded=0
+    load_scope "$base_file" "$settings_path at ${PR_BASE:0:7}" || loaded=$?
+    rm -f -- "$base_file"
+    return "$loaded"
+}
 
 output() {
     echo "$1" >> "$GITHUB_OUTPUT"
@@ -179,7 +218,7 @@ if [[ "$EVENT" == "pull_request" ]]; then
         exit 0
     fi
     output "scan=true"
-    if touches_swift "$PR_BASE" "$PR_HEAD"; then
+    if ! load_base_scope || touches_swift "$PR_BASE" "$PR_HEAD"; then
         exit 0
     fi
     if ! main_result_holds; then
@@ -195,7 +234,8 @@ if [[ "$EVENT" == "pull_request" ]]; then
 fi
 
 if [[ "$EVENT" == "push" ]]; then
-    if touches_swift "$PUSH_BEFORE" "$GITHUB_SHA"; then
+    if ! load_scope "$script_dir/../$settings_path" "$settings_path" ||
+        touches_swift "$PUSH_BEFORE" "$GITHUB_SHA"; then
         output "scan=true"
     else
         echo "This push touches no Swift the scan reads, so main's last Swift result still holds."
