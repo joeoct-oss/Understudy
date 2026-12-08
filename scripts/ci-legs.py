@@ -443,10 +443,15 @@ def decide(changed: list[str], history: History, settings: Settings) -> dict[str
             continue
         reason = "" if details.never_reused else reused_from(leg, history, settings)
         decisions[leg] = (False, reason) if reason else (True, "files it reads changed")
-    for leg, details in settings.legs.items():
-        drivers = [other for other in details.runs_with if decisions[other][0]]
-        if drivers and not decisions[leg][0]:
-            decisions[leg] = (True, f"{', '.join(drivers)} runs on what it makes")
+    # Repeated until nothing changes, so a chain of runs_with legs resolves whatever their order.
+    changed_any = True
+    while changed_any:
+        changed_any = False
+        for leg, details in settings.legs.items():
+            drivers = [other for other in details.runs_with if decisions[other][0]]
+            if drivers and not decisions[leg][0]:
+                decisions[leg] = (True, f"{', '.join(drivers)} runs on what it makes")
+                changed_any = True
     return decisions
 
 
@@ -677,6 +682,23 @@ paths = ["scripts/ci-legs.py"]
 legs = ["*"]
 """
 SAMPLE = parse_settings(SAMPLE_SETTINGS)
+# A chain listed before the leg it ends on: the build runs with Linux, which runs with Apple.
+CHAIN = parse_settings(r"""
+[legs.build]
+check = "Build all targets"
+runs_with = ["linux"]
+
+[legs.linux]
+check = "Linux checks / Linux build and tests"
+runs_with = ["apple"]
+
+[legs.apple]
+check = "Apple platform checks / Apple builds and tests"
+
+[[rules]]
+pattern = 'Example/.*'
+legs = ["apple"]
+""")
 BUILD, LINUX, APPLE, BENCHMARKS = "build", "linux", "apple", "benchmarks"
 
 # The pull request's changed files, its earlier commits and which legs run, for the self-check.
@@ -759,6 +781,9 @@ def flow_failures() -> list[tuple[object, ...]]:
         runs = {leg: decision[0] for leg, decision in got.items()}
         if runs != want:
             failures.append((changed, earlier, head, runs, want))
+    chain = decide(["Example/a.swift"], History([], lambda _sha, _leg: False, lambda _sha: [], ""), CHAIN)
+    if {leg: decision[0] for leg, decision in chain.items()} != {BUILD: True, LINUX: True, APPLE: True}:
+        failures.append(("a runs_with chain runs every leg on it, whatever the order", chain))
     for branch, want in GROUP_BRANCHES:
         found = MERGE_GROUP_BRANCH.fullmatch(branch)
         if (found.group(1) if found else None) != want:

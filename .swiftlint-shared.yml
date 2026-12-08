@@ -593,7 +593,7 @@ custom_rules:
                 (?:[\x20\t]*(?://[^\n]*|(?:/\*(?:[^*\n]|\*(?!/))*\*/[\x20\t]*)+(?://[^\n]*)?)\n)*
                 [\x20\t]*(?:/\*(?:[^*\n]|\*(?!/))*\*/[\x20\t]*)*
                 (?!//|/\*)
-                (?!(?:(?:try|await)[\x20\t]+)*[\w.?]+\([^\n]*\)[\x20\t]*(?://[^\n]*)?$)
+                (?!(?:(?:try[?!]?|await)[\x20\t]+)*[\w.?]+\([^\n]*\)[\x20\t]*(?://[^\n]*)?$)
                 (?!(?:break|return|fallthrough|continue|throw)\b)
                 (?!
                     (?:\.?[A-Za-z_][\w.]*|"[^\n]*"|-?[0-9](?:[\w.]|(?<=[eEpP])[+-])*)[\x20\t]*
@@ -640,7 +640,7 @@ custom_rules:
                 (?:
                     State|StateObject|ObservedObject|EnvironmentObject|Binding|Bindable|Environment
                     |FocusState|FocusedValue|AppStorage|SceneStorage|GestureState|ScaledMetric|Query
-                    |Namespace|SpiedProperty|Recorded|UIApplicationDelegateAdaptor
+                    |Entry|Namespace|SpiedProperty|Recorded|UIApplicationDelegateAdaptor
                     |NSApplicationDelegateAdaptor|StackNavigation|FlowNavigation|DismissFlow
                     |FinishFlow|TabSelection|RouteHint
                 )
@@ -660,7 +660,7 @@ custom_rules:
                     (?:
                         State|StateObject|ObservedObject|EnvironmentObject|Binding|Bindable
                         |Environment|FocusState|FocusedValue|AppStorage|SceneStorage|GestureState
-                        |ScaledMetric|Query|Namespace|SpiedProperty|Recorded
+                        |ScaledMetric|Query|Entry|Namespace|SpiedProperty|Recorded
                         |UIApplicationDelegateAdaptor|NSApplicationDelegateAdaptor|StackNavigation
                         |FlowNavigation|DismissFlow|FinishFlow|TabSelection|RouteHint
                     )

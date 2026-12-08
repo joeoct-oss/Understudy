@@ -100,12 +100,16 @@ def move_end_of_line_comments(source: str, places: Places) -> str:
         # On a line with a `"""`, such as a closing `"""#)`, the line above may be in the string,
         # so the comment stays.
         closes_string = '"""' in code
+        # A line that opens an interpolation it doesn't close, such as `\(items.map { // note`,
+        # may sit inside a multi-line string, so the line above would be the string's text and
+        # the comment would become part of its value. Such a line stays.
+        opens_interpolation = "\\(" in code and code.count("(") > code.count(")")
         # A `/*` or `*/` on the line, before or after the `//`, can mean the `//` is inside a
         # block comment, or that the line above is. One line can't tell which, since block
         # comments nest and a quote inside one hides nothing, so every such line stays, even when
         # the mark is in a string.
         has_block_comment_mark = any(mark in text for mark in BLOCK_COMMENT_MARKS)
-        stays = directive or closes_string or has_block_comment_mark
+        stays = directive or closes_string or opens_interpolation or has_block_comment_mark
         if not text.startswith("//", index) or not code.strip() or stays:
             continue
         indent = text[: len(text) - len(text.lstrip())]
@@ -201,6 +205,7 @@ def comment_cases() -> list[str]:
         ('    """  // the end', 1, 10, 'a comment after a closing `"""`'),
         ('    """#  // the end', 1, 11, 'a comment after a raw closing `"""#`'),
         ('    """)  // the end', 1, 10, 'a comment after a closing `""")`'),
+        ("    \\(names.map {  // each name", 1, 20, "a comment on a line that opens an interpolation"),
         ("/* opened\n   closed */ let count = 1  // note", 2, 29, "a comment on a block comment's closing line"),
         ("let count = 1 /* outer /* inner */ // note */", 1, 36, "a `//` inside a nested block comment"),
         ('/* start\n   " */ let count = 1 /* " // note */', 2, 28, "a `//` after quotes inside block comments"),
