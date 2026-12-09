@@ -34,12 +34,13 @@ The rules (Yousef, 2026-11-26), each as one check:
 - No text to publish: nothing under .github/text-to-publish/ changes. Those files carry the text
   scripts/publish-github-text.py publishes, and that script never moves them onto a pull
   request's branch, so one there was pushed by hand and must be taken out before the merge.
-- Commits tell the story, where the repository turns on `commit_story` because every pull
-  request lands as a merge commit, so its commits become main's history and each must say why. A
-  commit whose subject starts with "fixup!", "squash!" or "amend!", or is only "WIP" or a review
-  chore such as "Address review" or "Apply suggestions from code review", fails: a review fix is
-  a commit that says what it fixes and why. So does a merge commit on the branch: merging main in
-  is never needed, since the pull request merges as it is.
+- Commits tell the story, where the repository turns on `commit_story`: each commit must say
+  why, so the branch reads as a story under review, and on main too where pull requests land as
+  merge commits rather than one squashed commit. A commit whose subject starts with "fixup!",
+  "squash!" or "amend!", or is only "WIP" or a review chore such as "Address review" or "Apply
+  suggestions from code review", fails: a review fix is a commit that says what it fixes and
+  why. So does a merge commit on the branch: merging main in is never needed, since the pull
+  request merges as it is.
 
 Each repository's .github/pr-rules.toml says which of its rules are on, so every repository runs
 this same file. This is a shared file. Its home is engineering-standards' workflows/ folder, and
