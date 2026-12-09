@@ -42,8 +42,8 @@ is the one home for these rules:
   has replaced (EVENT_HEAD_SHA, the commit of the event that started it) writes nothing, since
   the new head's own run decides.
   A repository's ruleset may require the status, so a write GitHub refuses is never taken as
-  written: it is tried again after POLL_SECONDS, up to WRITE_ATTEMPTS times, and the run then
-  fails, so a stale status never stands behind a passing run.
+  written: it is tried again after POLL_SECONDS, and once WRITE_ATTEMPTS writes in a row were
+  refused the run fails, so a stale status never stands behind a passing run.
 - Main's check runs the copy of this script on the pull request's base branch, so a pull
   request can't change the rule that holds it.
 - A repository's auto-merge script, which its Auto-merge workflow runs from main, can run
@@ -389,7 +389,8 @@ def run_status() -> None:
                 write_status(repository, decision)
             except subprocess.CalledProcessError as failure:
                 # A ruleset may require the status, so a refused write is never recorded as
-                # written: it is tried again, and the run fails once every attempt was refused.
+                # written: it is tried again, and the run fails once WRITE_ATTEMPTS writes in a
+                # row were refused.
                 refused += 1
                 print(f"::warning::The status could not be set: {(failure.stderr or '').strip()}")
                 if refused >= WRITE_ATTEMPTS:
@@ -402,6 +403,7 @@ def run_status() -> None:
                 pause(POLL_SECONDS)
                 continue
             written = (decision.head, decision.state, decision.description)
+            refused = 0
             report = "\n".join(
                 [
                     f"### Reviewer approvals so far: #{number}",
@@ -633,24 +635,32 @@ def run_exit(required_head: str) -> int | str | None:
     return None
 
 
-def refused_write_exit(refusals: int) -> int | str | None:
-    """Runs run_status() with GitHub refusing its first writes, and returns its exit status.
+def refused_write_exit(answers: str) -> int | str | None:
+    """Runs run_status() with GitHub answering its writes as given, and returns its exit status.
 
-    GitHub refuses the first refusals writes. One read is stood in for: pull request 1, ready,
-    with both bots' approvals of HEAD and no check run going. The status is None when
-    run_status() returns.
+    Each letter of answers is GitHub's answer to one write, in order: "r" refuses it and "a"
+    accepts it. Each accepted write is followed by a read with a new decision while letters
+    remain, as when a review lands meanwhile; the read after the last letter repeats the decision
+    the last accepted write showed, with no check run going. Pull request 1 is ready. The status
+    is None when run_status() returns.
     """
     module = globals()
-    calls = {"writes": 0}
+    calls = {"writes": 0, "accepted": 0}
 
-    def refusing_write(_repository: str, _decision: Decision) -> None:
+    def answering_write(_repository: str, _decision: Decision) -> None:
+        answer = answers[calls["writes"]] if calls["writes"] < len(answers) else "a"
         calls["writes"] += 1
-        if calls["writes"] <= refusals:
+        if answer == "r":
             raise subprocess.CalledProcessError(1, GITHUB_CLI, stderr="refused")
+        if calls["writes"] < len(answers):
+            calls["accepted"] += 1
+
+    def changing_read(_repository: str, _number: str) -> Decision:
+        return Decision(HEAD, False, "pending", f"Read {calls['accepted']}.", [], False)
 
     stand_ins = {
-        "read_decision": lambda _repository, _number: Decision(HEAD, False, "success", "Both approved.", [], False),
-        "write_status": refusing_write,
+        "read_decision": changing_read,
+        "write_status": answering_write,
         "pause": lambda _seconds: None,
     }
     saved_functions = {name: module[name] for name in stand_ins}
@@ -678,10 +688,15 @@ def refused_write_exit(refusals: int) -> int | str | None:
     return None
 
 
-# (writes GitHub refuses, the exit status run_status() ends with, the promise).
+# (GitHub's answers to the writes, the exit status run_status() ends with, the promise).
 REFUSED_WRITE_CASES = [
-    (WRITE_ATTEMPTS - 1, None, "a refused write is tried again until GitHub takes it"),
-    (WRITE_ATTEMPTS, 1, "the run fails once GitHub refused every attempt, so no stale status passes"),
+    ("r" * (WRITE_ATTEMPTS - 1) + "a", None, "a refused write is tried again until GitHub takes it"),
+    ("r" * WRITE_ATTEMPTS, 1, "the run fails once GitHub refused every attempt, so no stale status passes"),
+    (
+        "r" * (WRITE_ATTEMPTS - 1) + "a" + "r" * (WRITE_ATTEMPTS - 1) + "a",
+        None,
+        "only refusals in a row count, so an accepted write starts the count again",
+    ),
 ]
 
 
