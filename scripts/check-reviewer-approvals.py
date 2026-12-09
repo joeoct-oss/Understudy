@@ -41,6 +41,9 @@ is the one home for these rules:
   A draft gets no status, since neither bot reviews one, and a run started for a commit a push
   has replaced (EVENT_HEAD_SHA, the commit of the event that started it) writes nothing, since
   the new head's own run decides.
+  A repository's ruleset may require the status, so a write GitHub refuses is never taken as
+  written: it is tried again after POLL_SECONDS, up to WRITE_ATTEMPTS times, and the run then
+  fails, so a stale status never stands behind a passing run.
 - Main's check runs the copy of this script on the pull request's base branch, so a pull
   request can't change the rule that holds it.
 - A repository's auto-merge script, which its Auto-merge workflow runs from main, can run
@@ -94,6 +97,7 @@ DESCRIPTION_LIMIT = 140
 # check run going, and how often it looks.
 SETTLE_LIMIT_SECONDS = 2 * 60
 POLL_SECONDS = 15
+WRITE_ATTEMPTS = 4
 # The review states that set a reviewer's standing. COMMENTED and PENDING don't.
 DECIDING_STATES = {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}
 GITHUB_CLI = shutil.which("gh") or "gh"
@@ -353,6 +357,11 @@ def run() -> None:
         sys.exit(NOT_APPROVED)
 
 
+def pause(seconds: float) -> None:
+    """Waits between reads; the self-check stands in for it so its cases don't wait."""
+    time.sleep(seconds)
+
+
 def run_status() -> None:
     """Sets the "Reviewer approvals so far" status of the pull request the environment names.
 
@@ -364,6 +373,7 @@ def run_status() -> None:
     event_head = os.environ.get("EVENT_HEAD_SHA", "")
     deadline = time.monotonic() + SETTLE_LIMIT_SECONDS
     written: tuple[str, str, str] | None = None
+    refused = 0
     while True:
         decision = read_decision(repository, number)
         if decision.draft:
@@ -378,9 +388,19 @@ def run_status() -> None:
             try:
                 write_status(repository, decision)
             except subprocess.CalledProcessError as failure:
-                # The status only shows the decision, so a status GitHub refused is reported
-                # and never fails the run.
-                print(f"::warning::The status could not be set: {failure.stderr.strip()}")
+                # A ruleset may require the status, so a refused write is never recorded as
+                # written: it is tried again, and the run fails once every attempt was refused.
+                refused += 1
+                print(f"::warning::The status could not be set: {(failure.stderr or '').strip()}")
+                if refused >= WRITE_ATTEMPTS:
+                    print(
+                        f"::error::GitHub refused the status {WRITE_ATTEMPTS} times, so it may still "
+                        "show an older decision.",
+                        file=sys.stderr,
+                    )
+                    sys.exit(1)
+                pause(POLL_SECONDS)
+                continue
             written = (decision.head, decision.state, decision.description)
             report = "\n".join(
                 [
@@ -396,7 +416,7 @@ def run_status() -> None:
             continue
         if not decision.settling or time.monotonic() >= deadline:
             return
-        time.sleep(POLL_SECONDS)
+        pause(POLL_SECONDS)
 
 
 HEAD = "a" * 40
@@ -613,6 +633,58 @@ def run_exit(required_head: str) -> int | str | None:
     return None
 
 
+def refused_write_exit(refusals: int) -> int | str | None:
+    """Runs run_status() with GitHub refusing its first writes, and returns its exit status.
+
+    GitHub refuses the first refusals writes. One read is stood in for: pull request 1, ready,
+    with both bots' approvals of HEAD and no check run going. The status is None when
+    run_status() returns.
+    """
+    module = globals()
+    calls = {"writes": 0}
+
+    def refusing_write(_repository: str, _decision: Decision) -> None:
+        calls["writes"] += 1
+        if calls["writes"] <= refusals:
+            raise subprocess.CalledProcessError(1, GITHUB_CLI, stderr="refused")
+
+    stand_ins = {
+        "read_decision": lambda _repository, _number: Decision(HEAD, False, "success", "Both approved.", [], False),
+        "write_status": refusing_write,
+        "pause": lambda _seconds: None,
+    }
+    saved_functions = {name: module[name] for name in stand_ins}
+    saved_environment = {name: os.environ.get(name) for name in (*RUN_ENVIRONMENT, "EVENT_HEAD_SHA")}
+    module.update(stand_ins)
+    os.environ.update({"PULL_REQUEST_NUMBER": "1", "GITHUB_REPOSITORY": "owner/repo"})
+    os.environ.pop("GITHUB_STEP_SUMMARY", None)
+    os.environ.pop("EVENT_HEAD_SHA", None)
+    try:
+        with (
+            open(os.devnull, "w", encoding="utf-8") as quiet,
+            contextlib.redirect_stdout(quiet),
+            contextlib.redirect_stderr(quiet),
+        ):
+            run_status()
+    except SystemExit as stopped:
+        return stopped.code
+    finally:
+        module.update(saved_functions)
+        for name, value in saved_environment.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+    return None
+
+
+# (writes GitHub refuses, the exit status run_status() ends with, the promise).
+REFUSED_WRITE_CASES = [
+    (WRITE_ATTEMPTS - 1, None, "a refused write is tried again until GitHub takes it"),
+    (WRITE_ATTEMPTS, 1, "the run fails once GitHub refused every attempt, so no stale status passes"),
+]
+
+
 def run_failures() -> int:
     """Runs HEAD_CASES through run() itself, and returns how many failed."""
     failures = 0
@@ -622,6 +694,11 @@ def run_failures() -> int:
         if found_exit != expected_exit:
             failures += 1
             print(f"FAIL: {promise} (run): expected exit {expected_exit}, got {found_exit}", file=sys.stderr)
+    for refusals, expected_exit, promise in REFUSED_WRITE_CASES:
+        found_exit = refused_write_exit(refusals)
+        if found_exit != expected_exit:
+            failures += 1
+            print(f"FAIL: {promise}: expected exit {expected_exit}, got {found_exit}", file=sys.stderr)
     return failures
 
 
@@ -648,7 +725,15 @@ def self_check() -> None:
         print("FAIL: the summary says why each reviewer is missing", *lines, sep="\n  ", file=sys.stderr)
     if failures:
         sys.exit(1)
-    count = len(CASES) + len(WAIT_CASES) + len(STATUS_CASES) + len(SETTLING_CASES) + 2 * len(HEAD_CASES) + 1
+    count = (
+        len(CASES)
+        + len(WAIT_CASES)
+        + len(STATUS_CASES)
+        + len(SETTLING_CASES)
+        + 2 * len(HEAD_CASES)
+        + len(REFUSED_WRITE_CASES)
+        + 1
+    )
     print(f"All {count} cases pass.")
 
 
