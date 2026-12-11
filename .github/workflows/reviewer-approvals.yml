@@ -212,7 +212,7 @@ jobs:
       !cancelled() && github.event_name == 'pull_request_review'
       && needs.reviewer-approvals-at-review.outputs.both-approved != 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 2
+    timeout-minutes: 5
     permissions:
       contents: write # takes the pull request out of the merge queue
       pull-requests: write # takes the pull request out of the merge queue
@@ -233,19 +233,34 @@ jobs:
             query($id: ID!) { node(id: $id) { ... on PullRequest { mergeQueueEntry { id } } } }
           DEQUEUE: >-
             mutation($id: ID!) { dequeuePullRequest(input: {id: $id}) { clientMutationId } }
+        # A failed lookup, approvals read or removal is tried again, up to 5 times, since nothing
+        # else takes the entry out; when every attempt fails, the job fails so the entry is seen.
         run: |
-          queued=$(gh api graphql -f id="$PULL_REQUEST_ID" -f query="$QUEUE_ENTRY" \
-            --jq '.data.node.mergeQueueEntry.id // ""')
-          if [[ -z "$queued" ]]; then
-            echo "The pull request isn't in the merge queue."
-            exit 0
-          fi
-          if python3 -I scripts/check-reviewer-approvals.py; then
-            echo "Both bots approve the head commit now, so the pull request stays in the queue."
-            exit 0
-          fi
-          gh api graphql -f id="$PULL_REQUEST_ID" -f query="$DEQUEUE" --silent
-          echo "::warning::An approval was withdrawn, so the pull request left the merge queue."
+          for attempt in 1 2 3 4 5; do
+            if queued=$(gh api graphql -f id="$PULL_REQUEST_ID" -f query="$QUEUE_ENTRY" \
+              --jq '.data.node.mergeQueueEntry.id // ""'); then
+              if [[ -z "$queued" ]]; then
+                echo "The pull request isn't in the merge queue."
+                exit 0
+              fi
+              # Exit 3 is the script's verdict that an approval is missing; any other failure means
+              # it couldn't read the approvals, which is tried again rather than taken for one.
+              python3 -I scripts/check-reviewer-approvals.py && verdict=0 || verdict=$?
+              if [[ "$verdict" -eq 0 ]]; then
+                echo "Both bots approve the head commit now, so the pull request stays in the queue."
+                exit 0
+              fi
+              if [[ "$verdict" -eq 3 ]] \
+                && gh api graphql -f id="$PULL_REQUEST_ID" -f query="$DEQUEUE" --silent; then
+                echo "::warning::An approval was withdrawn, so the pull request left the merge queue."
+                exit 0
+              fi
+            fi
+            echo "Attempt $attempt to take the pull request out of the merge queue failed."
+            sleep $((attempt * 10))
+          done
+          echo "::error::The pull request may still be in the merge queue without both approvals. Check it by hand."
+          exit 1
 
   proposed-script-cases:
     name: Reviewer approvals script cases
