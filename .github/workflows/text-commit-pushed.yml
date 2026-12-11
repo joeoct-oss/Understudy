@@ -1,0 +1,36 @@
+# The first half of Publish GitHub text (publish-github-text.yml, whose header says how text is
+# published). Runs on every push to a publish branch, publish/<issue number>-<plain words>, with
+# no secret and a token that can only read, and checks the pushed copy of the script. When it
+# completes, GitHub starts the publish run from main's copy of publish-github-text.yml, and that
+# run uses main's copy of the script, so a pushed commit that changes either workflow or the
+# script never reaches the token: a change to them counts only once it is on main.
+# - Every push, not only those changing the text folder, so a branch pushed to during a run gets a
+#   run of its own that clears it. A forced push or a branch delete is skipped here, so nothing is
+#   published for it.
+# The same file is in every repo.
+name: Text commit pushed
+
+on:
+  push:
+    branches: ["publish/**"]
+
+permissions: {}
+
+jobs:
+  pushed:
+    name: Text commit pushed
+    if: >-
+      github.triggering_actor == 'JoeOCT91' && github.actor == 'JoeOCT91'
+      && github.event.deleted == false && github.event.forced == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the pushed script itself
+        run: python3 -I scripts/publish-github-text.py --self-check
