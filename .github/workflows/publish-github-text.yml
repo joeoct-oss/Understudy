@@ -76,13 +76,18 @@ jobs:
     permissions: {}
     steps:
       - name: Check who started the run
+        # Two accounts are checked. The event records who pushed, and keeps saying so when
+        # someone else re-runs this run; github.triggering_actor is who started this attempt.
         env:
-          STARTED_BY: ${{ github.event.workflow_run.triggering_actor.login || github.triggering_actor }}
+          PUSHED_BY: ${{ github.event.workflow_run.triggering_actor.login || github.triggering_actor }}
+          STARTED_BY: ${{ github.triggering_actor }}
         run: |
-          if [ "$STARTED_BY" != "JoeOCT91" ]; then
-            echo "::error::This run was started by $STARTED_BY; only JoeOCT91's runs publish."
-            exit 1
-          fi
+          for account in "$PUSHED_BY" "$STARTED_BY"; do
+            if [ "$account" != "JoeOCT91" ]; then
+              echo "::error::This run was pushed by $PUSHED_BY and started by $STARTED_BY; only JoeOCT91's runs publish."
+              exit 1
+            fi
+          done
 
   post:
     name: Publish GitHub text
