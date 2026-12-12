@@ -1068,13 +1068,39 @@ def run_text_commit(token: str, pushed_by: str, text_commit: str, branch: str) -
             return 0
         print(f"{branch} moved on from {text_commit[:12]} to {tip[:12]}; publishing it as it is now.")
         text_commit = tip
+    return publish_checked_out(
+        github,
+        branch,
+        text_commit,
+        summary,
+        (check_out_commit, lambda commit: publish_text_commit(github, pushed_by, commit, branch, summary)),
+    )
+
+
+def check_out_commit(commit: str) -> None:
+    """Puts the commit's files in the working tree."""
+    git("checkout", "--quiet", "--detach", commit)
+
+
+def publish_checked_out(
+    github: Remote,
+    branch: str,
+    text_commit: str,
+    summary: SummaryWriter,
+    steps: tuple[Callable[[str], None], Callable[[str], None]],
+) -> int:
+    """Checks the text commit out, publishes it and clears the branch; returns the exit status.
+
+    `steps` are the checkout and then the publishing, each given the text commit.
+
+    gh reads --input files from the working tree, so it must hold the commit being published. The
+    workflow's own checkout leaves it on main when the commit wasn't there to fetch yet: a branch
+    cleared by an earlier run and then pushed again with the same commit. The checkout is inside
+    the try, so one that fails still clears the branch.
+    """
     try:
-        # gh reads --input files from the working tree, so it must hold the commit being published.
-        # The workflow's own checkout leaves it on main when the commit wasn't there to fetch yet:
-        # a branch cleared by an earlier run and then pushed again with the same commit. Inside
-        # the try, so a checkout that fails still clears the branch.
-        git("checkout", "--quiet", "--detach", text_commit)
-        publish_text_commit(github, pushed_by, text_commit, branch, summary)
+        for step in steps:
+            step(text_commit)
     finally:
         failure = clear_pushed_branch(github, branch, text_commit, summary)
         if failure:
@@ -1627,6 +1653,53 @@ def clear_cases() -> list[Case]:
     return [*cases, ("each branch ends where it should", [] if left == expected else [f"left {left}"], 0)]
 
 
+def checkout_cases() -> list[Case]:
+    """Against a local repository: the commit is checked out before it is published.
+
+    The messages are published from the text commit's own files, and a checkout that fails still
+    clears the branch.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        local, commits = pushed_branches(directory)
+        scratch = ScratchWork(str(Path(directory) / "work"))
+        text_commit = commits["on held"]
+        seen: list[str] = []
+
+        def check_out(commit: str) -> None:
+            scratch.run("checkout", "-q", "--detach", commit)
+
+        def failing_check_out(commit: str) -> None:
+            raise subprocess.CalledProcessError(1, ["git", "checkout", commit])
+
+        def publish_messages(commit: str) -> None:
+            checked_out = scratch.run("rev-parse", "HEAD")
+            seen.append(commit if checked_out == commit else f"{checked_out}, not {commit}")
+
+        def run(branch: str, check_out_step: Callable[[str], None]) -> list[str]:
+            try:
+                steps = (check_out_step, publish_messages)
+                status = publish_checked_out(local, branch, text_commit, QuietSummary(), steps)
+            except subprocess.CalledProcessError:
+                return ["the checkout failed"]
+            return [f"status {status}"] if status else []
+
+        def gone_errors(branch: str) -> list[str]:
+            return [] if local.branch_commit(branch) is None else [f"{branch} is still there"]
+
+        scratch.run("push", "-q", local.remote, f"{text_commit}:refs/heads/publish/5-again")
+        return [
+            ("a text commit is published and its branch cleared", run("publish/1-held", check_out), 0),
+            (
+                "the messages are published from the text commit's own files",
+                [] if seen == [text_commit] else [f"published from {seen}"],
+                0,
+            ),
+            ("a checkout that fails stops the run", run("publish/5-again", failing_check_out), 1),
+            ("nothing is published after a failed checkout", seen[1:], 0),
+            ("a failed checkout still clears the branch", gone_errors("publish/5-again"), 0),
+        ]
+
+
 def self_check_cases() -> list[Case]:
     """Each case is (name, errors found, errors expected): the table the self-check runs."""
     return (
@@ -1641,6 +1714,7 @@ def self_check_cases() -> list[Case]:
         + input_file_cases()
         + run_guard_cases()
         + clear_cases()
+        + checkout_cases()
     )
 
 
