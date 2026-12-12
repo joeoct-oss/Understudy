@@ -60,10 +60,15 @@ jobs:
   # script then checks that the text commit is Verified and authored and committed by JoeOCT91.
   started-by:
     name: Check who started the run
+    # A failed "Text commit pushed" run starts this one too: the pushed script's own check failing
+    # says nothing about main's copy, which is the one that runs here, and the publish branch must
+    # still be cleared. A skipped run (a forced push, a branch delete, another account) or a
+    # cancelled one starts nothing.
     if: >-
       (github.event_name == 'workflow_run'
         && github.event.workflow_run.event == 'push'
-        && github.event.workflow_run.conclusion == 'success'
+        && (github.event.workflow_run.conclusion == 'success'
+          || github.event.workflow_run.conclusion == 'failure')
         && github.event.workflow_run.head_repository.full_name == github.repository)
       || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
