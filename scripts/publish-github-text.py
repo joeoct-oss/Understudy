@@ -1067,10 +1067,13 @@ def run_text_commit(token: str, pushed_by: str, text_commit: str, branch: str) -
             print(f"::warning::{branch} is now at {tip[:12]}, but {problem}; it isn't published or cleared.")
             return 0
         print(f"{branch} moved on from {text_commit[:12]} to {tip[:12]}; publishing it as it is now.")
-        # gh reads --input files from the working tree, so it must hold the commit being published.
-        git("checkout", "--quiet", "--detach", tip)
         text_commit = tip
     try:
+        # gh reads --input files from the working tree, so it must hold the commit being published.
+        # The workflow's own checkout leaves it on main when the commit wasn't there to fetch yet:
+        # a branch cleared by an earlier run and then pushed again with the same commit. Inside
+        # the try, so a checkout that fails still clears the branch.
+        git("checkout", "--quiet", "--detach", text_commit)
         publish_text_commit(github, pushed_by, text_commit, branch, summary)
     finally:
         failure = clear_pushed_branch(github, branch, text_commit, summary)
