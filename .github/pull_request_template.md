@@ -2,9 +2,9 @@
 Title: "[Purpose] What changes", such as "[Fix] Stop the clock hop". The purposes, and the type
 label each one sets, are in scripts/check-pr-rules.py.
 Fill in every section. The required "Pull request rules" check holds the merge while a section
-is missing, or while "What changed and why", "Merge method" or "Tests" still holds only this
-template's text. Write "not needed, because ..." instead of deleting a section or a line. The
-comments can stay; they don't show on the page.
+is missing, or while "What changed and why" or "Tests" still holds only this template's text.
+Write "not needed, because ..." instead of deleting a section or a line. The comments can stay;
+they don't show on the page. Main's merge queue squashes every pull request into one commit.
 Open the pull request as a draft and ask for review with the review-when-green label, not the
 Ready for review button: the Review gate marks it ready once the head is formatted, linted and
 builds, and turns it back into a draft on each push until that push does (scripts/review-gate.sh).
@@ -18,12 +18,6 @@ each larger issue this is a step of. A step of a larger issue may have only "Par
 
 <!-- Each change and the reason for it, so the diff needs no guessing. Flag any public API
 change, and say whether it is breaking. -->
-
-## Merge method
-
-<!-- "Squash, because ..." for a single-purpose change or one with review-fix rounds.
-"Merge commit, because ..." when the commits record why; tidy them into meaningful steps
-first. Never rebase. -->
 
 ## Tests
 

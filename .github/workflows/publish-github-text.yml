@@ -92,10 +92,6 @@ jobs:
   post:
     name: Publish GitHub text
     needs: started-by
-    # Checked here as well as in the job above: a re-run of this job alone keeps that job's
-    # earlier pass, and this condition is read again on every attempt, so an attempt another
-    # account starts is skipped before the environment and its token.
-    if: github.triggering_actor == 'JoeOCT91'
     # One group per branch, so runs on a branch take turns. It is set on the job, not the workflow,
     # so a run whose job doesn't start (a forced or deleted push, another account) never joins
     # the group and can't replace an eligible pending run. GitHub keeps one pending job per group
@@ -104,9 +100,12 @@ jobs:
     # own pushed commit: whichever run is last publishes the newest push and clears the branch, an
     # older text never overwrites a newer one, and a run that finds the branch already cleared does
     # nothing. A tip another push made is taken only when that was a plain push by JoeOCT91. Manual
-    # runs on main share one group too: start the next only after the last has begun.
+    # runs on main share one group too: start the next only after the last has begun. The group
+    # names the account that started the attempt, so a re-run of this job by another account,
+    # which the first step fails, waits in a group of its own and can't replace JoeOCT91's
+    # pending run.
     concurrency:
-      group: publish-github-text-${{ github.event.workflow_run.head_branch || github.ref }}
+      group: publish-github-text-${{ github.triggering_actor }}-${{ github.event.workflow_run.head_branch || github.ref }}
       cancel-in-progress: false
     environment:
       name: github-text-publisher
@@ -116,6 +115,20 @@ jobs:
     permissions:
       contents: read
     steps:
+      # Checked here as well as in the job above: a re-run of this job alone keeps that job's
+      # earlier pass, and this step runs again on every attempt, so an attempt another account
+      # starts fails here, before any step is given the token. A step and not a job condition:
+      # a condition would skip the job and leave the run green, and Sonar (githubactions:S8232)
+      # reads an account compared in a condition as trusting the event.
+      - name: Check who started this attempt
+        env:
+          STARTED_BY: ${{ github.triggering_actor }}
+        run: |
+          if [ "$STARTED_BY" != "JoeOCT91" ]; then
+            echo "::error::This attempt was started by $STARTED_BY; only JoeOCT91's runs publish."
+            exit 1
+          fi
+
       # main, where this run started. The pushed commit is checked out below only as data: the
       # script reads its text files with git and gh reads its --input files from the working tree.
       - name: Check out
@@ -159,21 +172,3 @@ jobs:
           PUSHED_BY: ${{ github.triggering_actor }}
           REQUEST: ${{ inputs.request }}
         run: python3 -I "$RUNNER_TEMP/publish-github-text.py"
-
-  # The publish job's condition skips an attempt another account starts, which keeps it out of the
-  # environment but leaves the run green. A re-run of that job alone runs this one too, since it
-  # needs it, so such an attempt fails here, visibly, with no environment and no secret.
-  refused:
-    name: Refuse an attempt another account started
-    needs: post
-    if: always() && github.triggering_actor != 'JoeOCT91'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 2
-    permissions: {}
-    steps:
-      - name: Fail the attempt
-        env:
-          STARTED_BY: ${{ github.triggering_actor }}
-        run: |
-          echo "::error::This attempt was started by $STARTED_BY; only JoeOCT91's runs publish."
-          exit 1
