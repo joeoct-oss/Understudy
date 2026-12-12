@@ -159,3 +159,21 @@ jobs:
           PUSHED_BY: ${{ github.triggering_actor }}
           REQUEST: ${{ inputs.request }}
         run: python3 -I "$RUNNER_TEMP/publish-github-text.py"
+
+  # The publish job's condition skips an attempt another account starts, which keeps it out of the
+  # environment but leaves the run green. A re-run of that job alone runs this one too, since it
+  # needs it, so such an attempt fails here, visibly, with no environment and no secret.
+  refused:
+    name: Refuse an attempt another account started
+    needs: post
+    if: always() && github.triggering_actor != 'JoeOCT91'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Fail the attempt
+        env:
+          STARTED_BY: ${{ github.triggering_actor }}
+        run: |
+          echo "::error::This attempt was started by $STARTED_BY; only JoeOCT91's runs publish."
+          exit 1
