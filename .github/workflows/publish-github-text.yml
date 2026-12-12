@@ -5,39 +5,43 @@
 # so the text and the commands travel in a commit.
 # scripts/publish-github-text.py is the one home for the file format, the gh allowlist and the
 # rules; this file only starts it.
-# - Runs on every push to a publish branch, publish/<issue number>-<plain words>. A pushed
-#   commit that changes .github/text-to-publish/ is a text commit: it must be Verified, authored
-#   and committed by JoeOCT91, and change only that folder. The work under it is moved onto the
-#   pull request's head branch. At the end of every run, passed or failed, the publish branch is
-#   deleted when another branch holds that work, else moved back to it, so the text files never
-#   land and no work is lost. No claude/ branch is used (Yousef, 2026-11-29). A forced push or a
-#   branch delete doesn't run it.
+# - Runs after every push to a publish branch, publish/<issue number>-<plain words>: the push runs
+#   "Text commit pushed" (text-commit-pushed.yml), which holds no secret, and its completion starts
+#   this workflow. GitHub always runs this file as it is on main for that event, and the job runs
+#   main's copy of the script against the pushed commit, so a push can't change the rules that guard
+#   the token: a change to this file, the other one or the script counts only once it is on main. A
+#   pushed commit that changes .github/text-to-publish/ is a text commit: it must be Verified,
+#   authored and committed by JoeOCT91, and change only that folder. The work under it is moved onto
+#   the pull request's head branch. At the end of every run, passed or failed, the publish branch is
+#   deleted when another branch holds that work, else moved back to it, so the text files never land
+#   and no work is lost. No claude/ branch is used (Yousef, 2026-11-29). A forced push or a branch
+#   delete doesn't run it.
 # - Or a manual run on main (workflow dispatch), with one message in "request": an issue, a
 #   comment or gh commands, never a pull request.
-# - Only JoeOCT91 can start it: the job's condition and the script both check, so a fork, a
-#   bot or anyone else gets nothing. A push runs this file as it is on the pushed commit, so it
-#   works on a branch before it is on main; a manual run uses main's.
-# - The Auto-merge workflow (auto-merge.yml) also uses the token, from main only, to set
-#   auto-merge and take a pull request out of the merge queue; it runs no code from the pull
-#   request.
+# - Only JoeOCT91 can start it: the script checks the account that started the run and the text
+#   commit's author and committer, so a fork, a bot or anyone else gets nothing. A manual run
+#   uses main's copy too.
 # - YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN holds "Yousef - Understudy text publisher", a
 #   fine-grained personal access token of Yousef's: owner joeoct-oss, the Understudy repos only,
-#   Actions, Administration, Contents, Issues, Pull requests and Workflows set to read and write,
-#   made on 2026-11-29 and expiring on 2027-11-30. Administration could also change repo settings,
-#   so only the allowlisted ruleset calls may reach it. The steps map it into
-#   TEXT_PUBLISHER_TOKEN, the name the shared script reads in every repository.
+#   Actions, Administration, Contents, Issues, Pull requests and Workflows set to read and
+#   write. Administration could also change repo settings, so only the allowlisted ruleset
+#   calls may reach it. The steps map it into TEXT_PUBLISHER_TOKEN, the name the script reads
+#   in every project.
 # - The secret lives in the "github-text-publisher" environment (Settings > Environments), which
-#   only main and publish/** branches may use, so a workflow added on any other branch never gets
-#   it. The job uses the environment with deployment: false, so no deployment is recorded.
+#   only main may use, so a workflow pushed to any other branch never gets it; a run started by
+#   "Text commit pushed" counts as main's. The job uses the environment with deployment: false, so
+#   no deployment is recorded.
 # The same file is in every repo.
 # Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkout
 # keeps no token, and the job's own token can only read; the secret does the writing.
 name: Publish GitHub text
 
 on:
-  push:
-    # Every push to a publish branch, not only those changing the text folder, so a branch pushed
-    # to during a run gets a run of its own that clears it.
+  # Runs main's copy of this file, never the pushed one, which is the point: the pushed commit is
+  # only data to the script. Its branch name reaches the script through the environment only.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: ["Text commit pushed"]
+    types: [completed]
     branches: ["publish/**"]
   workflow_dispatch:
     inputs:
@@ -49,15 +53,51 @@ on:
 permissions: {}
 
 jobs:
+  # Who may publish is decided in a job, not in a condition on an actor in the event, which can
+  # differ from who wrote the commit. This job has no concurrency group and no environment, so a
+  # run another account started fails here, visibly, before it joins the publish job's group,
+  # where it could replace an eligible pending run, and before the token is used at all. The
+  # script then checks that the text commit is Verified and authored and committed by JoeOCT91.
+  started-by:
+    name: Check who started the run
+    # A failed "Text commit pushed" run starts this one too: the pushed script's own check failing
+    # says nothing about main's copy, which is the one that runs here, and the publish branch must
+    # still be cleared. A skipped run (a forced push, a branch delete, another account) or a
+    # cancelled one starts nothing.
+    if: >-
+      (github.event_name == 'workflow_run'
+        && github.event.workflow_run.event == 'push'
+        && (github.event.workflow_run.conclusion == 'success'
+          || github.event.workflow_run.conclusion == 'failure')
+        && github.event.workflow_run.head_repository.full_name == github.repository)
+      || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Check who started the run
+        # Two accounts are checked. The event records who pushed, and keeps saying so when
+        # someone else re-runs this run; github.triggering_actor is who started this attempt.
+        env:
+          PUSHED_BY: ${{ github.event.workflow_run.triggering_actor.login || github.triggering_actor }}
+          STARTED_BY: ${{ github.triggering_actor }}
+        run: |
+          for account in "$PUSHED_BY" "$STARTED_BY"; do
+            if [ "$account" != "JoeOCT91" ]; then
+              echo "::error::This run was pushed by $PUSHED_BY and started by $STARTED_BY; only JoeOCT91's runs publish."
+              exit 1
+            fi
+          done
+
   post:
     name: Publish GitHub text
-    if: >-
-      github.triggering_actor == 'JoeOCT91' && (
-        (github.event_name == 'push' && github.actor == 'JoeOCT91'
-          && github.event.deleted == false && github.event.forced == false)
-        || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    needs: started-by
+    # Checked here as well as in the job above: a re-run of this job alone keeps that job's
+    # earlier pass, and this condition is read again on every attempt, so an attempt another
+    # account starts is skipped before the environment and its token.
+    if: github.triggering_actor == 'JoeOCT91'
     # One group per branch, so runs on a branch take turns. It is set on the job, not the workflow,
-    # so a run whose job is skipped (a forced push, a branch delete, another account) never joins
+    # so a run whose job doesn't start (a forced or deleted push, another account) never joins
     # the group and can't replace an eligible pending run. GitHub keeps one pending job per group
     # and may start them in any order, so a pending job can still be replaced by an older eligible
     # one. That's safe because every run works on the branch as it is when it starts, not on its
@@ -66,7 +106,7 @@ jobs:
     # nothing. A tip another push made is taken only when that was a plain push by JoeOCT91. Manual
     # runs on main share one group too: start the next only after the last has begun.
     concurrency:
-      group: publish-github-text-${{ github.ref }}
+      group: publish-github-text-${{ github.event.workflow_run.head_branch || github.ref }}
       cancel-in-progress: false
     environment:
       name: github-text-publisher
@@ -76,23 +116,41 @@ jobs:
     permissions:
       contents: read
     steps:
+      # main, where this run started. The pushed commit is checked out below only as data: the
+      # script reads its text files with git and gh reads its --input files from the working tree.
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Take the script from main
+        run: cp scripts/publish-github-text.py "$RUNNER_TEMP/publish-github-text.py"
+
       - name: Check the script itself
-        run: python3 -I scripts/publish-github-text.py --self-check
+        run: python3 -I "$RUNNER_TEMP/publish-github-text.py" --self-check
+
+      - name: Check out the pushed commit as data
+        if: github.event_name == 'workflow_run'
+        env:
+          TEXT_COMMIT: ${{ github.event.workflow_run.head_sha }}
+        # A branch cleared by an earlier run before this checkout leaves nothing to fetch; the
+        # script then finds the branch gone and does nothing.
+        run: |
+          if git cat-file -e "$TEXT_COMMIT^{commit}" 2>/dev/null; then
+            git checkout --quiet --detach "$TEXT_COMMIT"
+          else
+            echo "$TEXT_COMMIT isn't in the checkout; the script checks the branch as it is now."
+          fi
 
       - name: Publish the text
-        if: github.event_name == 'push'
+        if: github.event_name == 'workflow_run'
         env:
           TEXT_PUBLISHER_TOKEN: ${{ secrets.YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN }}
-          PUSHED_BY: ${{ github.triggering_actor }}
-          TEXT_COMMIT: ${{ github.sha }}
-          PUSHED_BRANCH: ${{ github.ref_name }}
-        run: python3 -I scripts/publish-github-text.py
+          PUSHED_BY: ${{ github.event.workflow_run.triggering_actor.login }}
+          TEXT_COMMIT: ${{ github.event.workflow_run.head_sha }}
+          PUSHED_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: python3 -I "$RUNNER_TEMP/publish-github-text.py"
 
       - name: Run the requested message
         if: github.event_name == 'workflow_dispatch'
@@ -100,4 +158,22 @@ jobs:
           TEXT_PUBLISHER_TOKEN: ${{ secrets.YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN }}
           PUSHED_BY: ${{ github.triggering_actor }}
           REQUEST: ${{ inputs.request }}
-        run: python3 -I scripts/publish-github-text.py
+        run: python3 -I "$RUNNER_TEMP/publish-github-text.py"
+
+  # The publish job's condition skips an attempt another account starts, which keeps it out of the
+  # environment but leaves the run green. A re-run of that job alone runs this one too, since it
+  # needs it, so such an attempt fails here, visibly, with no environment and no secret.
+  refused:
+    name: Refuse an attempt another account started
+    needs: post
+    if: always() && github.triggering_actor != 'JoeOCT91'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Fail the attempt
+        env:
+          STARTED_BY: ${{ github.triggering_actor }}
+        run: |
+          echo "::error::This attempt was started by $STARTED_BY; only JoeOCT91's runs publish."
+          exit 1

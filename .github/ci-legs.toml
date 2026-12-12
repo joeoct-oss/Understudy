@@ -56,7 +56,7 @@ pattern = '\.github/(dependabot\.yml|zizmor\.yml|pull_request_template\.md|revie
 legs = []
 
 [[rules]]
-pattern = '\.github/workflows/(branch-name|pr-rules|codeql|codeql-swift|security-alerts|stress|release|cache|delete-unused-claude-branches|publish-github-text|reviewer-approvals|auto-merge|review-gate|pr-type-label|move-board-status|branch-created)\.yml'
+pattern = '\.github/workflows/(branch-name|pr-rules|codeql|codeql-swift|security-alerts|stress|release|cache|delete-unused-claude-branches|publish-github-text|text-commit-pushed|reviewer-approvals|auto-merge|review-gate|pr-type-label|move-board-status|branch-created)\.yml'
 legs = []
 
 [[rules]]
@@ -226,7 +226,7 @@ paths = ["scripts/check-doc-examples.py"]
 legs = []
 
 [[cases]]
-paths = [".github/workflows/publish-github-text.yml", "scripts/publish-github-text.py"]
+paths = [".github/workflows/publish-github-text.yml", ".github/workflows/text-commit-pushed.yml", "scripts/publish-github-text.py"]
 legs = []
 
 [[cases]]
