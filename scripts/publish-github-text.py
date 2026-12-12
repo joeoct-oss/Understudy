@@ -1496,12 +1496,20 @@ def run_guard_cases() -> list[Case]:
 class LocalRemote:
     """Stands in for GitHub in the self-check: a local bare repository.
 
-    git runs in a throwaway work repository.
+    git runs in a throwaway work repository, with the machine's own git hooks off, as ScratchWork
+    has them.
     """
 
     def __init__(self, remote: str, work: str) -> None:
         self.remote = remote
-        self.git_environment = {**os.environ, "GIT_DIR": str(Path(work) / ".git"), "GIT_WORK_TREE": work}
+        self.git_environment = {
+            **os.environ,
+            "GIT_DIR": str(Path(work) / ".git"),
+            "GIT_WORK_TREE": work,
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "core.hooksPath",
+            "GIT_CONFIG_VALUE_0": "/dev/null",
+        }
 
     def push(self, lease: str, refspec: str) -> None:
         """Pushes a refspec with the lease given."""
