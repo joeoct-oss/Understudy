@@ -1089,10 +1089,15 @@ def publish_checked_out(
     gh reads --input files from the working tree, so it must hold the commit being published. The
     workflow's own checkout leaves it on main when the commit wasn't there to fetch yet: a branch
     cleared by an earlier run and then pushed again with the same commit. The checkout is inside
-    the try, so one that fails still clears the branch.
+    the try, so one that fails still clears the branch, and it fails as a PublishError, which
+    main reports as the run's error.
     """
     try:
-        git("checkout", "--quiet", "--detach", text_commit, environment=github.git_environment)
+        try:
+            git("checkout", "--quiet", "--detach", text_commit, environment=github.git_environment)
+        except subprocess.CalledProcessError as error:
+            reason = error.stderr.decode("utf-8", "replace").strip()
+            raise PublishError(f"could not check out {text_commit[:12]}: {reason}") from error
         publish_messages(text_commit)
     finally:
         failure = clear_pushed_branch(github, branch, text_commit, summary)
@@ -1665,8 +1670,8 @@ def checkout_cases() -> list[Case]:
         def run(branch: str) -> list[str]:
             try:
                 status = publish_checked_out(local, branch, text_commit, QuietSummary(), publish_messages)
-            except subprocess.CalledProcessError:
-                return ["the checkout failed"]
+            except PublishError as error:
+                return [str(error)]
             return [f"status {status}"] if status else []
 
         def gone_errors(branch: str) -> list[str]:
@@ -1686,7 +1691,7 @@ def checkout_cases() -> list[Case]:
                 [] if seen == [text_commit] else [f"published from {seen}"],
                 0,
             ),
-            ("a checkout that fails stops the run", blocked("publish/5-again"), 1),
+            ("a checkout that fails stops the run with an error main reports", blocked("publish/5-again"), 1),
             ("nothing is published after a failed checkout", seen[1:], 0),
             ("a failed checkout still clears the branch", gone_errors("publish/5-again"), 0),
         ]
