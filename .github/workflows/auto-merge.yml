@@ -10,8 +10,8 @@
 #   back on. Both ran the same script.
 # - It runs after a change to the pull request that the rule reads: a push, a "hold" label put
 #   on or taken off, a draft, a pull request marked ready or reopened, and an edit, since the
-#   description's Merge method may now ask for a merge commit. A pull request that was just
-#   opened has no approval yet, so opening one starts no run.
+#   script reads the description. A pull request that was just opened has no approval yet, so
+#   opening one starts no run.
 # - It also runs when a Reviewer approvals run that a review started has finished, whether it
 #   passed or not: that run only says a review came in, and the script reads the approvals
 #   itself before it turns anything on. So a run that failed for another reason, such as its
