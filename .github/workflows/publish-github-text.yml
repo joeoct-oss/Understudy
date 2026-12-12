@@ -92,6 +92,10 @@ jobs:
   post:
     name: Publish GitHub text
     needs: started-by
+    # Checked here as well as in the job above: a re-run of this job alone keeps that job's
+    # earlier pass, and this condition is read again on every attempt, so an attempt another
+    # account starts is skipped before the environment and its token.
+    if: github.triggering_actor == 'JoeOCT91'
     # One group per branch, so runs on a branch take turns. It is set on the job, not the workflow,
     # so a run whose job doesn't start (a forced or deleted push, another account) never joins
     # the group and can't replace an eligible pending run. GitHub keeps one pending job per group
