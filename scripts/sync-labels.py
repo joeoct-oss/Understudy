@@ -30,11 +30,15 @@ one line of at most 100 characters, GitHub's limit.
   type label that script's `--type-labels` prints is missing, so a pull request's title never
   names a label the repository lacks. It needs no network.
 - `--apply` then makes the repository match, in this order: a label still under an old name is
-  renamed; when the new name is there too, the unused one of the two is deleted first, or, with
-  both in use, every issue and pull request moves to the new name and the old one is deleted. A
+  renamed; when the new name is there too, every issue and pull request on the old name gets
+  the new one and the old one is deleted, so the new label is never deleted to make way. The
+  old one is deleted only once a second reading finds nothing new on it; while more keeps
+  coming it stays and the run fails. A
   missing label is created, and one with another colour, description or letter case is updated.
   A label on neither list is deleted when nothing carries it. One that something carries is
   left alone and fails the run: list it, or name it in the `was` of the label that replaces it.
+  A label with a comma in its name fails the run before anything changes, since GitHub's search
+  reads the comma as two labels and can't say what carries it.
 - `--dry-run` prints what `--apply` would do and changes nothing.
 
 The script takes no path: it reads the shared list from .github/labels.toml, or from its home,
@@ -89,6 +93,8 @@ OWN_LABEL_KEYS = LABEL_KEYS - {"group"}
 PAGE_SIZE = 100
 # The pause after each label put on an issue, so a long move stays under GitHub's write limit.
 WRITE_PAUSE_SECONDS = 0.5
+# How many times a move reads what carries the old label before it gives up.
+MOVE_ROUNDS = 3
 
 
 @dataclass(frozen=True)
@@ -128,7 +134,6 @@ class Step:
             "create": f"Create `{wanted}`",
             "update": f"Update `{self.target}` to the listed name, colour and description",
             "delete": f"Delete `{self.target}`, which is on neither list and on nothing",
-            "replace": f"Delete the unused `{self.target}`, so `{wanted}` can take its name",
         }
         return lines[self.action]
 
@@ -223,22 +228,20 @@ def wanted_labels(shared_text: str, own_text: str) -> tuple[list[Label], list[st
     return wanted, problems + clash_problems(shared + own)
 
 
-def old_name_steps(label: Label, present: dict[str, Existing], used: Callable[[str], bool]) -> list[Step]:
-    """Returns the steps that bring a label's old names to it, and updates `present` to match."""
+def old_name_steps(label: Label, present: dict[str, Existing]) -> list[Step]:
+    """Returns the steps that bring a label's old names to it, and updates `present` to match.
+
+    A label that is already there is never deleted to make way, even while nothing carries it:
+    something may take it between the plan and the change.
+    """
     steps: list[Step] = []
-    # Once an old name was renamed to the label, the label carries what the old name carried.
-    filled = False
     for old in label.was:
         old_label = present.pop(old.lower(), None)
         if old_label is None:
             continue
-        current = present.get(label.name)
-        if current is not None and (filled or used(current.name)):
+        if label.name in present:
             steps.append(Step("move", old_label.name, label))
             continue
-        filled = True
-        if current is not None:
-            steps.append(Step("replace", current.name, label))
         steps.append(Step("rename", old_label.name, label))
         present[label.name] = Existing(label.name, label.color, label.description)
     return steps
@@ -252,7 +255,7 @@ def plan(wanted: list[Label], existing: list[Existing], used: Callable[[str], bo
     present = {label.name.lower(): label for label in existing}
     steps: list[Step] = []
     for label in wanted:
-        steps += old_name_steps(label, present, used)
+        steps += old_name_steps(label, present)
         current = present.pop(label.name, None)
         if current is None:
             steps.append(Step("create", label.name, label))
@@ -300,7 +303,10 @@ def existing_labels(repository: str) -> list[Existing]:
 
 
 def carriers(repository: str, name: str, limit: int | None = None) -> list[int]:
-    """Returns the numbers of the issues and pull requests that carry a label, at most `limit`."""
+    """Returns the numbers of the issues and pull requests that carry a label, at most `limit`.
+
+    The name must hold no comma: GitHub's search reads one as two labels.
+    """
     numbers: list[int] = []
     page = 1
     size = min(limit or PAGE_SIZE, PAGE_SIZE)
@@ -313,19 +319,51 @@ def carriers(repository: str, name: str, limit: int | None = None) -> list[int]:
         page += 1
 
 
+def late_carriers(read: Callable[[], list[int]], give: Callable[[int], None]) -> list[int]:
+    """Gives the new label to all that `read` finds, and returns those found after the last round.
+
+    `read` returns what carries the old label now. It is read again after each round, since
+    someone can put the old label on an issue while the round runs, and deleting the old label
+    would then take it off an issue that never got the new one. An empty answer says the last
+    reading found nothing new, so everything read carries the new label.
+    """
+    done: set[int] = set()
+    for _ in range(MOVE_ROUNDS):
+        fresh = [number for number in read() if number not in done]
+        if not fresh:
+            return []
+        for number in fresh:
+            give(number)
+            done.add(number)
+    return [number for number in read() if number not in done]
+
+
+def move_carriers(repository: str, old_name: str, new_name: str) -> None:
+    """Puts the new label on all that carries the old one, and fails while more keeps coming."""
+
+    def give(number: int) -> None:
+        gh_api("POST", f"repos/{repository}/issues/{number}/labels", {"labels[]": new_name})
+        time.sleep(WRITE_PAUSE_SECONDS)
+
+    late = late_carriers(lambda: carriers(repository, old_name), give)
+    if late:
+        raise RuntimeError(
+            f"{old_name} kept landing on new issues or pull requests during its move to {new_name}, "
+            f"last on {late[0]}: it is left in place, so run this again"
+        )
+
+
 def apply_step(repository: str, step: Step) -> None:
     """Makes one change in the repository."""
     label = step.label
-    if step.action in ("delete", "replace") or label is None:
+    if step.action == "delete" or label is None:
         gh_api("DELETE", label_path(repository, step.target))
         return
     listed = {"color": label.color, "description": label.description}
     if step.action == "create":
         gh_api("POST", f"repos/{repository}/labels", {"name": label.name, **listed})
     elif step.action == "move":
-        for number in carriers(repository, step.target):
-            gh_api("POST", f"repos/{repository}/issues/{number}/labels", {"labels[]": label.name})
-            time.sleep(WRITE_PAUSE_SECONDS)
+        move_carriers(repository, step.target, label.name)
         gh_api("DELETE", label_path(repository, step.target))
     else:
         gh_api("PATCH", label_path(repository, step.target), {"new_name": label.name, **listed})
@@ -340,9 +378,26 @@ def report(lines: list[str]) -> None:
             file.write("\n".join(f"- {line}" for line in lines) + "\n")
 
 
+def comma_problems(existing: list[Existing]) -> list[str]:
+    """Returns a problem for each existing label whose name holds a comma.
+
+    GitHub's search reads a comma as two labels, so what carries such a label can't be looked up.
+    """
+    return [
+        f"{label.name} has a comma in its name, so what carries it can't be looked up: rename or delete it by hand"
+        for label in existing
+        if "," in label.name
+    ]
+
+
 def sync(repository: str, wanted: list[Label], *, write: bool) -> int:
     """Makes the repository's labels match `wanted`, or only says how with `write` False."""
     existing = existing_labels(repository)
+    unreadable = comma_problems(existing)
+    for line in unreadable:
+        print(f"::error::{line}")
+    if unreadable:
+        return 1
     steps, blocked = plan(wanted, existing, lambda name: bool(carriers(repository, name, limit=1)))
     for step in steps:
         if write:
@@ -397,6 +452,13 @@ def self_check() -> int:
         found, blocked = plan([fix_label], existing, lambda name: name in used)
         return [f"{step.action} {step.target}" for step in found] + [f"blocked {line.split()[0]}" for line in blocked]
 
+    def moved(readings: list[list[int]]) -> tuple[list[int], list[int]]:
+        given: list[int] = []
+        left = iter(readings)
+        late = late_carriers(lambda: next(left), given.append)
+        return given, late
+
+    longest = "a" * MAX_NAME
     old = Existing(old_name, "ededed", "")
     new = Existing("fix", "d73a4a", text)
     # Each case: its name, what was found, and what is expected.
@@ -416,17 +478,18 @@ def self_check() -> int:
         ("a long description is a problem", len(problems(fix.replace(text, "word " * 21))), 1),
         ("an old name that is a label is a problem", len(problems(fix + area.replace("area:core", "bug"))), 1),
         ("an unknown key is a problem", len(problems(fix + 'colour = "d73a4a"\n')), 1),
+        ("a name at the length limit is fine", names(fix.replace('"fix"', f'"{longest}"'), ""), [longest]),
+        ("a name over the length limit is a problem", len(problems(fix.replace('"fix"', f'"{longest}a"'))), 1),
+        ("a description with a newline is a problem", len(problems(fix.replace(text, "A\\nfix"))), 1),
+        ("old names that are not a list are a problem", len(problems(fix.replace('["type:fix", "bug"]', '"bug"'))), 1),
+        ("an empty old name is a problem", len(problems(fix.replace('"bug"', '""'))), 1),
         ("broken TOML is a problem", len(problems("[[label")), 1),
         ("a matching label needs nothing", steps([new], set()), []),
         ("a missing label is created", steps([], set()), ["create fix"]),
         ("another colour is updated", steps([Existing("fix", "FFFFFF", text)], set()), ["update fix"]),
         ("another letter case is updated", steps([Existing("Fix", "d73a4a", text)], set()), ["update Fix"]),
         ("an old name is renamed", steps([old], {old_name}), [renamed]),
-        (
-            "an unused new name makes way for a used old one",
-            steps([old, new], {old_name}),
-            ["replace fix", renamed],
-        ),
+        ("an unused new name is kept and the old one merged", steps([old, new], {old_name}), ["move type:fix"]),
         ("two used names are merged", steps([old, new], {old_name, "fix"}), ["move type:fix"]),
         (
             "two old names: one renamed, one merged",
@@ -443,6 +506,14 @@ def self_check() -> int:
             steps([new, Existing("wontfix", "ffffff", "")], {"wontfix"}),
             ["blocked wontfix"],
         ),
+        ("a move reads again and finds nothing new", moved([[1, 2], [1, 2]]), ([1, 2], [])),
+        ("a move takes in what was labelled meanwhile", moved([[1], [1, 2], [1, 2]]), ([1, 2], [])),
+        (
+            "a move that never settles says what came late",
+            moved([[1], [1, 2], [1, 2, 3], [1, 2, 3, 4]]),
+            ([1, 2, 3], [4]),
+        ),
+        ("a name with a comma stops the run", len(comma_problems([new, Existing("a,b", "ffffff", "")])), 1),
         ("a label's path is escaped", label_path("owner/repo", "flaky test"), "repos/owner/repo/labels/flaky%20test"),
     ]
     failed = [f"{name}: expected {expected}, found {found}" for name, found, expected in cases if found != expected]

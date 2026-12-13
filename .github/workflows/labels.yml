@@ -4,11 +4,13 @@
 # list and on nothing, and fails on one that is on neither list but still in use. Both files are
 # engineering-standards' copies, so a shared label changes there. The same file is in every
 # repository.
-# - On a pull request that changes a list, the script or this file, it only checks the lists
-#   and the script's own cases, with a token that can read and nothing else.
+# - On a pull request that changes a list, the script, this file or a script that names the type
+#   labels, it only checks the lists and the script's own cases, with a token that can read and
+#   nothing else.
 # - On a push to main that changes one of them it applies the lists, so a label changes in a
 #   pull request and never by hand on GitHub. It also applies them each Monday, so a label made
-#   or edited by hand is put right, or fails the run, within a week, and when run by hand.
+#   or edited by hand is put right, or fails the run, within a week, and when run by hand
+#   from main: a run started from another branch applies nothing.
 # - No secret: the run's own token writes the labels. A label it puts on an issue starts no
 #   other workflow.
 # It is not a required check.
@@ -24,6 +26,9 @@ on:
       - .github/labels-own.toml
       - scripts/sync-labels.py
       - .github/workflows/labels.yml
+      # The scripts that say which type labels a title can name, where the repository has them.
+      - scripts/check-pr-rules.py
+      - scripts/set-pr-type-label.sh
   push:
     branches: [main]
     paths:
@@ -32,8 +37,8 @@ on:
       - scripts/sync-labels.py
       - .github/workflows/labels.yml
   schedule:
-    # Mondays at 06:40 UTC.
-    - cron: "40 6 * * 1"
+    # Mondays at 8:00 AM Cairo time in winter, 9:00 AM in summer (cron is in UTC).
+    - cron: "0 6 * * 1"
   workflow_dispatch:
 
 permissions: {}
@@ -68,7 +73,9 @@ jobs:
 
   apply:
     name: Apply the label lists
-    if: github.event_name != 'pull_request'
+    # Only main's lists are ever applied: a run started by hand from another branch would apply
+    # that branch's lists and script with a token that can write labels.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
