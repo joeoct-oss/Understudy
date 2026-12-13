@@ -28,9 +28,13 @@ struct AsyncControlTests {
     // How many times a test that races waits against calls runs.
     private static let raceRuns = 200
 
+    // Swift Testing makes a new suite instance for each test, so no test shares these with another.
+    let spy = Spy<Int, String>(returning: "scripted")
+    let recordingSpy = Spy<Int, Void>()
+    let loader = ThrowingSpy<String, Int>(returning: 0)
+
     @Test("A held call waits until the test resumes it, then returns what the test gave")
     func heldCallWaitsUntilTheTestResumesIt() async {
-        let spy = Spy<Int, String>(returning: "scripted")
         let returned = Spy<String, Void>()
         let held = spy.holdNextCall()
 
@@ -50,13 +54,12 @@ struct AsyncControlTests {
 
     @Test("Every task waiting for a held call sees its input")
     func everyTaskWaitingForAHeldCallSeesIt() async {
-        let spy = Spy<Int, Void>()
-        let held = spy.holdNextCall()
+        let held = recordingSpy.holdNextCall()
 
         async let first = held.arrived()
         async let second = held.arrived()
         let task = Task {
-            await spy.respond(to: 4)
+            await recordingSpy.respond(to: 4)
         }
         let inputs = await [first, second]
         held.resume(returning: ())
@@ -68,11 +71,11 @@ struct AsyncControlTests {
 
     @Test("A held call can be resumed with the spy's scripted answer")
     func heldCallCanGiveItsScriptedAnswer() async {
-        let spy = Spy<Void, String>(returning: "scripted")
-        let held = spy.holdNextCall()
+        let noInputSpy = Spy<Void, String>(returning: "scripted")
+        let held = noInputSpy.holdNextCall()
 
         let task = Task {
-            await spy.respond(to: ())
+            await noInputSpy.respond(to: ())
         }
         _ = await held.arrived()
         held.resumeWithScriptedAnswer()
@@ -83,7 +86,6 @@ struct AsyncControlTests {
 
     @Test("A call resumed before it arrives returns at once with that answer")
     func callResumedBeforeItArrivesReturnsAtOnce() async {
-        let spy = Spy<Int, String>(returning: "scripted")
         let held = spy.holdNextCall()
 
         held.resume(returning: "early")
@@ -94,7 +96,6 @@ struct AsyncControlTests {
 
     @Test("Only the first resume of a held call counts")
     func onlyTheFirstResumeCounts() async {
-        let spy = Spy<Int, String>(returning: "scripted")
         let held = spy.holdNextCall()
 
         held.resume(returning: "first")
@@ -106,7 +107,6 @@ struct AsyncControlTests {
 
     @Test("A resume after the held call has returned changes nothing")
     func aResumeAfterTheCallReturnedChangesNothing() async {
-        let spy = Spy<Int, String>(returning: "scripted")
         let held = spy.holdNextCall()
 
         held.resume(returning: "first")
@@ -120,7 +120,6 @@ struct AsyncControlTests {
 
     @Test("Holding applies to one call, and later calls get the scripted answer")
     func holdingAppliesToOneCallAndOthersAnswerAtOnce() async {
-        let spy = Spy<Int, String>(returning: "scripted")
         let held = spy.holdNextCall()
         held.resume(returning: "held")
 
@@ -135,7 +134,6 @@ struct AsyncControlTests {
 
     @Test("A held call on a throwing spy can be resumed with an error or an answer")
     func throwingHeldCallCanThrowOrReturn() async throws {
-        let loader = ThrowingSpy<String, Int>(returning: 0)
         let failing = loader.holdNextCall()
         let succeeding = loader.holdNextCall()
 
@@ -151,8 +149,7 @@ struct AsyncControlTests {
 
     @Test("Waiting for a held call that never arrives gives nil")
     func heldCallThatNeverArrivesGivesNothing() async {
-        let spy = Spy<Int, Void>()
-        let held = spy.holdNextCall()
+        let held = recordingSpy.holdNextCall()
 
         let input = await held.arrived(within: Self.shortWait)
 
@@ -161,19 +158,16 @@ struct AsyncControlTests {
 
     @Test("nextCall gives the input of a call made from another task")
     func nextCallSeesAnAsyncCallFromAnotherTask() async {
-        let spy = Spy<Int, Void>()
-
         Task {
-            await spy.respond(to: 5)
+            await recordingSpy.respond(to: 5)
         }
-        let input = await spy.nextCall()
+        let input = await recordingSpy.nextCall()
 
         #expect(input == 5)
     }
 
     @Test("nextCall gives every call once, in order, even calls made before waiting")
     func nextCallGivesEveryCallOnceInOrderEvenIfMadeBeforeWaiting() async {
-        let loader = ThrowingSpy<String, Int>(returning: 0)
         _ = try? loader("a")
         _ = try? loader("b")
 
@@ -188,11 +182,9 @@ struct AsyncControlTests {
 
     @Test("A call made after a wait ran out goes to the next wait")
     func callAfterAWaitRanOutGoesToTheNextWait() async {
-        let spy = Spy<Int, Void>()
-
-        let missed = await spy.nextCall(within: Self.shortWait)
-        spy(1)
-        let next = await spy.nextCall()
+        let missed = await recordingSpy.nextCall(within: Self.shortWait)
+        recordingSpy(1)
+        let next = await recordingSpy.nextCall()
 
         #expect(missed == nil)
         #expect(next == 1)
@@ -203,16 +195,16 @@ struct AsyncControlTests {
     @Test("A call made from another task is given to one wait only, and a later wait gets the next")
     func callDuringAWaitIsGivenOnce() async {
         for _ in 1...Self.raceRuns {
-            let spy = Spy<Int, Void>()
+            let spyForThisRun = Spy<Int, Void>()
 
             Task {
-                spy(1)
+                spyForThisRun(1)
             }
-            let first = await spy.nextCall()
+            let first = await spyForThisRun.nextCall()
             Task {
-                spy(2)
+                spyForThisRun(2)
             }
-            let second = await spy.nextCall()
+            let second = await spyForThisRun.nextCall()
 
             #expect(first == 1)
             #expect(second == 2)
@@ -224,13 +216,13 @@ struct AsyncControlTests {
     @Test("Two waits started together each get a call of their own, whenever the calls come")
     func twoWaitsAtOnceEachGetTheirOwnCall() async {
         for _ in 1...Self.raceRuns {
-            let spy = Spy<Int, Void>()
+            let spyForThisRun = Spy<Int, Void>()
 
-            async let first = spy.nextCall()
-            async let second = spy.nextCall()
+            async let first = spyForThisRun.nextCall()
+            async let second = spyForThisRun.nextCall()
             Task {
-                spy(1)
-                spy(2)
+                spyForThisRun(1)
+                spyForThisRun(2)
             }
             let inputs: Set = await [first, second]
 

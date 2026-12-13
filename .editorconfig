@@ -1,7 +1,9 @@
-# The layout of the shell scripts, read by shfmt and by editors (Xcode, VS Code with the
-# EditorConfig extension). shfmt reads this file only when it gets no layout or simplify flag, so
-# scripts/lint.sh and scripts/format.sh pass it only --diff or --write: a layout flag, such as -i
-# or -s, makes it ignore this file and rewrite every script with tabs.
+# The organization's shared layout of shell scripts, the same in every repository, read by shfmt
+# and by editors (Xcode, VS Code with the EditorConfig extension). Each repository holds this
+# file as .editorconfig, unchanged; it changes here, then in every copy.
+# - shfmt reads this file only when it gets no layout or simplify flag, so a repository's lint and
+#   format scripts pass it only --diff or --write: a layout flag, such as -i or -s, makes it
+#   ignore this file and rewrite every script with tabs.
 # - simplify stays off: it removes the quotes around expansions inside [[ ]], which the shared
 #   shell rules ask for.
 # - binary_next_line stays off: a line broken at && || or | ends with the operator, shfmt's

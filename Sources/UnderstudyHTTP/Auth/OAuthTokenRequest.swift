@@ -83,11 +83,7 @@ extension RecordedRequest {
         case "refresh_token":
             return .refreshToken(formValue("refresh_token") ?? "")
         case "authorization_code":
-            return .authorizationCode(
-                code: formValue("code") ?? "",
-                redirectURI: formValue("redirect_uri"),
-                codeVerifier: formValue("code_verifier")
-            )
+            return authorizationCodeGrant()
         case "client_credentials":
             return .clientCredentials
         case "password":
@@ -95,5 +91,14 @@ extension RecordedRequest {
         default:
             return .other(grantType)
         }
+    }
+
+    /// The authorization code grant, with the code, redirect URI and code verifier the body sent.
+    private func authorizationCodeGrant() -> OAuthTokenRequest.Grant {
+        .authorizationCode(
+            code: formValue("code") ?? "",
+            redirectURI: formValue("redirect_uri"),
+            codeVerifier: formValue("code_verifier")
+        )
     }
 }

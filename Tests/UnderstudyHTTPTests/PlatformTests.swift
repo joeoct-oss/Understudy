@@ -12,17 +12,18 @@ import Understudy
 import UnderstudyHTTP
 
 #if canImport(FoundationNetworking)
-import FoundationNetworking
+    import FoundationNetworking
 #endif
 
 /// Where Apple's loading system and Linux's differ: request bodies sent as streams, upload
 /// bodies, and redirects. Each test pins what a test sees on both.
 @Suite("Bodies and redirects on every platform")
 struct PlatformTests {
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+    // Swift Testing makes a new suite instance for each test, so no test shares this with another.
+    let server = StubServer()
+
     @Test("A body sent as a stream is recorded in full")
     func postBodyIsRecordedFromTheStream() async throws {
-        let server = StubServer()
         let route = server.route(.post, "/upload")
         route.willReturn(.status(204))
         // `var` because the method and body stream are set after it is made.
@@ -35,10 +36,8 @@ struct PlatformTests {
         #expect(route.lastCall?.body == Data(repeating: 7, count: 10_000))
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("An upload's body is recorded on Apple platforms, and is empty on Linux")
     func uploadBodyIsRecordedOnApple() async throws {
-        let server = StubServer()
         let route = server.route(.put, "/avatar")
         route.willReturn(.status(204))
         // `var` because the method is set after it is made.
@@ -49,16 +48,14 @@ struct PlatformTests {
 
         #expect((response as? HTTPURLResponse)?.statusCode == 204)
         #if canImport(FoundationNetworking)
-        #expect(route.lastCall?.body.isEmpty == true)
+            #expect(route.lastCall?.body.isEmpty == true)
         #else
-        #expect(route.lastCall?.body == Data("picture".utf8))
+            #expect(route.lastCall?.body == Data("picture".utf8))
         #endif
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A 302 reaches the client as a plain response, on every platform")
     func aThreeHundredIsAPlainResponse() async throws {
-        let server = StubServer()
         let headers = ["Location": "https://api.example.com/new"]
         server.route(.get, "/old").willReturn(.data(Data(), status: 302, headers: headers))
 
@@ -68,10 +65,8 @@ struct PlatformTests {
         #expect(reply.headers["Location"] == "https://api.example.com/new")
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A configuration's sessions reach the server, for code that builds its own session")
     func configurationReachesTheServer() async throws {
-        let server = StubServer()
         server.route(.get, "/me").willReturn(.status(204))
 
         let session = URLSession(configuration: server.configuration())
@@ -80,10 +75,8 @@ struct PlatformTests {
         #expect(reply.status == 204)
     }
 
-    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
     @Test("A request reaches its route with its URL as sent: host case, default port, path and query order")
     func requestReachesItsRouteAsSent() async throws {
-        let server = StubServer()
         let route = server.route(.get, "/v2/me")
         route.willReturn(.status(204))
         let address = "https://API.example.com:443/v2/me?b=2&a=1"

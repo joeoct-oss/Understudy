@@ -14,7 +14,7 @@ import Testing
 /// ```swift
 /// let soon = Date().addingTimeInterval(30)
 /// let claims = ["sub": "ana"]
-/// let accessToken = TestJWT.unsigned(expiresAt: soon, claims: claims)
+/// let accessToken = try TestJWT.unsigned(expiresAt: soon, claims: claims)
 /// tokenRoute.willReturn(.oauthToken(access: accessToken, refresh: "second"))
 /// ```
 ///
@@ -22,13 +22,17 @@ import Testing
 /// value, kept in this test product so it can never ship in an app.
 public enum TestJWT {
     /// An unsigned JWT whose payload holds `claims` and `exp`, `expiresAt` in whole seconds since
-    /// 1970. A claim that doesn't encode as JSON fails the test at `sourceLocation`, and the
-    /// token then carries only `exp`.
+    /// 1970.
+    ///
+    /// - Throws: ``StubEncodingFailed``, with the encoder's error and `sourceLocation`, when a
+    ///   claim doesn't encode as JSON, such as a `Double.nan`. At the top of a test it stops the
+    ///   test at this line; inside a route's answer, the ``StubServer`` reports it at
+    ///   `sourceLocation` and fails the request.
     public static func unsigned(
         expiresAt: Date,
         claims: [String: any Encodable & Sendable] = [:],
         sourceLocation: SourceLocation = #_sourceLocation
-    ) -> String {
+    ) throws -> String {
         let expiry = Int(expiresAt.timeIntervalSince1970)
         // `var` because `exp` goes in beside the test's claims.
         var payload = claims.mapValues(Claim.init)
@@ -39,8 +43,7 @@ public enum TestJWT {
         do {
             payloadJSON = try encoder.encode(payload)
         } catch {
-            Issue.record(error, "A test JWT claim didn't encode as JSON", sourceLocation: sourceLocation)
-            payloadJSON = Data("{\"exp\":\(expiry)}".utf8)
+            throw StubEncodingFailed(error, sourceLocation: sourceLocation)
         }
         let header = Data(#"{"alg":"none","typ":"JWT"}"#.utf8)
         return "\(base64URL(header)).\(base64URL(payloadJSON))."

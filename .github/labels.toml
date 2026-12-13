@@ -1,0 +1,123 @@
+# The labels every repository has, the same in each: one name, one colour and one description for
+# each (plan engineering-standards#103). This is the shared list scripts/sync-labels.py reads; the
+# script's header says how.
+# - Each repository holds this file as .github/labels.toml, unchanged, and its Labels workflow
+#   makes the repository's labels match it. A label changes here, then in every copy, never in one
+#   repository alone, and never by hand on GitHub.
+# - A label only one repository needs goes in that repository's own .github/labels-own.toml.
+# - A label with a `group` goes only to the repositories whose own list takes that group.
+# - `was` lists a label's earlier names, so a rename keeps the issues and pull requests it is on.
+#   An old name stays here for good: a repository added later may still hold it.
+# - A name is lowercase words joined by hyphens, with one prefix before a colon at most.
+
+# The type of a change, one for each pull request. They are the purposes a pull request's title
+# starts with, in lowercase, and the types a branch name starts with. Where titles carry a
+# purpose, the Pull request type label workflow sets the label from it; scripts/check-pr-rules.py
+# holds the purposes. An issue takes the type of the work it asks for.
+
+[[label]]
+name = "feature"
+color = "a2eeef"
+description = "New behaviour, API or capability"
+was = ["type:feature", "enhancement"]
+
+[[label]]
+name = "fix"
+color = "d73a4a"
+description = "Something isn't working, or the change that fixes it"
+was = ["type:fix", "type:bug", "bug"]
+
+[[label]]
+name = "docs"
+color = "0075ca"
+description = "Documentation only"
+was = ["type:docs", "documentation"]
+
+[[label]]
+name = "test"
+color = "bfd4f2"
+description = "Adds or changes tests only"
+was = ["type:test"]
+
+[[label]]
+name = "refactor"
+color = "c5def5"
+description = "Restructures code with no change in behaviour"
+was = ["type:refactor"]
+
+[[label]]
+name = "ci"
+color = "1d76db"
+description = "Workflows, checks and automation"
+
+[[label]]
+name = "chore"
+color = "cccccc"
+description = "Upkeep with no change for users"
+was = ["type:chore"]
+
+[[label]]
+name = "setup"
+color = "5319e7"
+description = "Repository, tool or service setup"
+
+[[label]]
+name = "planning"
+color = "fbca04"
+description = "Plans, decisions and the roadmap"
+
+[[label]]
+name = "analysis"
+color = "d4c5f9"
+description = "Research and assessments"
+
+[[label]]
+name = "release"
+color = "006b75"
+description = "Prepares or publishes a release"
+
+# The state of an issue or pull request, beside its type.
+
+[[label]]
+name = "breaking"
+color = "b60205"
+description = "Changes public API or behaviour in a way that breaks users"
+
+[[label]]
+name = "idea"
+color = "f9e79f"
+description = "Not committed work yet; waits for a decision to take it up"
+
+[[label]]
+name = "needs-decision"
+color = "f9d0c4"
+description = "Needs a decision from Yousef before work continues"
+
+[[label]]
+name = "blocked"
+color = "000000"
+description = "Waiting on something outside this issue"
+
+# The review flow, where the Review gate and Auto-merge run. scripts/review-gate.sh and
+# scripts/auto-merge.sh read these two names.
+
+[[label]]
+name = "review-when-green"
+color = "0e8a16"
+description = "Review gate: marks this draft ready for review once its checks pass"
+group = "review-flow"
+
+[[label]]
+name = "hold"
+color = "d93f0b"
+description = "Keeps a pull request from merging on its own"
+group = "review-flow"
+
+# Dependabot's pull requests, where .github/dependabot.yml asks for this one label.
+
+[[label]]
+name = "dependencies"
+color = "0366d6"
+description = "Updates a dependency: a package or an action"
+group = "dependabot"
+was = ["github_actions"]

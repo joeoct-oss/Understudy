@@ -24,9 +24,12 @@ struct CallCountRangeTests {
         CountRange.halfOpen(5..<5), .upTo(..<0), .upTo(..<(-1)), .closed(-3...(-1)), .through(...(-1)),
     ]
 
+    // Swift Testing makes a new suite instance for each test, so no test shares these with another.
+    let spy = Spy<Int, Void>()
+    let loader = ThrowingSpy<String, Int>(returning: 0)
+
     @Test("A lower-bounded range is met by one call and by more", arguments: Self.someCallCounts)
     func lowerBoundedRangeIsMetByOneAndMore(callCount: Int) {
-        let spy = Spy<Int, Void>()
         spy.expect(7, times: 1...)
 
         for _ in 0..<callCount {
@@ -39,7 +42,6 @@ struct CallCountRangeTests {
 
     @Test("A lower-bounded range with no calls reports what it wanted, in words")
     func lowerBoundedRangeReportsNoCalls() {
-        let spy = Spy<Int, Void>()
         spy.expect(7, times: 1...)
 
         let problems = reported(by: spy)
@@ -50,7 +52,6 @@ struct CallCountRangeTests {
 
     @Test("A range with a condition reports a count above it, in words")
     func rangeWithConditionReportsCountAboveIt() {
-        let spy = Spy<Int, Void>()
         spy.expect(times: 1...5, where: { productID in productID > 100 })
 
         for productID in 101...106 {
@@ -96,7 +97,6 @@ struct CallCountRangeTests {
 
     @Test("A range that starts at zero or below reads as at most its top", arguments: Self.rangesFromZeroOrBelow)
     func rangeFromZeroOrBelowReadsAsAtMost(range: ClosedRange<Int>) {
-        let spy = Spy<Int, Void>()
         spy.expect(times: range)
 
         spy(1)
@@ -109,7 +109,6 @@ struct CallCountRangeTests {
 
     @Test("A range that holds only zero reads as 0 calls")
     func rangeOfOnlyZeroReadsAsNoCalls() {
-        let spy = Spy<Int, Void>()
         spy.expect(1, times: 0...0)
 
         spy(1)
@@ -121,7 +120,6 @@ struct CallCountRangeTests {
 
     @Test("A call a range accepts is expected, so a strict spy doesn't report it")
     func callARangeAcceptsIsNotUnexpected() {
-        let spy = Spy<Int, Void>()
         spy.expect(7, times: ...2)
         spy.expect(times: 1..., where: { productID in productID > 100 })
 
@@ -150,7 +148,6 @@ struct CallCountRangeTests {
 
     @Test("A range with no count in it is reported, and the test keeps running", arguments: Self.emptyRanges)
     func emptyRangeIsReportedWithoutATrap(range: CountRange) {
-        let spy = Spy<Int, Void>()
         range.expect(on: spy)
 
         spy(1)
@@ -178,7 +175,6 @@ struct CallCountRangeTests {
 
     @Test("A throwing spy takes ranges with an input and with a condition")
     func throwingSpyTakesRanges() throws {
-        let loader = ThrowingSpy<String, Int>(returning: 0)
         loader.expect("/settings", times: ...1)
         loader.expect(times: 2..., where: { path in path.hasPrefix("/cache") })
 
@@ -200,7 +196,6 @@ struct CallCountRangeTests {
 
     @Test("A throwing spy's range with no condition counts every call")
     func throwingSpyRangeWithNoConditionCountsEveryCall() throws {
-        let loader = ThrowingSpy<String, Int>(returning: 0)
         loader.expect(times: 1...)
 
         _ = try loader("/settings")
@@ -212,7 +207,6 @@ struct CallCountRangeTests {
 
     @Test("An exact count beside a range keeps its words, and a variable count picks the exact form")
     func exactCountKeepsItsWords() {
-        let spy = Spy<Int, Void>()
         let expectedCount = 2
         spy.expect(7, times: expectedCount)
         spy.expect(times: 1...)

@@ -11,10 +11,10 @@ import PackageDescription
 let package = Package(
     name: "ApplePlatforms",
     platforms: [
-        .iOS(.v13),
-        .macOS(.v10_15),
-        .tvOS(.v13),
-        .watchOS(.v6),
+        .iOS(.v16),
+        .macOS(.v13),
+        .tvOS(.v16),
+        .watchOS(.v9),
         .visionOS(.v1),
     ],
     dependencies: [.package(name: "Understudy", path: "..")],
@@ -22,6 +22,7 @@ let package = Package(
         .testTarget(
             name: "UnderstudyTests",
             dependencies: [.product(name: "Understudy", package: "Understudy")],
+            resources: [.copy("JSONFixtures")],
             swiftSettings: compilerChecks
         ),
         .testTarget(
@@ -35,6 +36,7 @@ let package = Package(
                 .product(name: "UnderstudyHTTP", package: "Understudy"),
                 .product(name: "Understudy", package: "Understudy"),
             ],
+            resources: [.copy("JSONFixtures")],
             swiftSettings: compilerChecks
         ),
     ],
@@ -51,7 +53,7 @@ var compilerChecks: [SwiftSetting] {
     var settings: [SwiftSetting] = [.enableUpcomingFeature("ExistentialAny")]
     // Swift 6.0 doesn't know the feature, and Swift 6.0 must still build the package.
     #if compiler(>=6.1)
-    settings.append(.enableUpcomingFeature("MemberImportVisibility"))
+        settings.append(.enableUpcomingFeature("MemberImportVisibility"))
     #endif
     return settings
 }

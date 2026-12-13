@@ -7,9 +7,10 @@
 //
 
 import Foundation
+import UnderstudyHTTP
 
 #if canImport(FoundationNetworking)
-import FoundationNetworking
+    import FoundationNetworking
 #endif
 
 /// A URL the tests write as a literal; a broken one fails the test.
@@ -28,7 +29,6 @@ struct Reply {
 }
 
 /// What `session` answers for a request to `address`.
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 func fetch(
     _ address: String,
     through session: URLSession,
@@ -49,8 +49,17 @@ func fetch(
     return Reply(body: data, status: reply?.statusCode ?? 0, headers: replyHeaders)
 }
 
+/// The `StubEncodingFailed` `makeStub` throws, or `nil` when it throws none or another error.
+func encodingFailure<Stub>(of makeStub: () throws -> Stub) -> StubEncodingFailed? {
+    do {
+        _ = try makeStub()
+        return nil
+    } catch {
+        return error as? StubEncodingFailed
+    }
+}
+
 /// The `URLError` a request to `address` fails with, or `nil` when it doesn't fail with one.
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 func fetchError(_ address: String, through session: URLSession) async -> URLError? {
     do {
         _ = try await fetch(address, through: session)

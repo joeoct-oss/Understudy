@@ -48,11 +48,15 @@ A `where` clause on an associated type or on the protocol becomes the spy's `whe
 ```swift
 @GenerateSpies
 protocol Shop {
-    associatedtype Page: Sequence where Page.Element == Product
-    associatedtype Cursor where Cursor: Hashable & Sendable
+    associatedtype Page: Sequence
+    where Page.Element == Product
+    associatedtype Cursor
+    where Cursor: Hashable & Sendable
     associatedtype ProductID where ProductID == Int
 
-    func page(after cursor: Cursor?) async throws -> Page
+    func page(
+        after cursor: Cursor?
+    ) async throws -> Page
     func product(id productID: ProductID) -> Product?
 }
 ```
@@ -88,7 +92,8 @@ protocol Child: Base {
 ```swift
 let child = ChildSpy(base: BaseSpy(ping: 3))
 #expect(child.ping() == 3)
-#expect(child.pingSpy.callCount == 1)   // read through the child
+// read through the child
+#expect(child.pingSpy.callCount == 1)
 ```
 
 Several parents work the same way, `ProfileSpy(base: BaseSpy(), named: NamedSpy())`, and so does a parent that inherits another. For this, ``GenerateSpies()`` also writes `BaseSpyForwarding` next to every protocol, with the protocol's access level and global actor, and an extension of `Base` for the spies that adopt it. A parent's static requirements reach the parent's static spies, so a test runs its body in `try await BaseSpy.withFreshSpies { ... }` to get fresh ones. See <doc:GiveEachTestItsOwnStaticSpies>.

@@ -12,10 +12,12 @@ import Understudy
 /// A call order keeps the calls to several spies in the order they were made.
 @Suite("Call order")
 struct CallOrderTests {
+    // Swift Testing makes a new suite instance for each test, so no test shares this with another.
+    let send = Spy<String, Void>()
+
     @Test("CallOrder keeps calls across spies in order, under their names")
     func keepsCallsAcrossSpiesInOrderUnderTheirNames() throws {
         let save = ThrowingSpy<String, Void>(returning: ())
-        let send = Spy<String, Void>()
         try save("before watching")
         let order = CallOrder()
         order.watch(save, as: "save")
@@ -31,7 +33,6 @@ struct CallOrderTests {
 
     @Test("Two CallOrders watching the same spy each see its calls")
     func twoCallOrdersWatchingTheSameSpyEachSeeItsCalls() {
-        let send = Spy<String, Void>()
         let first = CallOrder()
         let second = CallOrder()
         first.watch(send, as: "send")
@@ -47,7 +48,6 @@ struct CallOrderTests {
     @Test("A CallOrder block watches every spy listed in it")
     func callOrderBuilderWatchesEverySpyInIt() throws {
         let save = ThrowingSpy<String, Void>(returning: ())
-        let send = Spy<String, Void>()
         let order = CallOrder {
             Watched(save, as: "save")
             Watched(send, as: "send")
@@ -63,7 +63,6 @@ struct CallOrderTests {
 
     @Test("A CallOrder block sees only calls made after it starts watching")
     func callOrderBuilderSeesOnlyLaterCalls() {
-        let send = Spy<String, Void>()
         send("before watching")
 
         let order = CallOrder {
@@ -78,7 +77,6 @@ struct CallOrderTests {
     @Test("A CallOrder built from a block can watch more spies later")
     func aBuiltOrderCanWatchMoreSpiesLater() {
         let save = Spy<String, Void>()
-        let send = Spy<String, Void>()
         let order = CallOrder {
             Watched(save, as: "save")
         }
@@ -94,7 +92,6 @@ struct CallOrderTests {
 
     @Test("A Watched line can be applied to an order by hand")
     func aWatchCanBeAppliedToAnOrderByHand() {
-        let send = Spy<String, Void>()
         let order = CallOrder()
         let watch = Watched(send, as: "send")
 

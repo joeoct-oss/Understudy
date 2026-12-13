@@ -6,13 +6,8 @@
 //  Copyright © 2026 Yousef Mohamed. MIT License.
 //
 
-import SwiftDiagnostics
-import SwiftParser
 import SwiftSyntax
-import SwiftSyntaxMacroExpansion
-import SwiftSyntaxMacros
 import Testing
-import UnderstudySamplesMacros
 
 /// What a person writing `@Sample` sees from the macro: every struct it can write a sample for is
 /// accepted, the sample is in debug builds only and as visible as the struct, and everything it
@@ -20,7 +15,7 @@ import UnderstudySamplesMacros
 /// tested where the compiler builds them, in `SampleTests`.
 @Suite("@Sample accepts what it can write and explains what it can't")
 struct SampleExpansionTests {
-    /// A struct the macro must accept.
+    /// A struct or an enum the macro must accept.
     struct Accepted: CustomTestStringConvertible, Sendable {
         let name: String
         let source: String
@@ -43,125 +38,6 @@ struct SampleExpansionTests {
         }
     }
 
-    @Test("Sample accepts every struct it can write", arguments: accepted)
-    func acceptsEveryStructItCanWrite(_ sample: Accepted) {
-        let (expanded, diagnostics) = expand(sample.source)
-
-        #expect(diagnostics.isEmpty)
-        #expect(!expanded.hasError)
-        #expect(sampleFunction(in: expanded) != nil)
-    }
-
-    /// A release build must carry no `sample(...)`, and an app target must still build in release.
-    @Test("The sample is written for debug builds only")
-    func sampleIsWrittenForDebugBuildsOnly() throws {
-        let (expanded, _) = expand(
-            """
-            @Sample
-            struct Seller {
-                let name: String
-            }
-            """
-        )
-
-        let function = try #require(sampleFunction(in: expanded))
-        let clause = sequence(first: Syntax(function), next: \.parent)
-            .lazy
-            .compactMap { element in element.as(IfConfigClauseSyntax.self) }
-            .first
-        #expect(clause?.condition?.trimmedDescription == "DEBUG")
-        #expect(clause?.poundKeyword.tokenKind == .poundIf)
-    }
-
-    /// A test that imports the module without `@testable` can call the sample of a public or
-    /// package struct, and an internal struct's sample stays internal.
-    @Test("The sample is as visible as its struct", arguments: visibilities)
-    func sampleIsAsVisibleAsItsStruct(declaration: String, access: String?) throws {
-        let (expanded, _) = expand(
-            """
-            @Sample
-            \(declaration) Seller {
-                let name: String
-            }
-            """
-        )
-
-        let function = try #require(sampleFunction(in: expanded))
-        let levels = ["public", "package", "internal", "fileprivate", "private"]
-        let written = function.modifiers.first { modifier in levels.contains(modifier.name.text) }?.name.text
-        #expect(written == access)
-    }
-
-    /// Only `@SampleDefault` picks a property's sample value; another attribute's argument, such
-    /// as a property wrapper's, is not one.
-    @Test("Only @SampleDefault picks a sample value, not another attribute's argument")
-    func onlySampleDefaultPicksTheValue() throws {
-        let (expanded, _) = expand(
-            """
-            @Sample
-            struct Seller {
-                @Clamped(9) var rating: Int
-            }
-            """
-        )
-
-        let function = try #require(sampleFunction(in: expanded))
-        #expect(function.signature.trimmedDescription.contains("rating: Int = 0"))
-    }
-
-    @Test("Sample refuses what it can't write, where the problem is", arguments: refused)
-    func refusesWhatItCannotWriteWhereTheProblemIs(_ sample: Refused) {
-        let (_, diagnostics) = expand(sample.source)
-
-        let expected = ["\(sample.line):\(sample.column): understudy.error: @Sample: \(sample.message)"]
-        #expect(diagnostics == expected)
-    }
-
-    /// The `sample(...)` function in an expanded file, if the macro wrote one.
-    private func sampleFunction(in file: Syntax) -> FunctionDeclSyntax? {
-        file.tokens(viewMode: .sourceAccurate)
-            .first { token in
-                token.tokenKind == .identifier("sample") && token.parent?.is(FunctionDeclSyntax.self) == true
-            }?
-            .parent?.as(FunctionDeclSyntax.self)
-    }
-
-    /// Expands the macros in `source`, and gives the expanded file and each diagnostic as
-    /// "line:column: source: message", where the source is "understudy.error" for an error with
-    /// Understudy's identifier.
-    private func expand(_ source: String) -> (Syntax, [String]) {
-        let file = Parser.parse(source: source)
-        let context = BasicMacroExpansionContext(
-            sourceFiles: [file: .init(moduleName: "TestModule", fullFilePath: "test.swift")]
-        )
-        let expanded = file.expand(
-            macroSpecs: Self.macros,
-            contextGenerator: { syntax in
-                BasicMacroExpansionContext(sharingWith: context, lexicalContext: syntax.allMacroLexicalContexts())
-            },
-            indentationWidth: .spaces(4)
-        )
-        let diagnostics = context.diagnostics.map { diagnostic in
-            let location = context.location(
-                for: diagnostic.position,
-                anchoredAt: diagnostic.node,
-                fileName: "test.swift"
-            )
-            let isError = diagnostic.diagnosticID == Self.understudyError && diagnostic.diagMessage.severity == .error
-            let source = isError ? "understudy.error" : "other"
-            return "\(location.line):\(location.column): \(source): \(diagnostic.message)"
-        }
-        return (expanded, diagnostics)
-    }
-
-    /// The identifier of every error Understudy reports, so tools can tell its errors apart.
-    private static let understudyError = MessageID(domain: "Understudy", id: "error")
-
-    private static let macros: [String: MacroSpec] = [
-        "Sample": MacroSpec(type: SampleMacro.self),
-        "SampleDefault": MacroSpec(type: SampleDefaultMacro.self),
-    ]
-
     /// Each way a struct is declared, and the access level its sample must have.
     static let visibilities: [(declaration: String, access: String?)] = [
         ("public struct", "public"),
@@ -169,6 +45,12 @@ struct SampleExpansionTests {
         ("struct", nil),
         ("private struct", nil),
     ]
+
+    /// What the macro says at a `@SampleDefault` mark inside `#if`, in a type whose sample calls
+    /// an `init`.
+    static let markInsideCondition =
+        "move @SampleDefault out of #if; sample(...) is written once for every build, so it can't "
+        + "follow a clause that may not be the active one"
 
     static let accepted: [Accepted] = [
         Accepted(
@@ -247,30 +129,6 @@ struct SampleExpansionTests {
 
     static let refused: [Refused] = [
         Refused(
-            name: "a class",
-            source: """
-                @Sample
-                final class Seller {
-                    let name: String
-                }
-                """,
-            message: "attach it to a struct; only a struct has a memberwise initializer to call",
-            line: 1,
-            column: 1
-        ),
-        Refused(
-            name: "an enum",
-            source: """
-                @Sample
-                enum Kind {
-                    case physical
-                }
-                """,
-            message: "attach it to a struct; only a struct has a memberwise initializer to call",
-            line: 1,
-            column: 1
-        ),
-        Refused(
             name: "a stored property with no type",
             source: """
                 @Sample
@@ -296,4 +154,124 @@ struct SampleExpansionTests {
             column: 9
         ),
     ]
+
+    @Test("Sample accepts every struct it can write", arguments: accepted)
+    func acceptsEveryStructItCanWrite(_ sample: Accepted) {
+        let (expanded, diagnostics) = SampleExpansion.expand(sample.source)
+
+        #expect(diagnostics.isEmpty)
+        #expect(!expanded.hasError)
+        #expect(SampleExpansion.writtenFunction(named: "sample", in: expanded) != nil)
+        #expect(SampleExpansion.writtenFunction(named: "samples", in: expanded) != nil)
+    }
+
+    /// A release build must carry no `sample(...)` or `samples(_:)`, and an app target must still
+    /// build in release.
+    @Test("The sample and the samples are written for debug builds only", arguments: ["sample", "samples"])
+    func sampleIsWrittenForDebugBuildsOnly(functionName: String) throws {
+        let (expanded, _) = SampleExpansion.expand(
+            """
+            @Sample
+            struct Seller {
+                let name: String
+            }
+            """
+        )
+
+        let function = try #require(SampleExpansion.writtenFunction(named: functionName, in: expanded))
+        let clause = SampleExpansion.enclosingCondition(of: function)
+        #expect(clause?.condition?.trimmedDescription == "DEBUG")
+        #expect(clause?.poundKeyword.tokenKind == .poundIf)
+    }
+
+    /// A test that imports the module without `@testable` can call the sample and the samples of
+    /// a public or package struct, and an internal struct's stay internal.
+    @Test("The sample and the samples are as visible as their struct", arguments: visibilities)
+    func sampleIsAsVisibleAsItsStruct(declaration: String, access: String?) throws {
+        let (expanded, _) = SampleExpansion.expand(
+            """
+            @Sample
+            \(declaration) Seller {
+                let name: String
+            }
+            """
+        )
+
+        let sample = try #require(SampleExpansion.writtenFunction(named: "sample", in: expanded))
+        let samples = try #require(SampleExpansion.writtenFunction(named: "samples", in: expanded))
+        #expect(SampleExpansion.accessLevel(of: sample) == access)
+        #expect(SampleExpansion.accessLevel(of: samples) == access)
+    }
+
+    /// Only `@SampleDefault` picks a property's sample value; another attribute's argument, such
+    /// as a property wrapper's, is not one.
+    @Test("Only @SampleDefault picks a sample value, not another attribute's argument")
+    func onlySampleDefaultPicksTheValue() throws {
+        let (expanded, _) = SampleExpansion.expand(
+            """
+            @Sample
+            struct Seller {
+                @Clamped(9) var rating: Int
+            }
+            """
+        )
+
+        let function = try #require(SampleExpansion.writtenFunction(named: "sample", in: expanded))
+        #expect(function.signature.trimmedDescription.contains("rating: Int = 0"))
+    }
+
+    /// A type named inside `Swift` or `Foundation` is read as the standard type, so it gets that
+    /// type's default. One named inside another module or type is not a standard type the macro
+    /// knows, so it gets its own `.sample()`, which a running test can't show without declaring
+    /// such a type in another module.
+    @Test("A type named inside Swift is the standard type, and one inside another gets its own sample")
+    func typeNamedInsideAModuleIsReadByThatModule() throws {
+        let (expanded, _) = SampleExpansion.expand(
+            """
+            @Sample
+            struct Seller {
+                let rank: Swift.Int
+                let tier: Catalog.Int
+            }
+            """
+        )
+
+        let function = try #require(SampleExpansion.writtenFunction(named: "sample", in: expanded))
+        let signature = function.signature.trimmedDescription
+        #expect(signature.contains("rank: Swift.Int = 0"))
+        #expect(signature.contains("tier: Catalog.Int = .sample()"))
+    }
+
+    /// The macro reads a type by its name, as `sample(...)` always has, so the docs tell the author
+    /// of a type named like a standard one, such as `UUID`, to give it a `@SampleDefault`. Then the
+    /// sample uses that value and the samples pass none, so the code builds whatever the type is.
+    @Test("A SampleDefault keeps a type named like a standard one out of the numbered values")
+    func sampleDefaultKeepsATypeNamedLikeAStandardOneOutOfTheNumbering() throws {
+        let (expanded, _) = SampleExpansion.expand(
+            """
+            struct UUID {}
+
+            @Sample
+            struct Seller {
+                @SampleDefault(UUID()) let id: UUID
+                let name: String
+            }
+            """
+        )
+
+        let sample = try #require(SampleExpansion.writtenFunction(named: "sample", in: expanded))
+        let samples = try #require(SampleExpansion.writtenFunction(named: "samples", in: expanded))
+        let body = samples.body?.trimmedDescription ?? ""
+        #expect(sample.signature.trimmedDescription.contains("id: UUID = UUID()"))
+        #expect(!body.contains("id:"))
+        #expect(body.contains("name:"))
+    }
+
+    @Test("Sample refuses what it can't write, where the problem is", arguments: refused)
+    func refusesWhatItCannotWriteWhereTheProblemIs(_ sample: Refused) {
+        let (_, diagnostics) = SampleExpansion.expand(sample.source)
+
+        let expected = ["\(sample.line):\(sample.column): understudy.error: @Sample: \(sample.message)"]
+        #expect(diagnostics == expected)
+    }
 }

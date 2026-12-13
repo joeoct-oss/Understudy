@@ -1,0 +1,223 @@
+# Builds the Understudy website and publishes it to its Cloudflare Pages project. A push to main
+# that changes the site or the docs publishes it as the production site; a pull request that
+# changes them gets a preview deployment, whose link is in the job summary. Pull requests from
+# forks get no deployment, since they get no secrets.
+# - Two jobs with no secret build the site with scripts/build-site.sh: the docs job, in the Swift
+#   container, builds and merges the three products' DocC archives, and the build job, on the
+#   runner, which has the Python the examples and tutorials scripts need, makes the site: the
+#   pages in site/, the DocC pages restyled, the examples pages from the tests they show, and the
+#   tutorial pages from the .tutorial files they show. Any change under
+#   Sources/ or Tests/ can change the docs or an example, so it rebuilds the site too. The deploy
+#   job only uploads the built folder.
+# - The Cloudflare token is UNDERSTUDY_CLOUDFLARE_PAGES_TOKEN, a secret of two environments
+#   (Yousef, 2026-12-05): cloudflare-pages-production, which only main may use, for the production
+#   deployment, and cloudflare-pages, which every branch may use, for previews. Cloudflare can't
+#   limit a token to preview deployments, so a preview job could still reach production; only
+#   Yousef can push to this repository, which keeps that risk small. It is the API token
+#   "[Understudy] CI Pages deploy", limited to this account, Cloudflare Pages edit and account
+#   settings read. The account id below is not secret.
+# - The first run creates the Pages project when it doesn't exist yet, with main as its production
+#   branch, through Cloudflare's API. Wrangler, the Cloudflare CLI, uploads the files, at the
+#   version pinned below, run with npx.
+# - Not a required check: the docs build with warnings as errors is already a leg of the checks,
+#   and this gates nothing, so .github/ci-legs.toml lists site/, the site scripts and this file
+#   as read by no leg.
+# Uses actions/checkout, upload-artifact and download-artifact (pinned to commit SHAs), the Swift
+# container, the runner's Python, perl, curl, jq and npx, on free GitHub-hosted runners.
+name: Website
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "Sources/**"
+      - "Tests/**"
+      - "scripts/build-site.sh"
+      - "scripts/build-examples.py"
+      - "scripts/build-tutorials.py"
+      - "scripts/build-docs.sh"
+      - "Package.swift"
+      - "Package.resolved"
+      - ".github/workflows/site.yml"
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "Sources/**"
+      - "Tests/**"
+      - "scripts/build-site.sh"
+      - "scripts/build-examples.py"
+      - "scripts/build-tutorials.py"
+      - "scripts/build-docs.sh"
+      - "Package.swift"
+      - "Package.resolved"
+      - ".github/workflows/site.yml"
+  workflow_dispatch:
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash # with pipefail, so a failed upload fails the step even through tee
+
+# One deployment at a time per pull request or branch; a newer push replaces a running one.
+concurrency:
+  group: website-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docs:
+    name: Build the docs
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read # check out the package
+    container:
+      image: swift:6.4.3@sha256:e0f67c4120502628d4ced5058df25d334332e21501ae1a0797fd0c0a96486e79
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and merge the three products' docs
+        run: scripts/build-site.sh docs
+
+      # Packed for the same reason as the built site below: DocC file names can hold a colon.
+      - name: Pack the docs
+        run: tar --create --gzip --file .build/docs.tar.gz --directory .build/docs Combined.doccarchive
+
+      - name: Keep the docs for the build job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs
+          path: .build/docs.tar.gz
+          if-no-files-found: error
+          retention-days: 3
+
+  build:
+    name: Build the website
+    needs: docs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # check out the site and the tests the examples show
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get the docs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: docs
+          path: .build/packed-docs
+
+      - name: Unpack the docs
+        run: |
+          mkdir -p .build/docs
+          tar --extract --gzip --file .build/packed-docs/docs.tar.gz --directory .build/docs
+
+      - name: Build the site, its DocC pages and the examples
+        run: scripts/build-site.sh pages
+
+      # DocC names some files after symbols, such as init(_:).json, and an artifact refuses a
+      # colon in a file name, so the site travels as one archive.
+      - name: Pack the built site
+        run: tar --create --gzip --file .build/website.tar.gz --directory .build/site .
+
+      - name: Keep the built site for the deploy job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: website
+          path: .build/website.tar.gz
+          if-no-files-found: error
+          retention-days: 3
+
+  deploy:
+    name: Deploy the website
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {}
+    # GitHub records each run as a deployment of its environment, with the site's link.
+    environment:
+      name: ${{ github.ref == 'refs/heads/main' && 'cloudflare-pages-production' || 'cloudflare-pages' }}
+      url: ${{ steps.upload.outputs.url }}
+    env:
+      CLOUDFLARE_ACCOUNT_ID: b315a5355765506b4033f80750d42758
+      PAGES_PROJECT: understudy
+      WRANGLER_VERSION: 4.171.0
+    steps:
+      - name: Get the built site
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: website
+          path: packed-site
+
+      - name: Unpack the built site
+        run: |
+          mkdir built-site
+          tar --extract --gzip --file packed-site/website.tar.gz --directory built-site
+
+      - name: Create the Pages project when it doesn't exist
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.UNDERSTUDY_CLOUDFLARE_PAGES_TOKEN }}
+          ENVIRONMENT_NAME: ${{ github.ref == 'refs/heads/main' && 'cloudflare-pages-production' || 'cloudflare-pages' }}
+        run: |
+          if [[ -z "$CLOUDFLARE_API_TOKEN" ]]; then
+            echo "::error::The $ENVIRONMENT_NAME environment has no UNDERSTUDY_CLOUDFLARE_PAGES_TOKEN secret."
+            exit 1
+          fi
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects"
+          status=$(curl --silent --output "$RUNNER_TEMP/project.json" --write-out '%{http_code}' \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/$PAGES_PROJECT")
+          if [[ "$status" == "200" ]]; then
+            echo "The Pages project $PAGES_PROJECT exists."
+            exit 0
+          fi
+          if [[ "$status" != "404" ]]; then
+            echo "::error::Cloudflare answered $status when asked for the Pages project $PAGES_PROJECT."
+            jq '.errors' "$RUNNER_TEMP/project.json"
+            exit 1
+          fi
+          if jq --null-input --arg name "$PAGES_PROJECT" '{name: $name, production_branch: "main"}' |
+            curl --silent --show-error --fail-with-body --request POST \
+              --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              --header "Content-Type: application/json" --data @- "$api" > "$RUNNER_TEMP/created.json"; then
+            jq '{subdomain: .result.subdomain}' "$RUNNER_TEMP/created.json"
+            echo "Created the Pages project $PAGES_PROJECT."
+            exit 0
+          fi
+          # A run on main and a pull request run can both create it on the first deployment: the
+          # one that loses the race goes on when the project exists by now.
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/$PAGES_PROJECT")
+          if [[ "$status" != "200" ]]; then
+            echo "::error::Cloudflare refused to create the Pages project $PAGES_PROJECT."
+            exit 1
+          fi
+          echo "Another run created the Pages project $PAGES_PROJECT."
+
+      - name: Upload the site
+        id: upload
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.UNDERSTUDY_CLOUDFLARE_PAGES_TOKEN }}
+          # The branch a deployment belongs to: main is production, any other is a preview.
+          DEPLOY_BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
+          DEPLOY_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          npx --yes "wrangler@$WRANGLER_VERSION" pages deploy built-site \
+            --project-name "$PAGES_PROJECT" --branch "$DEPLOY_BRANCH" \
+            --commit-hash "$DEPLOY_COMMIT" --commit-dirty=true | tee "$RUNNER_TEMP/deploy.log"
+          # The link only feeds the summary and the deployment record, so a log without one still passes.
+          url=$(grep --only-matching --max-count 1 'https://[A-Za-z0-9.-]*\.pages\.dev' "$RUNNER_TEMP/deploy.log" || true)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Website deployed"
+            echo
+            echo "Branch \`$DEPLOY_BRANCH\`: ${url:-see the log for the link}"
+          } >> "$GITHUB_STEP_SUMMARY"

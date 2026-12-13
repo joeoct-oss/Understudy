@@ -7,7 +7,7 @@
 //
 
 #if canImport(Testing)
-import Testing
+    import Testing
 #endif
 
 /// Stands in for one requirement of a test double: keeps every input it is called with, in order,
@@ -137,49 +137,50 @@ public final class Spy<Input, Output> {
     }
 
     #if canImport(Testing)
-    /// Expects `times` calls that `matches` accepts; any call by default. The spy becomes strict:
-    /// ``verify(sourceLocation:)``, or `.verifiesMocks` when the test ends, then reports each
-    /// expectation not met, at `sourceLocation`, and each call no expectation accepts.
-    public func expect(
-        times: Int = 1,
-        where matches: @escaping @Sendable (Input) -> Bool = { _ in true },
-        sourceLocation: VerificationLocation = #_sourceLocation
-    ) {
-        ledger.expect(.exactly(times), where: matches, site: sourceLocation)
-    }
+        /// Expects `times` calls that `matches` accepts; any call by default. The spy becomes
+        /// strict: ``verify(sourceLocation:)``, or `.verifiesMocks` when the test ends, then
+        /// reports each expectation not met, at `sourceLocation`, and each call no expectation
+        /// accepts.
+        public func expect(
+            times: Int = 1,
+            where matches: @escaping @Sendable (Input) -> Bool = { _ in true },
+            sourceLocation: VerificationLocation = #_sourceLocation
+        ) {
+            ledger.expect(.exactly(times), where: matches, site: sourceLocation)
+        }
 
-    /// Expects a number of calls in `times` that `matches` accepts, such as `1...` for at least
-    /// one, `...3` for at most three or `1...5` for between one and five; any call by default.
-    /// Every range type works. The spy becomes strict, as with an exact count: each call
-    /// `matches` accepts is expected, and ``verify(sourceLocation:)``, or `.verifiesMocks` when
-    /// the test ends, reports the range in words at `sourceLocation` when the count is outside
-    /// it. `times: 0...` allows the calls without asking for any. A range with no count in it,
-    /// such as `5..<5`, is reported, never met.
-    ///
-    /// ```swift
-    /// analytics.trackSpy.expect(times: 1...5, where: { event in event.hasPrefix("view") })
-    /// ```
-    public func expect(
-        times: some RangeExpression<Int> & Sendable,
-        where matches: @escaping @Sendable (Input) -> Bool = { _ in true },
-        sourceLocation: VerificationLocation = #_sourceLocation
-    ) {
-        ledger.expect(CallCount(times), where: matches, site: sourceLocation)
-    }
+        /// Expects a number of calls in `times` that `matches` accepts, such as `1...` for at least
+        /// one, `...3` for at most three or `1...5` for between one and five; any call by default.
+        /// Every range type works. The spy becomes strict, as with an exact count: each call
+        /// `matches` accepts is expected, and ``verify(sourceLocation:)``, or `.verifiesMocks` when
+        /// the test ends, reports the range in words at `sourceLocation` when the count is outside
+        /// it. `times: 0...` allows the calls without asking for any. A range with no count in it,
+        /// such as `5..<5`, is reported, never met.
+        ///
+        /// ```swift
+        /// analytics.trackSpy.expect(times: 1...5, where: { event in event.hasPrefix("view") })
+        /// ```
+        public func expect(
+            times: some RangeExpression<Int> & Sendable,
+            where matches: @escaping @Sendable (Input) -> Bool = { _ in true },
+            sourceLocation: VerificationLocation = #_sourceLocation
+        ) {
+            ledger.expect(CallCount(times), where: matches, site: sourceLocation)
+        }
 
-    /// Expects no calls at all. The spy becomes strict, so ``verify(sourceLocation:)``, or
-    /// `.verifiesMocks` when the test ends, reports every call.
-    public func expectNoCalls() {
-        ledger.expectNoCalls()
-    }
+        /// Expects no calls at all. The spy becomes strict, so ``verify(sourceLocation:)``, or
+        /// `.verifiesMocks` when the test ends, reports every call.
+        public func expectNoCalls() {
+            ledger.expectNoCalls()
+        }
 
-    /// Reports, as a Swift Testing issue at the test's line, every expectation not met and every
-    /// call nobody expected, and gives the problems back. Reports nothing for a spy with no
-    /// expectations.
-    @discardableResult
-    public func verify(sourceLocation: VerificationLocation = #_sourceLocation) -> [String] {
-        report(ledger.reportProblems(), at: sourceLocation)
-    }
+        /// Reports, as a Swift Testing issue at the test's line, every expectation not met and
+        /// every call nobody expected, and gives the problems back. Reports nothing for a spy with
+        /// no expectations.
+        @discardableResult
+        public func verify(sourceLocation: VerificationLocation = #_sourceLocation) -> [String] {
+            report(ledger.reportProblems(), at: sourceLocation)
+        }
     #endif
 
 }
@@ -213,29 +214,30 @@ extension Spy where Input: Equatable {
     }
 
     #if canImport(Testing)
-    /// Expects `times` calls with `input`. The spy becomes strict: ``verify(sourceLocation:)``,
-    /// or `.verifiesMocks` when the test ends, then reports each expectation not met, at
-    /// `sourceLocation`, and each call no expectation accepts.
-    public func expect(_ input: Input, times: Int = 1, sourceLocation: VerificationLocation = #_sourceLocation) {
-        ledger.expect(.exactly(times), of: input, site: sourceLocation)
-    }
+        /// Expects `times` calls with `input`. The spy becomes strict: ``verify(sourceLocation:)``,
+        /// or `.verifiesMocks` when the test ends, then reports each expectation not met, at
+        /// `sourceLocation`, and each call no expectation accepts.
+        public func expect(_ input: Input, times: Int = 1, sourceLocation: VerificationLocation = #_sourceLocation) {
+            ledger.expect(.exactly(times), of: input, site: sourceLocation)
+        }
 
-    /// Expects a number of calls with `input` in `times`, such as `1...` for at least one or
-    /// `...1` for at most one. Every range type works. The spy becomes strict, as with an exact
-    /// count: ``verify(sourceLocation:)``, or `.verifiesMocks` when the test ends, reports the
-    /// range in words at `sourceLocation` when the count is outside it, and each call no
-    /// expectation accepts. A range with no count in it, such as `5..<5`, is reported, never met.
-    ///
-    /// ```swift
-    /// analytics.trackSpy.expect("opened", times: 1...)
-    /// ```
-    public func expect(
-        _ input: Input,
-        times: some RangeExpression<Int> & Sendable,
-        sourceLocation: VerificationLocation = #_sourceLocation
-    ) {
-        ledger.expect(CallCount(times), of: input, site: sourceLocation)
-    }
+        /// Expects a number of calls with `input` in `times`, such as `1...` for at least one or
+        /// `...1` for at most one. Every range type works. The spy becomes strict, as with an exact
+        /// count: ``verify(sourceLocation:)``, or `.verifiesMocks` when the test ends, reports the
+        /// range in words at `sourceLocation` when the count is outside it, and each call no
+        /// expectation accepts. A range with no count in it, such as `5..<5`, is reported, never
+        /// met.
+        ///
+        /// ```swift
+        /// analytics.trackSpy.expect("opened", times: 1...)
+        /// ```
+        public func expect(
+            _ input: Input,
+            times: some RangeExpression<Int> & Sendable,
+            sourceLocation: VerificationLocation = #_sourceLocation
+        ) {
+            ledger.expect(CallCount(times), of: input, site: sourceLocation)
+        }
     #endif
 }
 

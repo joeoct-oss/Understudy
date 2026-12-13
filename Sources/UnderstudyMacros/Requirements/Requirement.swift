@@ -30,6 +30,7 @@ protocol Requirement {
     var setSpyType: String? { get }
     /// Whether it is `static`, so its spy lives in the double's box of static spies.
     var isStatic: Bool { get }
+
     /// The requirement written out to call `spy`, for the spy class next to a protocol.
     func implementation(spy: String, access: String) -> DeclSyntax
 }

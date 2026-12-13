@@ -59,6 +59,16 @@ public final class HeldCall<Input: Sendable, Output: Sendable, Failure: Error>: 
     /// Created by a spy's `holdNextCall()`.
     init() { }
 
+    /// The result `decision` gives a call scripted to give `scripted`.
+    private static func result(of decision: Decision, scripted: Result<Output, Failure>) -> Result<Output, Failure> {
+        switch decision {
+        case .result(let result):
+            return result
+        case .scripted:
+            return scripted
+        }
+    }
+
     /// The held call's input, waiting up to `seconds` for the call to arrive; `nil` when it doesn't
     /// arrive in time.
     @discardableResult
@@ -111,16 +121,6 @@ public final class HeldCall<Input: Sendable, Output: Sendable, Failure: Error>: 
         lock.unlock()
         if let waiting {
             waiting.continuation.resume(returning: Self.result(of: decision, scripted: waiting.scripted))
-        }
-    }
-
-    /// The result `decision` gives a call scripted to give `scripted`.
-    private static func result(of decision: Decision, scripted: Result<Output, Failure>) -> Result<Output, Failure> {
-        switch decision {
-        case .result(let result):
-            return result
-        case .scripted:
-            return scripted
         }
     }
 }

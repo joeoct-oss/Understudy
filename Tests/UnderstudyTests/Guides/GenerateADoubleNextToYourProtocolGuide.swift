@@ -45,7 +45,8 @@ struct GenerateADoubleNextToYourProtocolGuide {
     func childSpyAnswersThroughTheParentsSpy() {
         let child = ChildSpy(base: BaseSpy(ping: 3))
         #expect(child.ping() == 3)
-        #expect(child.pingSpy.callCount == 1)  // read through the child
+        // read through the child
+        #expect(child.pingSpy.callCount == 1)
     }
 }
 
@@ -81,11 +82,15 @@ private protocol Repository {
 /// - `ProductID == Int`, which fixes `ProductID`, so the spy has no generic parameter for it.
 @GenerateSpies
 private protocol Shop {
-    associatedtype Page: Sequence where Page.Element == Product
-    associatedtype Cursor where Cursor: Hashable & Sendable
+    associatedtype Page: Sequence
+    where Page.Element == Product
+    associatedtype Cursor
+    where Cursor: Hashable & Sendable
     associatedtype ProductID where ProductID == Int
 
-    func page(after cursor: Cursor?) async throws -> Page
+    func page(
+        after cursor: Cursor?
+    ) async throws -> Page
     func product(id productID: ProductID) -> Product?
 }
 

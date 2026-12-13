@@ -1,0 +1,4 @@
+{
+  "extends": "pyright-shared.json",
+  "include": ["scripts", "Benchmarks"]
+}

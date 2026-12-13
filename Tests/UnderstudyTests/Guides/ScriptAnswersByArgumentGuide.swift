@@ -19,7 +19,10 @@ struct ScriptAnswersByArgumentGuide {
     @Test("A catalog answers each product id as scripted")
     func catalogAnswersByProductID() {
         catalog.productSpy.willReturn(.lamp, for: 1)
-        catalog.productSpy.willReturn(.chair, when: { productID in productID > 100 })
+        catalog.productSpy.willReturn(
+            .chair,
+            when: { productID in productID > 100 }
+        )
 
         #expect(catalog.product(id: 1) == .lamp)
         #expect(catalog.product(id: 101) == .chair)
@@ -28,8 +31,14 @@ struct ScriptAnswersByArgumentGuide {
 
     @Test("Signing in throws for a blocked user and returns for a guest")
     func signInThrowsByArgument() throws {
-        auth.signInSpy.willThrow(AuthError.locked, for: "blocked")
-        auth.signInSpy.willReturn("guest", when: { userName in userName.isEmpty })
+        auth.signInSpy.willThrow(
+            AuthError.locked,
+            for: "blocked"
+        )
+        auth.signInSpy.willReturn(
+            "guest",
+            when: { userName in userName.isEmpty }
+        )
 
         #expect(throws: AuthError.locked) {
             try auth.signIn(userName: "blocked")
@@ -39,10 +48,17 @@ struct ScriptAnswersByArgumentGuide {
 
     @Test("An order with several parameters is answered by a condition")
     func severalParametersUseACondition() {
-        orders.placeSpy.willReturn(.paid, when: { order in order.productID == 7 && order.express })
+        orders.placeSpy.willReturn(
+            .paid,
+            when: { order in
+                order.productID == 7 && order.express
+            }
+        )
 
-        #expect(orders.place(productID: 7, express: true) == .paid)
-        #expect(orders.place(productID: 7, express: false) == .pending)
+        let express = orders.place(productID: 7, express: true)
+        #expect(express == .paid)
+        let standard = orders.place(productID: 7, express: false)
+        #expect(standard == .pending)
     }
 
     @Test("A default scripted first leaves room for the exceptions after it")

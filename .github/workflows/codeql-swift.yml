@@ -1,96 +1,234 @@
-# Scans the Swift in Sources/ with CodeQL, with the security-extended queries, every night on main
-# (Yousef, 2026-11-29). CodeQL reads Swift only on macOS and a scan takes 15 to 25 minutes, so no
-# pull request or merge group waits for it: a Swift alert is found after the merge, within a day,
-# and the Security alerts workflow (security-alerts.yml) posts it to Slack #security within 2
-# hours of the scan. codeql.yml scans the Python scripts on every pull request.
+# Scans the Swift in Sources/ with CodeQL, with the organization's shared CodeQL rules, read like
+# codeql.yml reads them (its header says how, and how to try a rules change with
+# shared-rules-ref). A fork's pull request has no secrets, so it scans with security-extended, as
+# codeql.yml does. Every pull request to main, drafts included, gets a Swift result in the same
+# configuration as main's, so code scanning compares them: without one its CodeQL check reports
+# "1 configuration not found" and can't tell which Swift alerts it adds (Yousef, 2026-12-04).
+# - CodeQL reads Swift only on macOS and a scan takes 12 to 25 minutes, and the whole account gets
+#   5 macOS jobs at once, which the merge queue's Apple checks fill. So only a change to Sources/,
+#   Package.swift or Package.resolved is scanned, on a pull request or a push to main (Yousef,
+#   2026-12-04), and not one to the DocC catalogs in Sources/ alone, which compile no Swift
+#   (engineering-standards#78). A pull request that touches none of them has main's Swift, so a
+#   Linux job uploads main's newest Swift result again for its commit, when no Swift changed on
+#   main since that result, after the waits below; a push to main that touches none isn't scanned
+#   again. A renamed file counts by its old path too, and a pull request with too many files to
+#   list is scanned.
+# - A pull request is scanned only once its "Fast checks" passed, so a head that can't merge
+#   doesn't take a macOS slot; when they fail, the CodeQL Swift gate fails and says so. Fast checks
+#   that haven't reported within the wait limit don't hold the scan back
+#   (scripts/codeql-swift-scope.sh has the wait rules and limits). A pull request with main's Swift waits for main's scan of that Swift when
+#   one is still running, and reuses it, rather than scanning the same Swift a second time (Yousef,
+#   2026-12-05). Pushes to main and the nightly don't wait, so main always has a fresh result.
+# - The required "CodeQL Swift gate" check fails a pull request with a new Swift alert of high
+#   severity or higher, or any error, as codeql.yml's CodeQL gate does for the Python: auto-merge
+#   would otherwise merge before a scan that gates nothing had finished (Yousef, 2026-12-04).
+#   CodeQL reads Swift only on macOS and a scan takes 12 to 25 minutes, so the merge queue doesn't
+#   scan again: its gate passes at once, since the pull request's head passed it. Main is scanned
+#   after the merge, and the Security alerts workflow (security-alerts.yml) posts main's alerts to
+#   Slack #security.
+# - A newer push to a pull request cancels the scan still running for it, and so does closing it.
+#   On main a newer scan waits rather than cancelling one halfway.
 # - Every day at 3:00 AM Cairo time (cron reads UTC, so 01:00 UTC; 4:00 AM in Cairo during Egypt's
-#   summer time). A night when main didn't change since the last scan that passed is skipped.
-# - By hand from the Actions tab on any branch, for a pull request that touches risky code: a run
-#   on another branch always scans, and its results go to that branch.
+#   summer time), for a change to the shared rules. A night when main's newest Swift result is
+#   from main's current commit is skipped, so a rules change reaches this scan once main moves, or
+#   by a run by hand on main, which always scans. A push that skipped the scan, or a scan that
+#   failed, leaves main's Swift result behind its commit, so that night scans.
+# - By hand from the Actions tab on any branch: a run on another branch always scans, and its
+#   results go to that branch.
 # - Xcode 16.0, the first with Swift 6.0, the tools version in Package.swift, and inside the
 #   versions CodeQL supports (5.4 to 6.3). CodeQL reads only the code it sees compiled, so the
 #   package's own targets are built under its build tracer from a clean build folder.
-# - It gates nothing. GitHub keeps the alerts in code scanning, beside the other languages'.
 # Hardening as in ci.yml: standard GitHub-hosted runners only, actions pinned to a full commit SHA,
 # the checkout keeps no token, and each job gets only the permissions it uses.
 name: CodeQL Swift
 
 on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, closed]
+  push:
+    branches: [main]
+  merge_group:
+    types: [checks_requested]
   schedule:
     - cron: "0 1 * * *"
   workflow_dispatch:
+    inputs:
+      shared-rules-ref:
+        description: >-
+          Branch or commit of the shared rules to scan with. Anything but main runs only on a
+          scratch branch, to try a rules change.
+        type: string
+        default: main
 
 permissions: {}
 
-# One scan of a branch at a time; a newer one waits rather than cancelling a scan halfway.
+# One scan of a pull request or branch at a time. On a pull request a newer push, or the close,
+# cancels the scan still running; elsewhere a newer scan waits rather than cancelling one halfway.
 concurrency:
-  group: codeql-swift-${{ github.ref }}
-  cancel-in-progress: false
+  group: codeql-swift-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changed:
-    name: Did main change since the last scan
+    name: Decide what to scan
+    # The close's own run only cancels the scan still running, and a merge group only gates.
+    if: github.event.action != 'closed' && github.event_name != 'merge_group'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    # On a pull request it waits for Fast checks, and maybe for main's running scan, on Linux.
+    timeout-minutes: 65
+    # No checks grant: this repository is public, so the token reads the head's Fast checks
+    # without one, as in reviewer-approvals.yml. If the repository turns private, it needs one.
     permissions:
-      actions: read # the last successful scan's commit
+      actions: read # main's runs of this workflow still scanning
+      contents: read # the files a pull request or push changed
+      security-events: read # the commit of main's newest Swift result
     outputs:
       scan: ${{ steps.last.outputs.scan }}
-    steps:
-      # The newest run of this workflow on main that passed, before this one. Its commit was
-      # scanned, or was skipped for being the same as one scanned before.
-      - name: Compare with the last scan that passed
-        id: last
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          REF: ${{ github.ref }}
-        run: |
-          if [[ "$REF" != "refs/heads/main" ]]; then
-            echo "A run on $REF always scans."
-            echo "scan=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          last=$(gh api "repos/$GH_REPO/actions/workflows/codeql-swift.yml/runs?branch=main&status=success&per_page=1" \
-            --jq '.workflow_runs[0].head_sha // ""')
-          if [[ "$last" == "$GITHUB_SHA" ]]; then
-            echo "Main is still at $GITHUB_SHA, which the last scan saw, so tonight's scan is skipped."
-            echo "scan=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "Main moved from ${last:-no earlier scan} to $GITHUB_SHA, so it is scanned."
-            echo "scan=true" >> "$GITHUB_OUTPUT"
-          fi
-
-  scan:
-    name: Analyze (swift)
-    needs: changed
-    if: needs.changed.outputs.scan == 'true'
-    runs-on: macos-15
-    timeout-minutes: 60
-    permissions:
-      contents: read
-      security-events: write # uploads the scan's results
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_16.0.app/Contents/Developer
+      # full scans on macOS; reuse uploads main's latest Swift result again, on Linux.
+      mode: ${{ steps.last.outputs.mode }}
+      # In reuse mode, "<analysis id> <commit>" of main's Swift result the pull request gets.
+      reuse-analysis: ${{ steps.last.outputs.reuse-analysis }}
+      # "failed" when the pull request's Fast checks failed, so the Swift wasn't scanned.
+      fast-checks: ${{ steps.last.outputs.fast-checks }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # scripts/codeql-swift-scope.sh says what is scanned, and why.
+      - name: Compare with the last scan that passed
+        id: last
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: scripts/codeql-swift-scope.sh
+
+  scan:
+    name: Analyze (swift)
+    needs: changed
+    if: needs.changed.outputs.scan == 'true'
+    # One job for both modes, so a reused result has the same configuration as a scan.
+    runs-on: ${{ needs.changed.outputs.mode == 'reuse' && 'ubuntu-24.04' || 'macos-15' }}
+    timeout-minutes: 60
+    outputs:
+      sarif-id: ${{ steps.analyze.outputs.sarif-id || steps.reuse.outputs.sarif-id }}
+    permissions:
+      contents: read
+      security-events: write # reads main's latest result, and uploads the scan's results
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.0.app/Contents/Developer
+      FROM_FORK: >-
+        ${{ github.event_name == 'pull_request'
+        && github.event.pull_request.head.repo.full_name != github.repository }}
+      SHARED_RULES_REF: ${{ inputs.shared-rules-ref || 'main' }}
+      MODE: ${{ needs.changed.outputs.mode }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The Swift result of main's that the first job chose: no Swift changed between its commit
+      # and the pull request's base, so a scan of this pull request would find the same.
+      - name: Fetch main's latest Swift result
+        if: env.MODE == 'reuse'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REUSE_ANALYSIS: ${{ needs.changed.outputs.reuse-analysis }}
+        shell: bash
+        run: |
+          read -r analysis_id commit <<< "$REUSE_ANALYSIS"
+          echo "Reusing main's Swift result $analysis_id, from $commit."
+          gh api --header "Accept: application/sarif+json" \
+            "repos/$GH_REPO/code-scanning/analyses/$analysis_id" > "$RUNNER_TEMP/swift.sarif"
+
+      - name: Upload main's Swift result for this commit
+        id: reuse
+        if: env.MODE == 'reuse'
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: ${{ runner.temp }}/swift.sarif
+          category: /language:swift
+
+      # Before the scan, so a missing or revoked secret fails with its name. A fork's pull request
+      # passes, since it reads no rules.
+      - name: Check that the shared CodeQL rules can be read
+        if: env.MODE != 'reuse'
+        env:
+          CONFIG_READ_TOKEN: ${{ secrets.ENGINEERING_STANDARDS_CODEQL_CONFIG_READ_TOKEN }} # zizmor: ignore[secrets-outside-env] read-only, one private repository; Dependabot's copy can't live in an environment
+        run: scripts/check-shared-codeql-rules.sh
+
       - name: Set up CodeQL
+        if: env.MODE != 'reuse'
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: swift
           build-mode: manual
-          queries: security-extended
+          # The shared rules; on a fork's pull request, the suite they start from, as in codeql.yml.
+          config-file: >-
+            ${{ env.FROM_FORK != 'true'
+            && format('joeoct-oss/engineering-standards/quality/codeql-config.yml@{0}', env.SHARED_RULES_REF)
+            || '' }}
+          external-repository-token: ${{ secrets.ENGINEERING_STANDARDS_CODEQL_CONFIG_READ_TOKEN }} # zizmor: ignore[secrets-outside-env] as above
+          queries: ${{ env.FROM_FORK == 'true' && 'security-extended' || '' }}
 
       - name: Build the package for CodeQL
+        if: env.MODE != 'reuse'
         run: |
           swift --version
           swift build --force-resolved-versions
 
       - name: Analyze with CodeQL
+        id: analyze
+        if: env.MODE != 'reuse'
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: /language:swift
+
+  # The required check. On a pull request it reads the alerts the scan above uploaded, after
+  # GitHub processed them, with the workflow's token, so it needs no secret. In the merge queue
+  # it passes at once: the pull request's head passed it.
+  gate:
+    name: CodeQL Swift gate
+    needs: [changed, scan]
+    if: >-
+      ${{ always() && github.event.action != 'closed'
+      && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # the gate's script
+      security-events: read # reads the alerts the scan opened
+    steps:
+      - name: Pass in the merge queue
+        if: github.event_name == 'merge_group'
+        run: echo "The merge queue doesn't scan the Swift again; each pull request's head passed this gate."
+
+      - name: Check out
+        if: github.event_name == 'pull_request' && needs.changed.outputs.fast-checks != 'failed'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fail when Fast checks failed
+        if: github.event_name == 'pull_request' && needs.changed.outputs.fast-checks == 'failed'
+        run: |
+          echo "::error::Fast checks failed on this head, so the Swift wasn't scanned. Push a fix; re-running Fast checks alone doesn't re-run this scan."
+          exit 1
+
+      - name: Check that the scan added no alert of high severity or higher, or an error
+        if: github.event_name == 'pull_request' && needs.changed.outputs.fast-checks != 'failed'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SCAN: ${{ needs.scan.result }}
+          SARIF_ID: ${{ needs.scan.outputs.sarif-id }}
+        run: scripts/codeql-gate.sh /language:swift "CodeQL Swift"

@@ -15,18 +15,18 @@ It has four tools, in three products:
 
 - **Spies** (`Understudy`): `@GenerateSpies` writes a test double for your protocol. Each function and property gets a spy that records its calls and gives scripted answers.
 - **Test clock** (`Understudy`): `TestClock` moves only when your test moves it, so code that waits can be tested without real time passing.
-- **Sample values** (`UnderstudySamples`): `@Sample` writes `sample(...)` for a struct, so a test gets a complete value in one call.
+- **Sample values** (`UnderstudySamples`): `@Sample` writes `sample(...)` for a struct, a class or an enum, so a test gets a complete value in one call, and `samples(_:)` for a list of structs or objects whose ids and names differ.
 - **Network stubs** (`UnderstudyHTTP`): `StubServer` gives a test a real `URLSession` that talks to scripted routes, with no network. Each route is a spy, so a network layer and its refresh-token logic are tested with the same answers, held calls and expectations.
 
 ## Install
 
-Understudy needs Swift 6.0 or later and runs on Apple platforms (iOS 13, macOS 10.15, tvOS 13, watchOS 6, visionOS 1) and Linux. Its one dependency is swift-syntax 602 or later, which SwiftPM picks for you.
+Understudy needs Swift 6.0 or later and runs on Apple platforms (iOS 16, macOS 13, tvOS 16, watchOS 9, visionOS 1) and Linux. Its one dependency is swift-syntax 602 or later, which SwiftPM picks for you.
 
 Add the package, then add `Understudy` to your **test targets**. Your shipped code never depends on it.
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/joeoct-oss/Understudy", from: "1.2.0"),
+    .package(url: "https://github.com/joeoct-oss/Understudy", from: "1.4.0"),
 ],
 targets: [
     .testTarget(
@@ -39,7 +39,17 @@ targets: [
 ]
 ```
 
-To use `@Sample`, add `UnderstudySamples` to the target that declares your structs, even an app target. See [Documentation](#documentation).
+### Building with xcodebuild
+
+Understudy's spies come from Swift macros, and Xcode builds a package's macros only once someone trusts them. On your own Mac, Xcode asks once: choose **Trust & Enable**. A CI machine can't answer that prompt, so `xcodebuild` stops with "Macro ... must be enabled before it can be used". In CI, pass `-skipMacroValidation`:
+
+```sh
+xcodebuild test -scheme App -destination 'platform=iOS Simulator,name=iPhone 16' -skipMacroValidation
+```
+
+With Tuist, pass it after `--`: `tuist test -- -skipMacroValidation`. The flag trusts every macro in the build, not only Understudy's, without asking, so use it only for builds whose packages you trust. Your code is still compiled and tested as usual. `swift build` and `swift test` never ask, so SwiftPM and Linux builds need nothing.
+
+To use `@Sample`, add `UnderstudySamples` to the target that declares your structs, classes and enums, even an app target. See [Documentation](#documentation).
 
 ## Quick start
 
@@ -81,7 +91,7 @@ The macro writes the function's body and a spy named after it: `productSpy`. Bec
 
 ## Network
 
-To test the code that talks to `URLSession` itself, add `UnderstudyHTTP` to your test target, next to `Understudy`. It needs iOS 16, macOS 13, tvOS 16 or watchOS 9 at run time, like `TestClock`, and runs on Linux. Your network layer takes a `URLSession` (or a `URLSessionConfiguration`) instead of using `URLSession.shared`, and the test gives it the server's:
+To test the code that talks to `URLSession` itself, add `UnderstudyHTTP` to your test target, next to `Understudy`. It runs on every platform the package does, Linux included. Your network layer takes a `URLSession` (or a `URLSessionConfiguration`) instead of using `URLSession.shared`, and the test gives it the server's:
 
 ```swift
 import Testing
@@ -100,7 +110,18 @@ func mapsAServerErrorToAppError() async {
 }
 ```
 
-`server.route(.get, "/me")` is a `ThrowingSpy<RecordedRequest, StubResponse>`, so every spy feature works on it: `willReturn`, `willGiveNext`, `willThrow(URLError(.notConnectedToInternet))`, answers by condition with `willReturn(_:when:)`, `holdNextCall()`, `nextCall(within:)`, `calls`, `expect` and `.verifiesMocks`. A route matches a method, an exact path and, optionally, a host; anything finer, such as a header or a query item, is a `when:` condition. Each server's sessions reach only that server, so tests run in parallel with no `.serialized`. A request no route matches, or one a route has no answer for, fails with a `URLError` and fails the test at the line that made the server or the route. A report names the request by its method, scheme, host and port, with each part of the path shown as `…` and only the names of its query items, so no credential in a path or a query reaches the test results; `url` on the recorded request keeps the whole URL. A held request the code under test cancels fails as cancelled at once, and doesn't keep the server alive.
+`server.route(.get, "/me")` is a `ThrowingSpy<RecordedRequest, StubResponse>`, so every spy feature works on it: `willReturn`, `willGiveNext`, `willThrow(URLError(.notConnectedToInternet))`, answers by condition with `willReturn(_:when:)`, `holdNextCall()`, `nextCall(within:)`, `calls`, `expect` and `.verifiesMocks`. A route matches a method, an exact path and, optionally, a host; anything finer, such as a header or a query item, is a `when:` condition. Each server's sessions reach only that server, so tests run in parallel with no `.serialized`. A request no route matches, or one a route has no answer for, fails with a `URLError` and fails the test at the line that made the server or the route. A report names the request by its method, scheme, host and port, with each part of the path shown as `…` and only the names of its query items, so no credential in a path or a query reaches the test results; `url` on the recorded request keeps the whole URL. A held request the code under test cancels fails as cancelled at once, and doesn't keep the server alive. `.json(_:)` throws `StubEncodingFailed` when its value doesn't encode, such as a `Double.nan`: at the top of a test it stops the test at that line, and inside a route's answer, such as `willAnswer { request in try .json(profile(for: request)) }`, the server fails the request with `URLError(.badServerResponse)`, unless the code under test already cancelled it, and either way fails the test at that line, so a broken stub is never mistaken for a scripted network failure.
+
+To answer with what the server really sends, keep the response as a JSON file in the test target, add its folder to the target's resources, and serve it with `.fixture(named:in:)`. `Fixture.decode` in `Understudy` reads the same file in the model tests, so both read one copy; [Decode and serve recorded JSON](https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudy/decodeandserverecordedjson) has the rest.
+
+```swift
+// Package.swift
+.testTarget(name: "AppTests", dependencies: [...], resources: [.copy("Fixtures")])
+
+// AppTests
+server.route(.get, "/me").willReturn(try .fixture(named: "profile", in: .module))
+let profile = try Fixture.decode(User.self, named: "profile", in: .module)
+```
 
 A refresh-token race reads as the flow it tests: three requests get a 401, one refresh is held while they wait, and each retries with the new token.
 
@@ -108,12 +129,13 @@ A refresh-token race reads as the flow it tests: three requests get a 401, one r
 @Test("Three requests that get a 401 share one refresh", .verifiesMocks)
 func refreshesOnceWhenThreeRequestsGet401() async throws {
     let server = StubServer()
-    let tokenStore = TokenStoreSpy()                     // the app's own TokenStore, from @GenerateSpies
+    // the app's own TokenStore, from @GenerateSpies
+    let tokenStore = TokenStoreSpy()
     let apiClient = APIClient(session: server.session(), tokenStore: tokenStore)
 
     let profileRoute = server.route(.get, "/me")
     profileRoute.willReturn(.unauthorized(.invalidToken), when: { request in request.bearerToken == "old" })
-    profileRoute.willReturn(.json(User(name: "Ana")), when: { request in request.bearerToken == "new" })
+    profileRoute.willReturn(try .json(User(name: "Ana")), when: { request in request.bearerToken == "new" })
     let tokenRoute = server.route(.post, "/oauth/token")
     let heldRefresh = tokenRoute.holdNextCall()
 
@@ -121,8 +143,10 @@ func refreshesOnceWhenThreeRequestsGet401() async throws {
     async let secondProfile = apiClient.currentUser()
     async let thirdProfile = apiClient.currentUser()
 
-    let refreshRequest = await heldRefresh.arrived()     // the refresh is in flight
-    for _ in 1...3 {                                     // the three 401s are in
+    // the refresh is in flight
+    let refreshRequest = await heldRefresh.arrived()
+    // the three 401s are in
+    for _ in 1...3 {
         _ = await profileRoute.nextCall(within: 1)
     }
     heldRefresh.resume(returning: .oauthToken(access: "new", refresh: "second", expiresIn: 3600))
@@ -135,7 +159,7 @@ func refreshesOnceWhenThreeRequestsGet401() async throws {
 }
 ```
 
-The auth helpers follow the standards, so a test reads the intent, not the wire format. A `RecordedRequest` gives `authorization` (`.bearer`, `.basic(user:password:)` or `.other`, in any case), `bearerToken`, `basicCredentials`, `header(_:)` in any case, `cookies`, `formBody`, `decodedBody(as:)`, and `oauthTokenRequest`, which reads a token endpoint call's grant (refresh token, authorization code with its PKCE verifier, client credentials or password), scope and client, from a Basic header or the body. A `StubResponse` answers with `.status(_:)`, `.json(_:)`, `.data(_:)`, `.oauthToken(access:refresh:expiresIn:scope:)`, `.oauthError(.invalidGrant)` and `.unauthorized(.invalidToken)`, with the status codes and headers RFC 6749 and RFC 6750 give them, and `.delayed(by:)` waits on the server's clock: `StubServer(clock: TestClock())` tests retry delays and timeouts without waiting. `TestJWT.unsigned(expiresAt:claims:)` gives an unsigned token for code that reads `exp` to refresh early; it lives in this test product, so it never ships in an app.
+The auth helpers follow the standards, so a test reads the intent, not the wire format. A `RecordedRequest` gives `authorization` (`.bearer`, `.basic(user:password:)` or `.other`, in any case), `bearerToken`, `basicCredentials`, `header(_:)` in any case, `cookies`, `formBody`, `decodedBody(as:)`, and `oauthTokenRequest`, which reads a token endpoint call's grant (refresh token, authorization code with its PKCE verifier, client credentials or password), scope and client, from a Basic header or the body. A `StubResponse` answers with `.status(_:)`, `.json(_:)`, `.data(_:)`, `.oauthToken(access:refresh:expiresIn:scope:)`, `.oauthError(.invalidGrant)` and `.unauthorized(.invalidToken)`, with the status codes and headers RFC 6749 and RFC 6750 give them, and `.delayed(by:)` waits on the server's clock: `StubServer(clock: TestClock())` tests retry delays and timeouts without waiting. `try TestJWT.unsigned(expiresAt:claims:)` gives an unsigned token for code that reads `exp` to refresh early, and throws `StubEncodingFailed` for a claim that doesn't encode; it lives in this test product, so it never ships in an app.
 
 What differs by platform: on Linux, the body of `URLSession.upload(for:from:)` never reaches the stub, so it records as empty there, and headers set in `httpAdditionalHeaders` aren't recorded; on Apple platforms both are. Every 3xx is served as a plain response on both, never followed as a redirect.
 
@@ -147,9 +171,9 @@ The documentation for every product is on the Swift Package Index, built from th
 
 - **[Understudy](https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudy)**: a tutorial, *Write your first test double*; guides for scripting answers by argument, testing code that waits, checking calls across doubles, static spies in parallel tests, strict mocks, ranges of calls, and protocols that declare an `init`; articles on everything a double can stand in for and what the macros refuse; and the API reference.
 - **[UnderstudySamples](https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudysamples)**: `@Sample`, its defaults and its limits.
-- **UnderstudyHTTP**: the stub server, routes and auth helpers, in the [Network](#network) section above and in the API reference of each type.
+- **[UnderstudyHTTP](https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudyhttp)**: the stub server and its routes, the requests it records, the responses it answers and the auth helpers, each in the API reference of its type; the [Network](#network) section above shows them at work.
 
-Those links show the latest release, 1.0.1. The tutorial, the guides, the articles and the fuller `@Sample` page are new on main and come with the next release; until then they are in the [documentation for main](https://swiftpackageindex.com/joeoct-oss/Understudy/main/documentation/understudy), which can also describe changes not yet released (see the [CHANGELOG](CHANGELOG.md)). Every example in them is compiled and run by the tests in `Tests/UnderstudyTests/Guides/`.
+Those links open the latest release. The [documentation for main](https://swiftpackageindex.com/joeoct-oss/Understudy/main/documentation/understudy) can also describe changes not yet released (see the [CHANGELOG](CHANGELOG.md)). Every example in the tutorial, the guides and the articles is compiled and run by the tests in `Tests/UnderstudyTests/Guides/`.
 
 ## What 1.x promises
 
@@ -158,7 +182,8 @@ From 1.0.0 on, versions follow [Semantic Versioning](https://semver.org/):
 - **Your tests keep compiling.** Every 1.x version keeps the public API of 1.0.0: nothing public is removed or renamed, no signature, argument label or default changes, and no protocol gains a requirement you'd have to write. [CI](.github/workflows/ci.yml) compares the `Understudy` library's public API with the latest release and fails a change that breaks this; when it runs is in the [Checks](.github/workflows/checks.yml) workflow's header.
 - **The code the macros write can improve in a minor version,** as long as code that uses the double still compiles: an initializer argument can gain a default, and a requirement the macros refused can become one they write. Their error messages and fix-its can be reworded.
 - **The same toolchains keep working:** Swift 6.0 or later, in Swift 5 or Swift 6 language mode, and swift-syntax 602 or later. The swift-syntax range only grows.
-- **The same platforms keep working:** the ones under [Install](#install).
+- **The same platforms keep working:** the ones under [Install](#install). The one exception is 1.3.0, which raised them from iOS 13, macOS 10.15, tvOS 13 and watchOS 6 to the versions `TestClock` and `UnderstudyHTTP` already needed; a project that deploys below them stays on 1.2.
+- **The exceptions to "your tests keep compiling" are 1.3.0's `UnderstudyHTTP` and two narrow `@Sample` cases in 1.4.0.** In 1.3.0, a stub helper that can fail now throws instead of recording an issue and answering a made-up value: `StubResponse.json(_:)` and `TestJWT.unsigned(expiresAt:claims:)` need `try`. The compiler points to each call: add `try`, and `throws` to a test that doesn't throw yet. In 1.4.0, `@Sample` also writes `static func samples(_ count: Int) -> [Self]`, so a struct with `@Sample` that already declares `samples(_ count: Int)` gets a redeclaration error: rename that member (an overload with another parameter type, such as `samples(_ value: String)`, still compiles). And a struct with `@Sample` that declares its own `init` now gets a `sample(...)` that calls that `init`, where it used to call the memberwise one: with several `init`s, whatever their labels, mark the one to call with `@SampleInit` (an `init` inside `#if` can't be marked, so declare the one to call outside `#if`), and a parameter whose type has no `sample()` of its own needs a default in the `init`, since a property's initial value is no longer used ([1.4.0 notes](CHANGELOG.md#140---2026-12-06)).
 - **Bug fixes come in patch versions.** A change in behaviour your tests could notice, other than a fix, waits for a minor version and is listed in the [CHANGELOG](CHANGELOG.md).
 
 A change that would break any of this waits for 2.0.0.

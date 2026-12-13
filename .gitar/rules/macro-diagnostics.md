@@ -9,7 +9,7 @@ actions: "Mark the check unmet and name each file and line that breaks it"
 # Macros refuse with a diagnostic, never a crash
 
 The macros run as a compiler plugin inside the user's build, so a crash there breaks their build
-with no message. `CODE_STYLE.md` ("Macros write what a person would") is the home of this rule.
+with no message. This check is the home of this rule.
 
 The check is met when every changed macro file keeps all of these:
 

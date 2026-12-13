@@ -41,11 +41,6 @@ public final class PropertySpy<Value> {
     /// Every value set, oldest first. `var` because each set adds one.
     private var setValues: [Value] = []
 
-    /// Creates a property spy whose gets answer `value` until a set or the test changes it.
-    public init(returning value: Value) {
-        current = value
-    }
-
     /// What gets answer now.
     public var value: Value {
         synchronized {
@@ -65,6 +60,11 @@ public final class PropertySpy<Value> {
         synchronized {
             setValues
         }
+    }
+
+    /// Creates a property spy whose gets answer `value` until a set or the test changes it.
+    public init(returning value: Value) {
+        current = value
     }
 
     /// Answers later gets with `value`, without counting as a set.

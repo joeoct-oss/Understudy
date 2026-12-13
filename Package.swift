@@ -5,10 +5,10 @@ import PackageDescription
 let package = Package(
     name: "Understudy",
     platforms: [
-        .iOS(.v13),
-        .macOS(.v10_15),
-        .tvOS(.v13),
-        .watchOS(.v6),
+        .iOS(.v16),
+        .macOS(.v13),
+        .tvOS(.v16),
+        .watchOS(.v9),
         .visionOS(.v1),
     ],
     products: [
@@ -36,7 +36,13 @@ let package = Package(
         ),
         // The spies the generated doubles call, and the macros' declarations.
         .target(name: "Understudy", dependencies: ["UnderstudyMacros"], swiftSettings: compilerChecks),
-        .testTarget(name: "UnderstudyTests", dependencies: ["Understudy"], swiftSettings: compilerChecks),
+        // Its JSON files are copied with their folders, for the `Fixture` tests.
+        .testTarget(
+            name: "UnderstudyTests",
+            dependencies: ["Understudy"],
+            resources: [.copy("JSONFixtures")],
+            swiftSettings: compilerChecks
+        ),
         .testTarget(
             name: "UnderstudyMacrosTests",
             dependencies: [
@@ -49,7 +55,7 @@ let package = Package(
             ],
             swiftSettings: compilerChecks
         ),
-        // Writes `sample(...)` for structs. Knows nothing about spies.
+        // Writes `sample(...)` for structs and `sample()` for enums. Knows nothing about spies.
         .macro(
             name: "UnderstudySamplesMacros",
             dependencies: [
@@ -79,9 +85,11 @@ let package = Package(
         // A stub server per test for code that talks to `URLSession`, whose routes are spies. No
         // macros; only this target imports networking.
         .target(name: "UnderstudyHTTP", dependencies: ["Understudy"], swiftSettings: compilerChecks),
+        // Its JSON files are copied with their folders, for the fixture response tests.
         .testTarget(
             name: "UnderstudyHTTPTests",
             dependencies: ["UnderstudyHTTP", "Understudy"],
+            resources: [.copy("JSONFixtures")],
             swiftSettings: compilerChecks
         ),
     ],
@@ -98,7 +106,7 @@ var compilerChecks: [SwiftSetting] {
     var settings: [SwiftSetting] = [.enableUpcomingFeature("ExistentialAny")]
     // Swift 6.0 doesn't know the feature, and Swift 6.0 must still build the package.
     #if compiler(>=6.1)
-    settings.append(.enableUpcomingFeature("MemberImportVisibility"))
+        settings.append(.enableUpcomingFeature("MemberImportVisibility"))
     #endif
     return settings
 }

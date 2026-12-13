@@ -27,7 +27,7 @@ struct TestJWTTests {
         let expiry = Date(timeIntervalSince1970: 1_800_000_000.7)
         let claims: [String: any Encodable & Sendable] = ["sub": "ana", "admin": true, "level": 3]
 
-        let token = TestJWT.unsigned(expiresAt: expiry, claims: claims)
+        let token = try TestJWT.unsigned(expiresAt: expiry, claims: claims)
 
         let parts = token.split(separator: ".", omittingEmptySubsequences: false)
         #expect(parts.count == 3)
@@ -43,24 +43,17 @@ struct TestJWTTests {
         #expect(payload["level"] as? Int == 3)
     }
 
-    @Test("A claim that doesn't encode fails the test at its line, and the token keeps the expiry")
-    func claimThatDoesNotEncodeFailsTheTest() throws {
+    @Test("A claim that doesn't encode throws, with the encoder's error and the token's line")
+    func unsignedJWTWithABadClaimThrows() throws {
         let tokenSite = #_sourceLocation
-        // `var` because `withKnownIssue`'s body sets it.
-        var token = ""
-        withKnownIssue {
-            let claims = ["score": Double.nan]
-            token = TestJWT.unsigned(
-                expiresAt: Date(timeIntervalSince1970: 60),
-                claims: claims,
-                sourceLocation: tokenSite
-            )
-        } matching: { issue in
-            issue.sourceLocation == tokenSite
+        let claims = ["score": Double.nan]
+
+        let failure = encodingFailure {
+            try TestJWT.unsigned(expiresAt: Date(timeIntervalSince1970: 60), claims: claims, sourceLocation: tokenSite)
         }
 
-        let payload = try decodedPart(token.split(separator: ".")[1])
-        #expect(payload["exp"] as? Int == 60)
-        #expect(payload["score"] == nil)
+        let thrown = try #require(failure)
+        #expect(thrown.underlyingError is EncodingError)
+        #expect(thrown.sourceLocation == tokenSite)
     }
 }

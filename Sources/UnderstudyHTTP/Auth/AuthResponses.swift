@@ -41,7 +41,6 @@ public enum BearerTokenError: String, Sendable {
     case insufficientScope = "insufficient_scope"
 }
 
-@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
 extension StubResponse {
     /// A token endpoint's success (RFC 6749 §5.1): status 200, the token JSON, and
     /// `Cache-Control: no-store` with `Pragma: no-cache`. Fields left `nil` are left out.
@@ -103,9 +102,9 @@ extension StubResponse {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         // Not `json(_:status:encoder:sourceLocation:)`: its `#_sourceLocation` default would expand
-        // here, in the library, and a framework Xcode builds has no Swift Testing macro plugin.
-        // `TokenBody` and `ErrorBody` hold only strings and numbers, which always encode, so the
-        // empty body is never used.
+        // here, in the library, and a framework Xcode builds has no Swift Testing macro plugin;
+        // and it throws, which these helpers must not. `TokenBody` and `ErrorBody` hold only
+        // strings and numbers, which always encode, so the empty body is never used.
         let encoded = (try? encoder.encode(body)) ?? Data()
         let cacheHeaders = ["Content-Type": "application/json", "Cache-Control": "no-store", "Pragma": "no-cache"]
         let challengeHeaders = challenge.map { value in ["WWW-Authenticate": value] } ?? [:]

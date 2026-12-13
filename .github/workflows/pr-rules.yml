@@ -5,7 +5,7 @@
 # with its purpose, such as "[Fix] Stop the clock hop" (2026-11-30).
 # scripts/check-pr-rules.py holds the rules and checks itself first. It reruns when the title or
 # body is edited, so fixing them clears it with no new push. CodeRabbit's pre-merge checks of the
-# same names explain a failure in words.
+# same names, where one exists, explain a failure in words.
 # The same file is in every package repo. It runs no package code.
 # In the merge queue the check reports on the merge group as a skipped job, which passes: it
 # reads the pull request's text, which passed before the pull request joined the queue.

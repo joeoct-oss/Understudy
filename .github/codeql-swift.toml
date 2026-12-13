@@ -1,0 +1,10 @@
+# The Swift the CodeQL Swift scan (codeql-swift.yml) reads, for scripts/codeql-swift-scope.sh, the
+# organization's shared script, whose header says how a change to it decides the scan. Each is an
+# extended regular expression on a changed file's path; this file is their one home. A pull request
+# is judged by this file at its base, so a change here applies from the next pull request on.
+
+# The package's sources and its manifests.
+swift_paths = '^(Sources/|Package\.swift$|Package\.resolved$)'
+# The DocC catalogs (Sources/<module>/<module>.docc): SwiftPM compiles nothing in them, so a change
+# to them alone reuses main's Swift result (engineering-standards#78).
+ignored_paths = '^Sources/.*\.docc/'

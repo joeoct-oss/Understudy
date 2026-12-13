@@ -1,0 +1,87 @@
+# Moves an issue to In Progress on the Understudy roadmap board when a branch named for it is
+# created here (Yousef, 2026-11-30), so work with no pull request yet still shows as started.
+# Branches are named <type>/<issue number>-<description>, and the board's rules and its token
+# live in the repo the ROADMAP_STATUS_REPOSITORY variable names, in its "Move board Status"
+# workflow. This one only starts that workflow on its main branch with the new branch's name, and
+# that run decides whether the name points at an issue.
+# - A create event runs a workflow as it is on the new branch, so the "Branch created" workflow
+#   does that part with no permission and no secret. This one runs on workflow_run when that
+#   run finishes, and GitHub always runs workflow_run from main's copy, so no branch can change
+#   what reads the trigger token. No job here needs actions: write.
+# - The run must come from a create event in this repo (a fork's workflow with the same name
+#   doesn't count), and the branch it names must still be a branch here. It can also be started
+#   by hand on main to pass a branch on again. The roadmap repo checks the name again before it
+#   moves anything.
+# - UNDERSTUDY_ROADMAP_BOARD_STATUS_TRIGGER_TOKEN holds a fine-grained personal access token with
+#   no expiry: owner joeoct-oss, only the repo the variable names, Actions read and write. In
+#   that repo, Actions write can start, cancel, re-run and delete workflow runs, enable and
+#   disable workflows, and delete artifacts and caches; it can't read or change code, issues or
+#   the board. So the secret lives in the "roadmap-board-status-trigger" environment (Settings >
+#   Environments), which only main may use: a workflow changed on any other branch never gets
+#   it. The job uses the environment with deployment: false, so no deployment is recorded.
+#   Secret names say the project and the use (Yousef, 2026-12-01).
+# - publish/, dependabot/ and merge queue branches are skipped: none is named for an issue. This
+#   copy checks that itself, since a branch can change its own "Branch created". So is every
+#   branch skipped while the variable is unset.
+# Hardening: a free GitHub-hosted Linux runner, nothing checked out, each job gets only the
+# permissions it uses, and the branch name reaches each command through env only.
+name: Move board Status
+
+on:
+  # zizmor: ignore[dangerous-triggers] nothing from the branch is checked out or run
+  workflow_run:
+    workflows: [Branch created]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: A created branch's name
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  pass-on:
+    name: Pass the new branch to the board
+    if: >-
+      vars.ROADMAP_STATUS_REPOSITORY != ''
+      && !startsWith(github.event.workflow_run.head_branch || inputs.branch, 'publish/')
+      && !startsWith(github.event.workflow_run.head_branch || inputs.branch, 'dependabot/')
+      && !startsWith(github.event.workflow_run.head_branch || inputs.branch, 'gh-readonly-queue/')
+      && ((github.event_name == 'workflow_run'
+          && github.event.workflow_run.event == 'create'
+          && github.event.workflow_run.conclusion == 'success'
+          && github.event.workflow_run.head_repository.full_name == github.repository)
+        || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    concurrency:
+      group: move-board-status-${{ github.event.workflow_run.head_branch || inputs.branch }}
+      cancel-in-progress: false
+    environment:
+      name: roadmap-board-status-trigger
+      deployment: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # checks the branch is here
+    steps:
+      - name: Check the branch is in this repo
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH_NAME: ${{ github.event.workflow_run.head_branch || inputs.branch }}
+        run: |
+          branch_path=$(jq -rn --arg name "$BRANCH_NAME" '$name | @uri | gsub("%2F"; "/")')
+          found_ref=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch_path" --jq .ref)
+          # The API resolves dot segments (a/../main finds main), so the answer must name the
+          # same branch that was asked for.
+          if [ "$found_ref" != "refs/heads/$BRANCH_NAME" ]; then
+            echo "::error::The branch name passed in isn't a branch here, so nothing is passed on."
+            exit 1
+          fi
+
+      - name: Start Move board Status for the branch
+        env:
+          GH_TOKEN: ${{ secrets.UNDERSTUDY_ROADMAP_BOARD_STATUS_TRIGGER_TOKEN }}
+          GH_REPO: ${{ vars.ROADMAP_STATUS_REPOSITORY }}
+          BRANCH_NAME: ${{ github.event.workflow_run.head_branch || inputs.branch }}
+        run: gh workflow run move-board-status.yml --ref main -f branch="$BRANCH_NAME"

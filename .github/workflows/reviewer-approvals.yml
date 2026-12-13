@@ -8,43 +8,64 @@
 #   missing approval fails the merge group, and the queue drops the pull request. On the pull
 #   request itself the job is skipped, which passes, so it can join the queue: a decision there
 #   would stay red beside the later runs once the bots approved.
-# - "Reviewer approvals so far" shows the same decision on the pull request, on each push and
-#   after each review, so the state is visible before the queue. It isn't required. Every run reads
-#   the reviews and the head commit from GitHub when it starts. A newer run for the same head
-#   commit cancels the one still going, and runs for different head commits never cancel each
-#   other, so a late run for an older head can't cancel the current head's. Each merge group has
-#   its own group, by commit.
+# - "Reviewer approvals so far" is one commit status on the pull request's head commit, set by
+#   the "Set the Reviewer approvals status" job on each push, after each review and when a bot's
+#   check run completes (Yousef, 2026-12-04), so the state is visible before the queue. It isn't
+#   required. It is pending while
+#   either bot is still reviewing the head commit, success once both approved it, and failure
+#   only when both finished and one didn't approve. A bot has finished when its own check run on
+#   that commit has completed, or, with no check run there, once it has reviewed that commit.
+#   The job itself always passes, and the status changes in place, so the pull request shows one
+#   line for it.
+# - It replaces a job that waited up to 30 minutes for the bots and was cancelled by the run each
+#   review started. The pull request listed every cancelled run as a failing check, and a draft,
+#   which neither bot reviews, failed at once. Now no run waits for the bots, so no run is
+#   cancelled, and the workflow has no concurrency group. Two runs for the same commit may
+#   overlap: each reads the reviews again after it writes, so the status ends on the latest
+#   reviews whichever run writes last.
+# - A bot's own check run, "CodeRabbit" or "Gitar", completing starts a run too, from main's
+#   copy of this file, since a bot can finish after its last review or without a new one, and
+#   the status would otherwise stay pending. That run sets the status of the pull request the
+#   check run names. A bot's review can also arrive a moment before its check run completes, so
+#   while a bot that has reviewed the head commit still has its check run going, the job looks
+#   again every 15 seconds, for up to 2 minutes.
+# - A draft gets no status, and the job is skipped on one. Marking the pull request ready
+#   starts the run that sets it. A run for a commit a push has replaced writes nothing.
 # - The queue doesn't look at reviews again once it has tested an entry, so when a review leaves
 #   the pull request without both approvals while it waits in the queue, the "Leave the merge
-#   queue" job takes it out. A push takes it out by itself.
+#   queue" job takes it out. A push takes it out by itself. It acts on "Reviewer approvals at this
+#   review", which decides at once, without waiting for the bots, so a withdrawn approval takes
+#   the pull request out right away. That job always passes and only hands on its decision, so
+#   it never shows a failure on the pull request while a bot is still reviewing.
 # - The decision is made by the script as it is on the base branch, never by the pull request's
 #   copy, so a pull request can't change the rule that holds it. The pull request's copy only
 #   runs its own cases, in a separate job that shares no runner or files with the decision, so
 #   a change to the script is still tested. A pull request that adds the script fails this
 #   check, since its base has no copy yet.
-# - Closing a pull request cancels its run still going, and the run for the close does nothing.
-# - Drafts run too: "so far" fails until both bots have reviewed, which they do once it is ready.
 # Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkouts
 # keep no token and hold only the script, and the decision jobs may only read the pull request.
-# Only "Leave the merge queue" may write (contents and pull requests), which taking a pull request
-# out of the queue needs; it checks out and runs nothing from the pull request.
+# The status job also reads the check runs on the head commit, which a public repository lets any
+# token read without a grant.
+# Two jobs may write, and each checks out and runs only the base branch's script, nothing from
+# the pull request: the status job (statuses), and "Leave the merge queue" (contents and pull
+# requests), which taking a pull request out of the queue needs. A pull request from a fork
+# gets a read-only token, so it gets no status.
 name: Reviewer approvals
 
 on:
+  # zizmor: ignore[concurrency-limits] runs take seconds and none may cancel another, as said above
   pull_request:
-    types: [opened, reopened, synchronize, ready_for_review, closed]
+    types: [opened, reopened, synchronize, ready_for_review]
   pull_request_review:
     types: [submitted, edited, dismissed]
   merge_group:
     types: [checks_requested]
+  # Every check run on the repository starts a run, and the status job takes only the two bots'
+  # own; the other jobs skip, which takes no runner.
+  check_run:
+    types: [completed]
 
 permissions: {}
-
-concurrency:
-  group: >-
-    reviewer-approvals-${{ github.event.pull_request.number || github.sha }}-${{
-    github.event.pull_request.head.sha }}
-  cancel-in-progress: true
 
 jobs:
   # The required check: decides in the merge queue, and is skipped (a pass) on the pull request.
@@ -94,15 +115,63 @@ jobs:
           PULL_REQUEST_NUMBER: ${{ steps.pull-request.outputs.number }}
         run: python3 -I scripts/check-reviewer-approvals.py
 
-  # The same decision on the pull request, to show where it stands. Not required.
-  reviewer-approvals-so-far:
-    name: Reviewer approvals so far
-    if: github.event_name != 'merge_group' && github.event.action != 'closed'
+  # The same decision on the pull request, as one commit status that shows where it stands. Not
+  # required. The job passes whatever the status says.
+  reviewer-approvals-status:
+    name: Set the Reviewer approvals status
+    # A push or a review of this repository's own pull request that isn't a draft, or one of the
+    # two bots' own check runs completing on a pull request's head commit. A fork's pull request
+    # is named by neither: its check runs list no pull request.
+    if: >-
+      (github.event_name == 'pull_request' || github.event_name == 'pull_request_review')
+      && !github.event.pull_request.draft
+      && github.event.pull_request.head.repo.full_name == github.repository
+      || github.event_name == 'check_run'
+      && github.event.check_run.pull_requests[0].number
+      && (github.event.check_run.app.slug == 'coderabbitai'
+      && github.event.check_run.name == 'CodeRabbit'
+      || github.event.check_run.app.slug == 'gitar-bot'
+      && github.event.check_run.name == 'Gitar')
+    runs-on: ubuntu-24.04
+    # The script looks again for up to 2 minutes while a bot's check run is still going.
+    timeout-minutes: 5
+    # No checks grant: this repository is public, so the job's token reads the two bots' check
+    # runs without one (tried on 2026-12-02). If the repository turns private, those reads fail
+    # and this job needs checks: read.
+    permissions:
+      contents: read
+      pull-requests: read # reads the reviews
+      statuses: write # sets the "Reviewer approvals so far" status on the head commit
+    steps:
+      - name: Check out the base branch's script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: scripts/check-reviewer-approvals.py
+          sparse-checkout-cone-mode: false
+      - name: Set the status with the base branch's script
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST_NUMBER: >-
+            ${{ github.event.pull_request.number
+            || github.event.check_run.pull_requests[0].number }}
+          EVENT_HEAD_SHA: >-
+            ${{ github.event.pull_request.head.sha || github.event.check_run.head_sha }}
+        run: python3 -I scripts/check-reviewer-approvals.py --status
+
+  # The decision at a review, made at once, for "Leave the merge queue" below. It passes either
+  # way and hands the decision on as an output, so it never fails while a bot is still reviewing.
+  reviewer-approvals-at-review:
+    name: Reviewer approvals at this review
+    if: github.event_name == 'pull_request_review'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:
       contents: read
       pull-requests: read # reads the reviews
+    outputs:
+      both-approved: ${{ steps.approvals.outputs.both-approved }}
     steps:
       - name: Check out the base branch's script
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -111,11 +180,17 @@ jobs:
           persist-credentials: false
           sparse-checkout: scripts/check-reviewer-approvals.py
           sparse-checkout-cone-mode: false
-      - name: Check the approvals with the base branch's script
+      - name: Check the approvals now with the base branch's script
+        id: approvals
         env:
           GH_TOKEN: ${{ github.token }}
           PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
-        run: python3 -I scripts/check-reviewer-approvals.py
+        run: |
+          if python3 -I scripts/check-reviewer-approvals.py; then
+            echo "both-approved=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "both-approved=false" >> "$GITHUB_OUTPUT"
+          fi
 
   # The queue decides once, when it tests the entry, and doesn't look at reviews again. So when a
   # review withdraws an approval while the pull request waits in the queue, this takes it out of
@@ -124,35 +199,72 @@ jobs:
   # read-only token here, so the required check refuses to merge one from the queue.
   leave-the-queue:
     name: Leave the merge queue without both approvals
-    needs: reviewer-approvals-so-far
-    if: ${{ failure() && github.event_name == 'pull_request_review' }}
+    needs: reviewer-approvals-at-review
+    # Anything but a decision that both approved brings it here, so a decision job that failed
+    # before deciding still does. No run cancels another, so this job may start after a later
+    # review brought the second approval and the pull request joined the queue: it reads the
+    # approvals again, with the base branch's script, and leaves a pull request both bots approve
+    # in the queue. It reads them after it found the queue entry, as the last step before taking
+    # the pull request out, so an approval that queued it a moment earlier is seen. It doesn't
+    # join the Auto-merge concurrency group: that group keeps only its newest waiting run, so
+    # this job could take the place of the run that turns auto-merge on, or be cancelled itself.
+    if: >-
+      !cancelled() && github.event_name == 'pull_request_review'
+      && needs.reviewer-approvals-at-review.outputs.both-approved != 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 2
+    timeout-minutes: 5
     permissions:
       contents: write # takes the pull request out of the merge queue
       pull-requests: write # takes the pull request out of the merge queue
     steps:
+      - name: Check out the base branch's script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/check-reviewer-approvals.py
+          sparse-checkout-cone-mode: false
       - name: Take the pull request out of the merge queue
         env:
           GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
           PULL_REQUEST_ID: ${{ github.event.pull_request.node_id }}
           QUEUE_ENTRY: >-
             query($id: ID!) { node(id: $id) { ... on PullRequest { mergeQueueEntry { id } } } }
           DEQUEUE: >-
             mutation($id: ID!) { dequeuePullRequest(input: {id: $id}) { clientMutationId } }
+        # A failed lookup, approvals read or removal is tried again, up to 5 times, since nothing
+        # else takes the entry out; when every attempt fails, the job fails so the entry is seen.
         run: |
-          queued=$(gh api graphql -f id="$PULL_REQUEST_ID" -f query="$QUEUE_ENTRY" \
-            --jq '.data.node.mergeQueueEntry.id // ""')
-          if [[ -z "$queued" ]]; then
-            echo "The pull request isn't in the merge queue."
-            exit 0
-          fi
-          gh api graphql -f id="$PULL_REQUEST_ID" -f query="$DEQUEUE" --silent
-          echo "::warning::An approval was withdrawn, so the pull request left the merge queue."
+          for attempt in 1 2 3 4 5; do
+            if queued=$(gh api graphql -f id="$PULL_REQUEST_ID" -f query="$QUEUE_ENTRY" \
+              --jq '.data.node.mergeQueueEntry.id // ""'); then
+              if [[ -z "$queued" ]]; then
+                echo "The pull request isn't in the merge queue."
+                exit 0
+              fi
+              # Exit 3 is the script's verdict that an approval is missing; any other failure means
+              # it couldn't read the approvals, which is tried again rather than taken for one.
+              python3 -I scripts/check-reviewer-approvals.py && verdict=0 || verdict=$?
+              if [[ "$verdict" -eq 0 ]]; then
+                echo "Both bots approve the head commit now, so the pull request stays in the queue."
+                exit 0
+              fi
+              if [[ "$verdict" -eq 3 ]] \
+                && gh api graphql -f id="$PULL_REQUEST_ID" -f query="$DEQUEUE" --silent; then
+                echo "::warning::An approval was withdrawn, so the pull request left the merge queue."
+                exit 0
+              fi
+            fi
+            echo "Attempt $attempt to take the pull request out of the merge queue failed."
+            sleep $((attempt * 10))
+          done
+          echo "::error::The pull request may still be in the merge queue without both approvals. Check it by hand."
+          exit 1
 
   proposed-script-cases:
     name: Reviewer approvals script cases
-    if: github.event_name != 'merge_group' && github.event.action != 'closed'
+    if: github.event_name == 'pull_request' || github.event_name == 'pull_request_review'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:

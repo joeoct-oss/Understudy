@@ -12,6 +12,8 @@ through the public API, or through the compiler by using a macro in source.
 
 Understudy's own rules:
 
+- Each test target has one file per feature, with shared doubles and tables under `Fixtures/`.
+  Flag a new test file that mixes features.
 - Macro tests: the macro test targets expand source in process and check what a person sees: the
   diagnostics (message, line, column, fix-its and the code a fix-it gives), and the parts of an
   expansion the compiler can't show in a running test (a stop message, the generated

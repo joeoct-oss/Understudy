@@ -13,10 +13,21 @@ import Understudy
 /// step at a time.
 @Suite("Reset")
 struct ResetTests {
+    /// The error the tests script.
+    ///
+    /// Conformances:
+    /// - `Error`, so a spy can throw it.
+    /// - `Equatable`, so a test can check which error came out.
+    private enum LoadError: Error, Equatable {
+        case offline
+    }
+
+    // Swift Testing makes a new suite instance for each test, so no test shares this with another.
+    let loader = ThrowingSpy<String, Int>(returning: 0)
+
     @Test("Reset forgets calls and keeps the standing answer and the answers still queued")
     func resetForgetsCallsAndKeepsTheAnswers() throws {
         let spy = Spy<Int, String>(returning: "standing")
-        let loader = ThrowingSpy<String, Int>(returning: 0)
         spy.willReturnNext("first", then: "second")
         loader.willThrow(LoadError.offline)
         spy(1)
@@ -39,7 +50,6 @@ struct ResetTests {
     @Test("Reset drops expectations, so the spy is lenient again")
     func resetDropsExpectationsSoTheSpyIsLenientAgain() throws {
         let spy = Spy<Int, Void>()
-        let loader = ThrowingSpy<String, Int>(returning: 0)
         spy.expectNoCalls()
         loader.expect("a")
 
@@ -53,7 +63,6 @@ struct ResetTests {
 
     @Test("Expectations set after a reset are the only ones checked")
     func expectationsSetAfterAResetAreTheOnlyOnesChecked() throws {
-        let loader = ThrowingSpy<String, Int>(returning: 0)
         loader.expect("a")
 
         loader.reset()
@@ -87,14 +96,5 @@ struct ResetTests {
         #expect(token.getCount == 0)
         #expect(token.sets.isEmpty)
         #expect(token.get() == "b")
-    }
-
-    /// The error the tests script.
-    ///
-    /// Conformances:
-    /// - `Error`, so a spy can throw it.
-    /// - `Equatable`, so a test can check which error came out.
-    private enum LoadError: Error, Equatable {
-        case offline
     }
 }

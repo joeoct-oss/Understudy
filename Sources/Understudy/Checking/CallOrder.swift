@@ -42,6 +42,15 @@ public final class CallOrder: @unchecked Sendable {
     /// The name of each call, oldest first. `var` because each call adds one.
     private var recorded: [String] = []
 
+    /// The name of each call to a watched spy, oldest first.
+    public var names: [String] {
+        lock.lock()
+        defer {
+            lock.unlock()
+        }
+        return recorded
+    }
+
     /// Creates an empty call order.
     public init() { }
 
@@ -51,15 +60,6 @@ public final class CallOrder: @unchecked Sendable {
         for watch in watches() {
             watch(self)
         }
-    }
-
-    /// The name of each call to a watched spy, oldest first.
-    public var names: [String] {
-        lock.lock()
-        defer {
-            lock.unlock()
-        }
-        return recorded
     }
 
     /// Adds `name` for every later call to `spy`.

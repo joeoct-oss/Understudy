@@ -13,10 +13,11 @@ import Understudy
 /// what it answers, and what its initializer asks for.
 @Suite("Generated doubles of functions")
 struct FunctionDoubleTests {
+    // Swift Testing makes a new suite instance for each test, so no test shares this with another.
+    private let catalog = SpyCatalog(product: "apple")
+
     @Test("A generated requirement records its input and gives the standing answer")
     func requirementRecordsItsInputAndGivesTheStandingAnswer() {
-        let catalog = SpyCatalog(product: "apple")
-
         let name = catalog.product(id: 7)
 
         let expectedIDs = [7]
@@ -74,8 +75,6 @@ struct FunctionDoubleTests {
 
     @Test("Optional and Void answers need nothing at creation and still record calls")
     func optionalAndVoidAnswersNeedNothingAtCreation() {
-        let catalog = SpyCatalog(product: "apple")
-
         let found = catalog.search(for: "pear", limit: 3)
         catalog.refresh()
 
@@ -87,8 +86,6 @@ struct FunctionDoubleTests {
 
     @Test("Overloads get spies named with their labels")
     func overloadsGetSpiesNamedWithTheirLabels() {
-        let catalog = SpyCatalog(product: "apple")
-
         catalog.remove(id: 1)
         catalog.remove(named: "pear")
 
@@ -156,6 +153,7 @@ private final class SpyCatalog: Catalog {
 /// - `AnyObject`, because a shop is one shared object whose `isOpen` a feature changes in place.
 private protocol Shop: AnyObject {
     var isOpen: Bool { get set }
+
     func name() -> String
     func stock() -> Int
     func price() -> Double
@@ -171,6 +169,7 @@ private protocol Shop: AnyObject {
 @GenerateSpies
 private final class SpyShop: Shop {
     @SpiedProperty var isOpen: Bool
+
     @Spied func name() -> String
     @Spied func stock() -> Int
     @Spied func price() -> Double

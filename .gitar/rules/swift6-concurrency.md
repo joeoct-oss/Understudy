@@ -9,8 +9,8 @@ actions: "Mark the check unmet and name each declaration that breaks it"
 # Swift 6 concurrency stays checked
 
 The package builds in the Swift 6 language mode with strict concurrency, from Swift 6.0 to the
-newest release. `CODE_STYLE.md` ("Every isolation is written, and the spies carry none") is the
-home of this rule.
+newest release. This check is the home of Understudy's isolation rule: every isolation is
+written, and the spies carry none.
 
 The check is met when the changed code keeps all of these:
 

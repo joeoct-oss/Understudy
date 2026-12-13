@@ -50,6 +50,7 @@ struct StaticDoubleTests {
 /// Measures time for the whole app, through static members.
 private protocol Stopwatch {
     static var unit: String { get set }
+
     static func elapsed() -> Int
     func lap()
 }
@@ -69,6 +70,7 @@ private final class SpyStopwatch: Stopwatch {
 @GenerateSpies
 private protocol Calendar {
     static var zone: String { get set }
+
     static func today() -> String
 }
 

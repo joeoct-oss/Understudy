@@ -46,9 +46,10 @@ reviews:
       to Package.swift platforms, swift-tools-version or dependencies; a change to
       .github/workflows/release.yml or scripts/release-notes.sh. Moderate risk: locking,
       concurrency or waiting code in Sources/Understudy; macro code that changes diagnostics or
-      fix-its; a change to scripts/check-coverage.sh, scripts/check-structure.py or a required CI
-      job. Low risk: changes only to Tests/, Sources/UnderstudySamples*, Tools/, docs or
-      CHANGELOG.md that keep the generated code and messages the same.
+      fix-its; a change to scripts/check-coverage.sh, to the size limits in .swiftlint-shared.yml
+      or the nested Tests/ and Benchmarks/ .swiftlint.yml files, or to a required CI job. Low risk: changes only to
+      Tests/, Sources/UnderstudySamples*, Tools/, docs or CHANGELOG.md that keep the generated
+      code and messages the same.
     security_risk_instructions: >-
       Understudy is a test-only Swift package: it runs inside users' test targets and, through its
       macros, as a compiler plugin in their builds. It runs no service, stores nothing and makes no
@@ -56,14 +57,21 @@ reviews:
       is given, and CI: the release job alone holds a contents write token and publishes tags and
       releases, and every other job is read-only. A change that gives a job more permissions,
       makes the macros read files, the environment or the network, or adds a dependency is high
-      risk; source and test changes inside those limits are minimal.
+      risk; source and test changes inside those limits are minimal. The accepted risks in
+      .coderabbit/instructions/workflows.md (a fine-grained token with no expiry, Actions read and
+      write on one repository of this organization used only to start a workflow there, secrets in
+      an environment only main may use, or main and publish/** for github-text-publisher,
+      statuses: write on the one Reviewer approvals job named Set the Reviewer approvals status,
+      and checks: read on the Fast checks job for scripts/ci-legs.py) are the owner's choice and
+      don't raise the rating (Yousef, 2026-12-01 and 2026-12-04); a token wider than its comment
+      says, a secret moved out of such an environment, or an environment that admits more branches
+      is still high risk.
     # The organization's shared rules live only in engineering-standards, read from its default
     # branch at review time, each scoped by its own paths; .coderabbit/instructions/ holds only
     # Understudy's own rules. If CodeRabbit can't read the source, the review says so.
     code_guidelines:
       enabled: true
       filePatterns:
-        - CODE_STYLE.md
         - "engineering-standards:.claude/rules/*.md"
     # No repositories linked on their own: the private repos stay out of reviews here.
     multi_repo_analysis:
@@ -105,8 +113,10 @@ reviews:
         mode: "off"
 
   tools:
-    # CI's fast checks run SwiftLint (scripts/lint.sh), rumdl, Ruff, actionlint and zizmor
-    # (.github/workflows/checks.yml); a second run here would post the same findings again.
+    # CI's fast checks run SwiftLint (scripts/lint.sh), rumdl, Ruff, pyright, ShellCheck,
+    # actionlint and zizmor (.github/workflows/checks.yml); a second run here would post the same
+    # findings again. ShellCheck owns the shell lint rules, as the shared rules' tool-ownership.md
+    # says.
     # yamllint's default line length disagrees with the workflows, which actionlint validates.
     swiftlint:
       enabled: false
@@ -122,9 +132,8 @@ reviews:
       enabled: false
     ruff:
       enabled: false
-    # CI's actionlint checks only the scripts inside workflows, so scripts/*.sh are checked here.
     shellcheck:
-      enabled: true
+      enabled: false
     # GitHub secret scanning owns committed secrets here, so gitleaks would raise them twice:
     # provider tokens, with push protection, and generic patterns such as private keys and
     # connection strings, turned on 2026-12-01.
