@@ -1,0 +1,88 @@
+# Makes this repository's labels match the organization's shared list, .github/labels.toml, and
+# its own list, .github/labels-own.toml. scripts/sync-labels.py does the work, and its header says
+# how: it creates, renames, recolours and describes labels, deletes a label that is on neither
+# list and on nothing, and fails on one that is on neither list but still in use. Both files are
+# engineering-standards' copies, so a shared label changes there. The same file is in every
+# repository.
+# - On a pull request that changes a list, the script or this file, it only checks the lists
+#   and the script's own cases, with a token that can read and nothing else.
+# - On a push to main that changes one of them it applies the lists, so a label changes in a
+#   pull request and never by hand on GitHub. It also applies them each Monday, so a label made
+#   or edited by hand is put right, or fails the run, within a week, and when run by hand.
+# - No secret: the run's own token writes the labels. A label it puts on an issue starts no
+#   other workflow.
+# It is not a required check.
+# Hardening: actions pinned to a full commit SHA, the checkout keeps no token, and each job gets
+# only the permissions its steps use.
+name: Labels
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/labels.toml
+      - .github/labels-own.toml
+      - scripts/sync-labels.py
+      - .github/workflows/labels.yml
+  push:
+    branches: [main]
+    paths:
+      - .github/labels.toml
+      - .github/labels-own.toml
+      - scripts/sync-labels.py
+      - .github/workflows/labels.yml
+  schedule:
+    # Mondays at 06:40 UTC.
+    - cron: "40 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+# One run at a time for each pull request, and one for main: a later run on main waits rather
+# than cancelling a rename half made.
+concurrency:
+  group: labels-${{ github.event.pull_request.number || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Check the label lists
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the script itself
+        run: python3 -I scripts/sync-labels.py --self-check
+
+      # Where the repository sets type labels from titles, this also checks that every such
+      # label is on a list.
+      - name: Check the lists
+        run: python3 -I scripts/sync-labels.py --check
+
+  apply:
+    name: Apply the label lists
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write # creates, edits and deletes labels, and moves an issue to a new name
+      pull-requests: write # moves a pull request to a label's new name
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Make the labels match the lists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: python3 -I scripts/sync-labels.py --apply

@@ -11,6 +11,8 @@
 # A version update is offered only once the version is 7 days old, which lowers the risk of taking
 # a release that is pulled or found to be hijacked soon after it was published. Security updates
 # don't wait.
+# Each pull request gets the one shared `dependencies` label and no label for its ecosystem, so
+# Dependabot makes no label that .github/labels.toml doesn't list.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -21,6 +23,7 @@ updates:
       timezone: Africa/Cairo
     cooldown:
       default-days: 7
+    labels: ["dependencies"]
     groups:
       actions:
         patterns: ["*"]
@@ -33,6 +36,7 @@ updates:
       timezone: Africa/Cairo
     cooldown:
       default-days: 7
+    labels: ["dependencies"]
     groups:
       swift-packages:
         patterns: ["*"]
