@@ -52,15 +52,15 @@ pattern = 'scripts/(lint|lint-tools|format|bootstrap)\.sh|scripts/fix-swift-styl
 legs = []
 
 [[rules]]
-pattern = '\.github/(dependabot\.yml|zizmor\.yml|pull_request_template\.md|review-gate\.toml|codeql-swift\.toml|assets/.*)'
+pattern = '\.github/(dependabot\.yml|labels\.toml|labels-own\.toml|zizmor\.yml|pull_request_template\.md|review-gate\.toml|codeql-swift\.toml|assets/.*)'
 legs = []
 
 [[rules]]
-pattern = '\.github/workflows/(branch-name|pr-rules|codeql|codeql-swift|security-alerts|stress|release|cache|delete-unused-claude-branches|publish-github-text|text-commit-pushed|reviewer-approvals|auto-merge|review-gate|pr-type-label|move-board-status|branch-created)\.yml'
+pattern = '\.github/workflows/(branch-name|pr-rules|codeql|codeql-swift|security-alerts|stress|release|cache|delete-unused-claude-branches|publish-github-text|text-commit-pushed|reviewer-approvals|auto-merge|review-gate|pr-type-label|labels|move-board-status|branch-created)\.yml'
 legs = []
 
 [[rules]]
-pattern = 'scripts/(check-pr-rules\.py|codeql-gate\.sh|codeql-swift-scope\.sh|main-swift-result\.sh|post-security-alerts\.sh|release-notes\.sh|sonar-scan\.sh|check-doc-examples\.py|delete-unused-claude-branches\.py|publish-github-text\.py|check-reviewer-approvals\.py|auto-merge\.sh|review-gate\.sh|set-pr-type-label\.sh|install-cloud-tools\.sh)'
+pattern = 'scripts/(check-pr-rules\.py|codeql-gate\.sh|codeql-swift-scope\.sh|main-swift-result\.sh|post-security-alerts\.sh|release-notes\.sh|sonar-scan\.sh|check-doc-examples\.py|delete-unused-claude-branches\.py|publish-github-text\.py|check-reviewer-approvals\.py|auto-merge\.sh|review-gate\.sh|set-pr-type-label\.sh|sync-labels\.py|install-cloud-tools\.sh)'
 legs = []
 
 # The website, its build scripts and its deploy workflow (site.yml): no leg reads them.
@@ -243,6 +243,10 @@ legs = []
 
 [[cases]]
 paths = [".github/workflows/review-gate.yml", "scripts/review-gate.sh", ".github/review-gate.toml"]
+legs = []
+
+[[cases]]
+paths = [".github/workflows/labels.yml", "scripts/sync-labels.py", ".github/labels.toml", ".github/labels-own.toml"]
 legs = []
 
 [[cases]]
