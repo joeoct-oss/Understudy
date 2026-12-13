@@ -12,16 +12,20 @@
 /// Conformances:
 /// - `Equatable`, so a test can check which of the two it got.
 /// - `CustomStringConvertible`, so a test that fails on it reads why.
-public struct StubPartNotSent: Error, Equatable, CustomStringConvertible {
-    /// The error for a part sent after ``StubBodyStream/finish()`` or
-    /// ``StubBodyStream/fail(with:)``.
-    static let afterEnd = Self(description: "The part was sent after the stream's body ended.")
+public enum StubPartNotSent: Error, Equatable, CustomStringConvertible {
+    /// The part was sent after ``StubBodyStream/finish()`` or ``StubBodyStream/fail(with:)``.
+    case afterEnd
+
+    /// No request took the part within `seconds`.
+    case notTaken(within: Double)
 
     /// Why the part wasn't sent, in words.
-    public let description: String
-
-    /// The error for a part no request took within `seconds`.
-    static func notTaken(within seconds: Double) -> Self {
-        Self(description: "No request read the part within \(seconds) seconds.")
+    public var description: String {
+        switch self {
+        case .afterEnd:
+            "The part was sent after the stream's body ended."
+        case .notTaken(let seconds):
+            "No request read the part within \(seconds) seconds."
+        }
     }
 }

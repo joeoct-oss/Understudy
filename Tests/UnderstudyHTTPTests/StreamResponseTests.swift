@@ -26,14 +26,18 @@ struct StreamResponseTests {
     /// The stream most tests answer with.
     let priceStream = StubBodyStream()
 
+    /// How long a part may wait for its request: the default second is too short for a busy CI
+    /// runner to start the request while the whole suite runs at once.
+    let requestWindow = 10.0
+
     @Test("A sent part reaches a data delegate before the next part is sent")
     func pushedPartReachesTheReaderBeforeTheNext() async throws {
         server.route(.get, "/prices").willReturn(.stream(priceStream))
         let reader = LiveReader("https://api.example.com/prices", from: server)
 
-        try await priceStream.send(line: "10")
+        try await priceStream.send(line: "10", within: requestWindow)
         let firstStep = await reader.nextStep()
-        try await priceStream.send(line: "12")
+        try await priceStream.send(line: "12", within: requestWindow)
         let secondStep = await reader.nextStep()
         priceStream.finish()
         let lastStep = await reader.nextStep()
@@ -51,8 +55,8 @@ struct StreamResponseTests {
         let fetching = Task {
             try await fetch("https://api.example.com/prices", through: session)
         }
-        try await priceStream.send(Data("first ".utf8))
-        try await priceStream.send(Data("second".utf8))
+        try await priceStream.send(Data("first ".utf8), within: requestWindow)
+        try await priceStream.send(Data("second".utf8), within: requestWindow)
         priceStream.finish()
         let reply = try await fetching.value
 
@@ -79,9 +83,9 @@ struct StreamResponseTests {
             // `var` because reading moves it on.
             var lines = bytes.lines.makeAsyncIterator()
 
-            try await priceStream.send(line: "10")
+            try await priceStream.send(line: "10", within: requestWindow)
             let firstLine = try await lines.next()
-            try await priceStream.send(line: "12")
+            try await priceStream.send(line: "12", within: requestWindow)
             let secondLine = try await lines.next()
             priceStream.finish()
             let afterEnd = try await lines.next()
@@ -97,9 +101,9 @@ struct StreamResponseTests {
         server.route(.get, "/prices").willReturn(.stream(priceStream))
         let reader = LiveReader("https://api.example.com/prices", from: server)
 
-        try await priceStream.send(line: "10")
+        try await priceStream.send(line: "10", within: requestWindow)
         let firstStep = await reader.nextStep()
-        try await priceStream.send(line: "12")
+        try await priceStream.send(line: "12", within: requestWindow)
         let secondStep = await reader.nextStep()
         priceStream.fail(with: URLError(.networkConnectionLost))
         let lastStep = await reader.nextStep()
@@ -117,7 +121,7 @@ struct StreamResponseTests {
         let fetching = Task {
             await fetchError("https://api.example.com/prices", through: session)
         }
-        try await priceStream.send(line: "10")
+        try await priceStream.send(line: "10", within: requestWindow)
         priceStream.fail(with: URLError(.networkConnectionLost))
         let failure = await fetching.value
 
@@ -130,7 +134,7 @@ struct StreamResponseTests {
         server.route(.get, "/prices").willReturn(dropped)
         let reader = LiveReader("https://api.example.com/prices", from: server)
 
-        try await priceStream.send(line: "10")
+        try await priceStream.send(line: "10", within: requestWindow)
         let firstStep = await reader.nextStep()
         priceStream.finish()
         let lastStep = await reader.nextStep()
@@ -144,7 +148,7 @@ struct StreamResponseTests {
         server.route(.get, "/prices").willReturn(.stream(priceStream))
         let reader = LiveReader("https://api.example.com/prices", from: server)
 
-        try await priceStream.send(line: "10")
+        try await priceStream.send(line: "10", within: requestWindow)
         _ = await reader.nextStep()
         reader.task.cancel()
         let lastStep = await reader.nextStep()
@@ -168,7 +172,7 @@ struct StreamResponseTests {
         let fetching = Task {
             await fetchError("https://api.example.com/prices", through: session)
         }
-        try await priceStream.send(line: "10")
+        try await priceStream.send(line: "10", within: requestWindow)
         fetching.cancel()
         let failure = await fetching.value
 
@@ -183,11 +187,12 @@ struct StreamResponseTests {
     func partNoRequestTakesIsNotSent() async throws {
         server.route(.get, "/prices").willReturn(.stream(priceStream))
 
-        await #expect(throws: StubPartNotSent.self) {
-            try await priceStream.send(line: "10", within: 0.05)
+        let shortWindow = 0.05
+        await #expect(throws: StubPartNotSent.notTaken(within: shortWindow)) {
+            try await priceStream.send(line: "10", within: shortWindow)
         }
         let reader = LiveReader("https://api.example.com/prices", from: server)
-        try await priceStream.send(line: "12")
+        try await priceStream.send(line: "12", within: requestWindow)
         let firstStep = await reader.nextStep()
 
         #expect(firstStep == .piece(Data("12\n".utf8)))
@@ -211,18 +216,27 @@ struct StreamResponseTests {
             sendError = error
         }
         let notSent = try #require(sendError as? StubPartNotSent)
-        #expect(notSent.description == "The part was sent after the stream's body ended.")
+        #expect(notSent == .afterEnd)
+    }
+
+    @Test("StubPartNotSent says in words why the part wasn't sent")
+    func partNotSentReadsWhy() {
+        let afterEnd = StubPartNotSent.afterEnd
+        let notTaken = StubPartNotSent.notTaken(within: 2)
+
+        #expect(afterEnd.description == "The part was sent after the stream's body ended.")
+        #expect(notTaken.description == "No request read the part within 2.0 seconds.")
     }
 
     @Test("A second request answered with the same stream fails with resourceUnavailable")
     func secondRequestFails() async throws {
         server.route(.get, "/prices").willReturn(.stream(priceStream))
         let reader = LiveReader("https://api.example.com/prices", from: server)
-        try await priceStream.send(line: "10")
+        try await priceStream.send(line: "10", within: requestWindow)
         _ = await reader.nextStep()
 
         let failure = await fetchError("https://api.example.com/prices", through: server.session())
-        try await priceStream.send(line: "12")
+        try await priceStream.send(line: "12", within: requestWindow)
         let secondStep = await reader.nextStep()
 
         #expect(failure?.code == .resourceUnavailable)
