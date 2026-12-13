@@ -1,0 +1,496 @@
+#!/usr/bin/env python3
+#
+#  sync-labels.py
+#  engineering-standards
+#
+#  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+#  Copyright © 2026 Yousef Mohamed. MIT License.
+#
+
+"""Makes a repository's labels match the shared list and the repository's own list.
+
+Every repository uses one set of labels (plan engineering-standards#103). Two files say which
+labels a repository has, and this script is the one place that reads them:
+
+- The shared list, engineering-standards' labels/shared-labels.toml, which each repository holds
+  unchanged at .github/labels.toml. Each `[[label]]` has a `name`, a `color` and a `description`.
+  A label with a `group` goes only to the repositories that take that group; every other label
+  goes to every repository. `was` lists the names the label had before, so a renamed label keeps
+  the issues and pull requests it is on.
+- The repository's own list, .github/labels-own.toml, which may be missing. `groups` names the
+  shared groups the repository takes, and its `[[label]]` entries are the labels only it needs.
+  It can't change a shared label.
+
+A name is lowercase letters, digits and hyphens, with at most one prefix before a colon, such as
+`fix`, `needs-decision` or `area:core`. A colour is six lowercase hex digits. A description is
+one line of at most 100 characters, GitHub's limit.
+
+- `--check` reads the two lists and fails on a problem in them. Where the repository sets type
+  labels from titles, with set-pr-type-label.sh beside check-pr-rules.py, it also fails when a
+  type label that script's `--type-labels` prints is missing, so a pull request's title never
+  names a label the repository lacks. It needs no network.
+- `--apply` then makes the repository match, in this order: a label still under an old name is
+  renamed; when the new name is there too, the unused one of the two is deleted first, or, with
+  both in use, every issue and pull request moves to the new name and the old one is deleted. A
+  missing label is created, and one with another colour, description or letter case is updated.
+  A label on neither list is deleted when nothing carries it. One that something carries is
+  left alone and fails the run: list it, or name it in the `was` of the label that replaces it.
+- `--dry-run` prints what `--apply` would do and changes nothing.
+
+The script takes no path: it reads the shared list from .github/labels.toml, or from its home,
+labels/shared-labels.toml, in engineering-standards itself, and the scripts above from scripts/,
+or from workflows/ there.
+
+`--apply` and `--dry-run` read REPOSITORY, the owner/repo, and call the GitHub CLI, which reads
+GH_TOKEN. Applying needs a token that can write issues and pull requests. The run summary lists
+each change. Python 3.12 and the GitHub CLI, both on the runner.
+
+This is a shared file. Its home is engineering-standards' workflows/ folder, and each repository
+holds an unchanged copy at scripts/sync-labels.py, so change it only in engineering-standards.
+
+Usage: sync-labels.py --check
+       REPOSITORY=<owner>/<repo> GH_TOKEN=<token> sync-labels.py --apply
+       REPOSITORY=<owner>/<repo> GH_TOKEN=<token> sync-labels.py --dry-run
+       sync-labels.py --self-check
+Run it from the repository's root.
+"""
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import tomllib
+import urllib.parse
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+# The shared list: a repository's copy, or its home in engineering-standards itself.
+SHARED_FILES = (Path(".github/labels.toml"), Path("labels/shared-labels.toml"))
+OWN_FILE = Path(".github/labels-own.toml")
+# Where the type label script and the pull request rules script sit: in a repository, or at
+# their home in engineering-standards itself.
+SCRIPT_FOLDERS = (Path("scripts"), Path("workflows"))
+TYPE_LABEL_SCRIPT = "set-pr-type-label.sh"
+RULES_SCRIPT = "check-pr-rules.py"
+GH_EXECUTABLE = shutil.which("gh") or "gh"
+# A name: lowercase words joined by hyphens, with at most one prefix before a colon.
+NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*(:[a-z0-9]+(-[a-z0-9]+)*)?$")
+COLOR = re.compile(r"^[0-9a-f]{6}$")
+# GitHub's limits.
+MAX_NAME = 50
+MAX_DESCRIPTION = 100
+LABEL_KEYS = {"name", "color", "description", "was", "group"}
+OWN_LABEL_KEYS = LABEL_KEYS - {"group"}
+PAGE_SIZE = 100
+# The pause after each label put on an issue, so a long move stays under GitHub's write limit.
+WRITE_PAUSE_SECONDS = 0.5
+
+
+@dataclass(frozen=True)
+class Label:
+    """A label a list asks for: its name, colour, description, old names and group."""
+
+    name: str
+    color: str
+    description: str
+    was: tuple[str, ...] = ()
+    group: str = ""
+
+
+@dataclass(frozen=True)
+class Existing:
+    """A label the repository has now."""
+
+    name: str
+    color: str
+    description: str
+
+
+@dataclass(frozen=True)
+class Step:
+    """One change: `action` on the existing label `target`, for the wanted `label` if it has one."""
+
+    action: str
+    target: str
+    label: Label | None = None
+
+    def text(self) -> str:
+        """Returns the step as one line a person reads."""
+        wanted = self.label.name if self.label else ""
+        lines = {
+            "rename": f"Rename `{self.target}` to `{wanted}`",
+            "move": f"Move everything on `{self.target}` to `{wanted}`, then delete `{self.target}`",
+            "create": f"Create `{wanted}`",
+            "update": f"Update `{self.target}` to the listed name, colour and description",
+            "delete": f"Delete `{self.target}`, which is on neither list and on nothing",
+            "replace": f"Delete the unused `{self.target}`, so `{wanted}` can take its name",
+        }
+        return lines[self.action]
+
+
+def entry_problems(entry: dict[str, object], keys: set[str], where: str) -> list[str]:
+    """Returns what is wrong with one `[[label]]` entry of the list named by `where`."""
+    name = entry.get("name")
+    if not isinstance(name, str) or not NAME.fullmatch(name) or len(name) > MAX_NAME:
+        return [f"{where}: {name!r} is not a label name: lowercase words joined by hyphens, with one prefix at most"]
+    problems = [f"{where}: {name} has the unknown key {key}" for key in sorted(set(entry) - keys)]
+    color = entry.get("color")
+    if not isinstance(color, str) or not COLOR.fullmatch(color):
+        problems.append(f"{where}: {name} needs a color of six lowercase hex digits")
+    description = entry.get("description")
+    if not isinstance(description, str) or not description.strip() or "\n" in description:
+        problems.append(f"{where}: {name} needs a description of one line")
+    elif len(description) > MAX_DESCRIPTION:
+        problems.append(f"{where}: {name}'s description is over {MAX_DESCRIPTION} characters")
+    was = entry.get("was", [])
+    if not isinstance(was, list) or not all(isinstance(old, str) and old for old in was):
+        problems.append(f"{where}: {name}'s was must be a list of names")
+    if not isinstance(entry.get("group", ""), str):
+        problems.append(f"{where}: {name}'s group must be one name")
+    return problems
+
+
+def read_entries(data: dict[str, object], keys: set[str], where: str) -> tuple[list[Label], list[str]]:
+    """Returns the labels one list holds, and what is wrong with its entries."""
+    entries = data.get("label", [])
+    if not isinstance(entries, list):
+        return [], [f"{where}: label must be a list of [[label]] entries"]
+    labels: list[Label] = []
+    problems: list[str] = []
+    for entry in entries:
+        found = entry_problems(entry, keys, where) if isinstance(entry, dict) else [f"{where}: an entry is not a table"]
+        problems += found
+        if not found:
+            labels.append(
+                Label(
+                    name=str(entry["name"]),
+                    color=str(entry["color"]),
+                    description=str(entry["description"]),
+                    was=tuple(entry.get("was", [])),
+                    group=str(entry.get("group", "")),
+                )
+            )
+    return labels, problems
+
+
+def taken_groups(own: dict[str, object], shared: list[Label]) -> tuple[set[str], list[str]]:
+    """Returns the shared groups the own list takes, and a problem for each unknown one."""
+    groups = own.get("groups", [])
+    if not isinstance(groups, list) or not all(isinstance(group, str) for group in groups):
+        return set(), ["the own list: groups must be a list of group names"]
+    known = {label.group for label in shared if label.group}
+    unknown = sorted(set(groups) - known)
+    return set(groups), [f"the own list: no shared label has the group {group}" for group in unknown]
+
+
+def clash_problems(wanted: list[Label]) -> list[str]:
+    """Returns a problem for each name listed twice and each old name that can't be told apart."""
+    problems: list[str] = []
+    names: set[str] = set()
+    for label in wanted:
+        if label.name in names:
+            problems.append(f"{label.name} is listed twice")
+        names.add(label.name)
+    old_names: set[str] = set()
+    for label in wanted:
+        for old in label.was:
+            if old.lower() in names:
+                problems.append(f"{label.name}'s old name {old} is a listed label")
+            if old.lower() in old_names:
+                problems.append(f"the old name {old} is given to two labels")
+            old_names.add(old.lower())
+    return problems
+
+
+def wanted_labels(shared_text: str, own_text: str) -> tuple[list[Label], list[str]]:
+    """Returns the labels the repository should have, and every problem in the two lists."""
+    try:
+        shared_data = tomllib.loads(shared_text)
+        own_data = tomllib.loads(own_text)
+    except tomllib.TOMLDecodeError as error:
+        return [], [f"a list is not TOML: {error}"]
+    shared, problems = read_entries(shared_data, LABEL_KEYS, "the shared list")
+    own, own_problems = read_entries(own_data, OWN_LABEL_KEYS, "the own list")
+    groups, group_problems = taken_groups(own_data, shared)
+    unknown = sorted(set(own_data) - {"groups", "label"}) + sorted(set(shared_data) - {"label"})
+    problems += own_problems + group_problems + [f"a list has the unknown key {key}" for key in unknown]
+    wanted = [label for label in shared if not label.group or label.group in groups] + own
+    return wanted, problems + clash_problems(shared + own)
+
+
+def old_name_steps(label: Label, present: dict[str, Existing], used: Callable[[str], bool]) -> list[Step]:
+    """Returns the steps that bring a label's old names to it, and updates `present` to match."""
+    steps: list[Step] = []
+    # Once an old name was renamed to the label, the label carries what the old name carried.
+    filled = False
+    for old in label.was:
+        old_label = present.pop(old.lower(), None)
+        if old_label is None:
+            continue
+        current = present.get(label.name)
+        if current is not None and (filled or used(current.name)):
+            steps.append(Step("move", old_label.name, label))
+            continue
+        filled = True
+        if current is not None:
+            steps.append(Step("replace", current.name, label))
+        steps.append(Step("rename", old_label.name, label))
+        present[label.name] = Existing(label.name, label.color, label.description)
+    return steps
+
+
+def plan(wanted: list[Label], existing: list[Existing], used: Callable[[str], bool]) -> tuple[list[Step], list[str]]:
+    """Returns the steps that make `existing` match `wanted`, and the labels that block the run.
+
+    `used` says whether any issue or pull request carries the existing label of that name.
+    """
+    present = {label.name.lower(): label for label in existing}
+    steps: list[Step] = []
+    for label in wanted:
+        steps += old_name_steps(label, present, used)
+        current = present.pop(label.name, None)
+        if current is None:
+            steps.append(Step("create", label.name, label))
+        elif (current.name, current.color.lower(), current.description) != (label.name, label.color, label.description):
+            steps.append(Step("update", current.name, label))
+    blocked: list[str] = []
+    for leftover in present.values():
+        if used(leftover.name):
+            blocked.append(
+                f"{leftover.name} is on neither list but issues or pull requests carry it: list it, "
+                "or name it in the was of the label that replaces it"
+            )
+        else:
+            steps.append(Step("delete", leftover.name))
+    return steps, blocked
+
+
+def gh_api(method: str, path: str, fields: dict[str, str] | None = None) -> str:
+    """Calls the GitHub API through `gh api` with the fields and returns what it printed."""
+    command = [GH_EXECUTABLE, "api", "-X", method, path]
+    for key, value in (fields or {}).items():
+        command += ["-f", f"{key}={value}"]
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        raise RuntimeError(f"gh api {method} {path} failed: {result.stderr.strip()}")
+    return result.stdout
+
+
+def label_path(repository: str, name: str) -> str:
+    """Returns the API path of one label."""
+    return f"repos/{repository}/labels/{urllib.parse.quote(name, safe='')}"
+
+
+def existing_labels(repository: str) -> list[Existing]:
+    """Returns every label the repository has."""
+    labels: list[Existing] = []
+    page = 1
+    while True:
+        fields = {"per_page": str(PAGE_SIZE), "page": str(page)}
+        batch = json.loads(gh_api("GET", f"repos/{repository}/labels", fields))
+        labels += [Existing(item["name"], item["color"], item["description"] or "") for item in batch]
+        if len(batch) < PAGE_SIZE:
+            return labels
+        page += 1
+
+
+def carriers(repository: str, name: str, limit: int | None = None) -> list[int]:
+    """Returns the numbers of the issues and pull requests that carry a label, at most `limit`."""
+    numbers: list[int] = []
+    page = 1
+    size = min(limit or PAGE_SIZE, PAGE_SIZE)
+    while True:
+        fields = {"labels": name, "state": "all", "per_page": str(size), "page": str(page)}
+        batch = json.loads(gh_api("GET", f"repos/{repository}/issues", fields))
+        numbers += [item["number"] for item in batch]
+        if len(batch) < size or (limit is not None and len(numbers) >= limit):
+            return numbers
+        page += 1
+
+
+def apply_step(repository: str, step: Step) -> None:
+    """Makes one change in the repository."""
+    label = step.label
+    if step.action in ("delete", "replace") or label is None:
+        gh_api("DELETE", label_path(repository, step.target))
+        return
+    listed = {"color": label.color, "description": label.description}
+    if step.action == "create":
+        gh_api("POST", f"repos/{repository}/labels", {"name": label.name, **listed})
+    elif step.action == "move":
+        for number in carriers(repository, step.target):
+            gh_api("POST", f"repos/{repository}/issues/{number}/labels", {"labels[]": label.name})
+            time.sleep(WRITE_PAUSE_SECONDS)
+        gh_api("DELETE", label_path(repository, step.target))
+    else:
+        gh_api("PATCH", label_path(repository, step.target), {"new_name": label.name, **listed})
+
+
+def report(lines: list[str]) -> None:
+    """Prints the lines, and adds them to the run summary where there is one."""
+    print("\n".join(lines))
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as file:
+            file.write("\n".join(f"- {line}" for line in lines) + "\n")
+
+
+def sync(repository: str, wanted: list[Label], *, write: bool) -> int:
+    """Makes the repository's labels match `wanted`, or only says how with `write` False."""
+    existing = existing_labels(repository)
+    steps, blocked = plan(wanted, existing, lambda name: bool(carriers(repository, name, limit=1)))
+    for step in steps:
+        if write:
+            apply_step(repository, step)
+        report([step.text() + ("" if write else " (dry run)")])
+    if not steps:
+        report([f"All {len(wanted)} labels already match the lists."])
+    for line in blocked:
+        print(f"::error::{line}")
+    return 1 if blocked else 0
+
+
+def missing_type_labels(wanted: list[Label]) -> list[str]:
+    """Returns a problem for each type label a title can name that no list holds.
+
+    Only where the repository sets type labels from titles: the rules script prints them.
+    """
+    folder = next((path for path in SCRIPT_FOLDERS if (path / TYPE_LABEL_SCRIPT).is_file()), None)
+    if folder is None:
+        return []
+    rules_script = folder / RULES_SCRIPT
+    command = [sys.executable, "-I", str(rules_script), "--type-labels"]
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        return [f"{rules_script} --type-labels failed: {result.stderr.strip()}"]
+    names = {label.name for label in wanted}
+    return [
+        f"{rules_script} sets the type label {name}, which no list holds"
+        for name in result.stdout.split()
+        if name not in names
+    ]
+
+
+def self_check() -> int:
+    """Runs the script's own cases and returns 1 when one fails."""
+    old_name = "type:fix"
+    text = "A fix"
+    takes = 'groups = ["review-flow"]\n'
+    renamed = f"rename {old_name}"
+    fix = f'[[label]]\nname = "fix"\ncolor = "d73a4a"\ndescription = "{text}"\nwas = ["{old_name}", "bug"]\n'
+    hold = '[[label]]\nname = "hold"\ncolor = "d93f0b"\ndescription = "Hold it"\ngroup = "review-flow"\n'
+    area = '[[label]]\nname = "area:core"\ncolor = "5319e7"\ndescription = "The core"\n'
+    fix_label = Label("fix", "d73a4a", text, (old_name, "bug"))
+
+    def names(shared: str, own: str) -> list[str]:
+        return [label.name for label in wanted_labels(shared, own)[0]]
+
+    def problems(shared: str, own: str = "") -> list[str]:
+        return wanted_labels(shared, own)[1]
+
+    def steps(existing: list[Existing], used: set[str]) -> list[str]:
+        found, blocked = plan([fix_label], existing, lambda name: name in used)
+        return [f"{step.action} {step.target}" for step in found] + [f"blocked {line.split()[0]}" for line in blocked]
+
+    old = Existing(old_name, "ededed", "")
+    new = Existing("fix", "d73a4a", text)
+    # Each case: its name, what was found, and what is expected.
+    cases: list[tuple[str, object, object]] = [
+        ("a shared label goes to every repository", names(fix, ""), ["fix"]),
+        ("a group's label stays out unless taken", names(fix + hold, ""), ["fix"]),
+        ("a taken group's label comes in", names(fix + hold, takes), ["fix", "hold"]),
+        ("an own label is added", names(fix, area), ["fix", "area:core"]),
+        ("good lists have no problem", problems(fix + hold, takes + area), []),
+        ("an unknown group is a problem", len(problems(fix, takes)), 1),
+        ("an own label can't repeat a shared one", len(problems(fix, fix.replace(', "bug"', ""))), 2),
+        ("an own label can't have a group", len(problems(fix, hold)), 1),
+        ("a name with a space is a problem", len(problems(fix.replace('"fix"', '"flaky test"'))), 1),
+        ("a name in capitals is a problem", len(problems(fix.replace('"fix"', '"Fix"'))), 1),
+        ("a colour with a hash is a problem", len(problems(fix.replace("d73a4a", "#d73a4"))), 1),
+        ("an empty description is a problem", len(problems(fix.replace(text, " "))), 1),
+        ("a long description is a problem", len(problems(fix.replace(text, "word " * 21))), 1),
+        ("an old name that is a label is a problem", len(problems(fix + area.replace("area:core", "bug"))), 1),
+        ("an unknown key is a problem", len(problems(fix + 'colour = "d73a4a"\n')), 1),
+        ("broken TOML is a problem", len(problems("[[label")), 1),
+        ("a matching label needs nothing", steps([new], set()), []),
+        ("a missing label is created", steps([], set()), ["create fix"]),
+        ("another colour is updated", steps([Existing("fix", "FFFFFF", text)], set()), ["update fix"]),
+        ("another letter case is updated", steps([Existing("Fix", "d73a4a", text)], set()), ["update Fix"]),
+        ("an old name is renamed", steps([old], {old_name}), [renamed]),
+        (
+            "an unused new name makes way for a used old one",
+            steps([old, new], {old_name}),
+            ["replace fix", renamed],
+        ),
+        ("two used names are merged", steps([old, new], {old_name, "fix"}), ["move type:fix"]),
+        (
+            "two old names: one renamed, one merged",
+            steps([old, Existing("bug", "d73a4a", "")], {old_name, "bug"}),
+            [renamed, "move bug"],
+        ),
+        (
+            "an unlisted unused label is deleted",
+            steps([new, Existing("wontfix", "ffffff", "")], set()),
+            ["delete wontfix"],
+        ),
+        (
+            "an unlisted used label blocks",
+            steps([new, Existing("wontfix", "ffffff", "")], {"wontfix"}),
+            ["blocked wontfix"],
+        ),
+        ("a label's path is escaped", label_path("owner/repo", "flaky test"), "repos/owner/repo/labels/flaky%20test"),
+    ]
+    failed = [f"{name}: expected {expected}, found {found}" for name, found, expected in cases if found != expected]
+    for line in failed:
+        print(f"FAIL {line}", file=sys.stderr)
+    print(f"{len(cases) - len(failed)} of {len(cases)} cases passed")
+    return 1 if failed else 0
+
+
+def read_lists() -> tuple[list[Label], list[str]]:
+    """Reads the two lists from disk and returns the wanted labels and every problem."""
+    shared = next((path for path in SHARED_FILES if path.is_file()), None)
+    if shared is None:
+        return [], [f"{SHARED_FILES[0]} is missing: it is the shared label list"]
+    own_text = OWN_FILE.read_text(encoding="utf-8") if OWN_FILE.is_file() else ""
+    wanted, problems = wanted_labels(shared.read_text(encoding="utf-8"), own_text)
+    if not problems:
+        problems += missing_type_labels(wanted)
+    return wanted, problems
+
+
+def main() -> int:
+    """Runs the check, the sync, the dry run or the self-check the arguments ask for."""
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    mode = parser.add_mutually_exclusive_group(required=True)
+    for flag in ("--check", "--apply", "--dry-run", "--self-check"):
+        mode.add_argument(flag, action="store_true")
+    arguments = parser.parse_args()
+    if arguments.self_check:
+        return self_check()
+    wanted, problems = read_lists()
+    for line in problems:
+        print(f"::error::{line}")
+    if problems:
+        return 1
+    if arguments.check:
+        print(f"The lists hold {len(wanted)} labels for this repository, with no problem.")
+        return 0
+    repository = os.environ.get("REPOSITORY", "")
+    if not repository:
+        print("::error::REPOSITORY is the owner/repo whose labels to set")
+        return 1
+    try:
+        return sync(repository, wanted, write=arguments.apply)
+    except RuntimeError as error:
+        print(f"::error::{error}")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
