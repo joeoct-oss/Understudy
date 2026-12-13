@@ -36,9 +36,39 @@ extension StubResponse {
     ///   - status: The HTTP status code.
     ///   - headers: The response's headers.
     public static func parts(_ parts: [Data], status: Int = 200, headers: [String: String] = [:]) -> Self {
-        let noSniffHeader = ["X-Content-Type-Options": "nosniff"]
         let streamHeaders = headers.addingMissing(noSniffHeader)
-        return Self(status: status, headers: streamHeaders, parts: parts, failure: nil, delay: nil)
+        return Self(status: status, headers: streamHeaders, parts: parts, failure: nil, stream: nil, delay: nil)
+    }
+
+    /// A response whose body the test sends through `bodyStream`, part by part, while the code
+    /// under test reads it.
+    ///
+    /// ```swift
+    /// let priceStream = StubBodyStream()
+    /// pricesRoute.willReturn(.stream(priceStream))
+    /// try await priceStream.send(line: #"{"price": 10}"#)
+    /// priceStream.finish()
+    /// ```
+    ///
+    /// - Parameters:
+    ///   - bodyStream: The stream the test sends the body through; it answers one request.
+    ///   - status: The HTTP status code.
+    ///   - headers: The response's headers.
+    public static func stream(
+        _ bodyStream: StubBodyStream,
+        status: Int = 200,
+        headers: [String: String] = [:]
+    ) -> Self {
+        let noParts: [Data] = []
+        let streamHeaders = headers.addingMissing(noSniffHeader)
+        return Self(
+            status: status,
+            headers: streamHeaders,
+            parts: noParts,
+            failure: nil,
+            stream: bodyStream,
+            delay: nil
+        )
     }
 
     /// A response whose body is `lines` of text, each ending in `\n` and sent as a part of its
@@ -95,7 +125,8 @@ extension StubResponse {
     }
 
     /// The same response, whose connection fails with `error` once every part is sent, as a
-    /// dropped connection does.
+    /// dropped connection does. With a ``StubBodyStream``, that is when the test calls
+    /// ``StubBodyStream/finish()``.
     ///
     /// ```swift
     /// pricesRoute.willReturn(.lines(["10", "12"]).failing(with: URLError(.networkConnectionLost)))
@@ -105,9 +136,12 @@ extension StubResponse {
     /// can drop parts that come right before the failure, so a delegate or `bytes(for:)` may get
     /// only `error`. `data(for:)` and a completion handler get only `error` on both.
     public func failing(with error: URLError) -> Self {
-        Self(status: status, headers: headers, parts: parts, failure: error, delay: delay)
+        Self(status: status, headers: headers, parts: parts, failure: error, stream: stream, delay: delay)
     }
 }
+
+/// The header that keeps Apple's loading system from holding a body to guess its type.
+private let noSniffHeader = ["X-Content-Type-Options": "nosniff"]
 
 /// Whether `character` ends a line in an event stream: a line feed, a carriage return and line
 /// feed, or a carriage return alone. Swift reads `\r\n` as one character.

@@ -110,12 +110,16 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
 /// - `@unchecked Sendable`, so the task that answers the request can take it: ``closed`` is read
 ///   and written only under `lock`.
 private final class DeliveryGate: @unchecked Sendable {
-    /// Guards ``closed``. Recursive, since the loading system may stop the request from inside a
-    /// callback the answer gives, on the same thread.
+    /// Guards ``closed`` and ``closingActions``. Recursive, since the loading system may stop the
+    /// request from inside a callback the answer gives, on the same thread.
     private let lock = NSRecursiveLock()
 
     /// Whether the attempt was stopped. `var` because ``close()`` sets it.
     private var closed = false
+
+    /// What runs when the attempt is stopped. `var` because ``whenClosed(_:)`` adds to it and
+    /// ``close()`` takes it.
+    private var closingActions: [@Sendable () -> Void] = []
 
     /// Runs `callback`, unless the attempt was stopped, and keeps it from being stopped until
     /// `callback` returns.
@@ -130,11 +134,24 @@ private final class DeliveryGate: @unchecked Sendable {
         callback()
     }
 
-    /// Stops the attempt, once a callback under way returns.
+    /// Runs `action` once the attempt is stopped. Call it from a callback ``send(_:)`` runs, so
+    /// the attempt is not stopped yet.
+    func whenClosed(_ action: @escaping @Sendable () -> Void) {
+        lock.lock()
+        closingActions.append(action)
+        lock.unlock()
+    }
+
+    /// Stops the attempt, once a callback under way returns, then runs what waited for it.
     func close() {
         lock.lock()
         closed = true
+        let actions = closingActions
+        closingActions.removeAll()
         lock.unlock()
+        for action in actions {
+            action()
+        }
     }
 }
 
@@ -228,19 +245,22 @@ private func give(
 ) {
     let deliveryQueue = taskQueue ?? DispatchQueue.global()
     deliveryQueue.async {
-        deliver(outcome, for: url, through: loading.loading, gate: gate)
+        deliver(outcome, for: url, through: loading, gate: gate, on: deliveryQueue)
     }
 }
 
 /// Gives `loading`'s session `outcome`: the response, its body part by part, and the end of the
-/// body or the error it fails with; or only the error. Each callback goes through `gate`, so none
-/// runs once the attempt is stopped, even from inside an earlier one.
+/// body or the error it fails with; or only the error. A body the test sends through a
+/// ``StubBodyStream`` goes on from `deliveryQueue` as the test sends it. Each callback goes through
+/// `gate`, so none runs once the attempt is stopped, even from inside an earlier one.
 private func deliver(
     _ outcome: Result<StubResponse, any Error>,
     for url: URL?,
-    through loading: URLProtocol,
-    gate: DeliveryGate
+    through request: LoadingRequest,
+    gate: DeliveryGate,
+    on deliveryQueue: DispatchQueue
 ) {
+    let loading = request.loading
     do {
         let response = try outcome.get()
         let status = response.status
@@ -251,6 +271,10 @@ private func deliver(
             gate.send {
                 loading.client?.urlProtocol(loading, didReceive: reply, cacheStoragePolicy: .notAllowed)
             }
+        }
+        if let bodyStream = response.stream {
+            hand(request, to: bodyStream, gate: gate, on: deliveryQueue, failingWith: response.failure)
+            return
         }
         let parts = takesBodyWhole(loading.task) ? [response.body] : response.parts
         for part in parts {
@@ -272,4 +296,60 @@ private func deliver(
             loading.client?.urlProtocol(loading, didFailWithError: error)
         }
     }
+}
+
+/// Makes `bodyStream` send `request`'s body as the test sends it, and stops it when the attempt
+/// is stopped; fails the request with `URLError(.resourceUnavailable)` when the stream already
+/// answers another one.
+private func hand(
+    _ request: LoadingRequest,
+    to bodyStream: StubBodyStream,
+    gate: DeliveryGate,
+    on deliveryQueue: DispatchQueue,
+    failingWith scriptedFailure: URLError?
+) {
+    let loading = request.loading
+    let reader = streamReader(for: request, gate: gate, on: deliveryQueue, failingWith: scriptedFailure)
+    // Inside the gate, so the stop can't come between the attach and the action that stops the
+    // stream: closing the gate waits for this callback.
+    gate.send {
+        guard bodyStream.attach(reader) else {
+            loading.client?.urlProtocol(loading, didFailWithError: URLError(.resourceUnavailable))
+            return
+        }
+        gate.whenClosed {
+            bodyStream.stop()
+        }
+    }
+}
+
+/// The reader a ``StubBodyStream`` hands `request`'s body to: each callback runs on
+/// `deliveryQueue` and goes through `gate`, and a body that ends normally fails with
+/// `scriptedFailure` when the response was scripted to.
+private func streamReader(
+    for request: LoadingRequest,
+    gate: DeliveryGate,
+    on deliveryQueue: DispatchQueue,
+    failingWith scriptedFailure: URLError?
+) -> StreamReader {
+    let loading = request.loading
+    return StreamReader(
+        queue: deliveryQueue,
+        takesBodyWhole: takesBodyWhole(loading.task),
+        scriptedFailure: scriptedFailure,
+        load: { part in
+            gate.send {
+                request.loading.client?.urlProtocol(request.loading, didLoad: part)
+            }
+        },
+        end: { failure in
+            gate.send {
+                if let failure {
+                    request.loading.client?.urlProtocol(request.loading, didFailWithError: failure)
+                } else {
+                    request.loading.client?.urlProtocolDidFinishLoading(request.loading)
+                }
+            }
+        }
+    )
 }
