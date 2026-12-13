@@ -169,7 +169,7 @@ struct PartResponseTests {
         let fetchFailure = await fetchError("https://api.example.com/ticker", through: server.session())
 
         // Apple's loading system can drop parts sent right before a failure, so only Linux pins
-        // them; a StubBodyStream test fails the stream once the reader has the parts instead.
+        // them here.
         expectEachPartAlone(read, sent: tickerParts)
         #expect(read.error?.code == .networkConnectionLost)
         #expect(fetchFailure?.code == .networkConnectionLost)
