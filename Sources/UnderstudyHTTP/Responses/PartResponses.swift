@@ -70,8 +70,8 @@ extension StubResponse {
     /// //
     /// ```
     ///
-    /// An event with line breaks becomes one `data:` line for each of its lines, which a reader
-    /// joins back with line breaks.
+    /// An event with line breaks, `\n`, `\r\n` or `\r` as the event stream format counts them,
+    /// becomes one `data:` line for each of its lines, which a reader joins back with `\n`.
     ///
     /// - Parameters:
     ///   - events: Each event's data.
@@ -83,7 +83,8 @@ extension StubResponse {
         headers: [String: String] = [:]
     ) -> Self {
         let eventParts = events.map { event in
-            let dataLines = event.split(separator: "\n", omittingEmptySubsequences: false).map { eventLine in
+            let eventLines = event.split(omittingEmptySubsequences: false, whereSeparator: isEventLineBreak)
+            let dataLines = eventLines.map { eventLine in
                 "data: \(eventLine)\n"
             }
             return Data("\(dataLines.joined())\n".utf8)
@@ -105,4 +106,10 @@ extension StubResponse {
     public func failing(with error: URLError) -> Self {
         Self(status: status, headers: headers, parts: parts, failure: error, delay: delay)
     }
+}
+
+/// Whether `character` ends a line in an event stream: a line feed, a carriage return and line
+/// feed, or a carriage return alone. Swift reads `\r\n` as one character.
+private func isEventLineBreak(_ character: Character) -> Bool {
+    character == "\n" || character == "\r\n" || character == "\r"
 }

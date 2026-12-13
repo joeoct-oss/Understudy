@@ -37,6 +37,9 @@ public struct StubResponse: Sendable, Equatable {
     /// The response's headers.
     public let headers: [String: String]
 
+    /// The response's whole body: its parts, joined.
+    public let body: Data
+
     /// The body as the server sends it, part by part, in order. A body given whole is one part.
     public let parts: [Data]
 
@@ -46,11 +49,6 @@ public struct StubResponse: Sendable, Equatable {
 
     /// How long the server waits, on its clock, before it answers; `nil` answers at once.
     public let delay: Duration?
-
-    /// The response's whole body: its parts, joined.
-    public var body: Data {
-        parts.reduce(into: Data()) { joined, part in joined.append(part) }
-    }
 
     /// Creates a response with `status`, `headers` and `body`, answered after `delay`.
     public init(status: Int = 200, headers: [String: String] = [:], body: Data = Data(), delay: Duration? = nil) {
@@ -64,6 +62,7 @@ public struct StubResponse: Sendable, Equatable {
         self.status = status
         self.headers = headers
         self.parts = parts
+        body = parts.reduce(into: Data()) { joined, part in joined.append(part) }
         self.failure = failure
         self.delay = delay
     }

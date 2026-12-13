@@ -34,6 +34,7 @@ struct PartResponseTests {
 
         #expect(read.error == nil)
         #expect(String(bytes: read.body, encoding: .utf8) == "first second third")
+        expectEachPartAlone(read, sent: tickerParts)
         #expect(String(bytes: reply.body, encoding: .utf8) == "first second third")
         #expect(reply.status == 206)
     }
@@ -55,12 +56,14 @@ struct PartResponseTests {
 
     @Test("An empty list of parts sends an empty body")
     func emptyPartsSendAnEmptyBody() async throws {
-        server.route(.get, "/ticker").willReturn(.parts([]))
+        let noParts: [Data] = []
+        server.route(.get, "/ticker").willReturn(.parts(noParts))
 
         let read = await readParts("https://api.example.com/ticker", from: server)
 
         #expect(read.error == nil)
         #expect(read.body.isEmpty)
+        expectEachPartAlone(read, sent: noParts)
     }
 
     @Test("Parts carry X-Content-Type-Options: nosniff, unless the test names that header")
@@ -97,6 +100,7 @@ struct PartResponseTests {
         let expectedParts = [Data("{\"price\": 10}\n".utf8), Data("{\"price\": 12}\n".utf8)]
         #expect(prices.parts == expectedParts)
         #expect(String(bytes: read.body, encoding: .utf8) == "{\"price\": 10}\n{\"price\": 12}\n")
+        expectEachPartAlone(read, sent: prices.parts)
         #expect(read.headers["Content-Type"] == "text/plain; charset=utf-8")
         #expect(read.headers["X-Content-Type-Options"] == "nosniff")
     }
@@ -130,13 +134,17 @@ struct PartResponseTests {
 
     @Test("Server-sent events are framed as data lines ended by a blank line")
     func serverSentEventsAreFramed() async throws {
-        let events = ["first", "two\nlines", ""]
+        let events = ["first", "two\nlines", "", "windows\r\nlines", "old mac\rlines"]
         server.route(.get, "/events").willReturn(.serverSentEvents(events))
 
         let read = await readParts("https://api.example.com/events", from: server)
 
-        let expectedBody = "data: first\n\ndata: two\ndata: lines\n\ndata: \n\n"
+        let expectedBody = """
+            data: first\n\ndata: two\ndata: lines\n\ndata: \n\n\
+            data: windows\ndata: lines\n\ndata: old mac\ndata: lines\n\n
+            """
         #expect(String(bytes: read.body, encoding: .utf8) == expectedBody)
+        expectEachPartAlone(read, sent: StubResponse.serverSentEvents(events).parts)
         #expect(read.headers["Content-Type"] == "text/event-stream")
         #expect(read.headers["X-Content-Type-Options"] == "nosniff")
     }
@@ -161,6 +169,7 @@ struct PartResponseTests {
         let fetchFailure = await fetchError("https://api.example.com/ticker", through: server.session())
 
         #expect(String(bytes: read.body, encoding: .utf8) == "first second third")
+        expectEachPartAlone(read, sent: tickerParts)
         #expect(read.error?.code == .networkConnectionLost)
         #expect(fetchFailure?.code == .networkConnectionLost)
         #expect(dropped.failure == URLError(.networkConnectionLost))
@@ -190,5 +199,18 @@ struct PartResponseTests {
 
         #expect(tickerRoute.callCount == 2)
         #expect(tickerRoute.lastCall?.url.query == "symbol=MSFT")
+    }
+
+    /// Checks that a data delegate got each of the `sent` parts in a call of its own, on Linux,
+    /// where each part the stub sends is one call. Apple's loading system may join parts sent back
+    /// to back, so there only the joined body, which each test checks, is pinned.
+    private func expectEachPartAlone(
+        _ read: ReadParts,
+        sent: [Data],
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) {
+        #if canImport(FoundationNetworking)
+            #expect(read.pieces == sent, sourceLocation: sourceLocation)
+        #endif
     }
 }
