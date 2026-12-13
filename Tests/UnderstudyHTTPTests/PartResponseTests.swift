@@ -160,7 +160,7 @@ struct PartResponseTests {
         #expect(events.parts == expectedParts)
     }
 
-    @Test("A failure after the parts gives a delegate the parts, then the error")
+    @Test("A failure after the parts fails the read, after the parts on Linux")
     func failAfterPartsFailsTheRead() async throws {
         let dropped = StubResponse.parts(tickerParts).failing(with: URLError(.networkConnectionLost))
         server.route(.get, "/ticker").willReturn(dropped)
@@ -168,7 +168,8 @@ struct PartResponseTests {
         let read = await readParts("https://api.example.com/ticker", from: server)
         let fetchFailure = await fetchError("https://api.example.com/ticker", through: server.session())
 
-        #expect(String(bytes: read.body, encoding: .utf8) == "first second third")
+        // Apple's loading system can drop parts sent right before a failure, so only Linux pins
+        // them; a StubBodyStream test fails the stream once the reader has the parts instead.
         expectEachPartAlone(read, sent: tickerParts)
         #expect(read.error?.code == .networkConnectionLost)
         #expect(fetchFailure?.code == .networkConnectionLost)

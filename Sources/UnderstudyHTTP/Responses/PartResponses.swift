@@ -101,8 +101,9 @@ extension StubResponse {
     /// pricesRoute.willReturn(.lines(["10", "12"]).failing(with: URLError(.networkConnectionLost)))
     /// ```
     ///
-    /// A delegate, and on Apple platforms `bytes(for:)`, get the parts, then `error`;
-    /// `data(for:)` and a completion handler get only `error`.
+    /// On Linux, a delegate gets the parts, then `error`. On Apple platforms, the loading system
+    /// can drop parts that come right before the failure, so a delegate or `bytes(for:)` may get
+    /// only `error`. `data(for:)` and a completion handler get only `error` on both.
     public func failing(with error: URLError) -> Self {
         Self(status: status, headers: headers, parts: parts, failure: error, delay: delay)
     }
