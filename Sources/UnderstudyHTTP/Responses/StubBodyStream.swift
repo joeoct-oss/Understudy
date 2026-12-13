@@ -149,10 +149,11 @@ public final class StubBodyStream: @unchecked Sendable, Equatable {
     }
 
     /// Gives the stream `newReader`, the reader of the request it answers, and starts handing it
-    /// what the test sent; `false` when the stream already answers another request.
+    /// what the test sent; `false` when the stream already answers another request, or was
+    /// stopped because a request it was about to answer was stopped.
     func attach(_ newReader: StreamReader) -> Bool {
         lock.lock()
-        guard reader == nil else {
+        guard reader == nil, phase != .stopped else {
             lock.unlock()
             return false
         }
@@ -165,9 +166,9 @@ public final class StubBodyStream: @unchecked Sendable, Equatable {
         return true
     }
 
-    /// Stops the stream once its request is stopped, so nothing more is sent. A send still
-    /// waiting for its part throws `CancellationError` when its time is up. A body that already
-    /// ended stays ended.
+    /// Stops the stream once its request is stopped, or once a request it was about to answer is
+    /// stopped first, so nothing more is sent. A send still waiting for its part throws
+    /// `CancellationError` when its time is up. A body that already ended stays ended.
     func stop() {
         lock.lock()
         phase = phase == .ended ? .ended : .stopped

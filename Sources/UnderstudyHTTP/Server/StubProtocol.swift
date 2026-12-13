@@ -122,13 +122,14 @@ private final class DeliveryGate: @unchecked Sendable {
     private var closingActions: [@Sendable () -> Void] = []
 
     /// Runs `callback`, unless the attempt was stopped, and keeps it from being stopped until
-    /// `callback` returns.
-    func send(_ callback: () -> Void) {
+    /// `callback` returns; runs `skipped` instead once the attempt was stopped.
+    func send(otherwise skipped: () -> Void = { }, _ callback: () -> Void) {
         lock.lock()
         defer {
             lock.unlock()
         }
         guard !closed else {
+            skipped()
             return
         }
         callback()
@@ -299,8 +300,8 @@ private func deliver(
 }
 
 /// Makes `bodyStream` send `request`'s body as the test sends it, and stops it when the attempt
-/// is stopped; fails the request with `URLError(.resourceUnavailable)` when the stream already
-/// answers another one.
+/// is stopped, even one stopped before the stream could take the request; fails the request with
+/// `URLError(.resourceUnavailable)` when the stream already answers another one or was stopped.
 private func hand(
     _ request: LoadingRequest,
     to bodyStream: StubBodyStream,
@@ -311,8 +312,9 @@ private func hand(
     let loading = request.loading
     let reader = streamReader(for: request, gate: gate, on: deliveryQueue, failingWith: scriptedFailure)
     // Inside the gate, so the stop can't come between the attach and the action that stops the
-    // stream: closing the gate waits for this callback.
-    gate.send {
+    // stream: closing the gate waits for this callback. An attempt stopped before it stops the
+    // stream at once, so a send throws `CancellationError` as it does after any cancel.
+    gate.send(otherwise: bodyStream.stop) {
         guard bodyStream.attach(reader) else {
             loading.client?.urlProtocol(loading, didFailWithError: URLError(.resourceUnavailable))
             return
