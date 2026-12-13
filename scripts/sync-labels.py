@@ -255,12 +255,15 @@ def plan(wanted: list[Label], existing: list[Existing], used: Callable[[str], bo
     present = {label.name.lower(): label for label in existing}
     steps: list[Step] = []
     for label in wanted:
-        steps += old_name_steps(label, present)
-        current = present.pop(label.name, None)
-        if current is None:
-            steps.append(Step("create", label.name, label))
-        elif (current.name, current.color.lower(), current.description) != (label.name, label.color, label.description):
+        listed = Existing(label.name, label.color, label.description)
+        current = present.get(label.name)
+        if current is not None and Existing(current.name, current.color.lower(), current.description) != listed:
+            # Before the old names move to it, so a move never names a label in another letter case.
             steps.append(Step("update", current.name, label))
+            present[label.name] = listed
+        steps += old_name_steps(label, present)
+        if present.pop(label.name, None) is None:
+            steps.append(Step("create", label.name, label))
     blocked: list[str] = []
     for leftover in present.values():
         if used(leftover.name):
@@ -512,6 +515,11 @@ def self_check() -> int:
             "a move that never settles says what came late",
             moved([[1], [1, 2], [1, 2, 3], [1, 2, 3, 4]]),
             ([1, 2, 3], [4]),
+        ),
+        (
+            "another letter case is fixed before an old name moves to it",
+            steps([old, Existing("Fix", "d73a4a", text)], {old_name}),
+            ["update Fix", "move type:fix"],
         ),
         ("a name with a comma stops the run", len(comma_problems([new, Existing("a,b", "ffffff", "")])), 1),
         ("a label's path is escaped", label_path("owner/repo", "flaky test"), "repos/owner/repo/labels/flaky%20test"),

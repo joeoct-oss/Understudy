@@ -43,10 +43,10 @@ on:
 
 permissions: {}
 
-# One run at a time for each pull request, and one for main: a later run on main waits rather
+# One run at a time for each pull request and each branch: a later run on main waits rather
 # than cancelling a rename half made.
 concurrency:
-  group: labels-${{ github.event.pull_request.number || 'main' }}
+  group: labels-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
