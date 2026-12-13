@@ -285,16 +285,14 @@ public final class StubBodyStream: @unchecked Sendable, Equatable {
     /// session is left to arrive.
     private func expire(_ partKey: Int, after seconds: Double) {
         lock.lock()
-        let pendingIndex = pendingParts.firstIndex { pendingPart in pendingPart.key == partKey }
+        let isPending = pendingParts.contains { pendingPart in pendingPart.key == partKey }
         let isStopped = phase == .stopped
-        guard pendingIndex != nil || isStopped, let send = waitingSends.removeValue(forKey: partKey) else {
-            lock.unlock()
-            return
-        }
+        // Only a part still waiting is failed; a sent part's send is no longer in the list.
+        let send = isPending || isStopped ? waitingSends.removeValue(forKey: partKey) : nil
         pendingParts.removeAll { pendingPart in pendingPart.key == partKey }
         lock.unlock()
         let notSent: any Error = isStopped ? CancellationError() : StubPartNotSent.notTaken(within: seconds)
-        send.resume(throwing: notSent)
+        send?.resume(throwing: notSent)
     }
 }
 
