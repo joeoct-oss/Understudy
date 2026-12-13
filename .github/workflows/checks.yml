@@ -64,10 +64,10 @@
 #   in every repo.
 # - Drafts run every check too (Yousef, 2026-12-04): the Review gate (review-gate.yml) keeps a pull
 #   request a draft until its fast checks and the quick build pass on its head, so the review bots
-#   never spend a review on a head that doesn't lint or build: CodeRabbit skips drafts, and Gitar
-#   reviews only when the gate asks (scripts/review-gate.sh). Marking a pull request ready starts no
-#   run, since its head's checks have already run. A newer push cancels the run still going for the
-#   same PR, and so does closing it: the close starts a run in the PR's group whose jobs all skip,
+#   never spend a review on a head that doesn't lint or build: CodeRabbit and Gitar both skip
+#   drafts (scripts/review-gate.sh). Marking a pull request ready starts no run, since its head's
+#   checks have already run. A newer push cancels the run still going for the same PR, and so does
+#   closing it: the close starts a run in the PR's group whose jobs all skip,
 #   which stops the old one with every job in it (Yousef, 2026-11-28). Runs on main and in the merge
 #   queue are never cancelled: each merge group has its own group, by commit.
 # Hardening as in ci.yml: free GitHub-hosted runners only (Linux, and standard macOS for the Apple
