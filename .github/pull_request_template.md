@@ -8,6 +8,8 @@ they don't show on the page. Main's merge queue squashes every pull request into
 Open the pull request as a draft and ask for review with the review-when-green label, not the
 Ready for review button: the Review gate marks it ready once the head is formatted, linted and
 builds, and turns it back into a draft on each push until that push does (scripts/review-gate.sh).
+Gitar reviews a push that lands while the pull request is ready, so turn it into a draft yourself
+before pushing a fix.
 -->
 
 Closes <owner/repo>#<issue>
