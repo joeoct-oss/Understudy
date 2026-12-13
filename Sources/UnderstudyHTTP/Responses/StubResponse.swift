@@ -18,13 +18,18 @@ import Understudy
 /// profileRoute.willReturn(.status(503).delayed(by: .seconds(2)))
 /// ```
 ///
+/// A body can also come in parts, sent one after another, and the connection can fail after
+/// them: see ``parts(_:status:headers:)``, ``lines(_:status:headers:)``,
+/// ``serverSentEvents(_:status:headers:)`` and ``failing(with:)``.
+///
 /// Every 3xx is served as a plain response: the stub never asks the session to follow a
 /// redirect, so the code under test sees the status and its `Location` header on every platform.
 ///
 /// Conformances:
 /// - `Sendable`, so a route's spy can give it to the task that answers the request: it stores
-///   only numbers, strings and bytes.
-/// - `Equatable`, so a test can compare what a route was scripted to answer.
+///   only numbers, strings, bytes and a `URLError`.
+/// - `Equatable`, so a test can compare what a route was scripted to answer: two responses are
+///   equal when their parts, not only their joined bodies, are.
 public struct StubResponse: Sendable, Equatable {
     /// The HTTP status code, such as 200.
     public let status: Int
@@ -32,17 +37,34 @@ public struct StubResponse: Sendable, Equatable {
     /// The response's headers.
     public let headers: [String: String]
 
-    /// The response's body.
-    public let body: Data
+    /// The body as the server sends it, part by part, in order. A body given whole is one part.
+    public let parts: [Data]
+
+    /// The error the connection fails with once every part is sent, such as
+    /// `URLError(.networkConnectionLost)`; `nil` ends the body normally.
+    public let failure: URLError?
 
     /// How long the server waits, on its clock, before it answers; `nil` answers at once.
     public let delay: Duration?
 
+    /// The response's whole body: its parts, joined.
+    public var body: Data {
+        parts.reduce(into: Data()) { joined, part in joined.append(part) }
+    }
+
     /// Creates a response with `status`, `headers` and `body`, answered after `delay`.
     public init(status: Int = 200, headers: [String: String] = [:], body: Data = Data(), delay: Duration? = nil) {
+        let wholeBody = [body]
+        self.init(status: status, headers: headers, parts: wholeBody, failure: nil, delay: delay)
+    }
+
+    /// Creates a response with `status`, `headers` and its body in `parts`, failing with `failure`
+    /// once they are sent, and answered after `delay`.
+    init(status: Int, headers: [String: String], parts: [Data], failure: URLError?, delay: Duration?) {
         self.status = status
         self.headers = headers
-        self.body = body
+        self.parts = parts
+        self.failure = failure
         self.delay = delay
     }
 
@@ -110,15 +132,24 @@ public struct StubResponse: Sendable, Equatable {
         sourceLocation: SourceLocation = #_sourceLocation
     ) throws -> Self {
         let body = try Fixture.data(named: name, in: bundle, sourceLocation: sourceLocation)
-        let namesContentType = headers.keys.contains { headerName in
-            headerName.caseInsensitiveCompare("Content-Type") == .orderedSame
-        }
-        let jsonHeader = namesContentType ? [:] : ["Content-Type": "application/json"]
-        return Self(status: status, headers: headers.merging(jsonHeader) { given, _ in given }, body: body)
+        let jsonHeader = ["Content-Type": "application/json"]
+        return Self(status: status, headers: headers.addingMissing(jsonHeader), body: body)
     }
 
     /// The same response, answered after `delay` on the server's clock.
     public func delayed(by delay: Duration) -> Self {
-        Self(status: status, headers: headers, body: body, delay: delay)
+        Self(status: status, headers: headers, parts: parts, failure: failure, delay: delay)
+    }
+}
+
+extension [String: String] {
+    /// These headers, with each of `defaults` whose name, in any letter case, isn't among them.
+    func addingMissing(_ defaults: [String: String]) -> Self {
+        let missing = defaults.filter { defaultHeader in
+            !keys.contains { headerName in
+                headerName.caseInsensitiveCompare(defaultHeader.key) == .orderedSame
+            }
+        }
+        return merging(missing) { given, _ in given }
     }
 }
