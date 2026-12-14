@@ -249,14 +249,18 @@ struct StreamResponseTests {
 
     @Test("Cancelling a request while its delayed stream answer waits stops the stream")
     func cancelDuringTheDelayStopsTheStream() async {
-        let pricesRoute = server.route(.get, "/prices")
+        let clock = TestClock()
+        let clockedServer = StubServer(clock: clock)
+        let pricesRoute = clockedServer.route(.get, "/prices")
         pricesRoute.willReturn(.stream(priceStream).delayed(by: .seconds(30)))
-        let session = server.session()
+        let session = clockedServer.session()
 
         let fetching = Task {
             await fetchError("https://api.example.com/prices", through: session)
         }
         _ = await pricesRoute.nextCall(within: requestWindow)
+        // Lets the answer reach its delay, so the cancel lands while it waits.
+        await clock.advance()
         fetching.cancel()
         let failure = await fetching.value
 

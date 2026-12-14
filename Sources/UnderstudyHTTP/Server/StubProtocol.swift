@@ -345,7 +345,10 @@ private func streamReader(
             // `var` because the gate's callback sets it, once the gate lets the part through.
             var delivered = false
             gate.send {
-                request.loading.client?.urlProtocol(request.loading, didLoad: part)
+                // An empty part reaches no reader, but is taken only while the gate is open.
+                if !part.isEmpty {
+                    request.loading.client?.urlProtocol(request.loading, didLoad: part)
+                }
                 delivered = true
             }
             return delivered

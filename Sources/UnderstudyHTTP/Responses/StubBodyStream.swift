@@ -263,7 +263,7 @@ public final class StubBodyStream: @unchecked Sendable, Equatable {
     /// part's send. An empty part reaches no reader. A part the session no longer takes, as its
     /// request was cancelled, fails its send with `CancellationError`.
     private func handOut(_ part: PendingPart, to reader: StreamReader) {
-        let taken = reader.takesBodyWhole || part.bytes.isEmpty || reader.load(part.bytes)
+        let taken = reader.takesBodyWhole || reader.load(part.bytes)
         lock.lock()
         if reader.takesBodyWhole {
             heldBody.append(part.bytes)
