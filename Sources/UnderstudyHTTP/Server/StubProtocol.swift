@@ -363,6 +363,10 @@ private func streamReader(
                     request.loading.client?.urlProtocolDidFinishLoading(request.loading)
                 }
             }
+            // The body ended, so nothing more goes through the gate. Closing it lets go of what
+            // waits on it, which holds this reader, on Linux too, where a request that ends
+            // normally never stops loading.
+            gate.close()
         }
     )
 }
