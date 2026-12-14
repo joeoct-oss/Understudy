@@ -8,7 +8,7 @@ A ``StubServer`` stands in for the server your network layer calls. The test giv
 
 Each route is a ``StubServer/Route``, a `ThrowingSpy` from [Understudy](https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudy), so a route answers and records its calls the way any spy does: script it with `willReturn` or `willAnswer`, hold a request with `holdNextCall()`, and check its calls with `expect`. Add `UnderstudyHTTP` to your test target next to `Understudy`.
 
-A route keeps each request it answered as a ``RecordedRequest``, which reads the parts a test checks: its method, URL, headers and body, and the credentials in its `Authorization` header. Its answer is a ``StubResponse``. The auth helpers read and answer the requests of sign-in flows, such as an OAuth 2 token refresh or a bearer token the server refuses.
+A route keeps each request it answered as a ``RecordedRequest``, which reads the parts a test checks: its method, URL, headers and body, and the credentials in its `Authorization` header. Its answer is a ``StubResponse``. A body can arrive in parts, for code that reads it as it comes, such as server-sent events: ``StubResponse/parts(_:status:headers:)`` and its kin script the parts up front, and a ``StubBodyStream`` lets the test send each part and check what the code did with it before the next. The auth helpers read and answer the requests of sign-in flows, such as an OAuth 2 token refresh or a bearer token the server refuses.
 
 ## Topics
 
