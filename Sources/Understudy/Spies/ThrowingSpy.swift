@@ -150,6 +150,17 @@ public final class ThrowingSpy<Input, Output> {
         try await ledger.recordHolding(input).get()
     }
 
+    /// Answers like ``respond(to:isolation:)``, and says whether the test held the call, for
+    /// the packages' own doubles, such as `UnderstudyHTTP`'s server, that time what comes after
+    /// an answer from when it was given.
+    package func respondNotingHold(
+        to input: Input,
+        isolation: isolated (any Actor)? = #isolation
+    ) async throws -> (output: Output, wasHeld: Bool) {
+        let (outcome, wasHeld) = await ledger.recordNotingHold(input)
+        return (try outcome.get(), wasHeld)
+    }
+
     /// Forgets every call and every expectation, so the test can check what happens next on its
     /// own. Keeps what the test scripted: the standing answer, answers by argument, answers queued
     /// for the next calls, and calls the test holds.

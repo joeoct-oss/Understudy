@@ -86,17 +86,31 @@ struct TimeoutTimer: Sendable {
             defer {
                 group.cancelAll()
             }
-            // The group always holds the two tasks here, so `next()` gives the first to end.
-            let winner = try await group.next()
+            // The group always holds the two tasks here, so `next()` gives the first to end. A
+            // cancelled request makes it throw.
+            let winner: RaceWinner?
+            do {
+                winner = try await group.next()
+            } catch {
+                await stopLateStream(in: &group)
+                throw error
+            }
             guard let routeAnswer = winner?.answer else {
-                group.cancelAll()
-                let lateWinner = try? await group.next()
-                lateWinner?.answer?.response.stream?.stop(readBy: nil)
+                await stopLateStream(in: &group)
                 throw URLError(.timedOut)
             }
             return routeAnswer
         }
     }
+}
+
+/// Cancels the side of a race still running and stops the stream of an answer it gives anyway,
+/// as it can when it was given at the very instant the race ended, so a stream the request never
+/// reads is stopped as after any cancel.
+private func stopLateStream(in group: inout ThrowingTaskGroup<RaceWinner, any Error>) async {
+    group.cancelAll()
+    let lateWinner = try? await group.next()
+    lateWinner?.answer?.response.stream?.stop(readBy: nil)
 }
 
 /// Which side of a ``TimeoutTimer``'s race ended first: the answer, with what it gave, or the

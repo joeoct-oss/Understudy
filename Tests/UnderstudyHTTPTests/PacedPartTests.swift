@@ -78,6 +78,10 @@ struct PacedPartTests {
         let fetching = Task {
             try await fetch("https://api.example.com/prices", through: session).body
         }
+        // Cancelled at the end, so a request that never arrives never waits on the clock.
+        defer {
+            fetching.cancel()
+        }
         try #require(await pricesRoute.nextCall(within: requestWindow) != nil)
         await clock.advance(by: .seconds(5))
         await clock.advance(by: .seconds(5))
@@ -94,6 +98,10 @@ struct PacedPartTests {
         let fetching = Task {
             await fetchError("https://api.example.com/prices", through: session)
         }
+        // Cancelled at the end, so a request that never arrives never waits on the clock.
+        defer {
+            fetching.cancel()
+        }
         try #require(await pricesRoute.nextCall(within: requestWindow) != nil)
         await clock.advance(by: .seconds(5))
 
@@ -108,6 +116,10 @@ struct PacedPartTests {
 
         let fetching = Task {
             endings(await fetchError("https://api.example.com/prices", through: session, timeout: 30)?.code)
+        }
+        // Cancelled at the end, so a request that never arrives never waits on the clock.
+        defer {
+            fetching.cancel()
         }
         try #require(await pricesRoute.nextCall(within: requestWindow) != nil)
         await clock.advance(by: .seconds(29))
