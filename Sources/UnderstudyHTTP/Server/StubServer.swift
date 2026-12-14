@@ -73,8 +73,8 @@ public final class StubServer: @unchecked Sendable {
     /// The slot whose protocol class sends requests here.
     let slot: Int
 
-    /// The clock each delayed answer waits on.
-    private let clock: any Clock<Duration>
+    /// The clock each delayed answer, timeout and paced part waits on.
+    let clock: any Clock<Duration>
 
     /// Where the test made the server, where a request no route matches is reported.
     private let site: SourceLocation

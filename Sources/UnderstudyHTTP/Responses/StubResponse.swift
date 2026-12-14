@@ -56,6 +56,10 @@ public struct StubResponse: Sendable, Equatable {
     /// How long the server waits, on its clock, before it answers; `nil` answers at once.
     public let delay: Duration?
 
+    /// How long the server waits, on its clock, before each part of the body, once it has
+    /// answered with the status and headers; `nil` sends the parts one after another at once.
+    public let pace: Duration?
+
     /// Creates a response with `status`, `headers` and `body`, answered after `delay`.
     public init(status: Int = 200, headers: [String: String] = [:], body: Data = Data(), delay: Duration? = nil) {
         let wholeBody = [body]
@@ -70,7 +74,8 @@ public struct StubResponse: Sendable, Equatable {
         parts: [Data],
         failure: URLError?,
         stream: StubBodyStream?,
-        delay: Duration?
+        delay: Duration?,
+        pace: Duration? = nil
     ) {
         self.status = status
         self.headers = headers
@@ -79,6 +84,7 @@ public struct StubResponse: Sendable, Equatable {
         self.failure = failure
         self.stream = stream
         self.delay = delay
+        self.pace = pace
     }
 
     /// A response with `status` and nothing else, such as `.status(204)`.
@@ -153,7 +159,15 @@ public struct StubResponse: Sendable, Equatable {
     /// request's timeout, also counted on the server's clock, fails the request with
     /// `URLError(.timedOut)` instead, as a real session does.
     public func delayed(by delay: Duration) -> Self {
-        Self(status: status, headers: headers, parts: parts, failure: failure, stream: stream, delay: delay)
+        Self(
+            status: status,
+            headers: headers,
+            parts: parts,
+            failure: failure,
+            stream: stream,
+            delay: delay,
+            pace: pace
+        )
     }
 }
 

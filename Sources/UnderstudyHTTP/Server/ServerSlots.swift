@@ -160,17 +160,27 @@ final class ServerRegistry: @unchecked Sendable {
         return servers[slot]?.server
     }
 
-    /// What the server in `slot` answers `request`, within `timeout` on its clock. The server is
-    /// held only while it answers, so the test, not the task that answers, lets it go. A request
-    /// for a server that is gone fails as a host that can't be reached.
-    func answer(
-        _ request: RecordedRequest,
-        inSlot slot: Int,
-        timeout: Duration?
-    ) async -> Result<StubResponse, any Error> {
+    /// What the server in `slot` answers `request`, within `timeout` on its clock, with that
+    /// clock. The server is held only while it answers, so the test, not the task that answers,
+    /// lets it go. A request for a server that is gone fails as a host that can't be reached.
+    func answer(_ request: RecordedRequest, inSlot slot: Int, timeout: Duration?) async -> ServedAnswer {
         guard let server = server(inSlot: slot) else {
-            return .failure(URLError(.cannotConnectToHost))
+            return ServedAnswer(outcome: .failure(URLError(.cannotConnectToHost)), clock: ContinuousClock())
         }
-        return await server.answer(request, timeout: timeout)
+        return ServedAnswer(outcome: await server.answer(request, timeout: timeout), clock: server.clock)
     }
+}
+
+/// What a server answered a request, with the clock it keeps time on, which paces the parts of
+/// the body after the answer.
+///
+/// Conformances:
+/// - `Sendable`, so the task that answers the request hands it on: an answer and a clock, both
+///   `Sendable`.
+struct ServedAnswer: Sendable {
+    /// The answer, or the error the request fails with.
+    let outcome: Result<StubResponse, any Error>
+
+    /// The server's clock.
+    let clock: any Clock<Duration>
 }

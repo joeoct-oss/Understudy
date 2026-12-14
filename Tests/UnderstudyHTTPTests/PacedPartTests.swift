@@ -1,0 +1,162 @@
+//
+//  PacedPartTests.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import Foundation
+import Testing
+import Understudy
+import UnderstudyHTTP
+
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
+
+/// A paced body sends each part once the server's clock passes a wait, and a wait that reaches the
+/// request's timeout fails the request as timed out, with no test waiting on real time.
+@Suite("Bodies paced on the server's clock")
+struct PacedPartTests {
+    // How long a request may take to reach its route on a busy runner, in seconds.
+    let requestWindow = 10.0
+
+    // Swift Testing makes a new suite instance for each test, so no test shares these with
+    // another.
+    let clock = TestClock()
+    let server: StubServer
+    let pricesRoute: StubServer.Route
+
+    // The lines the price route sends: two prices, or only the first.
+    let prices = ["10", "12"]
+    let firstPrice = ["10"]
+
+    init() {
+        server = StubServer(clock: clock)
+        pricesRoute = server.route(.get, "/prices")
+    }
+
+    @Test("Each paced part reaches a delegate once the clock passes its wait, then the body ends")
+    func pacedPartsArriveOnTheClock() async {
+        pricesRoute.willReturn(.lines(prices).paced(every: .seconds(5)))
+        let reader = LiveReader("https://api.example.com/prices", from: server)
+
+        _ = await pricesRoute.nextCall(within: requestWindow)
+        await clock.advance(by: .seconds(5))
+        let firstStep = await reader.nextStep()
+        await clock.advance(by: .seconds(5))
+        let secondStep = await reader.nextStep()
+        let lastStep = await reader.nextStep()
+
+        #expect(firstStep == .piece(Data("10\n".utf8)))
+        #expect(secondStep == .piece(Data("12\n".utf8)))
+        #expect(lastStep == .end(nil))
+    }
+
+    @Test("A part whose wait the clock hasn't passed isn't sent, and cancelling then sends nothing more")
+    func partWaitsForTheClock() async {
+        pricesRoute.willReturn(.lines(prices).paced(every: .seconds(5)))
+        let reader = LiveReader("https://api.example.com/prices", from: server)
+
+        _ = await pricesRoute.nextCall(within: requestWindow)
+        await clock.advance(by: .seconds(5))
+        let firstStep = await reader.nextStep()
+        await clock.advance(by: .seconds(4))
+        reader.task.cancel()
+        let nextStep = await reader.nextStep()
+
+        #expect(firstStep == .piece(Data("10\n".utf8)))
+        #expect(nextStep == .end(.cancelled))
+    }
+
+    @Test("data(for:) gets the paced parts joined once the clock passes every wait")
+    func wholeBodyReaderGetsThePartsJoined() async throws {
+        pricesRoute.willReturn(.lines(prices).paced(every: .seconds(5)))
+        let session = server.session()
+
+        let fetching = Task {
+            try await fetch("https://api.example.com/prices", through: session).body
+        }
+        _ = await pricesRoute.nextCall(within: requestWindow)
+        await clock.advance(by: .seconds(5))
+        await clock.advance(by: .seconds(5))
+
+        #expect(try await fetching.value == Data("10\n12\n".utf8))
+    }
+
+    @Test("A paced body scripted to fail fails with its error after the parts")
+    func pacedBodyFailsAfterTheParts() async {
+        let droppedConnection = URLError(.networkConnectionLost)
+        pricesRoute.willReturn(.lines(firstPrice).paced(every: .seconds(5)).failing(with: droppedConnection))
+        let session = server.session()
+
+        let fetching = Task {
+            await fetchError("https://api.example.com/prices", through: session)
+        }
+        _ = await pricesRoute.nextCall(within: requestWindow)
+        await clock.advance(by: .seconds(5))
+
+        #expect(await fetching.value?.code == .networkConnectionLost)
+    }
+
+    @Test("A wait that reaches the request's timeout fails the request as timed out once the clock reaches the timeout")
+    func waitPastTheTimeoutTimesOut() async {
+        pricesRoute.willReturn(.lines(prices).paced(every: .seconds(45)))
+        let session = server.session()
+        let endings = Spy<URLError.Code?, Void>()
+
+        let fetching = Task {
+            endings(await fetchError("https://api.example.com/prices", through: session, timeout: 30)?.code)
+        }
+        _ = await pricesRoute.nextCall(within: requestWindow)
+        await clock.advance(by: .seconds(29))
+        let endedEarly = endings.wasCalled
+        await clock.advance(by: .seconds(1))
+        await fetching.value
+
+        #expect(!endedEarly)
+        let timedOut: [URLError.Code?] = [.timedOut]
+        #expect(endings.calls == timedOut)
+    }
+
+    @Test("A delegate gets the headers, then the timeout, when the first wait reaches it")
+    func delegateSeesTheTimeoutAfterTheHeaders() async {
+        pricesRoute.willReturn(.lines(firstPrice).paced(every: .seconds(60)))
+        let reader = LiveReader("https://api.example.com/prices", from: server)
+
+        _ = await pricesRoute.nextCall(within: requestWindow)
+        await clock.advance(by: .seconds(60))
+        let firstStep = await reader.nextStep()
+
+        #expect(firstStep == .end(.timedOut))
+    }
+
+    @Test("A body the test sends through a stream isn't paced")
+    func streamIsNotPaced() async throws {
+        let priceStream = StubBodyStream()
+        pricesRoute.willReturn(.stream(priceStream).paced(every: .seconds(5)))
+        let reader = LiveReader("https://api.example.com/prices", from: server)
+
+        try await priceStream.send(line: "10", within: requestWindow)
+        let firstStep = await reader.nextStep()
+
+        #expect(firstStep == .piece(Data("10\n".utf8)))
+    }
+
+    @Test("A paced response keeps its parts, failure and delay, and each of those keeps its pace")
+    func pacedResponseKeepsItsParts() {
+        let lines = StubResponse.lines(prices)
+        let paced = lines.paced(every: .seconds(5))
+        let failingThenDelayed = paced.failing(with: URLError(.timedOut)).delayed(by: .seconds(1))
+
+        #expect(paced.parts == lines.parts)
+        #expect(paced.headers == lines.headers)
+        #expect(paced.pace == .seconds(5))
+        #expect(lines.pace == nil)
+        #expect(paced != lines)
+        #expect(failingThenDelayed.pace == .seconds(5))
+        #expect(failingThenDelayed.failure == URLError(.timedOut))
+        #expect(failingThenDelayed.delay == .seconds(1))
+    }
+}

@@ -136,11 +136,49 @@ extension StubResponse {
     /// can drop parts that come right before the failure, so a delegate or `bytes(for:)` may get
     /// only `error`. `data(for:)` and a completion handler get only `error` on both.
     public func failing(with error: URLError) -> Self {
-        Self(status: status, headers: headers, parts: parts, failure: error, stream: stream, delay: delay)
+        Self(
+            status: status,
+            headers: headers,
+            parts: parts,
+            failure: error,
+            stream: stream,
+            delay: delay,
+            pace: pace
+        )
     }
 }
 
 /// The header that keeps Apple's loading system from holding a body to guess its type.
+extension StubResponse {
+    /// The same response, whose server waits `interval` on its clock before each part of the
+    /// body, after it has sent the status and headers, as a slow server does.
+    ///
+    /// ```swift
+    /// let clock = TestClock()
+    /// let server = StubServer(clock: clock)
+    /// pricesRoute.willReturn(.lines(["10", "12"]).paced(every: .seconds(5)))
+    /// // The reader has the headers; the first line comes once the test advances the clock
+    /// // by 5 seconds, the second after 5 more.
+    /// ```
+    ///
+    /// A gap that reaches the request's timeout, counted on the server's clock from the part
+    /// before it, or from the headers, fails the request with `URLError(.timedOut)` once the
+    /// clock reaches the timeout, after the parts already sent, as a real session does when a
+    /// server goes quiet. `data(for:)` and a completion handler get only the error then. A body
+    /// sent through a ``StubBodyStream`` is paced by the test, so its pace is not used.
+    public func paced(every interval: Duration) -> Self {
+        Self(
+            status: status,
+            headers: headers,
+            parts: parts,
+            failure: failure,
+            stream: stream,
+            delay: delay,
+            pace: interval
+        )
+    }
+}
+
 private let noSniffHeader = ["X-Content-Type-Options": "nosniff"]
 
 /// Whether `character` ends a line in an event stream: a line feed, a carriage return and line
