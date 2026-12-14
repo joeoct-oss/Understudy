@@ -33,10 +33,12 @@ one line of at most 100 characters, GitHub's limit.
   renamed; when the new name is there too, every issue and pull request on the old name gets
   the new one and the old one is deleted, so the new label is never deleted to make way. The
   old one is deleted only once a second reading finds nothing new on it; while more keeps
-  coming it stays and the run fails. A
+  coming it stays and the run fails. What already carries the new name is passed over, so a
+  move that was cut short goes on from where it stopped. A
   missing label is created, and one with another colour, description or letter case is updated.
-  A label on neither list is deleted when nothing carries it. One that something carries is
-  left alone and fails the run: list it, or name it in the `was` of the label that replaces it.
+  A label on neither list is deleted when nothing carries it, which is read again just before
+  the delete. One that something carries is left alone and fails the run: list it, or name it
+  in the `was` of the label that replaces it.
   A label with a comma in its name fails the run before anything changes, since GitHub's search
   reads the comma as two labels and can't say what carries it.
 - `--dry-run` prints what `--apply` would do and changes nothing.
@@ -60,6 +62,8 @@ Run it from the repository's root.
 """
 
 import argparse
+import contextlib
+import io
 import json
 import os
 import re
@@ -91,10 +95,12 @@ MAX_DESCRIPTION = 100
 LABEL_KEYS = {"name", "color", "description", "was", "group"}
 OWN_LABEL_KEYS = LABEL_KEYS - {"group"}
 PAGE_SIZE = 100
-# The pause after each label put on an issue, so a long move stays under GitHub's write limit.
+# The pause after each write, so a long move stays under GitHub's write limit.
 WRITE_PAUSE_SECONDS = 0.5
 # How many times a move reads what carries the old label before it gives up.
 MOVE_ROUNDS = 3
+# A call to the GitHub API: the method, the path and the fields, answered with the text it gave.
+type Api = Callable[[str, str, dict[str, str] | None], str]
 
 
 @dataclass(frozen=True)
@@ -276,14 +282,27 @@ def plan(wanted: list[Label], existing: list[Existing], used: Callable[[str], bo
     return steps, blocked
 
 
-def gh_api(method: str, path: str, fields: dict[str, str] | None = None) -> str:
-    """Calls the GitHub API through `gh api` with the fields and returns what it printed."""
+def gh_api(
+    method: str,
+    path: str,
+    fields: dict[str, str] | None = None,
+    *,
+    run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+    pause: Callable[[float], None] = time.sleep,
+) -> str:
+    """Calls the GitHub API through `gh api` with the fields and returns what it printed.
+
+    It pauses after a write that went through. `run` and `pause` stand in for the command and the
+    wait in the self-check.
+    """
     command = [GH_EXECUTABLE, "api", "-X", method, path]
     for key, value in (fields or {}).items():
         command += ["-f", f"{key}={value}"]
-    result = subprocess.run(command, capture_output=True, text=True, check=False)
+    result = run(command, capture_output=True, text=True, check=False)
     if result.returncode != 0:
         raise RuntimeError(f"gh api {method} {path} failed: {result.stderr.strip()}")
+    if method != "GET":
+        pause(WRITE_PAUSE_SECONDS)
     return result.stdout
 
 
@@ -292,31 +311,37 @@ def label_path(repository: str, name: str) -> str:
     return f"repos/{repository}/labels/{urllib.parse.quote(name, safe='')}"
 
 
-def existing_labels(repository: str) -> list[Existing]:
+def existing_labels(repository: str, api: Api) -> list[Existing]:
     """Returns every label the repository has."""
     labels: list[Existing] = []
     page = 1
     while True:
         fields = {"per_page": str(PAGE_SIZE), "page": str(page)}
-        batch = json.loads(gh_api("GET", f"repos/{repository}/labels", fields))
+        batch = json.loads(api("GET", f"repos/{repository}/labels", fields))
         labels += [Existing(item["name"], item["color"], item["description"] or "") for item in batch]
         if len(batch) < PAGE_SIZE:
             return labels
         page += 1
 
 
-def carriers(repository: str, name: str, limit: int | None = None) -> list[int]:
+def carriers(repository: str, name: str, api: Api, *, limit: int | None = None, without: str = "") -> list[int]:
     """Returns the numbers of the issues and pull requests that carry a label, at most `limit`.
 
-    The name must hold no comma: GitHub's search reads one as two labels.
+    Those that also carry the label `without` names are left out. The name must hold no comma:
+    GitHub's search reads one as two labels.
     """
     numbers: list[int] = []
     page = 1
     size = min(limit or PAGE_SIZE, PAGE_SIZE)
+    skipped = without.casefold()
     while True:
         fields = {"labels": name, "state": "all", "per_page": str(size), "page": str(page)}
-        batch = json.loads(gh_api("GET", f"repos/{repository}/issues", fields))
-        numbers += [item["number"] for item in batch]
+        batch = json.loads(api("GET", f"repos/{repository}/issues", fields))
+        numbers += [
+            item["number"]
+            for item in batch
+            if not skipped or all(label["name"].casefold() != skipped for label in item["labels"])
+        ]
         if len(batch) < size or (limit is not None and len(numbers) >= limit):
             return numbers
         page += 1
@@ -341,14 +366,17 @@ def late_carriers(read: Callable[[], list[int]], give: Callable[[int], None]) ->
     return [number for number in read() if number not in done]
 
 
-def move_carriers(repository: str, old_name: str, new_name: str) -> None:
-    """Puts the new label on all that carries the old one, and fails while more keeps coming."""
+def move_carriers(repository: str, old_name: str, new_name: str, api: Api) -> None:
+    """Puts the new label on all that carries the old one, and fails while more keeps coming.
+
+    What already carries the new label is passed over, so a move that was cut short goes on from
+    where it stopped.
+    """
 
     def give(number: int) -> None:
-        gh_api("POST", f"repos/{repository}/issues/{number}/labels", {"labels[]": new_name})
-        time.sleep(WRITE_PAUSE_SECONDS)
+        api("POST", f"repos/{repository}/issues/{number}/labels", {"labels[]": new_name})
 
-    late = late_carriers(lambda: carriers(repository, old_name), give)
+    late = late_carriers(lambda: carriers(repository, old_name, api, without=new_name), give)
     if late:
         raise RuntimeError(
             f"{old_name} kept landing on new issues or pull requests during its move to {new_name}, "
@@ -356,20 +384,20 @@ def move_carriers(repository: str, old_name: str, new_name: str) -> None:
         )
 
 
-def apply_step(repository: str, step: Step) -> None:
+def apply_step(repository: str, step: Step, api: Api) -> None:
     """Makes one change in the repository."""
     label = step.label
     if step.action == "delete" or label is None:
-        gh_api("DELETE", label_path(repository, step.target))
+        api("DELETE", label_path(repository, step.target), None)
         return
     listed = {"color": label.color, "description": label.description}
     if step.action == "create":
-        gh_api("POST", f"repos/{repository}/labels", {"name": label.name, **listed})
+        api("POST", f"repos/{repository}/labels", {"name": label.name, **listed})
     elif step.action == "move":
-        move_carriers(repository, step.target, label.name)
-        gh_api("DELETE", label_path(repository, step.target))
+        move_carriers(repository, step.target, label.name, api)
+        api("DELETE", label_path(repository, step.target), None)
     else:
-        gh_api("PATCH", label_path(repository, step.target), {"new_name": label.name, **listed})
+        api("PATCH", label_path(repository, step.target), {"new_name": label.name, **listed})
 
 
 def report(lines: list[str]) -> None:
@@ -393,24 +421,63 @@ def comma_problems(existing: list[Existing]) -> list[str]:
     ]
 
 
-def sync(repository: str, wanted: list[Label], *, write: bool) -> int:
+def sync(repository: str, wanted: list[Label], *, write: bool, api: Api = gh_api) -> int:
     """Makes the repository's labels match `wanted`, or only says how with `write` False."""
-    existing = existing_labels(repository)
+    existing = existing_labels(repository, api)
     unreadable = comma_problems(existing)
     for line in unreadable:
         print(f"::error::{line}")
     if unreadable:
         return 1
-    steps, blocked = plan(wanted, existing, lambda name: bool(carriers(repository, name, limit=1)))
+
+    def used(name: str) -> bool:
+        return bool(carriers(repository, name, api, limit=1))
+
+    steps, blocked = plan(wanted, existing, used)
     for step in steps:
+        # Someone can put the label to use between the plan and this step, so it is read again.
+        if write and step.action == "delete" and used(step.target):
+            blocked.append(
+                f"{step.target} is on neither list and was put on an issue or pull request during "
+                "this run, so it is kept: list it, or name it in the was of the label that replaces it"
+            )
+            continue
         if write:
-            apply_step(repository, step)
+            apply_step(repository, step, api)
         report([step.text() + ("" if write else " (dry run)")])
     if not steps:
         report([f"All {len(wanted)} labels already match the lists."])
     for line in blocked:
         print(f"::error::{line}")
     return 1 if blocked else 0
+
+
+@dataclass
+class FakeRepository:
+    """Stands in for the GitHub API in the self-check, and keeps the writes it was asked for.
+
+    `readings` holds, for a label, what each reading of its carriers finds: issue numbers and the
+    labels each issue has. The last reading repeats.
+    """
+
+    labels: list[Existing]
+    readings: dict[str, list[dict[int, list[str]]]]
+    writes: list[str]
+
+    def __call__(self, method: str, path: str, fields: dict[str, str] | None = None) -> str:
+        """Answers a read from what it holds, and notes a write."""
+        if method != "GET":
+            self.writes.append(f"{method} {path.removeprefix('repos/owner/repo/')}")
+            return ""
+        if path.endswith("/labels"):
+            return json.dumps(
+                [{"name": label.name, "color": label.color, "description": label.description} for label in self.labels]
+            )
+        left = self.readings.get((fields or {})["labels"], [])
+        found = left.pop(0) if len(left) > 1 else (left[0] if left else {})
+        return json.dumps(
+            [{"number": number, "labels": [{"name": name} for name in names]} for number, names in found.items()]
+        )
 
 
 def missing_type_labels(wanted: list[Label]) -> list[str]:
@@ -432,6 +499,20 @@ def missing_type_labels(wanted: list[Label]) -> list[str]:
         for name in result.stdout.split()
         if name not in names
     ]
+
+
+def write_pauses(method: str, code: int) -> object:
+    """Calls the API with a command that ends with `code`: the waits it made, or that it failed."""
+    waits: list[float] = []
+
+    def run(command: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(command, code, "", "refused")
+
+    try:
+        gh_api(method, "repos/owner/repo/labels", run=run, pause=waits.append)
+    except RuntimeError:
+        return "failed", waits
+    return waits
 
 
 def self_check() -> int:
@@ -460,6 +541,19 @@ def self_check() -> int:
         left = iter(readings)
         late = late_carriers(lambda: next(left), given.append)
         return given, late
+
+    def synced(labels: list[Existing], readings: dict[str, list[dict[int, list[str]]]]) -> tuple[object, list[str]]:
+        """Runs a whole sync against a fake repository: how it ended, and the writes it made."""
+        fake = FakeRepository(labels, readings, [])
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                result: object = sync("owner/repo", [fix_label], write=True, api=fake)
+        except RuntimeError:
+            result = "stopped"
+        return result, fake.writes
+
+    def carried(*numbers: int) -> dict[int, list[str]]:
+        return {number: [old_name] for number in numbers}
 
     longest = "a" * MAX_NAME
     old = Existing(old_name, "ededed", "")
@@ -522,6 +616,34 @@ def self_check() -> int:
             ["update Fix", "move type:fix"],
         ),
         ("a name with a comma stops the run", len(comma_problems([new, Existing("a,b", "ffffff", "")])), 1),
+        (
+            "a name with a comma stops a sync before any write",
+            synced([old, new, Existing("a,b", "ffffff", "")], {old_name: [carried(1)]}),
+            (1, []),
+        ),
+        (
+            "a settled move labels each carrier and deletes the old name",
+            synced([old, new], {old_name: [carried(1, 2)]}),
+            (0, ["POST issues/1/labels", "POST issues/2/labels", "DELETE labels/type%3Afix"]),
+        ),
+        (
+            "a move passes over what already carries the new name",
+            synced([old, new], {old_name: [{1: [old_name, "Fix"], 2: [old_name]}]}),
+            (0, ["POST issues/2/labels", "DELETE labels/type%3Afix"]),
+        ),
+        (
+            "a move that never settles stops and keeps the old name",
+            synced([old, new], {old_name: [carried(1), carried(1, 2), carried(1, 2, 3), carried(1, 2, 3, 4)]}),
+            ("stopped", ["POST issues/1/labels", "POST issues/2/labels", "POST issues/3/labels"]),
+        ),
+        (
+            "an unlisted label put to use during the run is kept",
+            synced([new, Existing("wontfix", "ffffff", "")], {"wontfix": [{}, {5: ["wontfix"]}]}),
+            (1, []),
+        ),
+        ("a write that went through is followed by a pause", write_pauses("POST", 0), [WRITE_PAUSE_SECONDS]),
+        ("a read is followed by no pause", write_pauses("GET", 0), []),
+        ("a refused write fails with no pause", write_pauses("POST", 1), ("failed", [])),
         ("a label's path is escaped", label_path("owner/repo", "flaky test"), "repos/owner/repo/labels/flaky%20test"),
     ]
     failed = [f"{name}: expected {expected}, found {found}" for name, found, expected in cases if found != expected]
