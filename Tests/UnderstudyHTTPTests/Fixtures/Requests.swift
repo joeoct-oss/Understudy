@@ -28,18 +28,20 @@ struct Reply {
     let headers: [String: String]
 }
 
-/// What `session` answers for a request to `address`.
+/// What `session` answers for a request to `address`, with its own `timeout` if one is given.
 func fetch(
     _ address: String,
     through session: URLSession,
     method: String = "GET",
     headers: [String: String] = [:],
-    body: Data? = nil
+    body: Data? = nil,
+    timeout: TimeInterval? = nil
 ) async throws -> Reply {
-    // `var` because the method, body and headers are set after it is made.
+    // `var` because the method, body, timeout and headers are set after it is made.
     var request = URLRequest(url: testURL(address))
     request.httpMethod = method
     request.httpBody = body
+    request.timeoutInterval = timeout ?? request.timeoutInterval
     for (name, value) in headers {
         request.setValue(value, forHTTPHeaderField: name)
     }
@@ -59,10 +61,11 @@ func encodingFailure<Stub>(of makeStub: () throws -> Stub) -> StubEncodingFailed
     }
 }
 
-/// The `URLError` a request to `address` fails with, or `nil` when it doesn't fail with one.
-func fetchError(_ address: String, through session: URLSession) async -> URLError? {
+/// The `URLError` a request to `address` fails with, with its own `timeout` if one is given, or
+/// `nil` when it doesn't fail with one.
+func fetchError(_ address: String, through session: URLSession, timeout: TimeInterval? = nil) async -> URLError? {
     do {
-        _ = try await fetch(address, through: session)
+        _ = try await fetch(address, through: session, timeout: timeout)
         return nil
     } catch {
         return error as? URLError

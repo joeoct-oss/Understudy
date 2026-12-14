@@ -66,6 +66,7 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
         }
         let canonical = Self.canonicalRequest(for: request)
         let reading = Result { try RecordedRequest(canonical) }
+        let timeout = requestTimeout(of: canonical, in: task)
         let slot = Slot.key - 1
         let loading = LoadingRequest(loading: self)
         let attemptGate = DeliveryGate()
@@ -84,7 +85,7 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
         }
         gate = attemptGate
         answering = Task {
-            let outcome = await answer(reading, inSlot: slot)
+            let outcome = await answer(reading, inSlot: slot, timeout: timeout)
             give(outcome, for: canonical.url, through: loading, gate: attemptGate, on: taskQueue)
         }
     }
@@ -168,15 +169,16 @@ private struct LoadingRequest: @unchecked Sendable {
     let loading: URLProtocol
 }
 
-/// The answer of the server in `slot` for the request `reading` recorded, or the error that
-/// reading its body failed with.
+/// The answer of the server in `slot` for the request `reading` recorded, given within `timeout`
+/// on the server's clock, or the error that reading its body failed with.
 private func answer(
     _ reading: Result<RecordedRequest, any Error>,
-    inSlot slot: Int
+    inSlot slot: Int,
+    timeout: Duration?
 ) async -> Result<StubResponse, any Error> {
     switch reading {
     case .success(let recorded):
-        await ServerRegistry.shared.answer(recorded, inSlot: slot)
+        await ServerRegistry.shared.answer(recorded, inSlot: slot, timeout: timeout)
     case .failure(let error):
         .failure(error)
     }
@@ -226,7 +228,7 @@ private func takesBodyWhole(_ task: URLSessionTask?) -> Bool {
 #if canImport(FoundationNetworking)
     /// The stored property `name` of `instance`, looked up through its class and superclasses and
     /// unwrapped if it is an optional, or `nil` where it has none.
-    private func storedValue(named name: String, in instance: Any) -> Any? {
+    func storedValue(named name: String, in instance: Any) -> Any? {
         let classMirrors = sequence(first: Mirror(reflecting: instance), next: \.superclassMirror)
         let property = classMirrors.lazy.flatMap(\.children).first { child in child.label == name }
         let valueMirror = property.map { found in Mirror(reflecting: found.value) }

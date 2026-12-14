@@ -160,13 +160,17 @@ final class ServerRegistry: @unchecked Sendable {
         return servers[slot]?.server
     }
 
-    /// What the server in `slot` answers `request`. The server is held only while it answers, so
-    /// the test, not the task that answers, lets it go. A request for a server that is gone fails
-    /// as a host that can't be reached.
-    func answer(_ request: RecordedRequest, inSlot slot: Int) async -> Result<StubResponse, any Error> {
+    /// What the server in `slot` answers `request`, within `timeout` on its clock. The server is
+    /// held only while it answers, so the test, not the task that answers, lets it go. A request
+    /// for a server that is gone fails as a host that can't be reached.
+    func answer(
+        _ request: RecordedRequest,
+        inSlot slot: Int,
+        timeout: Duration?
+    ) async -> Result<StubResponse, any Error> {
         guard let server = server(inSlot: slot) else {
             return .failure(URLError(.cannotConnectToHost))
         }
-        return await server.answer(request)
+        return await server.answer(request, timeout: timeout)
     }
 }

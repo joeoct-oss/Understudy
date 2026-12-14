@@ -54,6 +54,15 @@ import Understudy
 /// what has happened so far. The hold is still the test's: resuming it later changes nothing for
 /// the cancelled request.
 ///
+/// A request times out on the server's clock, as on a real session: an answer the request hasn't
+/// got by its timeout, because it is delayed with `delayed(by:)` or held with `holdNextCall()`,
+/// fails it with `URLError(.timedOut)`, and the call stays recorded. The timeout is the request's
+/// own `timeoutInterval`, or, when that is the 60 seconds `URLRequest` starts with, the session
+/// configuration's `timeoutIntervalForRequest`, which is also 60 seconds unless the code under
+/// test sets it. A request that sets exactly 60 seconds itself is read as one that sets none. On
+/// Apple platforms the session's own timeout also runs, on real time, so a test with a real
+/// timeout of a few seconds can see it fire first; on Linux only the server's runs.
+///
 /// Conformances:
 /// - `@unchecked Sendable`, so the tasks that answer requests can reach it from any thread: every
 ///   stored value is read and written under `lock`, or is a `Sendable` constant.
@@ -85,7 +94,7 @@ public final class StubServer: @unchecked Sendable {
     /// request was cancelled holds it, not the server.
     private let problemLog = ProblemLog()
 
-    /// Creates a server with no routes, whose delayed answers wait on `clock`.
+    /// Creates a server with no routes, whose delayed answers and timeouts wait on `clock`.
     public init(clock: any Clock<Duration> = ContinuousClock(), sourceLocation: SourceLocation = #_sourceLocation) {
         self.clock = clock
         site = sourceLocation
@@ -154,11 +163,20 @@ public final class StubServer: @unchecked Sendable {
     /// and an answer that throws a broken stub's error, ``StubEncodingFailed`` or the fixture
     /// lookup errors `FixtureNotFound` and `FixtureNameAmbiguous`, fails it with
     /// `URLError(.badServerResponse)` and is reported at the line that wrote the stub.
-    func answer(_ request: RecordedRequest) async -> Result<StubResponse, any Error> {
+    ///
+    /// An answer not given within `timeout` on the server's clock, counted from now, as a held
+    /// call or a long delay can make it, fails the request with `URLError(.timedOut)`, as a real
+    /// session does. The call is still recorded, and a held call resumed later changes nothing.
+    /// With no `timeout`, the request waits for its answer however long it takes.
+    func answer(_ request: RecordedRequest, timeout: Duration?) async -> Result<StubResponse, any Error> {
         guard let (key, matched) = matchingRoute(for: request) else {
             problemLog.record("\(request) matched no route. \(routeList())", at: site)
             return .failure(URLError(.unsupportedURL))
         }
+        // Read before the route is asked, so a test that advances the clock as soon as it sees
+        // the call counts from the request's start.
+        let start = ServerInstant(nowOn: clock)
+        let timeoutTimer = timeout.map { limit in TimeoutTimer(deadline: start.advanced(by: limit)) }
         // Holds the problem log, not the server, so a route's answer still running after its
         // request was cancelled can report a broken stub without keeping the server alive. Once
         // the server is gone, the log reports it at once. The report names neither the request
@@ -166,19 +184,20 @@ public final class StubServer: @unchecked Sendable {
         let reportBrokenStub: @Sendable (BrokenStub) -> Void = { [problemLog] brokenStub in
             problemLog.record(brokenStub.message, at: brokenStub.sourceLocation)
         }
+        let answerOnTime: @Sendable () async throws -> StubResponse = { [clock] in
+            try await delayedAnswer(
+                of: matched.route,
+                to: request,
+                startingAt: start,
+                on: clock,
+                reportingBrokenStub: reportBrokenStub
+            )
+        }
         do {
-            let response = try await routeAnswer(of: matched.route, to: request, reportingBrokenStub: reportBrokenStub)
-            if let delay = response.delay {
-                do {
-                    try await clock.sleep(for: delay)
-                } catch {
-                    // A request cancelled while its answer waits stops the stream it was to read,
-                    // as a cancel does once the stream answers it.
-                    response.stream?.stop(readBy: nil)
-                    throw error
-                }
+            guard let timeoutTimer else {
+                return .success(try await answerOnTime())
             }
-            return .success(response)
+            return .success(try await timeoutTimer.race(answerOnTime))
         } catch is NoAnswerScripted {
             problemLog.record("\(key) has no answer for \(request)", at: matched.site)
             return .failure(URLError(.resourceUnavailable))
@@ -235,21 +254,60 @@ struct RouteKey: Hashable, Sendable, CustomStringConvertible {
     }
 }
 
-/// `route`'s answer to `request`, or `CancellationError` as soon as the task that asks is
-/// cancelled. The route answers in a task of its own that holds only the route and
-/// `reportBrokenStub`, so a call the test holds, which waits until the test resumes it, never
-/// keeps the server alive once its request is cancelled. An answer that throws a
-/// ``BrokenStub`` error goes to `reportBrokenStub`, even after the request was cancelled, and
-/// fails the request with `URLError(.badServerResponse)`.
+/// `route`'s answer to `request`, given once its delay has passed on `clock`, counted from when
+/// the route answered: `start`, the request's start, for an answer given at once. A request
+/// cancelled while its answer waits stops the stream it was to read, as a cancel does once the
+/// stream answers it.
+private func delayedAnswer(
+    of route: StubServer.Route,
+    to request: RecordedRequest,
+    startingAt start: ServerInstant,
+    on clock: any Clock<Duration>,
+    reportingBrokenStub reportBrokenStub: @escaping @Sendable (BrokenStub) -> Void
+) async throws -> StubResponse {
+    let answer = try await routeAnswer(
+        of: route,
+        to: request,
+        startingAt: start,
+        on: clock,
+        reportingBrokenStub: reportBrokenStub
+    )
+    let response = answer.response
+    guard let delay = response.delay else {
+        return response
+    }
+    do {
+        try await answer.answeredAt.advanced(by: delay).wait()
+    } catch {
+        response.stream?.stop(readBy: nil)
+        throw error
+    }
+    return response
+}
+
+/// `route`'s answer to `request`, with the instant on `clock` when the route gave it, or
+/// `CancellationError` as soon as the task that asks is cancelled. An answer given at once is
+/// given at `start`, the request's start, read before the route recorded the call, so a test that
+/// advances the clock as soon as it sees the call can't move it. A call the test held is answered
+/// when the route's task sees the resume. The route answers in a task of its own that holds only
+/// the route, the clock and `reportBrokenStub`, so a held call never keeps the server alive once
+/// its request is cancelled. An answer that throws a ``BrokenStub`` error goes to
+/// `reportBrokenStub`, even after the request was cancelled, and fails the request with
+/// `URLError(.badServerResponse)`. A stream answer the request no longer waits for is stopped.
 private func routeAnswer(
     of route: StubServer.Route,
     to request: RecordedRequest,
+    startingAt start: ServerInstant,
+    on clock: any Clock<Duration>,
     reportingBrokenStub reportBrokenStub: @escaping @Sendable (BrokenStub) -> Void
-) async throws -> StubResponse {
+) async throws -> RouteAnswer {
     let outcome = RouteOutcome()
     Task {
         do {
-            outcome.finish(.success(try await route.respond(to: request)))
+            let (response, wasHeld) = try await route.respondNotingHold(to: request)
+            let answeredAt = wasHeld ? ServerInstant(nowOn: clock) : start
+            let taken = outcome.finish(.success(RouteAnswer(response: response, answeredAt: answeredAt)))
+            _ = taken ? nil : response.stream?.stop(readBy: nil)
         } catch {
             guard let brokenStub = BrokenStub(error) else {
                 outcome.finish(.failure(error))
@@ -266,6 +324,19 @@ private func routeAnswer(
     }
 }
 
+/// A route's answer to a request, with the time on the server's clock when it was given.
+///
+/// Conformances:
+/// - `Sendable`, so the route's task hands it to the task that waits: a ``StubResponse`` and a
+///   ``ServerInstant``, both `Sendable`.
+private struct RouteAnswer: Sendable {
+    /// The answer.
+    let response: StubResponse
+
+    /// When the route gave it.
+    let answeredAt: ServerInstant
+}
+
 /// A route's answer, given once: the first of the answer and the cancellation of the task that
 /// waits for it.
 ///
@@ -277,22 +348,25 @@ private final class RouteOutcome: @unchecked Sendable {
     private let lock = NSLock()
 
     /// The answer, once given. `var` because ``finish(_:)`` sets it once.
-    private var result: Result<StubResponse, any Error>?
+    private var result: Result<RouteAnswer, any Error>?
 
     /// The task waiting in ``value()``, until the answer is given. `var` because ``value()`` sets
     /// it and ``finish(_:)`` takes it.
-    private var waiting: CheckedContinuation<Result<StubResponse, any Error>, Never>?
+    private var waiting: CheckedContinuation<Result<RouteAnswer, any Error>, Never>?
 
-    /// Gives `answer`, unless an answer was already given.
-    func finish(_ answer: Result<StubResponse, any Error>) {
+    /// Gives `answer`, unless an answer was already given, and says whether it was taken.
+    @discardableResult
+    func finish(_ answer: Result<RouteAnswer, any Error>) -> Bool {
         lock.lock()
+        let taken = result == nil
         result = result ?? answer
         lock.unlock()
         resumeWhenReady()
+        return taken
     }
 
     /// The answer, once given.
-    func value() async throws -> StubResponse {
+    func value() async throws -> RouteAnswer {
         try await withCheckedContinuation { continuation in
             lock.lock()
             waiting = continuation
