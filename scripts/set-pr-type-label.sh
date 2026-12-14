@@ -31,7 +31,7 @@ pull_request="${PULL_REQUEST_NUMBER:?PULL_REQUEST_NUMBER is the pull request to 
 rules_script="${RULES_SCRIPT:-scripts/check-pr-rules.py}"
 
 if [[ ! -f "$rules_script" ]]; then
-    echo "::error::$rules_script, the rules script, isn't there. RULES_SCRIPT names its path."
+    echo "::error::$rules_script, the rules script, isn't there. RULES_SCRIPT names its path." >&2
     exit 1
 fi
 
