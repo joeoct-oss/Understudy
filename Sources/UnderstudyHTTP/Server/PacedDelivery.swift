@@ -113,33 +113,38 @@ struct PacedDelivery: Sendable {
 
     /// Sends `part` of the body.
     private func send(_ part: Data) {
-        deliveryQueue.async {
-            gate.send {
-                request.loading.client?.urlProtocol(request.loading, didLoad: part)
-            }
+        deliver { loading in
+            loading.client?.urlProtocol(loading, didLoad: part)
         }
     }
 
     /// Fails the request with `error`.
     private func fail(with error: URLError) {
-        deliveryQueue.async {
-            gate.send {
-                request.loading.client?.urlProtocol(request.loading, didFailWithError: error)
-            }
+        deliver { loading in
+            loading.client?.urlProtocol(loading, didFailWithError: error)
         }
     }
 
     /// Ends the body: with the response's scripted failure, or normally.
     private func end() {
         guard let failure = response.failure else {
-            deliveryQueue.async {
-                gate.send {
-                    request.loading.client?.urlProtocolDidFinishLoading(request.loading)
-                }
+            deliver { loading in
+                loading.client?.urlProtocolDidFinishLoading(loading)
             }
             return
         }
         fail(with: failure)
+    }
+
+    /// Runs `callback` with the loading protocol on ``deliveryQueue``, through ``gate``, unless the
+    /// task was cancelled: Apple stops a cancelled task's loading later, on a queue of its own, so
+    /// the gate can still be open when the clock passes the next wait.
+    private func deliver(_ callback: @escaping @Sendable (URLProtocol) -> Void) {
+        deliveryQueue.async {
+            gate.send {
+                _ = isCancelled(request.loading.task) ? () : callback(request.loading)
+            }
+        }
     }
 }
 

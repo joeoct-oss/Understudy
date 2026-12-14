@@ -385,6 +385,6 @@ private func streamReader(
 
 /// Whether `task` was cancelled, which its state shows as soon as `cancel()` returns, before the
 /// loading system stops the protocol.
-private func isCancelled(_ task: URLSessionTask?) -> Bool {
+func isCancelled(_ task: URLSessionTask?) -> Bool {
     [URLSessionTask.State.canceling, .completed].contains(task?.state ?? .running)
 }

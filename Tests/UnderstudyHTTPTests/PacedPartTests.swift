@@ -70,6 +70,22 @@ struct PacedPartTests {
         #expect(nextStep == .end(.cancelled))
     }
 
+    @Test("A cancelled request gets no paced part, even when the clock passes the next wait")
+    func cancelledRequestGetsNoLaterPart() async throws {
+        pricesRoute.willReturn(.lines(prices).paced(every: .seconds(5)))
+        let reader = LiveReader("https://api.example.com/prices", from: server)
+
+        try #require(await pricesRoute.nextCall(within: requestWindow) != nil)
+        await clock.advance(by: .seconds(5))
+        let firstStep = await reader.nextStep()
+        reader.task.cancel()
+        await clock.advance(by: .seconds(10))
+        let nextStep = await reader.nextStep()
+
+        #expect(firstStep == .piece(Data("10\n".utf8)))
+        #expect(nextStep == .end(.cancelled))
+    }
+
     @Test("data(for:) gets the paced parts joined once the clock passes every wait")
     func wholeBodyReaderGetsThePartsJoined() async throws {
         pricesRoute.willReturn(.lines(prices).paced(every: .seconds(5)))
