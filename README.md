@@ -161,7 +161,31 @@ func refreshesOnceWhenThreeRequestsGet401() async throws {
 
 The auth helpers follow the standards, so a test reads the intent, not the wire format. A `RecordedRequest` gives `authorization` (`.bearer`, `.basic(user:password:)` or `.other`, in any case), `bearerToken`, `basicCredentials`, `header(_:)` in any case, `cookies`, `formBody`, `decodedBody(as:)`, and `oauthTokenRequest`, which reads a token endpoint call's grant (refresh token, authorization code with its PKCE verifier, client credentials or password), scope and client, from a Basic header or the body. A `StubResponse` answers with `.status(_:)`, `.json(_:)`, `.data(_:)`, `.oauthToken(access:refresh:expiresIn:scope:)`, `.oauthError(.invalidGrant)` and `.unauthorized(.invalidToken)`, with the status codes and headers RFC 6749 and RFC 6750 give them, and `.delayed(by:)` waits on the server's clock: `StubServer(clock: TestClock())` tests retry delays and timeouts without waiting. `try TestJWT.unsigned(expiresAt:claims:)` gives an unsigned token for code that reads `exp` to refresh early, and throws `StubEncodingFailed` for a claim that doesn't encode; it lives in this test product, so it never ships in an app.
 
-What differs by platform: on Linux, the body of `URLSession.upload(for:from:)` never reaches the stub, so it records as empty there, and headers set in `httpAdditionalHeaders` aren't recorded; on Apple platforms both are. Every 3xx is served as a plain response on both, never followed as a redirect.
+Code that reads a body as it arrives, such as server-sent events, a list of JSON lines or a download's progress, is tested with the parts it reads. `.parts(_:)`, `.lines(_:)` and `.serverSentEvents(_:)` script the parts up front, and `.failing(with: URLError(.networkConnectionLost))` drops the connection after them. To check what the code does after each part, answer with a `StubBodyStream` and send the parts from the test. Each `send` returns once the session has the part, not once the code under test has read it, so the test waits for the reaction it checks, here the next price the ticker publishes.
+
+```swift
+@Test("Shows each price as it arrives")
+func showsEachPriceAsItArrives() async throws {
+    let server = StubServer()
+    let priceStream = StubBodyStream()
+    server.route(.get, "/prices").willReturn(.stream(priceStream))
+    let ticker = PriceTicker(session: server.session())
+
+    var shownPrices = ticker.prices.makeAsyncIterator()
+
+    let watching = Task { await ticker.watch() }
+    try await priceStream.send(line: #"{"price": 10}"#)
+    #expect(await shownPrices.next() == 10)
+
+    priceStream.fail(with: URLError(.networkConnectionLost))
+    await watching.value
+    #expect(await ticker.state == .reconnecting)
+}
+```
+
+`finish()` ends the body. A send waits up to a second for a request to take its part, as `nextCall(within:)` waits for a call, and throws `StubPartNotSent` when none does or the body already ended; once the code under test cancels its request, a send throws `CancellationError`. One stream answers one request.
+
+What differs by platform: on Linux, the body of `URLSession.upload(for:from:)` never reaches the stub, so it records as empty there, and headers set in `httpAdditionalHeaders` aren't recorded; on Apple platforms both are. Every 3xx is served as a plain response on both, never followed as a redirect. A body in parts reaches a data delegate in order on both, though the loading system can hand it two parts sent together in one piece. `bytes(for:)` reads it part by part only on Apple platforms, since Linux has no `bytes(for:)`; `data(for:)` and a completion handler get the parts joined on both, a stream keeping them on Linux until it ends. On Apple platforms a part sent right before `failing(with:)` or `fail(with:)` can be dropped, so the reader may get only the error, and each answer in parts carries `X-Content-Type-Options: nosniff` unless the test sets that header itself, since Apple's loading system otherwise holds a `text/plain` body until it ends. On Linux, suspending a task stops its stream as a cancel does.
 
 For a repository that depends on a client protocol rather than on `URLSession`, spy on that protocol with `@GenerateSpies` instead. A generic `send<Response: Decodable>(_:)` is recorded the same way as any generic function; see *Double generic functions and actors* in the documentation.
 
