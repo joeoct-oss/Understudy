@@ -161,7 +161,7 @@ func refreshesOnceWhenThreeRequestsGet401() async throws {
 
 The auth helpers follow the standards, so a test reads the intent, not the wire format. A `RecordedRequest` gives `authorization` (`.bearer`, `.basic(user:password:)` or `.other`, in any case), `bearerToken`, `basicCredentials`, `header(_:)` in any case, `cookies`, `formBody`, `decodedBody(as:)`, and `oauthTokenRequest`, which reads a token endpoint call's grant (refresh token, authorization code with its PKCE verifier, client credentials or password), scope and client, from a Basic header or the body. A `StubResponse` answers with `.status(_:)`, `.json(_:)`, `.data(_:)`, `.oauthToken(access:refresh:expiresIn:scope:)`, `.oauthError(.invalidGrant)` and `.unauthorized(.invalidToken)`, with the status codes and headers RFC 6749 and RFC 6750 give them, and `.delayed(by:)` waits on the server's clock: `StubServer(clock: TestClock())` tests retry delays and timeouts without waiting. `try TestJWT.unsigned(expiresAt:claims:)` gives an unsigned token for code that reads `exp` to refresh early, and throws `StubEncodingFailed` for a claim that doesn't encode; it lives in this test product, so it never ships in an app.
 
-Code that reads a body as it arrives, such as server-sent events, a list of JSON lines or a download's progress, is tested with the parts it reads. `.parts(_:)`, `.lines(_:)` and `.serverSentEvents(_:)` script the parts up front, and `.failing(with: URLError(.networkConnectionLost))` drops the connection after them. To check what the code does after each part, answer with a `StubBodyStream` and send the parts from the test: each `send` returns once the session has the part, so the next line sees the code's reaction.
+Code that reads a body as it arrives, such as server-sent events, a list of JSON lines or a download's progress, is tested with the parts it reads. `.parts(_:)`, `.lines(_:)` and `.serverSentEvents(_:)` script the parts up front, and `.failing(with: URLError(.networkConnectionLost))` drops the connection after them. To check what the code does after each part, answer with a `StubBodyStream` and send the parts from the test. Each `send` returns once the session has the part, not once the code under test has read it, so the test waits for the reaction it checks, here the next price the ticker publishes.
 
 ```swift
 @Test("Shows each price as it arrives")
@@ -171,9 +171,11 @@ func showsEachPriceAsItArrives() async throws {
     server.route(.get, "/prices").willReturn(.stream(priceStream))
     let ticker = PriceTicker(session: server.session())
 
+    var shownPrices = ticker.prices.makeAsyncIterator()
+
     let watching = Task { await ticker.watch() }
     try await priceStream.send(line: #"{"price": 10}"#)
-    #expect(await ticker.latestPrice == 10)
+    #expect(await shownPrices.next() == 10)
 
     priceStream.fail(with: URLError(.networkConnectionLost))
     await watching.value
