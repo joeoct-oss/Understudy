@@ -12,69 +12,101 @@ import Foundation
     import FoundationNetworking
 #endif
 
-/// A request's timeout on the server's clock: its deadline is fixed when the timer is made, and
-/// an answer races it.
+/// An instant on a server's clock, read when it is made, that a task can wait for. Waiting for an
+/// instant rather than for a duration counts from the moment it was read, however late the wait
+/// starts, so a test that advances its clock right after it sees a call never moves the wait's
+/// start along with it.
 ///
 /// Conformances:
-/// - `Sendable`, so the task that answers a request can take it: it holds only a closure that
-///   captures a clock and an instant, both `Sendable`.
-struct TimeoutTimer: Sendable {
-    /// Waits until the deadline, or throws `CancellationError` once its task is cancelled.
-    private let waitForDeadline: @Sendable () async throws -> Void
+/// - `Sendable`, so the tasks that answer a request can share it: it holds a `Sendable` closure
+///   over a clock and its instant, and a duration.
+struct ServerInstant: Sendable {
+    /// Waits until the instant read at the start, advanced by the duration it is given.
+    private let waitFromStart: @Sendable (Duration) async throws -> Void
 
-    /// A timer whose deadline is `timeout` after `clock`'s time now.
-    init(on clock: any Clock<Duration>, after timeout: Duration) {
-        waitForDeadline = deadlineWait(on: clock, after: timeout)
+    /// How far this instant is past the one read at the start.
+    private let offset: Duration
+
+    /// The time on `clock` now.
+    init(nowOn clock: any Clock<Duration>) {
+        self.init(waitFromStart: waitFromNow(on: clock), offset: .zero)
     }
 
+    /// The instant `offset` past the one `waitFromStart` counts from.
+    private init(waitFromStart: @escaping @Sendable (Duration) async throws -> Void, offset: Duration) {
+        self.waitFromStart = waitFromStart
+        self.offset = offset
+    }
+
+    /// The instant `duration` later.
+    func advanced(by duration: Duration) -> Self {
+        Self(waitFromStart: waitFromStart, offset: offset + duration)
+    }
+
+    /// Waits until the clock reaches this instant, at once if it already has, or throws
+    /// `CancellationError` once the task is cancelled.
+    func wait() async throws {
+        try await waitFromStart(offset)
+    }
+}
+
+/// A wait on `clock` until a duration after its time now. The time is read here, in the caller,
+/// so the wait counts from then, however late it starts.
+private func waitFromNow<RequestClock: Clock<Duration>>(
+    on clock: RequestClock
+) -> @Sendable (Duration) async throws -> Void {
+    let start = clock.now
+    return { offset in
+        try await clock.sleep(until: start.advanced(by: offset), tolerance: nil)
+    }
+}
+
+/// A request's timeout on the server's clock: an answer races its deadline.
+///
+/// Conformances:
+/// - `Sendable`, so the task that answers a request can take it: it holds only a
+///   ``ServerInstant``.
+struct TimeoutTimer: Sendable {
+    /// When the request times out.
+    let deadline: ServerInstant
+
     /// What `answer` gives, unless the deadline comes first: then `URLError(.timedOut)`, and
-    /// `answer`'s task is cancelled. A deadline already passed still lets an answer given at once
-    /// win only if it is given first.
+    /// `answer`'s task is cancelled. An answer given at the same instant as the deadline may win
+    /// or lose. A stream answer that loses, given just as the deadline came, is stopped, so the
+    /// test's next send throws `CancellationError` as it does after any cancel.
     func race(_ answer: @escaping @Sendable () async throws -> StubResponse) async throws -> StubResponse {
         try await withThrowingTaskGroup(of: RaceWinner.self) { group in
             group.addTask {
-                .answer(try await answer())
+                RaceWinner(response: try await answer())
             }
-            group.addTask { [waitForDeadline] in
-                try await waitForDeadline()
-                return .deadline
+            group.addTask { [deadline] in
+                try await deadline.wait()
+                return RaceWinner(response: nil)
             }
             defer {
                 group.cancelAll()
             }
             // The group always holds the two tasks here, so `next()` gives the first to end.
-            let winner = try await group.next() ?? .deadline
-            switch winner {
-            case .answer(let response):
-                return response
-            case .deadline:
+            let winner = try await group.next()
+            guard let response = winner?.response else {
+                group.cancelAll()
+                let lateWinner = try? await group.next()
+                lateWinner?.response?.stream?.stop(readBy: nil)
                 throw URLError(.timedOut)
             }
+            return response
         }
     }
 }
 
-/// Which side of a ``TimeoutTimer``'s race ended first.
+/// Which side of a ``TimeoutTimer``'s race ended first: the answer, with what it gave, or the
+/// deadline, with no response.
 ///
 /// Conformances:
 /// - `Sendable`, so a task in the race gives it back: it holds only a ``StubResponse``.
-private enum RaceWinner: Sendable {
-    /// The answer, with what it gave.
-    case answer(StubResponse)
-    /// The deadline.
-    case deadline
-}
-
-/// A wait on `clock` until `timeout` after its time now. The deadline is read here, in the caller,
-/// so the wait counts from when the timer is made, however late its task starts.
-private func deadlineWait<RequestClock: Clock<Duration>>(
-    on clock: RequestClock,
-    after timeout: Duration
-) -> @Sendable () async throws -> Void {
-    let deadline = clock.now.advanced(by: timeout)
-    return {
-        try await clock.sleep(until: deadline, tolerance: nil)
-    }
+private struct RaceWinner: Sendable {
+    /// What the answer gave, or `nil` when the deadline ended first.
+    let response: StubResponse?
 }
 
 /// The timeout of `request`, as the server waits for it on its clock: the request's own
