@@ -54,6 +54,15 @@ import Understudy
 /// what has happened so far. The hold is still the test's: resuming it later changes nothing for
 /// the cancelled request.
 ///
+/// A request times out on the server's clock, as on a real session: an answer the request hasn't
+/// got by its timeout, because it is delayed with `delayed(by:)` or held with `holdNextCall()`,
+/// fails it with `URLError(.timedOut)`, and the call stays recorded. The timeout is the request's
+/// own `timeoutInterval`, or, when that is the 60 seconds `URLRequest` starts with, the session
+/// configuration's `timeoutIntervalForRequest`, which is also 60 seconds unless the code under
+/// test sets it. A request that sets exactly 60 seconds itself is read as one that sets none. On
+/// Apple platforms the session's own timeout also runs, on real time, so a test with a real
+/// timeout of a few seconds can see it fire first; on Linux only the server's runs.
+///
 /// Conformances:
 /// - `@unchecked Sendable`, so the tasks that answer requests can reach it from any thread: every
 ///   stored value is read and written under `lock`, or is a `Sendable` constant.
@@ -85,7 +94,7 @@ public final class StubServer: @unchecked Sendable {
     /// request was cancelled holds it, not the server.
     private let problemLog = ProblemLog()
 
-    /// Creates a server with no routes, whose delayed answers wait on `clock`.
+    /// Creates a server with no routes, whose delayed answers and timeouts wait on `clock`.
     public init(clock: any Clock<Duration> = ContinuousClock(), sourceLocation: SourceLocation = #_sourceLocation) {
         self.clock = clock
         site = sourceLocation
@@ -154,11 +163,19 @@ public final class StubServer: @unchecked Sendable {
     /// and an answer that throws a broken stub's error, ``StubEncodingFailed`` or the fixture
     /// lookup errors `FixtureNotFound` and `FixtureNameAmbiguous`, fails it with
     /// `URLError(.badServerResponse)` and is reported at the line that wrote the stub.
-    func answer(_ request: RecordedRequest) async -> Result<StubResponse, any Error> {
+    ///
+    /// An answer not given within `timeout` on the server's clock, counted from now, as a held
+    /// call or a long delay can make it, fails the request with `URLError(.timedOut)`, as a real
+    /// session does. The call is still recorded, and a held call resumed later changes nothing.
+    /// With no `timeout`, the request waits for its answer however long it takes.
+    func answer(_ request: RecordedRequest, timeout: Duration?) async -> Result<StubResponse, any Error> {
         guard let (key, matched) = matchingRoute(for: request) else {
             problemLog.record("\(request) matched no route. \(routeList())", at: site)
             return .failure(URLError(.unsupportedURL))
         }
+        // Set before the route is asked, so a test that advances the clock as soon as it sees the
+        // call counts from the request's start.
+        let timeoutTimer = timeout.map { limit in TimeoutTimer(on: clock, after: limit) }
         // Holds the problem log, not the server, so a route's answer still running after its
         // request was cancelled can report a broken stub without keeping the server alive. Once
         // the server is gone, the log reports it at once. The report names neither the request
@@ -166,19 +183,19 @@ public final class StubServer: @unchecked Sendable {
         let reportBrokenStub: @Sendable (BrokenStub) -> Void = { [problemLog] brokenStub in
             problemLog.record(brokenStub.message, at: brokenStub.sourceLocation)
         }
+        let answerOnTime: @Sendable () async throws -> StubResponse = { [clock] in
+            try await delayedAnswer(
+                of: matched.route,
+                to: request,
+                on: clock,
+                reportingBrokenStub: reportBrokenStub
+            )
+        }
         do {
-            let response = try await routeAnswer(of: matched.route, to: request, reportingBrokenStub: reportBrokenStub)
-            if let delay = response.delay {
-                do {
-                    try await clock.sleep(for: delay)
-                } catch {
-                    // A request cancelled while its answer waits stops the stream it was to read,
-                    // as a cancel does once the stream answers it.
-                    response.stream?.stop(readBy: nil)
-                    throw error
-                }
+            guard let timeoutTimer else {
+                return .success(try await answerOnTime())
             }
-            return .success(response)
+            return .success(try await timeoutTimer.race(answerOnTime))
         } catch is NoAnswerScripted {
             problemLog.record("\(key) has no answer for \(request)", at: matched.site)
             return .failure(URLError(.resourceUnavailable))
@@ -233,6 +250,28 @@ struct RouteKey: Hashable, Sendable, CustomStringConvertible {
     var description: String {
         "\(method) \(host ?? "")\(path)"
     }
+}
+
+/// `route`'s answer to `request`, given once its delay has passed on `clock`. A request cancelled
+/// while its answer waits stops the stream it was to read, as a cancel does once the stream
+/// answers it.
+private func delayedAnswer(
+    of route: StubServer.Route,
+    to request: RecordedRequest,
+    on clock: any Clock<Duration>,
+    reportingBrokenStub reportBrokenStub: @escaping @Sendable (BrokenStub) -> Void
+) async throws -> StubResponse {
+    let response = try await routeAnswer(of: route, to: request, reportingBrokenStub: reportBrokenStub)
+    guard let delay = response.delay else {
+        return response
+    }
+    do {
+        try await clock.sleep(for: delay)
+    } catch {
+        response.stream?.stop(readBy: nil)
+        throw error
+    }
+    return response
 }
 
 /// `route`'s answer to `request`, or `CancellationError` as soon as the task that asks is

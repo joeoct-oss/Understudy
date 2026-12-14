@@ -149,7 +149,9 @@ public struct StubResponse: Sendable, Equatable {
         return Self(status: status, headers: headers.addingMissing(jsonHeader), body: body)
     }
 
-    /// The same response, answered after `delay` on the server's clock.
+    /// The same response, answered after `delay` on the server's clock. A delay that reaches the
+    /// request's timeout, also counted on the server's clock, fails the request with
+    /// `URLError(.timedOut)` instead, as a real session does.
     public func delayed(by delay: Duration) -> Self {
         Self(status: status, headers: headers, parts: parts, failure: failure, stream: stream, delay: delay)
     }
