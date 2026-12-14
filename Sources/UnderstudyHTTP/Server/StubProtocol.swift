@@ -345,11 +345,13 @@ private func streamReader(
             // `var` because the gate's callback sets it, once the gate lets the part through.
             var delivered = false
             gate.send {
-                // An empty part reaches no reader, but is taken only while the gate is open.
-                if !part.isEmpty {
+                // A cancelled task takes no part, though its loading may not have stopped yet:
+                // Apple stops it later, on a queue of its own. An empty part reaches no reader,
+                // but is taken only while the gate is open and the task runs.
+                delivered = !isCancelled(request.loading.task)
+                if delivered, !part.isEmpty {
                     request.loading.client?.urlProtocol(request.loading, didLoad: part)
                 }
-                delivered = true
             }
             return delivered
         },
@@ -363,4 +365,10 @@ private func streamReader(
             }
         }
     )
+}
+
+/// Whether `task` was cancelled, which its state shows as soon as `cancel()` returns, before the
+/// loading system stops the protocol.
+private func isCancelled(_ task: URLSessionTask?) -> Bool {
+    [URLSessionTask.State.canceling, .completed].contains(task?.state ?? .running)
 }

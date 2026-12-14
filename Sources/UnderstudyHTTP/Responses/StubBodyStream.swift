@@ -261,13 +261,17 @@ public final class StubBodyStream: @unchecked Sendable, Equatable {
 
     /// Gives `reader` `part`, or keeps it when the reader takes the body whole, and resumes the
     /// part's send. An empty part reaches no reader. A part the session no longer takes, as its
-    /// request was cancelled, fails its send with `CancellationError`.
+    /// request was cancelled, fails its send with `CancellationError` and stops the stream.
     private func handOut(_ part: PendingPart, to reader: StreamReader) {
         let taken = reader.takesBodyWhole || reader.load(part.bytes)
         lock.lock()
         if reader.takesBodyWhole {
             heldBody.append(part.bytes)
         }
+        // A part the session no longer takes stops the stream, as the cancel will once the
+        // loading system stops the request, which on Apple platforms comes later.
+        phase = taken ? phase : .stopped
+        pendingParts = taken ? pendingParts : []
         let send = waitingSends.removeValue(forKey: part.key)
         lock.unlock()
         let outcome: Result<Void, any Error> = taken ? .success(()) : .failure(CancellationError())
