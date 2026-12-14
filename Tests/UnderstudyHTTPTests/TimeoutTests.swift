@@ -37,11 +37,11 @@ struct TimeoutTests {
     }
 
     @Test("A delay past the request's timeout fails it as timed out when the clock reaches the timeout")
-    func delayPastTheTimeoutTimesOut() async {
+    func delayPastTheTimeoutTimesOut() async throws {
         profileRoute.willReturn(.status(200).delayed(by: .seconds(45)))
 
         let fetching = fetchProfile(through: server.session(), timeout: 30)
-        _ = await profileRoute.nextCall(within: requestWindow)
+        try #require(await profileRoute.nextCall(within: requestWindow) != nil)
         await clock.advance(by: .seconds(29))
         let endedEarly = endings.wasCalled
         await clock.advance(by: .seconds(1))
@@ -60,18 +60,18 @@ struct TimeoutTests {
         let fetching = Task {
             try await fetch("https://api.example.com/me", through: session, timeout: 30).status
         }
-        _ = await profileRoute.nextCall(within: requestWindow)
+        try #require(await profileRoute.nextCall(within: requestWindow) != nil)
         await clock.advance(by: .seconds(20))
 
         #expect(try await fetching.value == 204)
     }
 
     @Test("A held call not resumed by the timeout fails as timed out, and a later resume changes nothing")
-    func heldCallTimesOut() async {
+    func heldCallTimesOut() async throws {
         let held = profileRoute.holdNextCall()
 
         let fetching = fetchProfile(through: server.session(), timeout: 30)
-        _ = await held.arrived()
+        try #require(await held.arrived(within: requestWindow) != nil)
         await clock.advance(by: .seconds(30))
         await fetching.value
         held.resume(returning: .status(200))
@@ -83,11 +83,11 @@ struct TimeoutTests {
     }
 
     @Test("A timed out request is in its route's calls")
-    func timedOutCallIsRecorded() async {
+    func timedOutCallIsRecorded() async throws {
         profileRoute.willReturn(.status(200).delayed(by: .seconds(45)))
 
         let fetching = fetchProfile(through: server.session(), timeout: 30)
-        _ = await profileRoute.nextCall(within: requestWindow)
+        try #require(await profileRoute.nextCall(within: requestWindow) != nil)
         await clock.advance(by: .seconds(30))
         await fetching.value
 
@@ -96,11 +96,11 @@ struct TimeoutTests {
     }
 
     @Test("A timeout set only on the session's configuration is used")
-    func configurationTimeoutIsUsed() async {
+    func configurationTimeoutIsUsed() async throws {
         profileRoute.willReturn(.status(200).delayed(by: .seconds(45)))
 
         let fetching = fetchProfile(through: session(withTimeout: 25))
-        _ = await profileRoute.nextCall(within: requestWindow)
+        try #require(await profileRoute.nextCall(within: requestWindow) != nil)
         await clock.advance(by: .seconds(24))
         let endedEarly = endings.wasCalled
         await clock.advance(by: .seconds(1))
@@ -112,11 +112,11 @@ struct TimeoutTests {
     }
 
     @Test("The request's own timeout comes before the configuration's")
-    func requestTimeoutComesFirst() async {
+    func requestTimeoutComesFirst() async throws {
         profileRoute.willReturn(.status(200).delayed(by: .seconds(45)))
 
         let fetching = fetchProfile(through: session(withTimeout: 25), timeout: 10)
-        _ = await profileRoute.nextCall(within: requestWindow)
+        try #require(await profileRoute.nextCall(within: requestWindow) != nil)
         await clock.advance(by: .seconds(10))
         await fetching.value
 
@@ -125,11 +125,11 @@ struct TimeoutTests {
     }
 
     @Test("A request that names no timeout times out after 60 seconds, as URLSession's default")
-    func defaultTimeoutIsSixtySeconds() async {
+    func defaultTimeoutIsSixtySeconds() async throws {
         profileRoute.willReturn(.status(200).delayed(by: .seconds(90)))
 
         let fetching = fetchProfile(through: server.session())
-        _ = await profileRoute.nextCall(within: requestWindow)
+        try #require(await profileRoute.nextCall(within: requestWindow) != nil)
         await clock.advance(by: .seconds(59))
         let endedEarly = endings.wasCalled
         await clock.advance(by: .seconds(1))
@@ -141,11 +141,11 @@ struct TimeoutTests {
     }
 
     @Test("A timeout longer than a hundred years means none, so the answer comes however late")
-    func timeoutTooLongMeansNone() async {
+    func timeoutTooLongMeansNone() async throws {
         profileRoute.willReturn(.status(200).delayed(by: .seconds(2e12)))
 
         let fetching = fetchProfile(through: server.session(), timeout: 1e12)
-        _ = await profileRoute.nextCall(within: requestWindow)
+        try #require(await profileRoute.nextCall(within: requestWindow) != nil)
         await clock.advance(by: .seconds(2e12))
         await fetching.value
 
