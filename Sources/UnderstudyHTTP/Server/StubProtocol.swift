@@ -311,17 +311,19 @@ private func hand(
 ) {
     let loading = request.loading
     let reader = streamReader(for: request, gate: gate, on: deliveryQueue, failingWith: scriptedFailure)
+    let stopStream: @Sendable () -> Void = {
+        bodyStream.stop(readBy: reader)
+    }
     // Inside the gate, so the stop can't come between the attach and the action that stops the
     // stream: closing the gate waits for this callback. An attempt stopped before it stops the
-    // stream at once, so a send throws `CancellationError` as it does after any cancel.
-    gate.send(otherwise: bodyStream.stop) {
+    // stream at once, so a send throws `CancellationError` as it does after any cancel, unless
+    // the stream already answers another request.
+    gate.send(otherwise: stopStream) {
         guard bodyStream.attach(reader) else {
             loading.client?.urlProtocol(loading, didFailWithError: URLError(.resourceUnavailable))
             return
         }
-        gate.whenClosed {
-            bodyStream.stop()
-        }
+        gate.whenClosed(stopStream)
     }
 }
 
@@ -340,9 +342,13 @@ private func streamReader(
         takesBodyWhole: takesBodyWhole(loading.task),
         scriptedFailure: scriptedFailure,
         load: { part in
+            // `var` because the gate's callback sets it, once the gate lets the part through.
+            var delivered = false
             gate.send {
                 request.loading.client?.urlProtocol(request.loading, didLoad: part)
+                delivered = true
             }
+            return delivered
         },
         end: { failure in
             gate.send {

@@ -42,7 +42,10 @@ import Foundation
 /// with `URLError(.resourceUnavailable)`; a route that answers several gives each its own stream.
 /// Once the code under test cancels its request, the stream stops: a later
 /// ``send(_:within:)`` throws `CancellationError`, and ``finish()`` and ``fail(with:)`` do
-/// nothing.
+/// nothing. That holds for a request cancelled while a delayed answer waits too. On Linux,
+/// suspending the task stops its loading as a cancel does, so it stops the stream; a resumed
+/// task starts over and fails with `URLError(.resourceUnavailable)`, since a body half sent can't
+/// start again.
 ///
 /// Conformances:
 /// - `@unchecked Sendable`, so a test can send parts from any task while the session reads them:
@@ -118,7 +121,8 @@ public final class StubBodyStream: @unchecked Sendable, Equatable {
             readerQueue?.async {
                 self.handOutPending()
             }
-            DispatchQueue.global().asyncAfter(deadline: .now() + seconds) {
+            // A `nan` wait would put the deadline out of reach, so that part fails at once.
+            DispatchQueue.global().asyncAfter(deadline: .now() + (seconds.isNaN ? 0 : seconds)) {
                 self.expire(partKey, after: seconds)
             }
         }
@@ -166,13 +170,16 @@ public final class StubBodyStream: @unchecked Sendable, Equatable {
         return true
     }
 
-    /// Stops the stream once its request is stopped, or once a request it was about to answer is
-    /// stopped first, so nothing more is sent. A send still waiting for its part throws
+    /// Stops the stream once the request `stoppingReader` reads for is stopped, so nothing more is
+    /// sent, even when that request was stopped before the stream took it, or `nil` when it was
+    /// stopped before it had a reader. A stream that already answers another request keeps
+    /// sending to it. A send still waiting for its part throws
     /// `CancellationError` when its time is up. A body that already ended stays ended.
-    func stop() {
+    func stop(readBy stoppingReader: StreamReader?) {
         lock.lock()
-        phase = phase == .ended ? .ended : .stopped
-        pendingParts.removeAll()
+        let stops = reader == nil || reader === stoppingReader
+        phase = stops && phase != .ended ? .stopped : phase
+        pendingParts = stops ? [] : pendingParts
         lock.unlock()
     }
 
@@ -253,19 +260,18 @@ public final class StubBodyStream: @unchecked Sendable, Equatable {
     }
 
     /// Gives `reader` `part`, or keeps it when the reader takes the body whole, and resumes the
-    /// part's send. A part given as the request is cancelled may not reach the reader; the
-    /// stream stops right after.
+    /// part's send. An empty part reaches no reader. A part the session no longer takes, as its
+    /// request was cancelled, fails its send with `CancellationError`.
     private func handOut(_ part: PendingPart, to reader: StreamReader) {
-        if !reader.takesBodyWhole {
-            reader.load(part.bytes)
-        }
+        let taken = reader.takesBodyWhole || part.bytes.isEmpty || reader.load(part.bytes)
         lock.lock()
         if reader.takesBodyWhole {
             heldBody.append(part.bytes)
         }
         let send = waitingSends.removeValue(forKey: part.key)
         lock.unlock()
-        send?.resume()
+        let outcome: Result<Void, any Error> = taken ? .success(()) : .failure(CancellationError())
+        send?.resume(with: outcome)
     }
 
     /// Ends `reader`'s body, failing with `failure` or ending normally when it is `nil`, after
@@ -275,7 +281,7 @@ public final class StubBodyStream: @unchecked Sendable, Equatable {
         let wholeBody = heldBody
         lock.unlock()
         if reader.takesBodyWhole, failure == nil, !wholeBody.isEmpty {
-            reader.load(wholeBody)
+            _ = reader.load(wholeBody)
         }
         reader.end(failure)
     }
@@ -312,8 +318,8 @@ final class StreamReader: Sendable {
     /// The error the response was scripted to fail with once the body ends normally.
     let scriptedFailure: URLError?
 
-    /// Gives the session a part.
-    let load: @Sendable (Data) -> Void
+    /// Gives the session a part; `false` when the session no longer takes parts.
+    let load: @Sendable (Data) -> Bool
 
     /// Ends the body, failing with the error or ending normally when it is `nil`.
     let end: @Sendable (URLError?) -> Void
@@ -323,7 +329,7 @@ final class StreamReader: Sendable {
         queue: DispatchQueue,
         takesBodyWhole: Bool,
         scriptedFailure: URLError?,
-        load: @escaping @Sendable (Data) -> Void,
+        load: @escaping @Sendable (Data) -> Bool,
         end: @escaping @Sendable (URLError?) -> Void
     ) {
         self.queue = queue

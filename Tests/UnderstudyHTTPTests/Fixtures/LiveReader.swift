@@ -45,7 +45,8 @@ final class LiveReader {
     }
 
     deinit {
-        session.finishTasksAndInvalidate()
+        // Cancels a read a test left open, so it doesn't outlive the test.
+        session.invalidateAndCancel()
     }
 
     /// The next step the delegate read, waiting for it; `nil` after the end.

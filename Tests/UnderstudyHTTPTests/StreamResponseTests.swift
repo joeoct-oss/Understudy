@@ -228,6 +228,44 @@ struct StreamResponseTests {
         #expect(notTaken.description == "No request read the part within 2.0 seconds.")
     }
 
+    @Test("A send with a nan wait fails at once instead of waiting forever")
+    func nanWaitFailsAtOnce() async {
+        await #expect(throws: StubPartNotSent.self) {
+            try await priceStream.send(line: "10", within: .nan)
+        }
+    }
+
+    @Test("An empty part reaches no reader, and the part after it does")
+    func emptyPartReachesNoReader() async throws {
+        server.route(.get, "/prices").willReturn(.stream(priceStream))
+        let reader = LiveReader("https://api.example.com/prices", from: server)
+
+        try await priceStream.send(Data(), within: requestWindow)
+        try await priceStream.send(line: "10", within: requestWindow)
+        let firstStep = await reader.nextStep()
+
+        #expect(firstStep == .piece(Data("10\n".utf8)))
+    }
+
+    @Test("Cancelling a request while its delayed stream answer waits stops the stream")
+    func cancelDuringTheDelayStopsTheStream() async {
+        let pricesRoute = server.route(.get, "/prices")
+        pricesRoute.willReturn(.stream(priceStream).delayed(by: .seconds(30)))
+        let session = server.session()
+
+        let fetching = Task {
+            await fetchError("https://api.example.com/prices", through: session)
+        }
+        _ = await pricesRoute.nextCall(within: requestWindow)
+        fetching.cancel()
+        let failure = await fetching.value
+
+        #expect(failure?.code == .cancelled)
+        await #expect(throws: CancellationError.self) {
+            try await priceStream.send(line: "10")
+        }
+    }
+
     @Test("A second request answered with the same stream fails with resourceUnavailable")
     func secondRequestFails() async throws {
         server.route(.get, "/prices").willReturn(.stream(priceStream))

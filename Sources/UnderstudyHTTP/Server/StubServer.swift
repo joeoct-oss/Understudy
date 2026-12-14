@@ -169,7 +169,14 @@ public final class StubServer: @unchecked Sendable {
         do {
             let response = try await routeAnswer(of: matched.route, to: request, reportingBrokenStub: reportBrokenStub)
             if let delay = response.delay {
-                try await clock.sleep(for: delay)
+                do {
+                    try await clock.sleep(for: delay)
+                } catch {
+                    // A request cancelled while its answer waits stops the stream it was to read,
+                    // as a cancel does once the stream answers it.
+                    response.stream?.stop(readBy: nil)
+                    throw error
+                }
             }
             return .success(response)
         } catch is NoAnswerScripted {
