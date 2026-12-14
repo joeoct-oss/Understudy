@@ -20,16 +20,18 @@ import Understudy
 ///
 /// A body can also come in parts, sent one after another, and the connection can fail after
 /// them: see ``parts(_:status:headers:)``, ``lines(_:status:headers:)``,
-/// ``serverSentEvents(_:status:headers:)`` and ``failing(with:)``.
+/// ``serverSentEvents(_:status:headers:)`` and ``failing(with:)``. Or the test can send each part
+/// while the code under test reads the body: see ``stream(_:status:headers:)``.
 ///
 /// Every 3xx is served as a plain response: the stub never asks the session to follow a
 /// redirect, so the code under test sees the status and its `Location` header on every platform.
 ///
 /// Conformances:
 /// - `Sendable`, so a route's spy can give it to the task that answers the request: it stores
-///   only numbers, strings, bytes and a `URLError`.
+///   only numbers, strings, bytes, a `URLError` and a ``StubBodyStream``, which is `Sendable`.
 /// - `Equatable`, so a test can compare what a route was scripted to answer: two responses are
-///   equal when their parts, not only their joined bodies, are.
+///   equal when their parts, not only their joined bodies, are, and when they answer with the
+///   same ``StubBodyStream``, if any.
 public struct StubResponse: Sendable, Equatable {
     /// The HTTP status code, such as 200.
     public let status: Int
@@ -47,23 +49,35 @@ public struct StubResponse: Sendable, Equatable {
     /// `URLError(.networkConnectionLost)`; `nil` ends the body normally.
     public let failure: URLError?
 
+    /// The stream the test sends the body through, part by part, or `nil` when the body is
+    /// known up front. With a stream, ``parts`` and ``body`` are empty.
+    public let stream: StubBodyStream?
+
     /// How long the server waits, on its clock, before it answers; `nil` answers at once.
     public let delay: Duration?
 
     /// Creates a response with `status`, `headers` and `body`, answered after `delay`.
     public init(status: Int = 200, headers: [String: String] = [:], body: Data = Data(), delay: Duration? = nil) {
         let wholeBody = [body]
-        self.init(status: status, headers: headers, parts: wholeBody, failure: nil, delay: delay)
+        self.init(status: status, headers: headers, parts: wholeBody, failure: nil, stream: nil, delay: delay)
     }
 
-    /// Creates a response with `status`, `headers` and its body in `parts`, failing with `failure`
-    /// once they are sent, and answered after `delay`.
-    init(status: Int, headers: [String: String], parts: [Data], failure: URLError?, delay: Duration?) {
+    /// Creates a response with `status`, `headers` and its body in `parts` or sent through
+    /// `stream`, failing with `failure` once they are sent, and answered after `delay`.
+    init(
+        status: Int,
+        headers: [String: String],
+        parts: [Data],
+        failure: URLError?,
+        stream: StubBodyStream?,
+        delay: Duration?
+    ) {
         self.status = status
         self.headers = headers
         self.parts = parts
         body = parts.reduce(into: Data()) { joined, part in joined.append(part) }
         self.failure = failure
+        self.stream = stream
         self.delay = delay
     }
 
@@ -137,7 +151,7 @@ public struct StubResponse: Sendable, Equatable {
 
     /// The same response, answered after `delay` on the server's clock.
     public func delayed(by delay: Duration) -> Self {
-        Self(status: status, headers: headers, parts: parts, failure: failure, delay: delay)
+        Self(status: status, headers: headers, parts: parts, failure: failure, stream: stream, delay: delay)
     }
 }
 

@@ -25,6 +25,8 @@ A route keeps each request it answered as a ``RecordedRequest``, which reads the
 ### Responses
 
 - ``StubResponse``
+- ``StubBodyStream``
+- ``StubPartNotSent``
 - ``StubEncodingFailed``
 
 ### Auth helpers

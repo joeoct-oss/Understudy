@@ -38,9 +38,9 @@ Understudy's own rules, each an inline should-fix finding (major severity):
     one file per type, with no folders while they stay this small.
   - `Sources/UnderstudyHTTP/`: `Server/` (`StubServer`, its protocol class, its slots, its
     problem log and the broken stubs it reports); `Requests/` and `Responses/`
-    (`RecordedRequest`, its methods, cookies and form fields, and `StubResponse` with
-    `StubEncodingFailed`); `Auth/` (`Authorization`, OAuth 2 token requests and answers,
-    `TestJWT`).
+    (`RecordedRequest`, its methods, cookies and form fields; `StubResponse` with
+    `StubEncodingFailed`, its answers in parts, and `StubBodyStream` with `StubPartNotSent`);
+    `Auth/` (`Authorization`, OAuth 2 token requests and answers, `TestJWT`).
 - A helper that can fail throws: no function records a Swift Testing issue and then returns a
   made-up value, such as an empty body or a fallback token. A stub helper whose value doesn't
   encode throws `StubEncodingFailed` with its caller's `sourceLocation`. `Issue.record` stays
