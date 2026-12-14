@@ -36,10 +36,11 @@ let package = Package(
         ),
         // The spies the generated doubles call, and the macros' declarations.
         .target(name: "Understudy", dependencies: ["UnderstudyMacros"], swiftSettings: compilerChecks),
-        // Its JSON files are copied with their folders, for the `Fixture` tests.
+        // Its JSON files are copied with their folders, for the `Fixture` tests. It takes
+        // `UnderstudyHTTP` too, for the guide examples that serve requests.
         .testTarget(
             name: "UnderstudyTests",
-            dependencies: ["Understudy"],
+            dependencies: ["Understudy", "UnderstudyHTTP"],
             resources: [.copy("JSONFixtures")],
             swiftSettings: compilerChecks
         ),

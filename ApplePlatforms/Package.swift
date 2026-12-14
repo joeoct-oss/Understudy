@@ -21,7 +21,10 @@ let package = Package(
     targets: [
         .testTarget(
             name: "UnderstudyTests",
-            dependencies: [.product(name: "Understudy", package: "Understudy")],
+            dependencies: [
+                .product(name: "Understudy", package: "Understudy"),
+                .product(name: "UnderstudyHTTP", package: "Understudy"),
+            ],
             resources: [.copy("JSONFixtures")],
             swiftSettings: compilerChecks
         ),
