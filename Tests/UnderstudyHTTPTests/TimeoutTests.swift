@@ -41,6 +41,10 @@ struct TimeoutTests {
         profileRoute.willReturn(.status(200).delayed(by: .seconds(45)))
 
         let fetching = fetchProfile(through: server.session(), timeout: 30)
+        // Cancelled at the end, so a request that never arrives never waits on the clock.
+        defer {
+            fetching.cancel()
+        }
         try #require(await profileRoute.nextCall(within: requestWindow) != nil)
         await clock.advance(by: .seconds(29))
         let endedEarly = endings.wasCalled
@@ -60,6 +64,10 @@ struct TimeoutTests {
         let fetching = Task {
             try await fetch("https://api.example.com/me", through: session, timeout: 30).status
         }
+        // Cancelled at the end, so a request that never arrives never waits on the clock.
+        defer {
+            fetching.cancel()
+        }
         try #require(await profileRoute.nextCall(within: requestWindow) != nil)
         await clock.advance(by: .seconds(20))
 
@@ -71,6 +79,10 @@ struct TimeoutTests {
         let held = profileRoute.holdNextCall()
 
         let fetching = fetchProfile(through: server.session(), timeout: 30)
+        // Cancelled at the end, so a request that never arrives never waits on the clock.
+        defer {
+            fetching.cancel()
+        }
         try #require(await held.arrived(within: requestWindow) != nil)
         await clock.advance(by: .seconds(30))
         await fetching.value
@@ -87,6 +99,10 @@ struct TimeoutTests {
         profileRoute.willReturn(.status(200).delayed(by: .seconds(45)))
 
         let fetching = fetchProfile(through: server.session(), timeout: 30)
+        // Cancelled at the end, so a request that never arrives never waits on the clock.
+        defer {
+            fetching.cancel()
+        }
         try #require(await profileRoute.nextCall(within: requestWindow) != nil)
         await clock.advance(by: .seconds(30))
         await fetching.value
@@ -100,6 +116,10 @@ struct TimeoutTests {
         profileRoute.willReturn(.status(200).delayed(by: .seconds(45)))
 
         let fetching = fetchProfile(through: session(withTimeout: 25))
+        // Cancelled at the end, so a request that never arrives never waits on the clock.
+        defer {
+            fetching.cancel()
+        }
         try #require(await profileRoute.nextCall(within: requestWindow) != nil)
         await clock.advance(by: .seconds(24))
         let endedEarly = endings.wasCalled
@@ -116,6 +136,10 @@ struct TimeoutTests {
         profileRoute.willReturn(.status(200).delayed(by: .seconds(45)))
 
         let fetching = fetchProfile(through: session(withTimeout: 25), timeout: 10)
+        // Cancelled at the end, so a request that never arrives never waits on the clock.
+        defer {
+            fetching.cancel()
+        }
         try #require(await profileRoute.nextCall(within: requestWindow) != nil)
         await clock.advance(by: .seconds(10))
         await fetching.value
@@ -129,6 +153,10 @@ struct TimeoutTests {
         profileRoute.willReturn(.status(200).delayed(by: .seconds(90)))
 
         let fetching = fetchProfile(through: server.session())
+        // Cancelled at the end, so a request that never arrives never waits on the clock.
+        defer {
+            fetching.cancel()
+        }
         try #require(await profileRoute.nextCall(within: requestWindow) != nil)
         await clock.advance(by: .seconds(59))
         let endedEarly = endings.wasCalled
@@ -145,6 +173,10 @@ struct TimeoutTests {
         profileRoute.willReturn(.status(200).delayed(by: .seconds(2e12)))
 
         let fetching = fetchProfile(through: server.session(), timeout: 1e12)
+        // Cancelled at the end, so a request that never arrives never waits on the clock.
+        defer {
+            fetching.cancel()
+        }
         try #require(await profileRoute.nextCall(within: requestWindow) != nil)
         await clock.advance(by: .seconds(2e12))
         await fetching.value
