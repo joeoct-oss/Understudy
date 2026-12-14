@@ -92,7 +92,7 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
             }
             let delivery = PacedDelivery(
                 response: response,
-                pacing: Pacing(interval: pace, clock: served.clock, timeout: timeout),
+                pacing: Pacing(interval: pace, start: served.answeredAt, timeout: timeout),
                 url: canonical.url,
                 request: loading,
                 gate: attemptGate,
@@ -192,7 +192,7 @@ private func answer(
     case .success(let recorded):
         await ServerRegistry.shared.answer(recorded, inSlot: slot, timeout: timeout)
     case .failure(let error):
-        ServedAnswer(outcome: .failure(error), clock: ContinuousClock())
+        ServedAnswer(outcome: .failure(error), answeredAt: ServerInstant(nowOn: ContinuousClock()))
     }
 }
 

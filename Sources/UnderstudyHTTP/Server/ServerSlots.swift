@@ -160,27 +160,29 @@ final class ServerRegistry: @unchecked Sendable {
         return servers[slot]?.server
     }
 
-    /// What the server in `slot` answers `request`, within `timeout` on its clock, with that
-    /// clock. The server is held only while it answers, so the test, not the task that answers,
-    /// lets it go. A request for a server that is gone fails as a host that can't be reached.
+    /// What the server in `slot` answers `request`, within `timeout` on its clock, with the
+    /// instant it answered at. The server is held only while it answers, so the test, not the task
+    /// that answers, lets it go. A request for a server that is gone fails as a host that can't be
+    /// reached.
     func answer(_ request: RecordedRequest, inSlot slot: Int, timeout: Duration?) async -> ServedAnswer {
         guard let server = server(inSlot: slot) else {
-            return ServedAnswer(outcome: .failure(URLError(.cannotConnectToHost)), clock: ContinuousClock())
+            let unreachable = URLError(.cannotConnectToHost)
+            return ServedAnswer(outcome: .failure(unreachable), answeredAt: ServerInstant(nowOn: ContinuousClock()))
         }
-        return ServedAnswer(outcome: await server.answer(request, timeout: timeout), clock: server.clock)
+        return await server.answer(request, timeout: timeout)
     }
 }
 
-/// What a server answered a request, with the clock it keeps time on, which paces the parts of
-/// the body after the answer.
+/// What a server answered a request, with the instant on its clock it answered at, from which
+/// the parts of a paced body count.
 ///
 /// Conformances:
-/// - `Sendable`, so the task that answers the request hands it on: an answer and a clock, both
-///   `Sendable`.
+/// - `Sendable`, so the task that answers the request hands it on: an answer and a
+///   ``ServerInstant``, both `Sendable`.
 struct ServedAnswer: Sendable {
     /// The answer, or the error the request fails with.
     let outcome: Result<StubResponse, any Error>
 
-    /// The server's clock.
-    let clock: any Clock<Duration>
+    /// When the server answered.
+    let answeredAt: ServerInstant
 }

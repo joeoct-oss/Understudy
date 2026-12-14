@@ -167,11 +167,12 @@ public final class StubServer: @unchecked Sendable {
     /// An answer not given within `timeout` on the server's clock, counted from now, as a held
     /// call or a long delay can make it, fails the request with `URLError(.timedOut)`, as a real
     /// session does. The call is still recorded, and a held call resumed later changes nothing.
-    /// With no `timeout`, the request waits for its answer however long it takes.
-    func answer(_ request: RecordedRequest, timeout: Duration?) async -> Result<StubResponse, any Error> {
+    /// With no `timeout`, the request waits for its answer however long it takes. The answer
+    /// comes with the instant on the server's clock it was given at, which paces its body.
+    func answer(_ request: RecordedRequest, timeout: Duration?) async -> ServedAnswer {
         guard let (key, matched) = matchingRoute(for: request) else {
             problemLog.record("\(request) matched no route. \(routeList())", at: site)
-            return .failure(URLError(.unsupportedURL))
+            return ServedAnswer(outcome: .failure(URLError(.unsupportedURL)), answeredAt: ServerInstant(nowOn: clock))
         }
         // Read before the route is asked, so a test that advances the clock as soon as it sees
         // the call counts from the request's start.
@@ -184,7 +185,7 @@ public final class StubServer: @unchecked Sendable {
         let reportBrokenStub: @Sendable (BrokenStub) -> Void = { [problemLog] brokenStub in
             problemLog.record(brokenStub.message, at: brokenStub.sourceLocation)
         }
-        let answerOnTime: @Sendable () async throws -> StubResponse = { [clock] in
+        let answerOnTime: @Sendable () async throws -> RouteAnswer = { [clock] in
             try await delayedAnswer(
                 of: matched.route,
                 to: request,
@@ -192,17 +193,21 @@ public final class StubServer: @unchecked Sendable {
                 reportingBrokenStub: reportBrokenStub
             )
         }
+        let outcome: Result<RouteAnswer, any Error>
         do {
-            guard let timeoutTimer else {
-                return .success(try await answerOnTime())
+            if let timeoutTimer {
+                outcome = .success(try await timeoutTimer.race(answerOnTime))
+            } else {
+                outcome = .success(try await answerOnTime())
             }
-            return .success(try await timeoutTimer.race(answerOnTime))
         } catch is NoAnswerScripted {
             problemLog.record("\(key) has no answer for \(request)", at: matched.site)
-            return .failure(URLError(.resourceUnavailable))
+            outcome = .failure(URLError(.resourceUnavailable))
         } catch {
-            return .failure(error)
+            outcome = .failure(error)
         }
+        let answeredAt = (try? outcome.get())?.answeredAt ?? ServerInstant(nowOn: clock)
+        return ServedAnswer(outcome: outcome.map(\.response), answeredAt: answeredAt)
     }
 
     /// The route for `request`'s method, path and host, or else for its method and path on any
@@ -254,26 +259,27 @@ struct RouteKey: Hashable, Sendable, CustomStringConvertible {
 }
 
 /// `route`'s answer to `request`, given once its delay has passed on `clock`, counted from when
-/// the route answered. A request cancelled while its answer waits stops the stream it was to
-/// read, as a cancel does once the stream answers it.
+/// the route answered, with the instant it is given at. A request cancelled while its answer
+/// waits stops the stream it was to read, as a cancel does once the stream answers it.
 private func delayedAnswer(
     of route: StubServer.Route,
     to request: RecordedRequest,
     on clock: any Clock<Duration>,
     reportingBrokenStub reportBrokenStub: @escaping @Sendable (BrokenStub) -> Void
-) async throws -> StubResponse {
+) async throws -> RouteAnswer {
     let answer = try await routeAnswer(of: route, to: request, on: clock, reportingBrokenStub: reportBrokenStub)
     let response = answer.response
     guard let delay = response.delay else {
-        return response
+        return answer
     }
+    let givenAt = answer.answeredAt.advanced(by: delay)
     do {
-        try await answer.answeredAt.advanced(by: delay).wait()
+        try await givenAt.wait()
     } catch {
         response.stream?.stop(readBy: nil)
         throw error
     }
-    return response
+    return RouteAnswer(response: response, answeredAt: givenAt)
 }
 
 /// `route`'s answer to `request`, with the time on `clock` when the route gave it, or
@@ -311,16 +317,17 @@ private func routeAnswer(
     }
 }
 
-/// A route's answer to a request, with the time on the server's clock when it was given.
+/// A route's answer to a request, with the instant on the server's clock it was given at: when
+/// the route gave it, or once its delay has passed.
 ///
 /// Conformances:
 /// - `Sendable`, so the route's task hands it to the task that waits: a ``StubResponse`` and a
 ///   ``ServerInstant``, both `Sendable`.
-private struct RouteAnswer: Sendable {
+struct RouteAnswer: Sendable {
     /// The answer.
     let response: StubResponse
 
-    /// When the route gave it.
+    /// When it was given.
     let answeredAt: ServerInstant
 }
 

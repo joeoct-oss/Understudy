@@ -38,11 +38,11 @@ struct PacedPartTests {
     }
 
     @Test("Each paced part reaches a delegate once the clock passes its wait, then the body ends")
-    func pacedPartsArriveOnTheClock() async {
+    func pacedPartsArriveOnTheClock() async throws {
         pricesRoute.willReturn(.lines(prices).paced(every: .seconds(5)))
         let reader = LiveReader("https://api.example.com/prices", from: server)
 
-        _ = await pricesRoute.nextCall(within: requestWindow)
+        try #require(await pricesRoute.nextCall(within: requestWindow) != nil)
         await clock.advance(by: .seconds(5))
         let firstStep = await reader.nextStep()
         await clock.advance(by: .seconds(5))
@@ -55,11 +55,11 @@ struct PacedPartTests {
     }
 
     @Test("A part whose wait the clock hasn't passed isn't sent, and cancelling then sends nothing more")
-    func partWaitsForTheClock() async {
+    func partWaitsForTheClock() async throws {
         pricesRoute.willReturn(.lines(prices).paced(every: .seconds(5)))
         let reader = LiveReader("https://api.example.com/prices", from: server)
 
-        _ = await pricesRoute.nextCall(within: requestWindow)
+        try #require(await pricesRoute.nextCall(within: requestWindow) != nil)
         await clock.advance(by: .seconds(5))
         let firstStep = await reader.nextStep()
         await clock.advance(by: .seconds(4))
@@ -78,7 +78,7 @@ struct PacedPartTests {
         let fetching = Task {
             try await fetch("https://api.example.com/prices", through: session).body
         }
-        _ = await pricesRoute.nextCall(within: requestWindow)
+        try #require(await pricesRoute.nextCall(within: requestWindow) != nil)
         await clock.advance(by: .seconds(5))
         await clock.advance(by: .seconds(5))
 
@@ -86,7 +86,7 @@ struct PacedPartTests {
     }
 
     @Test("A paced body scripted to fail fails with its error after the parts")
-    func pacedBodyFailsAfterTheParts() async {
+    func pacedBodyFailsAfterTheParts() async throws {
         let droppedConnection = URLError(.networkConnectionLost)
         pricesRoute.willReturn(.lines(firstPrice).paced(every: .seconds(5)).failing(with: droppedConnection))
         let session = server.session()
@@ -94,14 +94,14 @@ struct PacedPartTests {
         let fetching = Task {
             await fetchError("https://api.example.com/prices", through: session)
         }
-        _ = await pricesRoute.nextCall(within: requestWindow)
+        try #require(await pricesRoute.nextCall(within: requestWindow) != nil)
         await clock.advance(by: .seconds(5))
 
         #expect(await fetching.value?.code == .networkConnectionLost)
     }
 
     @Test("A wait that reaches the request's timeout fails the request as timed out once the clock reaches the timeout")
-    func waitPastTheTimeoutTimesOut() async {
+    func waitPastTheTimeoutTimesOut() async throws {
         pricesRoute.willReturn(.lines(prices).paced(every: .seconds(45)))
         let session = server.session()
         let endings = Spy<URLError.Code?, Void>()
@@ -109,7 +109,7 @@ struct PacedPartTests {
         let fetching = Task {
             endings(await fetchError("https://api.example.com/prices", through: session, timeout: 30)?.code)
         }
-        _ = await pricesRoute.nextCall(within: requestWindow)
+        try #require(await pricesRoute.nextCall(within: requestWindow) != nil)
         await clock.advance(by: .seconds(29))
         let endedEarly = endings.wasCalled
         await clock.advance(by: .seconds(1))
@@ -121,11 +121,11 @@ struct PacedPartTests {
     }
 
     @Test("A delegate gets the headers, then the timeout, when the first wait reaches it")
-    func delegateSeesTheTimeoutAfterTheHeaders() async {
+    func delegateSeesTheTimeoutAfterTheHeaders() async throws {
         pricesRoute.willReturn(.lines(firstPrice).paced(every: .seconds(60)))
         let reader = LiveReader("https://api.example.com/prices", from: server)
 
-        _ = await pricesRoute.nextCall(within: requestWindow)
+        try #require(await pricesRoute.nextCall(within: requestWindow) != nil)
         await clock.advance(by: .seconds(60))
         let firstStep = await reader.nextStep()
 

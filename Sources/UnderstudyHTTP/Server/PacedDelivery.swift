@@ -12,17 +12,20 @@ import Foundation
     import FoundationNetworking
 #endif
 
-/// How the parts of a paced body are timed: the wait before each, the clock it waits on, and the
-/// request's timeout, which a wait that reaches it gives way to.
+/// How the parts of a paced body are timed: the wait before each, the instant on the server's
+/// clock they count from, and the request's timeout, which a wait that reaches it gives way to.
 ///
 /// Conformances:
-/// - `Sendable`, so the task that answers the request holds it: durations and a `Sendable` clock.
+/// - `Sendable`, so the task that answers the request holds it: durations and a
+///   ``ServerInstant``.
 struct Pacing: Sendable {
     /// The wait before each part.
     let interval: Duration
 
-    /// The server's clock.
-    let clock: any Clock<Duration>
+    /// When the server answered, which the first wait counts from. Each part is due a whole
+    /// number of waits after it, so a test that advances the clock before a wait starts still
+    /// gets the part on time.
+    let start: ServerInstant
 
     /// The request's timeout, or `nil` for none.
     let timeout: Duration?
@@ -72,9 +75,12 @@ struct PacedDelivery: Sendable {
         let timeoutFirst = pacing.timeoutFirst
         // `var` because each part is added to it while a reader that takes the body whole waits.
         var heldBody = Data()
+        // `var` because each part is due one wait after the one before.
+        var partDue = pacing.start
         for part in response.parts {
+            partDue = partDue.advanced(by: pacing.interval)
             do {
-                try await pacing.clock.sleep(for: timeoutFirst ?? pacing.interval)
+                try await (timeoutFirst.map { limit in pacing.start.advanced(by: limit) } ?? partDue).wait()
             } catch {
                 return
             }
