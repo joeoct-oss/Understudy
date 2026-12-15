@@ -39,7 +39,9 @@ import Foundation
 /// Swift has no public way to know when every task has reached its next suspension, so a woken
 /// task that takes longer, such as one that waits on real I/O, may still be running when
 /// `advance` returns. It never misses its deadlines, though: a sleep it starts later, inside the
-/// window the clock has passed, returns at once.
+/// window the clock has passed, returns at once. A task the clock didn't wake, such as one
+/// that sleeps once an error reaches it, counts its sleep from the time it starts it, so the
+/// test waits for that sleep with ``waitForSleep(endingWithin:within:)`` before it moves on.
 ///
 /// Conformances:
 /// - `Clock`, so it goes wherever the code under test asks for an `any Clock<Duration>`.
@@ -87,6 +89,15 @@ public final class TestClock: Clock, @unchecked Sendable {
         let task: Int?
         /// Resumes the sleeping task, or throws in it when the sleep is cancelled.
         let continuation: CheckedContinuation<Void, any Error>
+    }
+
+    /// A ``waitForSleep(endingWithin:within:)`` wait: the latest deadline it counts, and where it
+    /// gets its answer.
+    private struct SleepWatcher {
+        /// The latest deadline a sleep may have to end the wait.
+        let latest: Instant
+        /// Ends the wait: `true` once such a sleep waits, `nil` when its time is up first.
+        let delivery: Delivery<Bool>
     }
 
     /// The fewest times ``advance(to:)`` yields after each wake, so woken work runs on to its
@@ -140,6 +151,22 @@ public final class TestClock: Clock, @unchecked Sendable {
 
     /// The id the next sleep gets. `var` because each sleep takes one.
     private var nextSleeperID = 0
+
+    /// The ``waitForSleep(endingWithin:within:)`` waits still watching for a sleep, by id. `var`
+    /// because waits start and end; only ``waitForSleep(endingWithin:within:)``,
+    /// ``takeDueWatchers()`` and ``stopWatching(_:)`` change it.
+    private var sleepWatchers: [Int: SleepWatcher] = [:]
+
+    /// The waits a sleep has matched, by id, kept until each wait returns. A sleep matches under
+    /// the same lock that it starts waiting in, so the match stands even when the sleep is
+    /// cancelled or woken, or the wait runs out of time, before the wait hears of it. `var`
+    /// because waits get matched and return; only ``takeDueWatchers()`` and
+    /// ``waitForSleep(endingWithin:within:)`` change it.
+    private var matchedWatchers: Set<Int> = []
+
+    /// The id the next ``waitForSleep(endingWithin:within:)`` wait gets. `var` because each wait
+    /// takes one.
+    private var nextWatcherID = 0
 
     /// The clock's time, which starts at zero and moves only when the test moves it. A task the
     /// clock woke reads the deadline it woke at, until it sleeps again or the next advance ends.
@@ -205,6 +232,64 @@ public final class TestClock: Clock, @unchecked Sendable {
         await wakeSleepers(dueBy: nil)
     }
 
+    /// Waits, in real time, until code sleeps on the clock with a deadline at most `span` after
+    /// ``now``, such as a retry's backoff that starts only once an error reaches it, so the test
+    /// moves the clock after the sleep starts, not before.
+    ///
+    /// ```swift
+    /// await clock.advance(by: .seconds(30))
+    /// try #require(await clock.waitForSleep(endingWithin: .seconds(2)))
+    /// await clock.advance(by: .seconds(2))
+    /// ```
+    ///
+    /// A sleep that ends later than that, such as an answer delayed past a timeout, doesn't count.
+    /// Any sleep due within the span ends the wait, whichever task started it, so keep other
+    /// sleeps out of that span: one that is already waiting would let the test move the clock
+    /// before the sleep it waits for starts.
+    ///
+    /// - Parameters:
+    ///   - span: How far after ``now``, as the calling task reads it, the sleep's deadline may be.
+    ///   - seconds: How long to wait in real time, a second unless the test gives more.
+    /// - Returns: `true` once such a sleep waits on the clock; `false` when none does within
+    ///   `seconds`, or when the task is cancelled first.
+    public func waitForSleep(endingWithin span: Duration, within seconds: Double = 1) async -> Bool {
+        let latest = now.advanced(by: span)
+        let delivery = Delivery<Bool>()
+        // Checks the sleeps already waiting; a sleep that starts later matches the wait itself.
+        let (watcherID, released) = synchronized {
+            let watcherID = nextWatcherID
+            nextWatcherID += 1
+            sleepWatchers[watcherID] = SleepWatcher(latest: latest, delivery: delivery)
+            return (watcherID, takeDueWatchers())
+        }
+        release(released)
+        await withTaskCancellationHandler {
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask {
+                    _ = await delivery.value()
+                }
+                group.addTask {
+                    try? await Task.sleep(nanoseconds: UInt64(max(seconds, 0) * 1_000_000_000))
+                    // Closes the wait to new matches under the lock that matching uses, so a sleep
+                    // that starts after the time is up can't count; a match made before then still
+                    // does, and delivers its own answer.
+                    if self.stopWatching(watcherID) {
+                        _ = delivery.deliver(false)
+                    }
+                }
+                await group.next()
+                group.cancelAll()
+            }
+        } onCancel: {
+            _ = delivery.deliver(false)
+        }
+        // The time-out child has stopped the watching by now, so only the match is left.
+        let matched = synchronized {
+            matchedWatchers.remove(watcherID) != nil
+        }
+        return !Task.isCancelled && matched
+    }
+
     /// Runs `body` while holding the lock.
     ///
     /// Not `NSLock.withLock`, which Apple platforms have only from iOS 17 and macOS 14.
@@ -264,6 +349,38 @@ public final class TestClock: Clock, @unchecked Sendable {
         }
     }
 
+    /// Matches each ``waitForSleep(endingWithin:within:)`` wait that a waiting sleep's deadline
+    /// falls in, and returns their deliveries for ``release(_:)``. Called under the lock: by each
+    /// wait once it starts watching, and by each sleep as it starts waiting, so the wait ends as
+    /// the sleep starts, without polling. A task that polls for seconds can hold up the work it
+    /// waits for on Apple platforms' small pool of threads.
+    private func takeDueWatchers() -> [Delivery<Bool>] {
+        let due = sleepWatchers.filter { _, watcher in
+            sleepers.contains { sleeper in sleeper.deadline <= watcher.latest }
+        }
+        for watcherID in due.keys {
+            sleepWatchers[watcherID] = nil
+            matchedWatchers.insert(watcherID)
+        }
+        return due.values.map { watcher in watcher.delivery }
+    }
+
+    /// Stops wait `watcherID` from watching for sleeps, and says whether it still was: `false`
+    /// once a sleep has matched it.
+    private func stopWatching(_ watcherID: Int) -> Bool {
+        synchronized {
+            sleepWatchers.removeValue(forKey: watcherID) != nil
+        }
+    }
+
+    /// Ends the matched waits whose deliveries ``takeDueWatchers()`` returned. Called outside
+    /// the lock, because a delivery resumes the waiting task.
+    private func release(_ released: [Delivery<Bool>]) {
+        for delivery in released {
+            _ = delivery.deliver(true)
+        }
+    }
+
     /// Whether `task` waits on this clock; `false` for no task.
     private func isSleeping(_ task: Int?) -> Bool {
         synchronized {
@@ -275,9 +392,9 @@ public final class TestClock: Clock, @unchecked Sendable {
     /// there or the sleep was cancelled first. A task cancelled before it sleeps lands here
     /// cancelled, because its cancellation handler runs first.
     private func wait(_ sleeper: Sleeper) {
-        let outcome: Result<Void, any Error>? = synchronized {
+        let (outcome, released): (Result<Void, any Error>?, [Delivery<Bool>]) = synchronized {
             if starting.remove(sleeper.id) == nil {
-                return .failure(CancellationError())
+                return (.failure(CancellationError()), [])
             }
             if sleeper.deadline <= current {
                 // A woken task that got here after the advance passed this deadline catches up,
@@ -285,17 +402,18 @@ public final class TestClock: Clock, @unchecked Sendable {
                 if let task = sleeper.task, let woken = wokenAt[task] {
                     wokenAt[task] = (max(woken.instant, sleeper.deadline), woken.advance)
                 }
-                return .success(())
+                return (.success(()), [])
             }
             if let task = sleeper.task {
                 wokenAt[task] = nil
             }
             sleepers.append(sleeper)
-            return nil
+            return (nil, takeDueWatchers())
         }
         if let outcome {
             sleeper.continuation.resume(with: outcome)
         }
+        release(released)
     }
 
     /// Takes the sleep with the earliest deadline, the first started among equals, and moves the

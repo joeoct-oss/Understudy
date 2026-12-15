@@ -293,6 +293,68 @@ struct TestClockTests {
         #expect(start.duration(to: clock.now) == .nanoseconds(1))
         #expect(start.advanced(by: .nanoseconds(1)) == clock.now)
     }
+
+    @Test("waitForSleep returns once a sleep due within the span waits", .timeLimit(.minutes(1)))
+    func waitForSleepSeesALateSleep() async throws {
+        await clock.advance(by: .seconds(10))
+        let (signals, signal) = AsyncStream.makeStream(of: Void.self)
+        async let napped: Void = napOnSignal(on: clock, from: signals, to: wokeAt)
+        // Nothing sleeps until the signal, so the wait below starts before the sleep does.
+        let sleptBeforeSignal = await clock.waitForSleep(endingWithin: .seconds(2), within: 0)
+        async let started = clock.waitForSleep(endingWithin: .seconds(2), within: 10)
+
+        signal.yield()
+        signal.finish()
+        let sleepStarted = await started
+        await clock.advance(by: .seconds(2))
+        try await napped
+
+        let expected = [TestClock.Instant(offset: .seconds(12))]
+        #expect(!sleptBeforeSignal)
+        #expect(sleepStarted)
+        #expect(wokeAt.calls == expected)
+    }
+
+    @Test("waitForSleep returns at once for a sleep that already waits", .timeLimit(.minutes(1)))
+    func waitForSleepSeesAWaitingSleep() async throws {
+        async let napped: Void = nap(on: clock, for: .seconds(1), logging: "woke", to: log)
+        await clock.advance()
+
+        let started = await clock.waitForSleep(endingWithin: .seconds(1), within: 0)
+        await clock.advance(by: .seconds(1))
+        try await napped
+
+        #expect(started)
+    }
+
+    @Test("waitForSleep gives false to a cancelled task, even with a sleep in the span", .timeLimit(.minutes(1)))
+    func waitForSleepGivesFalseWhenCancelled() async throws {
+        async let napped: Void = nap(on: clock, for: .seconds(1), logging: "woke", to: log)
+        await clock.advance()
+
+        let waiter = Task { [clock] in
+            withUnsafeCurrentTask { currentTask in currentTask?.cancel() }
+            return await clock.waitForSleep(endingWithin: .seconds(1))
+        }
+        let started = await waiter.value
+        await clock.advance(by: .seconds(1))
+        try await napped
+
+        #expect(!started)
+    }
+
+    @Test("waitForSleep gives false when only a later sleep waits", .timeLimit(.minutes(1)))
+    func waitForSleepIgnoresALaterSleep() async throws {
+        async let napped: Void = nap(on: clock, for: .seconds(45), logging: "woke", to: log)
+        try #require(await clock.waitForSleep(endingWithin: .seconds(45), within: 10))
+
+        // A short real-time limit, so the wait runs out of time.
+        let started = await clock.waitForSleep(endingWithin: .seconds(2), within: 0.05)
+        await clock.advance(by: .seconds(45))
+        try await napped
+
+        #expect(!started)
+    }
 }
 
 /// The code under test in the tests above: it waits on whatever clock it is given.
