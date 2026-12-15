@@ -245,12 +245,10 @@ struct DownloadTests {
         let session = server.session()
         let request = reportRequest
 
-        let reading = Task {
-            try await session.data(for: request)
-        }
+        async let reading = session.data(for: request)
         try await reportStream.send(reportBytes, within: 10)
         reportStream.finish()
-        let (body, response) = try await reading.value
+        let (body, response) = try await reading
 
         #expect(body == reportBytes)
         #expect(contentLength(of: response) == nil)
