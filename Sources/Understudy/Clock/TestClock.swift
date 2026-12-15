@@ -218,19 +218,23 @@ public final class TestClock: Clock, @unchecked Sendable {
     /// ```
     ///
     /// A sleep that ends later than that, such as an answer delayed past a timeout, doesn't count.
+    /// Any sleep due within the span ends the wait, whichever task started it, so keep other
+    /// sleeps out of that span: one that is already waiting would let the test move the clock
+    /// before the sleep it waits for starts.
     ///
     /// - Parameters:
-    ///   - span: How far after ``now`` the sleep's deadline may be.
+    ///   - span: How far after ``now``, as the calling task reads it, the sleep's deadline may be.
     ///   - seconds: How long to wait in real time, a second unless the test gives more.
     /// - Returns: `true` once such a sleep waits on the clock; `false` when none does within
     ///   `seconds`, or when the task is cancelled first.
     public func waitForSleep(endingWithin span: Duration, within seconds: Double = 1) async -> Bool {
+        let latest = now.advanced(by: span)
         let start = ContinuousClock.now
         let limit = Duration.seconds(seconds)
-        while !hasSleeper(endingWithin: span), ContinuousClock.now - start < limit, !Task.isCancelled {
+        while !hasSleeper(dueBy: latest), ContinuousClock.now - start < limit, !Task.isCancelled {
             await Task.yield()
         }
-        return hasSleeper(endingWithin: span)
+        return !Task.isCancelled && hasSleeper(dueBy: latest)
     }
 
     /// Runs `body` while holding the lock.
@@ -292,11 +296,10 @@ public final class TestClock: Clock, @unchecked Sendable {
         }
     }
 
-    /// Whether a sleep waits on this clock with a deadline at most `span` after the clock's time.
-    private func hasSleeper(endingWithin span: Duration) -> Bool {
+    /// Whether a sleep waits on this clock with a deadline at or before `latest`.
+    private func hasSleeper(dueBy latest: Instant) -> Bool {
         synchronized {
-            let latest = current.advanced(by: span)
-            return sleepers.contains { sleeper in sleeper.deadline <= latest }
+            sleepers.contains { sleeper in sleeper.deadline <= latest }
         }
     }
 
