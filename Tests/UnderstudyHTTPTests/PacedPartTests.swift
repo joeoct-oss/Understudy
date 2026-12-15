@@ -70,6 +70,22 @@ struct PacedPartTests {
         #expect(nextStep == .end(.cancelled))
     }
 
+    @Test("A cancelled request gets no paced part, even when the clock passes the next wait")
+    func cancelledRequestGetsNoLaterPart() async throws {
+        pricesRoute.willReturn(.lines(prices).paced(every: .seconds(5)))
+        let reader = LiveReader("https://api.example.com/prices", from: server)
+
+        try #require(await pricesRoute.nextCall(within: requestWindow) != nil)
+        await clock.advance(by: .seconds(5))
+        let firstStep = await reader.nextStep()
+        reader.task.cancel()
+        await clock.advance(by: .seconds(10))
+        let nextStep = await reader.nextStep()
+
+        #expect(firstStep == .piece(Data("10\n".utf8)))
+        #expect(nextStep == .end(.cancelled))
+    }
+
     @Test("data(for:) gets the paced parts joined once the clock passes every wait")
     func wholeBodyReaderGetsThePartsJoined() async throws {
         pricesRoute.willReturn(.lines(prices).paced(every: .seconds(5)))
@@ -106,6 +122,32 @@ struct PacedPartTests {
         await clock.advance(by: .seconds(5))
 
         #expect(await fetching.value?.code == .networkConnectionLost)
+    }
+
+    @Test("A server clock that fails a wait fails the request with the clock's own error")
+    func clockFailureFailsTheRequest() async throws {
+        let failingServer = StubServer(clock: FailingClock(failingWithin: .seconds(30)))
+        let failingRoute = failingServer.route(.get, "/prices")
+        failingRoute.willReturn(.lines(prices).paced(every: .seconds(5)))
+        let session = failingServer.session()
+
+        let fetching = Task {
+            try await fetch("https://api.example.com/prices", through: session)
+        }
+        // Cancelled at the end, so a request that never arrives never hangs the test.
+        defer {
+            fetching.cancel()
+        }
+        try #require(await failingRoute.nextCall(within: requestWindow) != nil)
+
+        do {
+            _ = try await fetching.value
+            Issue.record("The request ended without the clock's error")
+        } catch {
+            // Apple's loader may hand the error on bridged to `NSError`, whose domain names the
+            // type.
+            #expect(error is ClockFailed || (error as NSError).domain.hasSuffix("ClockFailed"))
+        }
     }
 
     @Test("A wait that reaches the request's timeout fails the request as timed out once the clock reaches the timeout")

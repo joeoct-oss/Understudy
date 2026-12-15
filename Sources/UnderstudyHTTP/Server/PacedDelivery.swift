@@ -41,7 +41,8 @@ struct Pacing: Sendable {
 /// scripted failure. A wait that reaches the request's timeout fails the request with
 /// `URLError(.timedOut)` once the timeout passes, after the parts already sent, as a real session
 /// does when a server goes quiet. A reader that takes the body whole gets the parts joined at the
-/// end. A cancel during a wait sends nothing more.
+/// end. A cancel during a wait sends nothing more; any other error from the server's clock during
+/// a wait fails the request with it.
 ///
 /// Every callback runs on ``deliveryQueue``, a serial queue, so the parts keep their order, and
 /// goes through ``gate``, so none runs once the loading attempt is stopped.
@@ -82,6 +83,10 @@ struct PacedDelivery: Sendable {
             do {
                 try await (timeoutFirst.map { limit in pacing.start.advanced(by: limit) } ?? partDue).wait()
             } catch {
+                // A cancel closes the gate or cancels the task first, so this sends nothing then;
+                // any other error from the server's clock fails the request, as a delayed answer's
+                // does.
+                fail(with: error)
                 return
             }
             guard timeoutFirst == nil else {
@@ -113,33 +118,38 @@ struct PacedDelivery: Sendable {
 
     /// Sends `part` of the body.
     private func send(_ part: Data) {
-        deliveryQueue.async {
-            gate.send {
-                request.loading.client?.urlProtocol(request.loading, didLoad: part)
-            }
+        deliver { loading in
+            loading.client?.urlProtocol(loading, didLoad: part)
         }
     }
 
     /// Fails the request with `error`.
-    private func fail(with error: URLError) {
-        deliveryQueue.async {
-            gate.send {
-                request.loading.client?.urlProtocol(request.loading, didFailWithError: error)
-            }
+    private func fail(with error: any Error) {
+        deliver { loading in
+            loading.client?.urlProtocol(loading, didFailWithError: error)
         }
     }
 
     /// Ends the body: with the response's scripted failure, or normally.
     private func end() {
         guard let failure = response.failure else {
-            deliveryQueue.async {
-                gate.send {
-                    request.loading.client?.urlProtocolDidFinishLoading(request.loading)
-                }
+            deliver { loading in
+                loading.client?.urlProtocolDidFinishLoading(loading)
             }
             return
         }
         fail(with: failure)
+    }
+
+    /// Runs `callback` with the loading protocol on ``deliveryQueue``, through ``gate``, unless the
+    /// task was cancelled: Apple stops a cancelled task's loading later, on a queue of its own, so
+    /// the gate can still be open when the clock passes the next wait.
+    private func deliver(_ callback: @escaping @Sendable (URLProtocol) -> Void) {
+        deliveryQueue.async {
+            gate.send {
+                _ = isCancelled(request.loading.task) ? () : callback(request.loading)
+            }
+        }
     }
 }
 
