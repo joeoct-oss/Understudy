@@ -171,8 +171,9 @@ public final class StubServer: @unchecked Sendable {
     /// comes with the instant on the server's clock it was given at, which paces its body.
     ///
     /// When `filelessDownload`, the request is a download its session can't give a file to, as
-    /// on Linux: an answer that would end normally fails it with `URLError(.cannotCreateFile)`
-    /// instead, reported at the route's line. An error, or a body that fails, still reaches it.
+    /// on Linux: the answer comes with the ``FilelessEnd`` that fails it with
+    /// `URLError(.cannotCreateFile)` in place of ending it normally, and reports why at the
+    /// route's line. An error, or a body that fails, still reaches it as it is.
     func answer(
         _ request: RecordedRequest,
         timeout: Duration?,
@@ -180,7 +181,11 @@ public final class StubServer: @unchecked Sendable {
     ) async -> ServedAnswer {
         guard let (key, matched) = matchingRoute(for: request) else {
             problemLog.record("\(request) matched no route. \(routeList())", at: site)
-            return ServedAnswer(outcome: .failure(URLError(.unsupportedURL)), answeredAt: ServerInstant(nowOn: clock))
+            return ServedAnswer(
+                outcome: .failure(URLError(.unsupportedURL)),
+                answeredAt: ServerInstant(nowOn: clock),
+                filelessEnd: nil
+            )
         }
         // Read before the route is asked, so a test that advances the clock as soon as it sees
         // the call counts from the request's start.
@@ -216,29 +221,22 @@ public final class StubServer: @unchecked Sendable {
             outcome = .failure(error)
         }
         let answeredAt = (try? outcome.get())?.answeredAt ?? ServerInstant(nowOn: clock)
-        let response = outcome.map(\.response)
-        guard filelessDownload else {
-            return ServedAnswer(outcome: response, answeredAt: answeredAt)
-        }
-        let served = failingFilelessDownload(response, of: request, from: key, at: matched.site)
-        return ServedAnswer(outcome: served, answeredAt: answeredAt)
+        let downloadEnd = filelessDownload ? filelessEnd(of: request, from: key, at: matched.site) : nil
+        return ServedAnswer(outcome: outcome.map(\.response), answeredAt: answeredAt, filelessEnd: downloadEnd)
     }
 
-    /// `outcome`, or `URLError(.cannotCreateFile)` in place of an answer that would end the
-    /// download normally, which a session that gives it no file can't finish: Linux's
-    /// FoundationNetworking stops the test process there. Reported at `routeSite`.
-    private func failingFilelessDownload(
-        _ outcome: Result<StubResponse, any Error>,
-        of request: RecordedRequest,
-        from key: RouteKey,
-        at routeSite: SourceLocation
-    ) -> Result<StubResponse, any Error> {
-        guard case .success(let response) = outcome, response.failure == nil else {
-            return outcome
-        }
+    /// How `request`, a download that gets no file, ends in place of finishing normally: it
+    /// reports at `routeSite` that `key` answered it. The problem is reported only when the
+    /// download would end normally, so not for an error, a body that fails, or a download
+    /// cancelled first. Holds the problem log, not the server, as a broken stub's report does.
+    private func filelessEnd(of request: RecordedRequest, from key: RouteKey, at routeSite: SourceLocation)
+        -> FilelessEnd
+    {
         let reason = "Linux's FoundationNetworking gives a download served by a stub no file"
-        problemLog.record("\(key) answered \(request) as a download. \(reason), so it fails there.", at: routeSite)
-        return .failure(URLError(.cannotCreateFile))
+        let problem = "\(key) answered \(request) as a download. \(reason), so it fails there."
+        return FilelessEnd { [problemLog] in
+            problemLog.record(problem, at: routeSite)
+        }
     }
 
     /// The route for `request`'s method, path and host, or else for its method and path on any

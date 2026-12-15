@@ -26,3 +26,28 @@ func getsNoDownloadFile(_ task: URLSessionTask?) -> Bool {
         return false
     #endif
 }
+
+/// How a download whose session gives it no file ends in place of finishing normally: the test is
+/// told why, and the download fails with `URLError(.cannotCreateFile)`, so Foundation never looks
+/// for the missing file.
+///
+/// Conformances:
+/// - `Sendable`, so the task that answers the request can take it: it stores only a `Sendable`
+///   closure.
+struct FilelessEnd: Sendable {
+    /// Tells the test why the download failed.
+    let report: @Sendable () -> Void
+}
+
+extension LoadingRequest {
+    /// Ends the body normally, or, for a download that gets no file, reports why and fails it.
+    /// Call it inside the attempt's gate, so a download cancelled first reports nothing.
+    func finishLoading() {
+        guard let filelessEnd else {
+            loading.client?.urlProtocolDidFinishLoading(loading)
+            return
+        }
+        filelessEnd.report()
+        loading.client?.urlProtocol(loading, didFailWithError: URLError(.cannotCreateFile))
+    }
+}

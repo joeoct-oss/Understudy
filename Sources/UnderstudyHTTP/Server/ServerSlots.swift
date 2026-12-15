@@ -172,7 +172,11 @@ final class ServerRegistry: @unchecked Sendable {
     ) async -> ServedAnswer {
         guard let server = server(inSlot: slot) else {
             let unreachable = URLError(.cannotConnectToHost)
-            return ServedAnswer(outcome: .failure(unreachable), answeredAt: ServerInstant(nowOn: ContinuousClock()))
+            return ServedAnswer(
+                outcome: .failure(unreachable),
+                answeredAt: ServerInstant(nowOn: ContinuousClock()),
+                filelessEnd: nil
+            )
         }
         return await server.answer(request, timeout: timeout, filelessDownload: filelessDownload)
     }
@@ -190,4 +194,8 @@ struct ServedAnswer: Sendable {
 
     /// When the server answered.
     let answeredAt: ServerInstant
+
+    /// How the download ends in place of finishing normally, when its session gives it no file,
+    /// as on Linux; `nil` for any other request.
+    let filelessEnd: FilelessEnd?
 }

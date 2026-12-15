@@ -69,7 +69,7 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
         let timeout = requestTimeout(of: canonical, in: task)
         let filelessDownload = getsNoDownloadFile(task)
         let slot = Slot.key - 1
-        let loading = LoadingRequest(loading: self)
+        let loading = LoadingRequest(loading: self, filelessEnd: nil)
         let attemptGate = DeliveryGate()
         let taskQueue = task.flatMap(workQueue(of:))
         // The gate and the task are stored under the lock. The task may start a callback before
@@ -87,15 +87,16 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
         gate = attemptGate
         answering = Task {
             let served = await answer(reading, inSlot: slot, timeout: timeout, filelessDownload: filelessDownload)
+            let answered = LoadingRequest(loading: loading.loading, filelessEnd: served.filelessEnd)
             guard case .success(let response) = served.outcome, let pace = pacing(of: response) else {
-                give(served.outcome, for: canonical.url, through: loading, gate: attemptGate, on: taskQueue)
+                give(served.outcome, for: canonical.url, through: answered, gate: attemptGate, on: taskQueue)
                 return
             }
             let delivery = PacedDelivery(
                 response: response,
                 pacing: Pacing(interval: pace, start: served.answeredAt, timeout: timeout),
                 url: canonical.url,
-                request: loading,
+                request: answered,
                 gate: attemptGate,
                 deliveryQueue: taskQueue ?? DispatchQueue(label: "UnderstudyHTTP.pacedBody")
             )
@@ -170,16 +171,20 @@ final class DeliveryGate: @unchecked Sendable {
     }
 }
 
-/// The protocol instance a request is loading in, handed to the task that answers it.
+/// The protocol instance a request is loading in, handed to the task that answers it, with how
+/// its body ends when it is a download that gets no file.
 ///
 /// Conformances:
 /// - `@unchecked Sendable`, so the task can take it. No lock guards it, as it has no state to
-///   guard: its one field is a `let`, and the task only gives the instance's client the answer
+///   guard: its fields are `let`s, and the task only gives the instance's client the answer
 ///   once, which the loading system allows from any thread. `URLProtocol` itself isn't
 ///   `Sendable` in every SDK this supports, so the checked form doesn't compile.
 struct LoadingRequest: @unchecked Sendable {
     /// The instance.
     let loading: URLProtocol
+
+    /// How the body ends in place of finishing normally, or `nil` to finish it normally.
+    let filelessEnd: FilelessEnd?
 }
 
 /// The answer of the server in `slot` for the request `reading` recorded, given within `timeout`
@@ -195,7 +200,7 @@ private func answer(
     case .success(let recorded):
         await ServerRegistry.shared.answer(recorded, inSlot: slot, timeout: timeout, filelessDownload: filelessDownload)
     case .failure(let error):
-        ServedAnswer(outcome: .failure(error), answeredAt: ServerInstant(nowOn: ContinuousClock()))
+        ServedAnswer(outcome: .failure(error), answeredAt: ServerInstant(nowOn: ContinuousClock()), filelessEnd: nil)
     }
 }
 
@@ -304,7 +309,7 @@ private func deliver(
             }
         } else {
             gate.send {
-                loading.client?.urlProtocolDidFinishLoading(loading)
+                request.finishLoading()
             }
         }
     } catch {
@@ -375,7 +380,7 @@ private func streamReader(
                 if let failure {
                     request.loading.client?.urlProtocol(request.loading, didFailWithError: failure)
                 } else {
-                    request.loading.client?.urlProtocolDidFinishLoading(request.loading)
+                    request.finishLoading()
                 }
             }
             // The body ended, so nothing more goes through the gate. Closing it lets go of what

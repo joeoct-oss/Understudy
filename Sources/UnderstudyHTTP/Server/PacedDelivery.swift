@@ -133,8 +133,8 @@ struct PacedDelivery: Sendable {
     /// Ends the body: with the response's scripted failure, or normally.
     private func end() {
         guard let failure = response.failure else {
-            deliver { loading in
-                loading.client?.urlProtocolDidFinishLoading(loading)
+            deliver { _ in
+                request.finishLoading()
             }
             return
         }

@@ -137,6 +137,63 @@ struct DownloadTests {
                 issue.sourceLocation == routeSite
             }
         }
+
+        @Test("On Linux, a download read from a stream fails with the stream's error, and fails cleanly when it ends")
+        func streamedDownloadOnLinux() async throws {
+            let routeSite = #_sourceLocation
+            let failingStream = StubBodyStream()
+            let finishingStream = StubBodyStream()
+            let reportRoute = server.route(.get, "/reports/q3.pdf", sourceLocation: routeSite)
+            reportRoute.willReturn(.stream(failingStream))
+            let session = server.session()
+            let request = reportRequest
+
+            let failingDownload = Task {
+                await downloadError(of: request, through: session)
+            }
+            try await failingStream.send(reportBytes, within: 10)
+            failingStream.fail(with: URLError(.networkConnectionLost))
+            let streamError = await failingDownload.value
+
+            #expect(streamError?.code == .networkConnectionLost)
+            #expect(server.verify().isEmpty)
+            try await withKnownIssue {
+                reportRoute.willReturn(.stream(finishingStream))
+                let finishingDownload = Task {
+                    await downloadError(of: request, through: session)
+                }
+                try await finishingStream.send(reportBytes, within: 10)
+                finishingStream.finish()
+                let finishError = await finishingDownload.value
+
+                #expect(finishError?.code == .cannotCreateFile)
+                server.verify()
+            } matching: { issue in
+                issue.sourceLocation == routeSite
+            }
+        }
+
+        @Test("On Linux, a download cancelled after its route answered reports nothing")
+        func cancelledAfterTheAnswerReportsNothing() async throws {
+            let clock = TestClock()
+            let pacedServer = StubServer(clock: clock)
+            let reportRoute = pacedServer.route(.get, "/reports/q3.pdf")
+            let reportParts = [reportBytes]
+            reportRoute.willReturn(.parts(reportParts).paced(every: .seconds(1)))
+            let session = pacedServer.session()
+            let request = reportRequest
+
+            let download = Task {
+                await downloadError(of: request, through: session)
+            }
+            _ = try #require(await reportRoute.nextCall(within: 10))
+            download.cancel()
+            let error = await download.value
+            await clock.advance(by: .seconds(1))
+
+            #expect(error?.code == .cancelled)
+            #expect(pacedServer.verify().isEmpty)
+        }
     #endif
 
     @Test("An answer known up front carries its whole body's Content-Length, on every platform")
