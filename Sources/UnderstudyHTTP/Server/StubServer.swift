@@ -169,7 +169,15 @@ public final class StubServer: @unchecked Sendable {
     /// session does. The call is still recorded, and a held call resumed later changes nothing.
     /// With no `timeout`, the request waits for its answer however long it takes. The answer
     /// comes with the instant on the server's clock it was given at, which paces its body.
-    func answer(_ request: RecordedRequest, timeout: Duration?) async -> ServedAnswer {
+    ///
+    /// When `filelessDownload`, the request is a download its session can't give a file to, as
+    /// on Linux: an answer that would end normally fails it with `URLError(.cannotCreateFile)`
+    /// instead, reported at the route's line. An error, or a body that fails, still reaches it.
+    func answer(
+        _ request: RecordedRequest,
+        timeout: Duration?,
+        filelessDownload: Bool
+    ) async -> ServedAnswer {
         guard let (key, matched) = matchingRoute(for: request) else {
             problemLog.record("\(request) matched no route. \(routeList())", at: site)
             return ServedAnswer(outcome: .failure(URLError(.unsupportedURL)), answeredAt: ServerInstant(nowOn: clock))
@@ -208,7 +216,29 @@ public final class StubServer: @unchecked Sendable {
             outcome = .failure(error)
         }
         let answeredAt = (try? outcome.get())?.answeredAt ?? ServerInstant(nowOn: clock)
-        return ServedAnswer(outcome: outcome.map(\.response), answeredAt: answeredAt)
+        let response = outcome.map(\.response)
+        guard filelessDownload else {
+            return ServedAnswer(outcome: response, answeredAt: answeredAt)
+        }
+        let served = failingFilelessDownload(response, of: request, from: key, at: matched.site)
+        return ServedAnswer(outcome: served, answeredAt: answeredAt)
+    }
+
+    /// `outcome`, or `URLError(.cannotCreateFile)` in place of an answer that would end the
+    /// download normally, which a session that gives it no file can't finish: Linux's
+    /// FoundationNetworking stops the test process there. Reported at `routeSite`.
+    private func failingFilelessDownload(
+        _ outcome: Result<StubResponse, any Error>,
+        of request: RecordedRequest,
+        from key: RouteKey,
+        at routeSite: SourceLocation
+    ) -> Result<StubResponse, any Error> {
+        guard case .success(let response) = outcome, response.failure == nil else {
+            return outcome
+        }
+        let reason = "Linux's FoundationNetworking gives a download served by a stub no file"
+        problemLog.record("\(key) answered \(request) as a download. \(reason), so it fails there.", at: routeSite)
+        return .failure(URLError(.cannotCreateFile))
     }
 
     /// The route for `request`'s method, path and host, or else for its method and path on any
@@ -402,4 +432,4 @@ private final class RouteOutcome: @unchecked Sendable {
 ///
 /// Conformances:
 /// - `Error`, so a route's spy throws it as its standing answer.
-private struct NoAnswerScripted: Error { }
+private struct NoAnswerScripted: Error {}

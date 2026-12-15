@@ -67,6 +67,7 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
         let canonical = Self.canonicalRequest(for: request)
         let reading = Result { try RecordedRequest(canonical) }
         let timeout = requestTimeout(of: canonical, in: task)
+        let filelessDownload = getsNoDownloadFile(task)
         let slot = Slot.key - 1
         let loading = LoadingRequest(loading: self)
         let attemptGate = DeliveryGate()
@@ -85,7 +86,7 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
         }
         gate = attemptGate
         answering = Task {
-            let served = await answer(reading, inSlot: slot, timeout: timeout)
+            let served = await answer(reading, inSlot: slot, timeout: timeout, filelessDownload: filelessDownload)
             guard case .success(let response) = served.outcome, let pace = pacing(of: response) else {
                 give(served.outcome, for: canonical.url, through: loading, gate: attemptGate, on: taskQueue)
                 return
@@ -136,7 +137,7 @@ final class DeliveryGate: @unchecked Sendable {
 
     /// Runs `callback`, unless the attempt was stopped, and keeps it from being stopped until
     /// `callback` returns; runs `skipped` instead once the attempt was stopped.
-    func send(otherwise skipped: () -> Void = { }, _ callback: () -> Void) {
+    func send(otherwise skipped: () -> Void = {}, _ callback: () -> Void) {
         lock.lock()
         defer {
             lock.unlock()
@@ -182,15 +183,17 @@ struct LoadingRequest: @unchecked Sendable {
 }
 
 /// The answer of the server in `slot` for the request `reading` recorded, given within `timeout`
-/// on the server's clock, or the error that reading its body failed with.
+/// on the server's clock, or the error that reading its body failed with. `filelessDownload`
+/// is passed on to the server.
 private func answer(
     _ reading: Result<RecordedRequest, any Error>,
     inSlot slot: Int,
-    timeout: Duration?
+    timeout: Duration?,
+    filelessDownload: Bool
 ) async -> ServedAnswer {
     switch reading {
     case .success(let recorded):
-        await ServerRegistry.shared.answer(recorded, inSlot: slot, timeout: timeout)
+        await ServerRegistry.shared.answer(recorded, inSlot: slot, timeout: timeout, filelessDownload: filelessDownload)
     case .failure(let error):
         ServedAnswer(outcome: .failure(error), answeredAt: ServerInstant(nowOn: ContinuousClock()))
     }
