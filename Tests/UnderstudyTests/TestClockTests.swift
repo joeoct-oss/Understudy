@@ -293,6 +293,44 @@ struct TestClockTests {
         #expect(start.duration(to: clock.now) == .nanoseconds(1))
         #expect(start.advanced(by: .nanoseconds(1)) == clock.now)
     }
+
+    @Test("waitForSleep returns once a sleep due within the span waits", .timeLimit(.minutes(1)))
+    func waitForSleepSeesALateSleep() async throws {
+        await clock.advance(by: .seconds(10))
+        async let napped: Void = napAfterRealTime(on: clock, for: .seconds(2), logging: "woke", to: log)
+
+        let started = await clock.waitForSleep(endingWithin: .seconds(2))
+        await clock.advance(by: .seconds(2))
+        try await napped
+
+        let expected = ["woke"]
+        #expect(started)
+        #expect(log.calls == expected)
+    }
+
+    @Test("waitForSleep returns at once for a sleep that already waits", .timeLimit(.minutes(1)))
+    func waitForSleepSeesAWaitingSleep() async throws {
+        async let napped: Void = nap(on: clock, for: .seconds(1), logging: "woke", to: log)
+        await clock.advance()
+
+        let started = await clock.waitForSleep(endingWithin: .seconds(1), within: 0)
+        await clock.advance(by: .seconds(1))
+        try await napped
+
+        #expect(started)
+    }
+
+    @Test("waitForSleep gives false when only a later sleep waits", .timeLimit(.minutes(1)))
+    func waitForSleepIgnoresALaterSleep() async throws {
+        async let napped: Void = nap(on: clock, for: .seconds(45), logging: "woke", to: log)
+        await clock.advance()
+
+        let started = await clock.waitForSleep(endingWithin: .seconds(2), within: 0.05)
+        await clock.advance(by: .seconds(45))
+        try await napped
+
+        #expect(!started)
+    }
 }
 
 /// The code under test in the tests above: it waits on whatever clock it is given.
@@ -330,6 +368,17 @@ private func nap(on clock: TestClock, for delay: Duration, logging name: String,
 {
     try await clock.sleep(for: delay)
     log(name)
+}
+
+/// Waits 50 ms of real time, as code does when an error reaches it late, then sleeps on the clock.
+private func napAfterRealTime(
+    on clock: TestClock,
+    for delay: Duration,
+    logging name: String,
+    to log: Spy<String, Void>
+) async throws {
+    try await Task.sleep(for: .milliseconds(50))
+    try await nap(on: clock, for: delay, logging: name, to: log)
 }
 
 /// Sleeps until 10, then until 30, logging each wake.

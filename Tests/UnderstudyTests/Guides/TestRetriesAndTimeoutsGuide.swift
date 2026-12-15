@@ -89,6 +89,7 @@ struct TestRetriesAndTimeoutsGuide {
         async let user = profileClient.currentUser()
         try #require(await profileRoute.nextCall() != nil)
         await clock.advance(by: .seconds(30))
+        try #require(await clock.waitForSleep(endingWithin: .seconds(2)))
         await clock.advance(by: .seconds(2))
 
         #expect(try await user.name == "Ana")
@@ -111,9 +112,13 @@ struct TestRetriesAndTimeoutsGuide {
         async let user = profileClient.currentUser()
         try #require(await profileRoute.nextCall() != nil)
         await clock.advance(by: .seconds(30))
+        try #require(await clock.waitForSleep(endingWithin: .seconds(2)))
         await clock.advance(by: .seconds(2))
         try #require(await profileRoute.nextCall() != nil)
+        // Ends the advance that woke the client, so its next backoff counts from the timeout.
+        await clock.advance()
         await clock.advance(by: .seconds(30))
+        try #require(await clock.waitForSleep(endingWithin: .seconds(4)))
         await clock.advance(by: .seconds(4))
         try #require(await profileRoute.nextCall() != nil)
         await clock.advance(by: .seconds(30))

@@ -39,7 +39,9 @@ import Foundation
 /// Swift has no public way to know when every task has reached its next suspension, so a woken
 /// task that takes longer, such as one that waits on real I/O, may still be running when
 /// `advance` returns. It never misses its deadlines, though: a sleep it starts later, inside the
-/// window the clock has passed, returns at once.
+/// window the clock has passed, returns at once. A task the clock didn't wake, such as one
+/// that sleeps once an error reaches it, counts its sleep from the time it starts it, so the
+/// test waits for that sleep with ``waitForSleep(endingWithin:within:)`` before it moves on.
 ///
 /// Conformances:
 /// - `Clock`, so it goes wherever the code under test asks for an `any Clock<Duration>`.
@@ -205,6 +207,32 @@ public final class TestClock: Clock, @unchecked Sendable {
         await wakeSleepers(dueBy: nil)
     }
 
+    /// Waits, in real time, until code sleeps on the clock with a deadline at most `span` after
+    /// ``now``, such as a retry's backoff that starts only once an error reaches it, so the test
+    /// moves the clock after the sleep starts, not before.
+    ///
+    /// ```swift
+    /// await clock.advance(by: .seconds(30))
+    /// try #require(await clock.waitForSleep(endingWithin: .seconds(2)))
+    /// await clock.advance(by: .seconds(2))
+    /// ```
+    ///
+    /// A sleep that ends later than that, such as an answer delayed past a timeout, doesn't count.
+    ///
+    /// - Parameters:
+    ///   - span: How far after ``now`` the sleep's deadline may be.
+    ///   - seconds: How long to wait in real time, a second unless the test gives more.
+    /// - Returns: `true` once such a sleep waits on the clock; `false` when none does within
+    ///   `seconds`, or when the task is cancelled first.
+    public func waitForSleep(endingWithin span: Duration, within seconds: Double = 1) async -> Bool {
+        let start = ContinuousClock.now
+        let limit = Duration.seconds(seconds)
+        while !hasSleeper(endingWithin: span), ContinuousClock.now - start < limit, !Task.isCancelled {
+            await Task.yield()
+        }
+        return hasSleeper(endingWithin: span)
+    }
+
     /// Runs `body` while holding the lock.
     ///
     /// Not `NSLock.withLock`, which Apple platforms have only from iOS 17 and macOS 14.
@@ -261,6 +289,14 @@ public final class TestClock: Clock, @unchecked Sendable {
     private func hasSleepers() -> Bool {
         synchronized {
             !sleepers.isEmpty
+        }
+    }
+
+    /// Whether a sleep waits on this clock with a deadline at most `span` after the clock's time.
+    private func hasSleeper(endingWithin span: Duration) -> Bool {
+        synchronized {
+            let latest = current.advanced(by: span)
+            return sleepers.contains { sleeper in sleeper.deadline <= latest }
         }
     }
 

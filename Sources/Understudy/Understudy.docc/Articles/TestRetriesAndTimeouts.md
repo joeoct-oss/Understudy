@@ -53,7 +53,7 @@ final class ProfileClient: Sendable {
 
 ### Time out, then answer
 
-The first answer is delayed past the 30-second timeout, so it times out; the second answers at once. The test waits for the first request to reach the route, moves the clock to the timeout, then past the client's backoff:
+The first answer is delayed past the 30-second timeout, so it times out; the second answers at once. The test waits for the first request to reach the route, moves the clock to the timeout, waits for the client's backoff to start, then moves past it:
 
 ```swift
 @Test("Retries after a timeout, once the backoff passes", .timeLimit(.minutes(1)))
@@ -74,6 +74,7 @@ func retriesAfterATimeout() async throws {
     async let user = profileClient.currentUser()
     try #require(await profileRoute.nextCall() != nil)
     await clock.advance(by: .seconds(30))
+    try #require(await clock.waitForSleep(endingWithin: .seconds(2)))
     await clock.advance(by: .seconds(2))
 
     #expect(try await user.name == "Ana")
@@ -85,7 +86,7 @@ A request that timed out is still in the route's calls, so `callCount` counts bo
 
 ### Give up after the last try
 
-When every answer is late, the client gives up after its third try with the timeout. The test moves the clock through each timeout and each backoff:
+When every answer is late, the client gives up after its third try with the timeout. The test moves the clock through each timeout and, once it starts, each backoff:
 
 ```swift
 @Test("Gives up with the timeout after the last try", .timeLimit(.minutes(1)))
@@ -104,9 +105,13 @@ func givesUpAfterTheLastTry() async throws {
     async let user = profileClient.currentUser()
     try #require(await profileRoute.nextCall() != nil)
     await clock.advance(by: .seconds(30))
+    try #require(await clock.waitForSleep(endingWithin: .seconds(2)))
     await clock.advance(by: .seconds(2))
     try #require(await profileRoute.nextCall() != nil)
+    // Ends the advance that woke the client, so its next backoff counts from the timeout.
+    await clock.advance()
     await clock.advance(by: .seconds(30))
+    try #require(await clock.waitForSleep(endingWithin: .seconds(4)))
     await clock.advance(by: .seconds(4))
     try #require(await profileRoute.nextCall() != nil)
     await clock.advance(by: .seconds(30))
@@ -129,7 +134,7 @@ func givesUpAfterTheLastTry() async throws {
 - The timeout counts from when the request reaches the server. A delay counts from when the route gives its answer: at once for a scripted answer, or when the test resumes a held call. A delay that runs past the timeout times out; one that ends at the very instant of the timeout may answer or time out, so keep a clear gap between them in a test.
 - A body sent in parts with `paced(every:)` times out the same way when a wait between parts reaches the timeout, after the parts already sent.
 
-Wait for each request to reach its route, with `nextCall(within:)` or a held call's `arrived(within:)`, before you move the clock, so the timeout counts from where the test expects. The client's backoff starts a moment after its timeout, once the session hands it the error. When no sleep waits on the clock, ``TestClock/advance(by:)`` first lets other work run for up to 100 ms of real time, which gives the backoff that moment. It is a limit on real time, not a promise: on a runner too busy to hand over the error within it, the clock moves before the backoff sleeps, and the test stops at its time limit instead of passing.
+Wait for each request to reach its route, with `nextCall(within:)` or a held call's `arrived(within:)`, before you move the clock, so the timeout counts from where the test expects. The client's backoff starts a moment after its timeout, once the session hands it the error, which can take a while on a busy machine. ``TestClock/waitForSleep(endingWithin:within:)`` waits in real time until the backoff sleeps on the clock, so the next advance reaches it; an answer delayed past the timeout ends later than that and doesn't count. A client that woke from a backoff on the clock reads the time it woke at until the next advance ends, so a sleep it starts after its next timeout could count from that earlier time; once the second try reaches the route, the give-up test calls ``TestClock/advance()``, which moves nothing, so the second backoff counts from its own timeout.
 
 The limits:
 
