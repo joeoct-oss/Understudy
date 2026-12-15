@@ -8,22 +8,17 @@ A request that never answers is hard to test: the session times it out after 30 
 
 ### Give the client a clock
 
-The client takes its session, its clock and its timeout, with the real clock as the default. It tries again twice after a timeout, waiting 2 seconds, then 4:
+The client takes its session, its clock and its timeout; an extension makes the real clock the default. It tries again twice after a timeout, waiting 2 seconds, then 4. It reads the clock as each try starts and sleeps until the timeout and the wait have passed since then, not for 2 seconds from whenever the error reaches it: the session hands the timeout on after the clock reached it, sometimes after the test has already moved the clock past the wait, and a sleep counted from then would never end:
 
 ```swift
-final class ProfileClient: Sendable {
+final class ProfileClient<ClientClock: Clock<Duration>>: Sendable {
     private let session: URLSession
     private let profileURL: URL
-    private let clock: any Clock<Duration>
+    private let clock: ClientClock
     private let timeout: TimeInterval
     private let attempts = 3
 
-    init(
-        session: URLSession,
-        profileURL: URL,
-        clock: any Clock<Duration> = ContinuousClock(),
-        timeout: TimeInterval = 30
-    ) {
+    init(session: URLSession, profileURL: URL, clock: ClientClock, timeout: TimeInterval = 30) {
         self.session = session
         self.profileURL = profileURL
         self.clock = clock
@@ -32,10 +27,14 @@ final class ProfileClient: Sendable {
 
     func currentUser() async throws -> User {
         for attempt in 1..<attempts {
+            let attemptStart = clock.now
             do {
                 return try await fetchUser()
             } catch let error as URLError where error.code == .timedOut {
-                try await clock.sleep(for: .seconds(2 * attempt))
+                // Counted from the try's start, so the wait ends at the same instant however
+                // late the timeout reaches this task.
+                let retryAt = attemptStart.advanced(by: .seconds(timeout) + .seconds(2 * attempt))
+                try await clock.sleep(until: retryAt, tolerance: nil)
             }
         }
         return try await fetchUser()
@@ -47,6 +46,12 @@ final class ProfileClient: Sendable {
         request.timeoutInterval = timeout
         let (body, _) = try await session.data(for: request)
         return try JSONDecoder().decode(User.self, from: body)
+    }
+}
+
+extension ProfileClient where ClientClock == ContinuousClock {
+    convenience init(session: URLSession, profileURL: URL, timeout: TimeInterval = 30) {
+        self.init(session: session, profileURL: profileURL, clock: ContinuousClock(), timeout: timeout)
     }
 }
 ```
