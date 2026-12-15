@@ -28,19 +28,19 @@ struct ProgressStep: Equatable {
 struct ReadDownload {
     /// The progress steps, in order.
     let steps: [ProgressStep]
-    /// The downloaded file's bytes, or the error reading it threw, both taken before the
-    /// session removes the file; `nil` when the download gave no file.
+    /// The downloaded file's bytes, or the error reading it threw, both taken in
+    /// `didFinishDownloadingTo`, before Apple's session removes the file (Linux's leaves it, so
+    /// the reader removes it); `nil` when the download gave no file.
     let fileRead: Result<Data, any Error>?
     /// The error the download ended with, whatever its type, or `nil` when it ended normally.
     let error: (any Error)?
 }
 
-/// Downloads through a download delegate, the way code that shows a progress bar does. On
-/// Linux, the delegate gets the file but no progress steps yet.
+/// Downloads through a download delegate, the way code that shows a progress bar does.
 ///
 /// `@unchecked Sendable`, as the session calls it on its own queue: ``steps``, ``fileRead``
 /// and ``ending`` are read and written only under ``lock``.
-private final class ProgressReader: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+final class ProgressReader: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     /// Guards ``steps``, ``fileRead`` and ``ending``.
     private let lock = NSLock()
     /// The progress steps so far. `var` because each step is added as it comes.
@@ -50,6 +50,15 @@ private final class ProgressReader: NSObject, URLSessionDownloadDelegate, @unche
     /// Resumed with what was seen once the download ends. `var` because it is set once, then
     /// taken.
     private var ending: CheckedContinuation<ReadDownload, Never>?
+
+    /// The progress steps so far.
+    func recordedSteps() -> [ProgressStep] {
+        lock.lock()
+        defer {
+            lock.unlock()
+        }
+        return steps
+    }
 
     /// Starts `task` and gives what was seen once it ends.
     func read(_ task: URLSessionDownloadTask) async -> ReadDownload {
@@ -83,8 +92,9 @@ private final class ProgressReader: NSObject, URLSessionDownloadDelegate, @unche
         downloadTask: URLSessionDownloadTask,
         didFinishDownloadingTo location: URL
     ) {
-        // Read here: the session removes the file once this returns.
+        // Read here: Apple removes the file once this returns. Linux leaves it, so remove it here.
         let read = Result { try Data(contentsOf: location) }
+        try? FileManager.default.removeItem(at: location)
         lock.lock()
         fileRead = read
         lock.unlock()
@@ -97,6 +107,17 @@ private final class ProgressReader: NSObject, URLSessionDownloadDelegate, @unche
         ending = nil
         lock.unlock()
         continuation?.resume(returning: read)
+    }
+}
+
+/// Waits until every call already queued on `session`'s delegate queue has run, through a
+/// barrier, which runs only once every operation added before it has finished. A download's
+/// `async` call can return before its delegate calls have run.
+func delegateCallsHaveRun(on session: URLSession) async {
+    await withCheckedContinuation { continuation in
+        session.delegateQueue.addBarrierBlock {
+            continuation.resume()
+        }
     }
 }
 
