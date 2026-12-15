@@ -37,7 +37,8 @@ Understudy's own rules, each an inline should-fix finding (major severity):
   - `Sources/UnderstudySamples/` and `Sources/UnderstudySamplesMacros/`: `@Sample` and its macro,
     one file per type, with no folders while they stay this small.
   - `Sources/UnderstudyHTTP/`: `Server/` (`StubServer`, its protocol class, its slots, its
-    problem log, the broken stubs it reports and its request timeouts); `Requests/` and `Responses/`
+    problem log, the broken stubs it reports, its request timeouts and paced bodies); `Requests/`
+    and `Responses/`
     (`RecordedRequest`, its methods, cookies and form fields; `StubResponse` with
     `StubEncodingFailed`, its answers in parts, and `StubBodyStream` with `StubPartNotSent`);
     `Auth/` (`Authorization`, OAuth 2 token requests and answers, `TestJWT`).

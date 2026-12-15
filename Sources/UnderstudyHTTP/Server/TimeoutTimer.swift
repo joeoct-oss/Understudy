@@ -74,14 +74,14 @@ struct TimeoutTimer: Sendable {
     /// `answer`'s task is cancelled. An answer given at the same instant as the deadline may win
     /// or lose. A stream answer that loses, given just as the deadline came, is stopped, so the
     /// test's next send throws `CancellationError` as it does after any cancel.
-    func race(_ answer: @escaping @Sendable () async throws -> StubResponse) async throws -> StubResponse {
+    func race(_ answer: @escaping @Sendable () async throws -> RouteAnswer) async throws -> RouteAnswer {
         try await withThrowingTaskGroup(of: RaceWinner.self) { group in
             group.addTask {
-                RaceWinner(response: try await answer())
+                RaceWinner(answer: try await answer())
             }
             group.addTask { [deadline] in
                 try await deadline.wait()
-                return RaceWinner(response: nil)
+                return RaceWinner(answer: nil)
             }
             defer {
                 group.cancelAll()
@@ -95,11 +95,11 @@ struct TimeoutTimer: Sendable {
                 await stopLateStream(in: &group)
                 throw error
             }
-            guard let response = winner?.response else {
+            guard let routeAnswer = winner?.answer else {
                 await stopLateStream(in: &group)
                 throw URLError(.timedOut)
             }
-            return response
+            return routeAnswer
         }
     }
 }
@@ -110,17 +110,17 @@ struct TimeoutTimer: Sendable {
 private func stopLateStream(in group: inout ThrowingTaskGroup<RaceWinner, any Error>) async {
     group.cancelAll()
     let lateWinner = try? await group.next()
-    lateWinner?.response?.stream?.stop(readBy: nil)
+    lateWinner?.answer?.response.stream?.stop(readBy: nil)
 }
 
 /// Which side of a ``TimeoutTimer``'s race ended first: the answer, with what it gave, or the
 /// deadline, with no response.
 ///
 /// Conformances:
-/// - `Sendable`, so a task in the race gives it back: it holds only a ``StubResponse``.
+/// - `Sendable`, so a task in the race gives it back: it holds only a ``RouteAnswer``.
 private struct RaceWinner: Sendable {
     /// What the answer gave, or `nil` when the deadline ended first.
-    let response: StubResponse?
+    let answer: RouteAnswer?
 }
 
 /// The timeout of `request`, as the server waits for it on its clock: the request's own

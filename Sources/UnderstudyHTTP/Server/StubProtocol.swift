@@ -85,8 +85,20 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
         }
         gate = attemptGate
         answering = Task {
-            let outcome = await answer(reading, inSlot: slot, timeout: timeout)
-            give(outcome, for: canonical.url, through: loading, gate: attemptGate, on: taskQueue)
+            let served = await answer(reading, inSlot: slot, timeout: timeout)
+            guard case .success(let response) = served.outcome, let pace = pacing(of: response) else {
+                give(served.outcome, for: canonical.url, through: loading, gate: attemptGate, on: taskQueue)
+                return
+            }
+            let delivery = PacedDelivery(
+                response: response,
+                pacing: Pacing(interval: pace, start: served.answeredAt, timeout: timeout),
+                url: canonical.url,
+                request: loading,
+                gate: attemptGate,
+                deliveryQueue: taskQueue ?? DispatchQueue(label: "UnderstudyHTTP.pacedBody")
+            )
+            await delivery.run()
         }
     }
 
@@ -110,7 +122,7 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
 /// Conformances:
 /// - `@unchecked Sendable`, so the task that answers the request can take it: ``closed`` is read
 ///   and written only under `lock`.
-private final class DeliveryGate: @unchecked Sendable {
+final class DeliveryGate: @unchecked Sendable {
     /// Guards ``closed`` and ``closingActions``. Recursive, since the loading system may stop the
     /// request from inside a callback the answer gives, on the same thread.
     private let lock = NSRecursiveLock()
@@ -164,7 +176,7 @@ private final class DeliveryGate: @unchecked Sendable {
 ///   guard: its one field is a `let`, and the task only gives the instance's client the answer
 ///   once, which the loading system allows from any thread. `URLProtocol` itself isn't
 ///   `Sendable` in every SDK this supports, so the checked form doesn't compile.
-private struct LoadingRequest: @unchecked Sendable {
+struct LoadingRequest: @unchecked Sendable {
     /// The instance.
     let loading: URLProtocol
 }
@@ -175,13 +187,19 @@ private func answer(
     _ reading: Result<RecordedRequest, any Error>,
     inSlot slot: Int,
     timeout: Duration?
-) async -> Result<StubResponse, any Error> {
+) async -> ServedAnswer {
     switch reading {
     case .success(let recorded):
         await ServerRegistry.shared.answer(recorded, inSlot: slot, timeout: timeout)
     case .failure(let error):
-        .failure(error)
+        ServedAnswer(outcome: .failure(error), answeredAt: ServerInstant(nowOn: ContinuousClock()))
     }
+}
+
+/// The wait before each part of `response`'s body, or `nil` when its parts go at once, as a body
+/// the test sends through a ``StubBodyStream`` always does.
+private func pacing(of response: StubResponse) -> Duration? {
+    response.stream == nil ? response.pace : nil
 }
 
 /// Whether `task` was cancelled or has finished, so its session no longer takes callbacks for it.
@@ -212,7 +230,7 @@ private func workQueue(of task: URLSessionTask) -> DispatchQueue? {
 /// by reflection, on the task's queue, the only one that changes the record. It gives `false` if a
 /// later Foundation renames it, so the parts go one by one, which a Foundation that keeps every
 /// part reads whole. Apple's loading system keeps every part, so there it is always `false`.
-private func takesBodyWhole(_ task: URLSessionTask?) -> Bool {
+func takesBodyWhole(_ task: URLSessionTask?) -> Bool {
     #if canImport(FoundationNetworking)
         let session = task.flatMap { loadingTask in storedValue(named: "session", in: loadingTask) }
         let registry = session.flatMap { taskSession in storedValue(named: "taskRegistry", in: taskSession) }
@@ -266,15 +284,7 @@ private func deliver(
     let loading = request.loading
     do {
         let response = try outcome.get()
-        let status = response.status
-        let headers = response.headers
-        if let url,
-            let reply = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)
-        {
-            gate.send {
-                loading.client?.urlProtocol(loading, didReceive: reply, cacheStoragePolicy: .notAllowed)
-            }
-        }
+        sendHead(of: response, for: url, through: request, gate: gate)
         if let bodyStream = response.stream {
             hand(request, to: bodyStream, gate: gate, on: deliveryQueue, failingWith: response.failure)
             return
@@ -375,6 +385,6 @@ private func streamReader(
 
 /// Whether `task` was cancelled, which its state shows as soon as `cancel()` returns, before the
 /// loading system stops the protocol.
-private func isCancelled(_ task: URLSessionTask?) -> Bool {
+func isCancelled(_ task: URLSessionTask?) -> Bool {
     [URLSessionTask.State.canceling, .completed].contains(task?.state ?? .running)
 }
