@@ -124,16 +124,29 @@ struct PacedPartTests {
         #expect(await fetching.value?.code == .networkConnectionLost)
     }
 
-    @Test("A server clock that fails a wait fails the request with its error")
+    @Test("A server clock that fails a wait fails the request with the clock's own error")
     func clockFailureFailsTheRequest() async throws {
         let failingServer = StubServer(clock: FailingClock(failingWithin: .seconds(30)))
         let failingRoute = failingServer.route(.get, "/prices")
         failingRoute.willReturn(.lines(prices).paced(every: .seconds(5)))
         let session = failingServer.session()
 
-        // Any error: Apple's loader may wrap the clock's own.
-        await #expect(throws: (any Error).self) {
+        let fetching = Task {
             try await fetch("https://api.example.com/prices", through: session)
+        }
+        // Cancelled at the end, so a request that never arrives never hangs the test.
+        defer {
+            fetching.cancel()
+        }
+        try #require(await failingRoute.nextCall(within: requestWindow) != nil)
+
+        do {
+            _ = try await fetching.value
+            Issue.record("The request ended without the clock's error")
+        } catch {
+            // Apple's loader may hand the error on bridged to `NSError`, whose domain names the
+            // type.
+            #expect(error is ClockFailed || (error as NSError).domain.hasSuffix("ClockFailed"))
         }
     }
 
