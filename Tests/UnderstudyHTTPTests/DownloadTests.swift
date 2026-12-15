@@ -78,6 +78,23 @@ struct DownloadTests {
             #expect(reportRoute.lastCall?.method == .get)
             #expect(reportRoute.lastCall?.url.path == "/reports/q3.pdf")
         }
+
+        @Test("Each part of the body is one progress step, with the total from the Content-Length the server adds")
+        func downloadProgressFollowsParts() async {
+            let reportParts = [Data("quarterly ".utf8), Data("report, ".utf8), Data("third quarter".utf8)]
+            server.route(.get, "/reports/q3.pdf").willReturn(.parts(reportParts))
+
+            let read = await readDownload("https://api.example.com/reports/q3.pdf", from: server)
+
+            let steps = [
+                ProgressStep(written: 10, totalWritten: 10, expected: 31),
+                ProgressStep(written: 8, totalWritten: 18, expected: 31),
+                ProgressStep(written: 13, totalWritten: 31, expected: 31),
+            ]
+            #expect(read.error == nil)
+            #expect(read.steps == steps)
+            #expect(read.fileBytes == Data("quarterly report, third quarter".utf8))
+        }
     #else
         @Test("On Linux, a download that would end normally is recorded, fails, and fails the test at its route")
         func downloadFailsAtItsRouteOnLinux() async {
@@ -121,6 +138,42 @@ struct DownloadTests {
             }
         }
     #endif
+
+    @Test("An answer known up front carries its whole body's Content-Length, on every platform")
+    func answerCarriesItsLength() async throws {
+        server.route(.get, "/reports/q3.pdf").willReturn(.parts([Data("quarterly ".utf8), Data("report".utf8)]))
+
+        let (_, response) = try await server.session().data(for: reportRequest)
+
+        #expect(contentLength(of: response) == "16")
+    }
+
+    @Test("A Content-Length the test gives is kept, in any case")
+    func testsOwnLengthIsKept() async throws {
+        server.route(.get, "/reports/q3.pdf").willReturn(.data(reportBytes, headers: ["content-length": "99"]))
+
+        let (_, response) = try await server.session().data(for: reportRequest)
+
+        #expect(contentLength(of: response) == "99")
+    }
+
+    @Test("A body the test sends through a stream has no Content-Length")
+    func streamedBodyHasNoLength() async throws {
+        let reportStream = StubBodyStream()
+        server.route(.get, "/reports/q3.pdf").willReturn(.stream(reportStream))
+        let session = server.session()
+        let request = reportRequest
+
+        let reading = Task {
+            try await session.data(for: request)
+        }
+        try await reportStream.send(reportBytes, within: 10)
+        reportStream.finish()
+        let (body, response) = try await reading.value
+
+        #expect(body == reportBytes)
+        #expect(contentLength(of: response) == nil)
+    }
 
     @Test("A route that throws fails the download with its error, on every platform")
     func thrownErrorFailsTheDownload() async {
@@ -174,4 +227,9 @@ private func downloadError(of request: URLRequest, through session: URLSession) 
     } catch {
         return error as? URLError
     }
+}
+
+/// The `Content-Length` header of `response`, or `nil` when it has none.
+private func contentLength(of response: URLResponse) -> String? {
+    (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Length")
 }

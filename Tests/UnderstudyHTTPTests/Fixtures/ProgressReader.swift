@@ -1,0 +1,108 @@
+//
+//  ProgressReader.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import Foundation
+import UnderstudyHTTP
+
+// Apple platforms only: on Linux, Foundation gives a stub's download no file and no progress.
+#if !canImport(FoundationNetworking)
+    /// One `didWriteData` a download delegate got.
+    struct ProgressStep: Equatable {
+        /// The bytes written in this step.
+        let written: Int64
+        /// The bytes written so far, this step's included.
+        let totalWritten: Int64
+        /// The bytes the session expects in all, from `Content-Length`, or -1 without one.
+        let expected: Int64
+    }
+
+    /// What a download delegate saw: each progress step, the downloaded file's bytes, and the
+    /// error the download ended with.
+    struct ReadDownload {
+        /// The progress steps, in order.
+        let steps: [ProgressStep]
+        /// The downloaded file's bytes, read before the session removes it, or `nil` with no file.
+        let fileBytes: Data?
+        /// The error the download ended with, or `nil` when it ended normally.
+        let error: URLError?
+    }
+
+    /// Downloads through a download delegate, the way code that shows a progress bar does.
+    ///
+    /// `@unchecked Sendable`, as the session calls it on its own queue: ``steps``, ``fileBytes``
+    /// and ``ending`` are read and written only under ``lock``.
+    private final class ProgressReader: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+        /// Guards ``steps``, ``fileBytes`` and ``ending``.
+        private let lock = NSLock()
+        /// The progress steps so far. `var` because each step is added as it comes.
+        private var steps: [ProgressStep] = []
+        /// The downloaded file's bytes. `var` because they come once the download ends.
+        private var fileBytes: Data?
+        /// Resumed with what was seen once the download ends. `var` because it is set once, then
+        /// taken.
+        private var ending: CheckedContinuation<ReadDownload, Never>?
+
+        /// Starts `task` and gives what was seen once it ends.
+        func read(_ task: URLSessionDownloadTask) async -> ReadDownload {
+            await withCheckedContinuation { continuation in
+                lock.lock()
+                ending = continuation
+                lock.unlock()
+                task.resume()
+            }
+        }
+
+        func urlSession(
+            _ session: URLSession,
+            downloadTask: URLSessionDownloadTask,
+            didWriteData written: Int64,
+            totalBytesWritten: Int64,
+            totalBytesExpectedToWrite: Int64
+        ) {
+            let step = ProgressStep(
+                written: written,
+                totalWritten: totalBytesWritten,
+                expected: totalBytesExpectedToWrite
+            )
+            lock.lock()
+            steps.append(step)
+            lock.unlock()
+        }
+
+        func urlSession(
+            _ session: URLSession,
+            downloadTask: URLSessionDownloadTask,
+            didFinishDownloadingTo location: URL
+        ) {
+            // Read here: the session removes the file once this returns.
+            let bytes = try? Data(contentsOf: location)
+            lock.lock()
+            fileBytes = bytes
+            lock.unlock()
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
+            lock.lock()
+            let read = ReadDownload(steps: steps, fileBytes: fileBytes, error: error as? URLError)
+            let continuation = ending
+            ending = nil
+            lock.unlock()
+            continuation?.resume(returning: read)
+        }
+    }
+
+    /// What a download delegate sees downloading `address` from `server`.
+    func readDownload(_ address: String, from server: StubServer) async -> ReadDownload {
+        let reader = ProgressReader()
+        let session = URLSession(configuration: server.configuration(), delegate: reader, delegateQueue: nil)
+        defer {
+            session.finishTasksAndInvalidate()
+        }
+        return await reader.read(session.downloadTask(with: testURL(address)))
+    }
+#endif

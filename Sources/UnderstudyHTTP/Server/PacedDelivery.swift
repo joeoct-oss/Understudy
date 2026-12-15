@@ -157,7 +157,7 @@ struct PacedDelivery: Sendable {
 func sendHead(of response: StubResponse, for url: URL?, through request: LoadingRequest, gate: DeliveryGate) {
     let loading = request.loading
     let status = response.status
-    let headers = response.headers
+    let headers = headersWithLength(of: response)
     if let url,
         let reply = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)
     {
@@ -165,4 +165,18 @@ func sendHead(of response: StubResponse, for url: URL?, through request: Loading
             loading.client?.urlProtocol(loading, didReceive: reply, cacheStoragePolicy: .notAllowed)
         }
     }
+}
+
+/// `response`'s headers, with a `Content-Length` of its whole body added when the body is known up
+/// front and the test named no length, as a real server sends it: a download delegate takes its
+/// progress total from it. A body sent through a ``StubBodyStream`` has no length to give.
+func headersWithLength(of response: StubResponse) -> [String: String] {
+    let namesLength = response.headers.keys.contains { name in
+        name.caseInsensitiveCompare("Content-Length") == .orderedSame
+    }
+    guard response.stream == nil, !namesLength else {
+        return response.headers
+    }
+    let lengthHeader = ["Content-Length": String(response.body.count)]
+    return response.headers.merging(lengthHeader) { given, _ in given }
 }
