@@ -263,12 +263,21 @@ public final class TestClock: Clock, @unchecked Sendable {
             return (watcherID, takeDueWatchers())
         }
         release(released)
-        delivery.expire(after: seconds)
+        // Closes the wait to new matches under the lock that matching uses, so a sleep that
+        // starts after the time is up can't count; a match made before then still does.
+        let expiry = Task {
+            try? await Task.sleep(nanoseconds: UInt64(max(seconds, 0) * 1_000_000_000))
+            let stillWatching = synchronized { sleepWatchers.removeValue(forKey: watcherID) != nil }
+            if stillWatching {
+                _ = delivery.deliver(false)
+            }
+        }
         await withTaskCancellationHandler {
             _ = await delivery.value()
         } onCancel: {
             _ = delivery.deliver(false)
         }
+        expiry.cancel()
         let matched = synchronized {
             sleepWatchers[watcherID] = nil
             return matchedWatchers.remove(watcherID) != nil
