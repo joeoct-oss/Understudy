@@ -22,7 +22,9 @@ Understudy's own rules, each an inline should-fix finding (major severity):
 - Imports: `Understudy` imports Foundation and Swift Testing; `UnderstudyHTTP` adds
   `Understudy` and, on Linux, FoundationNetworking; the macro targets import only swift-syntax's
   modules, the package's one dependency. Flag any other import, except in the DocC catalogs'
-  example files.
+  example files, and except `@_spi(Reflection) import Swift` on Linux in
+  `Sources/UnderstudyHTTP/Server/TemporaryFileRecord.swift` alone: it finds the internal
+  property where Linux's Foundation looks for a finished download's file (plan 274).
 - Where code goes: each file holds one job, named after it, in the folder for its part of the
   package. Flag a new file in the wrong folder:
   - `Sources/Understudy/`: `Macros.swift` (the macro declarations, the runtime's entry point);
@@ -37,7 +39,8 @@ Understudy's own rules, each an inline should-fix finding (major severity):
   - `Sources/UnderstudySamples/` and `Sources/UnderstudySamplesMacros/`: `@Sample` and its macro,
     one file per type, with no folders while they stay this small.
   - `Sources/UnderstudyHTTP/`: `Server/` (`StubServer`, its protocol class, its slots, its
-    problem log, the broken stubs it reports, its request timeouts and paced bodies); `Requests/`
+    problem log, the broken stubs it reports, its request timeouts and paced bodies, the file a
+    Linux download is written to, and the task records Linux's Foundation keeps); `Requests/`
     and `Responses/`
     (`RecordedRequest`, its methods, cookies and form fields; `StubResponse` with
     `StubEncodingFailed`, its answers in parts, and `StubBodyStream` with `StubPartNotSent`);

@@ -163,22 +163,22 @@ final class ServerRegistry: @unchecked Sendable {
     /// What the server in `slot` answers `request`, within `timeout` on its clock, with the
     /// instant it answered at. The server is held only while it answers, so the test, not the task
     /// that answers, lets it go. A request for a server that is gone fails as a host that can't be
-    /// reached. `filelessDownload` is passed on to the server's `answer`.
+    /// reached. `downloadFile` is passed on to the server's `answer`.
     func answer(
         _ request: RecordedRequest,
         inSlot slot: Int,
         timeout: Duration?,
-        filelessDownload: Bool
+        downloadFile: DownloadFile?
     ) async -> ServedAnswer {
         guard let server = server(inSlot: slot) else {
             let unreachable = URLError(.cannotConnectToHost)
             return ServedAnswer(
                 outcome: .failure(unreachable),
                 answeredAt: ServerInstant(nowOn: ContinuousClock()),
-                filelessEnd: nil
+                download: nil
             )
         }
-        return await server.answer(request, timeout: timeout, filelessDownload: filelessDownload)
+        return await server.answer(request, timeout: timeout, downloadFile: downloadFile)
     }
 }
 
@@ -195,7 +195,6 @@ struct ServedAnswer: Sendable {
     /// When the server answered.
     let answeredAt: ServerInstant
 
-    /// How the download ends in place of finishing normally, when its session gives it no file,
-    /// as on Linux; `nil` for any other request.
-    let filelessEnd: FilelessEnd?
+    /// The download whose file the stub writes, as on Linux; `nil` for any other request.
+    let download: StubDownload?
 }

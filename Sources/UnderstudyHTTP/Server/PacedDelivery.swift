@@ -63,8 +63,8 @@ struct PacedDelivery: Sendable {
     /// The protocol instance the request is loading in.
     let request: LoadingRequest
 
-    /// How the body ends in place of finishing normally, for a download that gets no file.
-    let filelessEnd: FilelessEnd?
+    /// The download whose file the stub writes, as on Linux, or `nil`.
+    let download: StubDownload?
 
     /// The gate of this loading attempt.
     let gate: DeliveryGate
@@ -122,14 +122,14 @@ struct PacedDelivery: Sendable {
     /// Sends `part` of the body.
     private func send(_ part: Data) {
         deliver { loading in
-            loading.client?.urlProtocol(loading, didLoad: part)
+            load(part, through: loading, download: download)
         }
     }
 
     /// Fails the request with `error`.
     private func fail(with error: any Error) {
         deliver { loading in
-            loading.client?.urlProtocol(loading, didFailWithError: error)
+            endLoading(loading, failingWith: error, download: download)
         }
     }
 
@@ -137,7 +137,7 @@ struct PacedDelivery: Sendable {
     private func end() {
         guard let failure = response.failure else {
             deliver { _ in
-                endBody(of: request, filelessEnd: filelessEnd)
+                endBody(of: request, download: download)
             }
             return
         }

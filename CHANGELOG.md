@@ -4,6 +4,14 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ## Unreleased
 
+### Added
+
+- `UnderstudyHTTP`: downloads work on Linux. A route's answer to `download(for:)`, `download(from:)`, a completion handler or a download delegate's `didFinishDownloadingTo` becomes the downloaded file there too, with the answer's status and headers on the response, where 1.5.0 failed it with `URLError(.cannotCreateFile)`. Linux's Foundation gives a stub's download no file of its own, so the stub writes the body, part by part, to a temporary file and records it where Foundation looks for a finished download's file, a property Foundation keeps internal, found by the runtime's description of `URLProtocol`. A download that fails or is cancelled first leaves no file behind. If a later Foundation moves or renames that property, the download fails as in 1.5.0, with `URLError(.cannotCreateFile)` and a failed test at the route's line saying why, and a canary test fails by name. A download delegate gets no `didWriteData` progress on Linux yet ([`StubDownload.swift`](Sources/UnderstudyHTTP/Server/StubDownload.swift), [`TemporaryFileRecord.swift`](Sources/UnderstudyHTTP/Server/TemporaryFileRecord.swift)).
+
+### Changed
+
+- Docs: the README's Network section and the `UnderstudyHTTP` documentation's overview say downloads give a file on Linux too, and what happens if a later Foundation moves the record the stub writes ([`README.md`](README.md), [`UnderstudyHTTP.md`](Sources/UnderstudyHTTP/UnderstudyHTTP.docc/UnderstudyHTTP.md)).
+
 ## 1.5.0 - 2026-12-15
 
 More network shapes. `UnderstudyHTTP` now covers more of what a network layer does: a route sends its body in parts, from a list or a `StubBodyStream` the test feeds while the code reads; a request times out on the `StubServer`'s clock, and `paced(every:)` spaces a body's parts on it, so a test of timeouts, retries and progress moves a `TestClock` instead of waiting; and a route answers download tasks. Downloads work on Apple platforms only: on Linux, Foundation gives a download served by a stub no file, so the download fails cleanly with `URLError(.cannotCreateFile)` and the test fails at the route, where it used to stop the test process. `TestClock.waitForSleep(endingWithin:within:)` waits for code to start a sleep. Code that compiled with 1.4.0 still compiles. Two changes in behaviour, each named in its entry below: a request held or delayed past its timeout, 60 seconds unless the test or the code under test sets one, now fails as timed out instead of waiting for its answer; and an answer whose body is known up front now carries a `Content-Length` header.
