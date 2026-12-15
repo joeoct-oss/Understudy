@@ -15,10 +15,8 @@ import UnderstudyHTTP
     import FoundationNetworking
 #endif
 
-/// A download task reaches its route as a data task does. On Apple platforms its answer's body
-/// becomes the downloaded file; on Linux, where Foundation gives a stub's download no file, an
-/// answer that would end normally fails the download and the test instead. A failure and a
-/// cancel reach the download on every platform.
+/// A download task reaches its route as a data task does, and its answer's body becomes the
+/// downloaded file on every platform. A failure and a cancel reach the download on every platform.
 @Suite("Download tasks")
 struct DownloadTests {
     // Swift Testing makes a new suite instance for each test, so no test shares this with another.
@@ -30,55 +28,115 @@ struct DownloadTests {
     /// The request most tests download.
     let reportRequest = URLRequest(url: testURL("https://api.example.com/reports/q3.pdf"))
 
-    #if !canImport(FoundationNetworking)
-        @Test("download(for:) gives a file holding the answer's body, with its status and headers")
-        func downloadWritesTheBodyToAFile() async throws {
-            let headers = ["Content-Type": "application/pdf"]
-            server.route(.get, "/reports/q3.pdf").willReturn(.data(reportBytes, status: 203, headers: headers))
+    @Test("download(for:) gives a file holding the answer's body, with its status and headers")
+    func downloadWritesTheBodyToAFile() async throws {
+        let headers = ["Content-Type": "application/pdf"]
+        server.route(.get, "/reports/q3.pdf").willReturn(.data(reportBytes, status: 203, headers: headers))
 
-            let (savedFile, response) = try await server.session().download(for: reportRequest)
-            defer {
-                try? FileManager.default.removeItem(at: savedFile)
-            }
-
-            #expect(try Data(contentsOf: savedFile) == reportBytes)
-            let reply = try #require(response as? HTTPURLResponse)
-            #expect(reply.statusCode == 203)
-            #expect(reply.value(forHTTPHeaderField: "Content-Type") == "application/pdf")
-        }
-
-        @Test("A download task's completion handler gets the file before the session removes it")
-        func completionHandlerGetsTheFile() async throws {
-            server.route(.get, "/reports/q3.pdf").willReturn(.data(reportBytes))
-            let session = server.session()
-
-            let savedBytes = await withCheckedContinuation { continuation in
-                let task = session.downloadTask(with: reportRequest) { savedFile, _, _ in
-                    continuation.resume(returning: savedFile.flatMap { file in try? Data(contentsOf: file) })
-                }
-                task.resume()
-            }
-
-            #expect(savedBytes == reportBytes)
-        }
-
-        @Test("A download is recorded by its route and matched by its method and path")
-        func downloadIsRecordedAndMatched() async throws {
-            let reportRoute = server.route(.get, "/reports/q3.pdf")
-            reportRoute.willReturn(.data(reportBytes))
-            server.route(.get, "/reports/q2.pdf").willReturn(.status(404))
-            // `var` because a header is set after it is made.
-            var request = reportRequest
-            request.setValue("Bearer token", forHTTPHeaderField: "Authorization")
-
-            let (savedFile, _) = try await server.session().download(for: request)
+        let (savedFile, response) = try await server.session().download(for: reportRequest)
+        defer {
             try? FileManager.default.removeItem(at: savedFile)
-
-            reportRoute.expect(times: 1, where: { recorded in recorded.bearerToken == "token" })
-            #expect(reportRoute.lastCall?.method == .get)
-            #expect(reportRoute.lastCall?.url.path == "/reports/q3.pdf")
         }
 
+        #expect(try Data(contentsOf: savedFile) == reportBytes)
+        let reply = try #require(response as? HTTPURLResponse)
+        #expect(reply.statusCode == 203)
+        #expect(reply.value(forHTTPHeaderField: "Content-Type") == "application/pdf")
+        #expect(server.verify().isEmpty)
+    }
+
+    @Test("download(from:) gives a file holding the answer's body")
+    func downloadFromAddressGivesTheFile() async throws {
+        server.route(.get, "/reports/q3.pdf").willReturn(.data(reportBytes))
+
+        let (savedFile, _) = try await server.session().download(
+            from: testURL("https://api.example.com/reports/q3.pdf")
+        )
+        defer {
+            try? FileManager.default.removeItem(at: savedFile)
+        }
+
+        #expect(try Data(contentsOf: savedFile) == reportBytes)
+    }
+
+    @Test("A download task's completion handler gets the file before the session removes it")
+    func completionHandlerGetsTheFile() async throws {
+        server.route(.get, "/reports/q3.pdf").willReturn(.data(reportBytes))
+        let session = server.session()
+
+        let savedBytes = await withCheckedContinuation { continuation in
+            let task = session.downloadTask(with: reportRequest) { savedFile, _, _ in
+                continuation.resume(returning: savedFile.flatMap { file in try? Data(contentsOf: file) })
+            }
+            task.resume()
+        }
+
+        #expect(savedBytes == reportBytes)
+    }
+
+    @Test("A download delegate gets the file, in a body sent in parts")
+    func delegateGetsTheFile() async throws {
+        let reportParts = [Data("quarterly ".utf8), Data("report".utf8)]
+        server.route(.get, "/reports/q3.pdf").willReturn(.parts(reportParts))
+
+        let read = await readDownload("https://api.example.com/reports/q3.pdf", from: server)
+
+        #expect(read.error == nil)
+        let fileRead = try #require(read.fileRead)
+        #expect(try fileRead.get() == reportBytes)
+    }
+
+    @Test("A download is recorded by its route and matched by its method and path")
+    func downloadIsRecordedAndMatched() async throws {
+        let reportRoute = server.route(.get, "/reports/q3.pdf")
+        reportRoute.willReturn(.data(reportBytes))
+        server.route(.get, "/reports/q2.pdf").willReturn(.status(404))
+        // `var` because a header is set after it is made.
+        var request = reportRequest
+        request.setValue("Bearer token", forHTTPHeaderField: "Authorization")
+
+        let (savedFile, _) = try await server.session().download(for: request)
+        try? FileManager.default.removeItem(at: savedFile)
+
+        reportRoute.expect(times: 1, where: { recorded in recorded.bearerToken == "token" })
+        #expect(reportRoute.lastCall?.method == .get)
+        #expect(reportRoute.lastCall?.url.path == "/reports/q3.pdf")
+    }
+
+    @Test("A download of an empty body gives an empty file")
+    func emptyBodyGivesAnEmptyFile() async throws {
+        server.route(.get, "/reports/q3.pdf").willReturn(.status(200))
+
+        let (savedFile, _) = try await server.session().download(for: reportRequest)
+        defer {
+            try? FileManager.default.removeItem(at: savedFile)
+        }
+
+        #expect(try Data(contentsOf: savedFile).isEmpty)
+    }
+
+    @Test("A paced body's parts all reach the downloaded file")
+    func pacedBodyReachesTheFile() async throws {
+        let clock = TestClock()
+        let pacedServer = StubServer(clock: clock)
+        let reportParts = [Data("quarterly ".utf8), Data("report".utf8)]
+        let reportRoute = pacedServer.route(.get, "/reports/q3.pdf")
+        reportRoute.willReturn(.parts(reportParts).paced(every: .seconds(1)))
+        let session = pacedServer.session()
+        let request = reportRequest
+
+        async let downloading = session.download(for: request)
+        _ = try #require(await reportRoute.nextCall(within: 10))
+        await clock.advance(by: .seconds(2))
+        let (savedFile, _) = try await downloading
+        defer {
+            try? FileManager.default.removeItem(at: savedFile)
+        }
+
+        #expect(try Data(contentsOf: savedFile) == reportBytes)
+    }
+
+    #if !canImport(FoundationNetworking)
         @Test("The parts of the body arrive as progress, with the total from the Content-Length the server adds")
         func downloadProgressFollowsParts() async throws {
             let reportParts = [Data("quarterly ".utf8), Data("report, ".utf8), Data("third quarter".utf8)]
@@ -99,54 +157,29 @@ struct DownloadTests {
             #expect(try fileRead.get() == Data("quarterly report, third quarter".utf8))
         }
     #else
-        @Test("On Linux, a download that would end normally is recorded, fails, and fails the test at its route")
-        func downloadFailsAtItsRouteOnLinux() async {
-            let routeSite = #_sourceLocation
-            await withKnownIssue {
-                let reportRoute = server.route(.get, "/reports/q3.pdf", sourceLocation: routeSite)
-                reportRoute.willReturn(.data(reportBytes))
+        /// The canary for the one private step Linux downloads rest on: the stub records its own
+        /// file where Foundation looks for a finished download's file, a property Foundation keeps
+        /// internal. If a new Foundation moves or renames it, downloads fall back to failing
+        /// cleanly with a reported problem, and this test fails by name, so the change is seen.
+        @Test("Canary: on Linux, Foundation finishes a download with the file the stub recorded")
+        func linuxFoundationTakesTheStubsFile() async throws {
+            server.route(.get, "/reports/q3.pdf").willReturn(.data(reportBytes))
 
-                let error = await downloadError(of: reportRequest, through: server.session())
-
-                #expect(error?.code == .cannotCreateFile)
-                #expect(reportRoute.lastCall?.url.path == "/reports/q3.pdf")
-                let reason = "Linux's FoundationNetworking gives a download served by a stub no file"
-                let problems = [
-                    "GET https://api.example.com/…/… was answered as a download. \(reason), so it fails there."
-                ]
-                #expect(server.verify() == problems)
-            } matching: { issue in
-                issue.sourceLocation == routeSite
+            let (savedFile, _) = try await server.session().download(for: reportRequest)
+            defer {
+                try? FileManager.default.removeItem(at: savedFile)
             }
+
+            #expect(savedFile.lastPathComponent.hasPrefix("Understudy_download_"))
+            #expect(try Data(contentsOf: savedFile) == reportBytes)
+            #expect(server.verify().isEmpty)
         }
 
-        @Test("On Linux, a download task's completion handler gets the error, not a missing file")
-        func completionHandlerGetsTheErrorOnLinux() async {
-            let routeSite = #_sourceLocation
-            await withKnownIssue {
-                server.route(.get, "/reports/q3.pdf", sourceLocation: routeSite).willReturn(.data(reportBytes))
-                let session = server.session()
-
-                let error = await withCheckedContinuation { continuation in
-                    let task = session.downloadTask(with: reportRequest) { _, _, error in
-                        continuation.resume(returning: error as? URLError)
-                    }
-                    task.resume()
-                }
-
-                #expect(error?.code == .cannotCreateFile)
-                server.verify()
-            } matching: { issue in
-                issue.sourceLocation == routeSite
-            }
-        }
-
-        @Test("On Linux, a download read from a stream fails with the stream's error, and fails cleanly when it ends")
+        @Test("On Linux, a download read from a stream fails with the stream's error, and gets the file when it ends")
         func streamedDownloadOnLinux() async throws {
-            let routeSite = #_sourceLocation
             let failingStream = StubBodyStream()
             let finishingStream = StubBodyStream()
-            let reportRoute = server.route(.get, "/reports/q3.pdf", sourceLocation: routeSite)
+            let reportRoute = server.route(.get, "/reports/q3.pdf")
             reportRoute.willReturn(.stream(failingStream))
             let session = server.session()
             let request = reportRequest
@@ -157,23 +190,20 @@ struct DownloadTests {
             try await failingStream.send(reportBytes, within: 10)
             failingStream.fail(with: URLError(.networkConnectionLost))
             let streamError = await failingDownload.value
+            reportRoute.willReturn(.stream(finishingStream))
+            let finishingDownload = Task {
+                try await session.download(for: request)
+            }
+            try await finishingStream.send(reportBytes, within: 10)
+            finishingStream.finish()
+            let (savedFile, _) = try await finishingDownload.value
+            defer {
+                try? FileManager.default.removeItem(at: savedFile)
+            }
 
             #expect(streamError?.code == .networkConnectionLost)
+            #expect(try Data(contentsOf: savedFile) == reportBytes)
             #expect(server.verify().isEmpty)
-            try await withKnownIssue {
-                reportRoute.willReturn(.stream(finishingStream))
-                let finishingDownload = Task {
-                    await downloadError(of: request, through: session)
-                }
-                try await finishingStream.send(reportBytes, within: 10)
-                finishingStream.finish()
-                let finishError = await finishingDownload.value
-
-                #expect(finishError?.code == .cannotCreateFile)
-                server.verify()
-            } matching: { issue in
-                issue.sourceLocation == routeSite
-            }
         }
 
         @Test("On Linux, a download cancelled after its route answered reports nothing")
