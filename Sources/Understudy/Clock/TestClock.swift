@@ -154,8 +154,15 @@ public final class TestClock: Clock, @unchecked Sendable {
 
     /// The ``waitForSleep(endingWithin:within:)`` waits still watching for a sleep, by id. `var`
     /// because waits start and end; only ``waitForSleep(endingWithin:within:)`` and
-    /// ``releaseWatchers()`` change it.
+    /// ``takeDueWatchers()`` change it.
     private var sleepWatchers: [Int: SleepWatcher] = [:]
+
+    /// The waits a sleep has matched, by id, kept until each wait returns. A sleep matches under
+    /// the same lock that it starts waiting in, so the match stands even when the sleep is
+    /// cancelled or woken, or the wait runs out of time, before the wait hears of it. `var`
+    /// because waits get matched and return; only ``takeDueWatchers()`` and
+    /// ``waitForSleep(endingWithin:within:)`` change it.
+    private var matchedWatchers: Set<Int> = []
 
     /// The id the next ``waitForSleep(endingWithin:within:)`` wait gets. `var` because each wait
     /// takes one.
@@ -248,25 +255,25 @@ public final class TestClock: Clock, @unchecked Sendable {
     public func waitForSleep(endingWithin span: Duration, within seconds: Double = 1) async -> Bool {
         let latest = now.advanced(by: span)
         let delivery = Delivery<Bool>()
-        let watcherID = synchronized {
+        // Checks the sleeps already waiting; a sleep that starts later matches the wait itself.
+        let (watcherID, released) = synchronized {
             let watcherID = nextWatcherID
             nextWatcherID += 1
             sleepWatchers[watcherID] = SleepWatcher(latest: latest, delivery: delivery)
-            return watcherID
+            return (watcherID, takeDueWatchers())
         }
-        // Checks the sleeps already waiting; a sleep that starts later releases the wait itself.
-        releaseWatchers()
+        release(released)
         delivery.expire(after: seconds)
-        let started = await withTaskCancellationHandler {
-            await delivery.value()
+        await withTaskCancellationHandler {
+            _ = await delivery.value()
         } onCancel: {
             _ = delivery.deliver(false)
         }
-        synchronized {
+        let matched = synchronized {
             sleepWatchers[watcherID] = nil
+            return matchedWatchers.remove(watcherID) != nil
         }
-        // A sleep that started as the time ran out counts, though it hadn't released the wait yet.
-        return !Task.isCancelled && (started == true || hasSleeper(dueBy: latest))
+        return !Task.isCancelled && matched
     }
 
     /// Runs `body` while holding the lock.
@@ -328,27 +335,25 @@ public final class TestClock: Clock, @unchecked Sendable {
         }
     }
 
-    /// Whether a sleep waits on this clock with a deadline at or before `latest`.
-    private func hasSleeper(dueBy latest: Instant) -> Bool {
-        synchronized {
-            sleepers.contains { sleeper in sleeper.deadline <= latest }
+    /// Matches each ``waitForSleep(endingWithin:within:)`` wait that a waiting sleep's deadline
+    /// falls in, and returns their deliveries for ``release(_:)``. Called under the lock: by each
+    /// wait once it starts watching, and by each sleep as it starts waiting, so the wait ends as
+    /// the sleep starts, without polling. A task that polls for seconds can hold up the work it
+    /// waits for on Apple platforms' small pool of threads.
+    private func takeDueWatchers() -> [Delivery<Bool>] {
+        let due = sleepWatchers.filter { _, watcher in
+            sleepers.contains { sleeper in sleeper.deadline <= watcher.latest }
         }
+        for watcherID in due.keys {
+            sleepWatchers[watcherID] = nil
+            matchedWatchers.insert(watcherID)
+        }
+        return due.values.map { watcher in watcher.delivery }
     }
 
-    /// Ends each ``waitForSleep(endingWithin:within:)`` wait that a waiting sleep's deadline falls
-    /// in, with `true`. Each wait calls it once it starts watching, and each sleep once it waits,
-    /// so the wait ends as the sleep starts, without polling: a task that polls for seconds can
-    /// hold up the work it waits for on Apple platforms' small pool of threads.
-    private func releaseWatchers() {
-        let released: [Delivery<Bool>] = synchronized {
-            let due = sleepWatchers.filter { _, watcher in
-                sleepers.contains { sleeper in sleeper.deadline <= watcher.latest }
-            }
-            for watcherID in due.keys {
-                sleepWatchers[watcherID] = nil
-            }
-            return due.values.map { watcher in watcher.delivery }
-        }
+    /// Ends the matched waits whose deliveries ``takeDueWatchers()`` returned. Called outside
+    /// the lock, because a delivery resumes the waiting task.
+    private func release(_ released: [Delivery<Bool>]) {
         for delivery in released {
             _ = delivery.deliver(true)
         }
@@ -365,9 +370,9 @@ public final class TestClock: Clock, @unchecked Sendable {
     /// there or the sleep was cancelled first. A task cancelled before it sleeps lands here
     /// cancelled, because its cancellation handler runs first.
     private func wait(_ sleeper: Sleeper) {
-        let outcome: Result<Void, any Error>? = synchronized {
+        let (outcome, released): (Result<Void, any Error>?, [Delivery<Bool>]) = synchronized {
             if starting.remove(sleeper.id) == nil {
-                return .failure(CancellationError())
+                return (.failure(CancellationError()), [])
             }
             if sleeper.deadline <= current {
                 // A woken task that got here after the advance passed this deadline catches up,
@@ -375,18 +380,18 @@ public final class TestClock: Clock, @unchecked Sendable {
                 if let task = sleeper.task, let woken = wokenAt[task] {
                     wokenAt[task] = (max(woken.instant, sleeper.deadline), woken.advance)
                 }
-                return .success(())
+                return (.success(()), [])
             }
             if let task = sleeper.task {
                 wokenAt[task] = nil
             }
             sleepers.append(sleeper)
-            return nil
+            return (nil, takeDueWatchers())
         }
         if let outcome {
             sleeper.continuation.resume(with: outcome)
         }
-        releaseWatchers()
+        release(released)
     }
 
     /// Takes the sleep with the earliest deadline, the first started among equals, and moves the
