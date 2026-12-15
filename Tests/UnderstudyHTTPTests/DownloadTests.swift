@@ -66,7 +66,7 @@ struct DownloadTests {
 
         let savedBytes = await withCheckedContinuation { continuation in
             let task = session.downloadTask(with: reportRequest) { savedFile, _, _ in
-                continuation.resume(returning: savedFile.flatMap { file in try? Data(contentsOf: file) })
+                continuation.resume(returning: savedFile.flatMap(readThenRemove))
             }
             task.resume()
         }
@@ -239,7 +239,7 @@ struct DownloadTests {
 
             let savedBytes = await withCheckedContinuation { continuation in
                 let task = session.downloadTask(with: reportRequest) { savedFile, _, _ in
-                    continuation.resume(returning: savedFile.flatMap { file in try? Data(contentsOf: file) })
+                    continuation.resume(returning: savedFile.flatMap(readThenRemove))
                 }
                 task.resume()
             }
@@ -381,6 +381,15 @@ private func downloadError(of request: URLRequest, through session: URLSession) 
 }
 
 /// The `Content-Length` header of `response`, or `nil` when it has none.
+/// Reads a finished download's file, then removes it,
+/// as Linux leaves the file in place once the completion returns.
+private func readThenRemove(_ savedFile: URL) -> Data? {
+    defer {
+        try? FileManager.default.removeItem(at: savedFile)
+    }
+    return try? Data(contentsOf: savedFile)
+}
+
 private func contentLength(of response: URLResponse) -> String? {
     (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Length")
 }

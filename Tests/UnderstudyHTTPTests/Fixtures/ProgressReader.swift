@@ -91,8 +91,9 @@ final class ProgressReader: NSObject, URLSessionDownloadDelegate, @unchecked Sen
         downloadTask: URLSessionDownloadTask,
         didFinishDownloadingTo location: URL
     ) {
-        // Read here: the session removes the file once this returns.
+        // Read here: Apple removes the file once this returns. Linux leaves it, so remove it here.
         let read = Result { try Data(contentsOf: location) }
+        try? FileManager.default.removeItem(at: location)
         lock.lock()
         fileRead = read
         lock.unlock()
