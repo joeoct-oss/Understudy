@@ -87,9 +87,9 @@ struct TestRetriesAndTimeoutsGuide {
         )
 
         async let user = profileClient.currentUser()
-        try #require(await profileRoute.nextCall() != nil)
+        try #require(await profileRoute.nextCall(within: 10) != nil)
         await clock.advance(by: .seconds(30))
-        try #require(await clock.waitForSleep(endingWithin: .seconds(2)))
+        try #require(await clock.waitForSleep(endingWithin: .seconds(2), within: 10))
         await clock.advance(by: .seconds(2))
 
         #expect(try await user.name == "Ana")
@@ -110,17 +110,17 @@ struct TestRetriesAndTimeoutsGuide {
         )
 
         async let user = profileClient.currentUser()
-        try #require(await profileRoute.nextCall() != nil)
+        try #require(await profileRoute.nextCall(within: 10) != nil)
         await clock.advance(by: .seconds(30))
-        try #require(await clock.waitForSleep(endingWithin: .seconds(2)))
+        try #require(await clock.waitForSleep(endingWithin: .seconds(2), within: 10))
         await clock.advance(by: .seconds(2))
-        try #require(await profileRoute.nextCall() != nil)
+        try #require(await profileRoute.nextCall(within: 10) != nil)
         // Ends the advance that woke the client, so its next backoff counts from the timeout.
         await clock.advance()
         await clock.advance(by: .seconds(30))
-        try #require(await clock.waitForSleep(endingWithin: .seconds(4)))
+        try #require(await clock.waitForSleep(endingWithin: .seconds(4), within: 10))
         await clock.advance(by: .seconds(4))
-        try #require(await profileRoute.nextCall() != nil)
+        try #require(await profileRoute.nextCall(within: 10) != nil)
         await clock.advance(by: .seconds(30))
 
         // `var` because the catch sets it when the last try fails.

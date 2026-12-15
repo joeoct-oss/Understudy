@@ -343,9 +343,9 @@ struct TestClockTests {
     @Test("waitForSleep gives false when only a later sleep waits", .timeLimit(.minutes(1)))
     func waitForSleepIgnoresALaterSleep() async throws {
         async let napped: Void = nap(on: clock, for: .seconds(45), logging: "woke", to: log)
-        await clock.advance()
+        try #require(await clock.waitForSleep(endingWithin: .seconds(45), within: 10))
 
-        let started = await clock.waitForSleep(endingWithin: .seconds(2), within: 0.05)
+        let started = await clock.waitForSleep(endingWithin: .seconds(2), within: 0)
         await clock.advance(by: .seconds(45))
         try await napped
 
