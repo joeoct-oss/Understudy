@@ -129,7 +129,7 @@ func givesUpAfterTheLastTry() async throws {
 - The timeout counts from when the request reaches the server. A delay counts from when the route gives its answer: at once for a scripted answer, or when the test resumes a held call. A delay that runs past the timeout times out; one that ends at the very instant of the timeout may answer or time out, so keep a clear gap between them in a test.
 - A body sent in parts with `paced(every:)` times out the same way when a wait between parts reaches the timeout, after the parts already sent.
 
-Wait for each request to reach its route, with `nextCall(within:)` or a held call's `arrived(within:)`, before you move the clock, so the timeout counts from where the test expects. The client's backoff starts a moment after its timeout, once the session hands it the error; when no sleep waits on the clock, ``TestClock/advance(by:)`` first lets other work run for up to 100 ms of real time, so the backoff is already sleeping when the clock moves past it.
+Wait for each request to reach its route, with `nextCall(within:)` or a held call's `arrived(within:)`, before you move the clock, so the timeout counts from where the test expects. The client's backoff starts a moment after its timeout, once the session hands it the error. When no sleep waits on the clock, ``TestClock/advance(by:)`` first lets other work run for up to 100 ms of real time, which gives the backoff that moment. It is a limit on real time, not a promise: on a runner too busy to hand over the error within it, the clock moves before the backoff sleeps, and the test stops at its time limit instead of passing.
 
 The limits:
 
