@@ -215,6 +215,27 @@ struct DownloadTests {
         #expect(contentLength(of: response) == "99")
     }
 
+    @Test("A 304 Not Modified answer has no Content-Length, as it carries no body")
+    func notModifiedHasNoLength() async throws {
+        server.route(.get, "/reports/q3.pdf").willReturn(.status(304))
+
+        let (_, response) = try await server.session().data(for: reportRequest)
+
+        #expect(contentLength(of: response) == nil)
+    }
+
+    @Test("An answer to a HEAD request has no Content-Length, as it carries no body")
+    func headAnswerHasNoLength() async throws {
+        server.route(.head, "/reports/q3.pdf").willReturn(.status(200))
+        // `var` because the request's method is set to HEAD below.
+        var request = reportRequest
+        request.httpMethod = "HEAD"
+
+        let (_, response) = try await server.session().data(for: request)
+
+        #expect(contentLength(of: response) == nil)
+    }
+
     @Test("A body the test sends through a stream has no Content-Length")
     func streamedBodyHasNoLength() async throws {
         let reportStream = StubBodyStream()

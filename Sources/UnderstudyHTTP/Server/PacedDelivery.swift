@@ -160,7 +160,7 @@ struct PacedDelivery: Sendable {
 func sendHead(of response: StubResponse, for url: URL?, through request: LoadingRequest, gate: DeliveryGate) {
     let loading = request.loading
     let status = response.status
-    let headers = headersWithLength(of: response)
+    let headers = headersWithLength(of: response, answering: loading.request)
     if let url,
         let reply = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)
     {
@@ -172,14 +172,25 @@ func sendHead(of response: StubResponse, for url: URL?, through request: Loading
 
 /// `response`'s headers, with a `Content-Length` of its whole body added when the body is known up
 /// front and the test named no length, as a real server sends it: a download delegate takes its
-/// progress total from it. A body sent through a ``StubBodyStream`` has no length to give.
-func headersWithLength(of response: StubResponse) -> [String: String] {
+/// progress total from it. A body sent through a ``StubBodyStream`` has no length to give, and an
+/// answer that carries no body by HTTP's rules, to a `HEAD` request or with a 1xx, 204 or 304
+/// status, gets none, since there the length would describe the full resource, not this answer.
+func headersWithLength(of response: StubResponse, answering request: URLRequest) -> [String: String] {
     let namesLength = response.headers.keys.contains { name in
         name.caseInsensitiveCompare("Content-Length") == .orderedSame
     }
-    guard response.stream == nil, !namesLength else {
+    let carriesNoBody = request.httpMethod == HTTPMethod.head.rawValue || hasNoBody(status: response.status)
+    guard response.stream == nil, !namesLength, !carriesNoBody else {
         return response.headers
     }
     let lengthHeader = ["Content-Length": String(response.body.count)]
     return response.headers.merging(lengthHeader) { given, _ in given }
+}
+
+/// Whether HTTP gives an answer with `status` no body: an informational (1xx) answer, 204 No
+/// Content or 304 Not Modified.
+func hasNoBody(status: Int) -> Bool {
+    let noContent = 204
+    let notModified = 304
+    return (100..<200).contains(status) || status == noContent || status == notModified
 }
