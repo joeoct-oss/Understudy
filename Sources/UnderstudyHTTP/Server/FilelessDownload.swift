@@ -55,14 +55,17 @@ struct StreamEnding: Sendable {
 
 /// Ends `request`'s body normally, or, with a `filelessEnd`, for a download that gets no file,
 /// reports why and fails it. Call it inside the attempt's gate, so a download cancelled first,
-/// whether its loading has stopped yet or not, reports nothing.
+/// whether its loading has stopped yet or not, gets neither the report nor the file error.
 func endBody(of request: LoadingRequest, filelessEnd: FilelessEnd?) {
     let loading = request.loading
     guard let filelessEnd else {
         loading.client?.urlProtocolDidFinishLoading(loading)
         return
     }
-    // A download cancelled before its loading stopped ends as cancelled, so it reports nothing.
-    _ = isCancelled(loading.task) ? () : filelessEnd.report()
-    loading.client?.urlProtocol(loading, didFailWithError: URLError(.cannotCreateFile))
+    // A download cancelled before its loading stopped is ended by URLSession as cancelled, so
+    // the stub neither reports it nor fails it as a file error.
+    if !isCancelled(loading.task) {
+        filelessEnd.report()
+        loading.client?.urlProtocol(loading, didFailWithError: URLError(.cannotCreateFile))
+    }
 }
