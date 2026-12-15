@@ -299,7 +299,9 @@ struct TestClockTests {
         await clock.advance(by: .seconds(10))
         let (signals, signal) = AsyncStream.makeStream(of: Void.self)
         async let napped: Void = napOnSignal(on: clock, from: signals, to: wokeAt)
-        async let started = clock.waitForSleep(endingWithin: .seconds(2))
+        // Nothing sleeps until the signal, so the wait below starts before the sleep does.
+        let sleptBeforeSignal = await clock.waitForSleep(endingWithin: .seconds(2), within: 0)
+        async let started = clock.waitForSleep(endingWithin: .seconds(2), within: 10)
 
         signal.yield()
         signal.finish()
@@ -308,6 +310,7 @@ struct TestClockTests {
         try await napped
 
         let expected = [TestClock.Instant(offset: .seconds(12))]
+        #expect(!sleptBeforeSignal)
         #expect(sleepStarted)
         #expect(wokeAt.calls == expected)
     }
