@@ -160,7 +160,7 @@ struct DownloadTests {
         /// file where Foundation looks for a finished download's file, a property Foundation keeps
         /// internal. If a new Foundation moves or renames it, downloads fall back to failing
         /// cleanly with a reported problem, and this test fails by name, so the change is seen.
-        @Test("Canary: on Linux, Foundation finishes a download with the file the stub recorded")
+        @Test("Canary: on Linux, Foundation finishes a download with the file the stub recorded, its owner's alone")
         func linuxFoundationTakesTheStubsFile() async throws {
             server.route(.get, "/reports/q3.pdf").willReturn(.data(reportBytes))
 
@@ -171,6 +171,9 @@ struct DownloadTests {
 
             #expect(savedFile.lastPathComponent.hasPrefix("Understudy_download_"))
             #expect(try Data(contentsOf: savedFile) == reportBytes)
+            // Read and write for its owner alone, since other users can read the temporary folder.
+            let permissions = try FileManager.default.attributesOfItem(atPath: savedFile.path)[.posixPermissions]
+            #expect((permissions as? NSNumber)?.intValue == 0o600)
             #expect(server.verify().isEmpty)
         }
 

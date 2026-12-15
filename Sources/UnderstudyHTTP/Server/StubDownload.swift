@@ -27,17 +27,21 @@ func needsStubDownloadFile(_ task: URLSessionTask?) -> Bool {
 }
 
 /// A download whose file the stub writes, as on Linux: the file, and how the test is told when
-/// this Foundation keeps a download's file where the stub can't record it.
+/// the file can't be handed to the session.
 ///
 /// Conformances:
 /// - `Sendable`, so the task that answers the request can take it: a ``DownloadFile``, itself
-///   `Sendable`, and a `Sendable` closure.
+///   `Sendable`, a `String` and a `Sendable` closure.
 struct StubDownload: Sendable {
     /// The file the body is written to.
     let file: DownloadFile
 
-    /// Tells the test why the download failed, when its file couldn't be recorded.
-    let reportMissingFile: @Sendable () -> Void
+    /// The request, as every report names it, never with the route's path, which can hold a
+    /// credential.
+    let requestDescription: String
+
+    /// Tells the test, at the route's line, why the download failed.
+    let reportProblem: @Sendable (String) -> Void
 }
 
 /// The temporary file a stub's download is written to, which Foundation takes once the body ends,
@@ -75,7 +79,12 @@ final class DownloadFile: @unchecked Sendable {
     init() {
         let name = "Understudy_download_\(UUID().uuidString).tmp"
         location = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(name)
-        written = Result { [location] in try Data().write(to: location) }
+        // Read and write for its owner alone, since other users can read the temporary folder.
+        let ownerOnly: [FileAttributeKey: Any] = [.posixPermissions: 0o600]
+        let isMade = FileManager.default.createFile(atPath: location.path, contents: nil, attributes: ownerOnly)
+        let failedPath: [String: Any] = [NSFilePathErrorKey: location.path]
+        let notMade = CocoaError(.fileWriteUnknown, userInfo: failedPath)
+        written = isMade ? .success(()) : .failure(notMade)
     }
 
     /// Removes the file, unless Foundation took it.
@@ -106,6 +115,15 @@ final class DownloadFile: @unchecked Sendable {
         let isWritten = if case .success = written { true } else { false }
         handedOver = isWritten && recordTemporaryFile(location, on: loading)
         return handedOver
+    }
+
+    /// The error the first failed write threw, or `nil` when every write so far worked.
+    func writeFailure() -> (any Error)? {
+        lock.lock()
+        defer {
+            lock.unlock()
+        }
+        return if case .failure(let thrown) = written { thrown } else { nil }
     }
 
     /// Removes the file, unless Foundation took it. A file already gone is no error.
@@ -156,10 +174,14 @@ func endBody(of request: LoadingRequest, download: StubDownload?) {
     }
     if !isCancelled(loading.task) {
         let handedOver = download.file.handOver(to: loading)
-        // A Foundation that keeps a download's file where the stub can't record it would find no
-        // file and stop the process. So the download fails as in 1.5.0: the test is told why, and
-        // the session gets `URLError(.cannotCreateFile)`, so Foundation never looks for the file.
-        _ = handedOver ? () : download.reportMissingFile()
+        // A file that can't be handed over would leave Foundation looking for one in vain, which
+        // stops the process. So the download fails as in 1.5.0: the test is told why, and the
+        // session gets `URLError(.cannotCreateFile)`, so Foundation never looks for the file.
+        let writeFailure = download.file.writeFailure()
+        let unrecordedReason = "this FoundationNetworking keeps a download's file where a stub can't record it"
+        let reason = writeFailure.map { error in "its file couldn't be written (\(error))" } ?? unrecordedReason
+        let problem = "\(download.requestDescription) was answered as a download, but \(reason), so it fails."
+        _ = handedOver ? () : download.reportProblem(problem)
         endLoading(loading, failingWith: handedOver ? nil : URLError(.cannotCreateFile), download: download)
     }
 }
