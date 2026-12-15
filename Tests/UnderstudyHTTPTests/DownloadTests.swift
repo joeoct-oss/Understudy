@@ -136,27 +136,26 @@ struct DownloadTests {
         #expect(try Data(contentsOf: savedFile) == reportBytes)
     }
 
-    #if !canImport(FoundationNetworking)
-        @Test("The parts of the body arrive as progress, with the total from the Content-Length the server adds")
-        func downloadProgressFollowsParts() async throws {
-            let reportParts = [Data("quarterly ".utf8), Data("report, ".utf8), Data("third quarter".utf8)]
-            server.route(.get, "/reports/q3.pdf").willReturn(.parts(reportParts))
+    @Test("The parts of the body arrive as progress, with the total from the Content-Length the server adds")
+    func downloadProgressFollowsParts() async throws {
+        let reportParts = [Data("quarterly ".utf8), Data("report, ".utf8), Data("third quarter".utf8)]
+        server.route(.get, "/reports/q3.pdf").willReturn(.parts(reportParts))
 
-            let read = await readDownload("https://api.example.com/reports/q3.pdf", from: server)
+        let read = await readDownload("https://api.example.com/reports/q3.pdf", from: server)
 
-            // Apple reports progress periodically, so one step can hold more than one part.
-            let reportLength: Int64 = 31
-            let totals = read.steps.map(\.totalWritten)
-            #expect(read.error == nil)
-            #expect(!read.steps.isEmpty)
-            #expect(read.steps.allSatisfy { step in step.expected == reportLength })
-            #expect(totals == totals.sorted())
-            #expect(totals.last == reportLength)
-            #expect(read.steps.reduce(0) { sum, step in sum + step.written } == reportLength)
-            let fileRead = try #require(read.fileRead)
-            #expect(try fileRead.get() == Data("quarterly report, third quarter".utf8))
-        }
-    #else
+        // Apple reports progress periodically, so one step can hold more than one part.
+        let reportLength: Int64 = 31
+        let totals = read.steps.map(\.totalWritten)
+        #expect(read.error == nil)
+        #expect(!read.steps.isEmpty)
+        #expect(read.steps.allSatisfy { step in step.expected == reportLength })
+        #expect(totals == totals.sorted())
+        #expect(totals.last == reportLength)
+        #expect(read.steps.reduce(0) { sum, step in sum + step.written } == reportLength)
+        let fileRead = try #require(read.fileRead)
+        #expect(try fileRead.get() == Data("quarterly report, third quarter".utf8))
+    }
+    #if canImport(FoundationNetworking)
         /// The canary for the one private step Linux downloads rest on: the stub records its own
         /// file where Foundation looks for a finished download's file, a property Foundation keeps
         /// internal. If a new Foundation moves or renames it, downloads fall back to failing
@@ -204,6 +203,46 @@ struct DownloadTests {
             #expect(streamError?.code == .networkConnectionLost)
             #expect(try Data(contentsOf: savedFile) == reportBytes)
             #expect(server.verify().isEmpty)
+        }
+
+        @Test(
+            "On Linux, the delegate given to download(for:delegate:) gets the progress, as Linux's own loader gives it"
+        )
+        func taskDelegateGetsProgressOnLinux() async throws {
+            let reportParts = [Data("quarterly ".utf8), Data("report".utf8)]
+            server.route(.get, "/reports/q3.pdf").willReturn(.parts(reportParts))
+            let reader = ProgressReader()
+
+            let (savedFile, _) = try await server.session().download(for: reportRequest, delegate: reader)
+            defer {
+                try? FileManager.default.removeItem(at: savedFile)
+            }
+
+            let steps = [
+                ProgressStep(written: 10, totalWritten: 10, expected: 16),
+                ProgressStep(written: 6, totalWritten: 16, expected: 16),
+            ]
+            #expect(reader.recordedSteps() == steps)
+        }
+
+        @Test("On Linux, a completion handler alone gets no progress, even with a session delegate")
+        func completionHandlerGetsNoProgressOnLinux() async {
+            server.route(.get, "/reports/q3.pdf").willReturn(.parts([reportBytes]))
+            let reader = ProgressReader()
+            let session = URLSession(configuration: server.configuration(), delegate: reader, delegateQueue: nil)
+            defer {
+                session.finishTasksAndInvalidate()
+            }
+
+            let savedBytes = await withCheckedContinuation { continuation in
+                let task = session.downloadTask(with: reportRequest) { savedFile, _, _ in
+                    continuation.resume(returning: savedFile.flatMap { file in try? Data(contentsOf: file) })
+                }
+                task.resume()
+            }
+
+            #expect(savedBytes == reportBytes)
+            #expect(reader.recordedSteps().isEmpty)
         }
 
         @Test("On Linux, a download cancelled after its route answered reports nothing")

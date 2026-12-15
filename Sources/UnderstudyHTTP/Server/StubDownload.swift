@@ -50,12 +50,12 @@ struct StubDownload: Sendable {
 /// is left behind.
 ///
 /// Conformances:
-/// - `@unchecked Sendable`, so the task that answers the request can take it: ``written`` and
-///   ``handedOver`` are read and written only under ``lock``. The parts come on the task's queue,
-///   but the loading system may stop the request from another, and the last owner to let go of it
-///   runs `deinit` wherever that is.
+/// - `@unchecked Sendable`, so the task that answers the request can take it: ``written``,
+///   ``byteCount`` and ``handedOver`` are read and written only under ``lock``. The parts come on
+///   the task's queue, but the loading system may stop the request from another, and the last
+///   owner to let go of it runs `deinit` wherever that is.
 final class DownloadFile: @unchecked Sendable {
-    /// Guards ``written`` and ``handedOver``.
+    /// Guards ``written``, ``byteCount`` and ``handedOver``.
     private let lock = NSLock()
 
     /// Where the file is, in the temporary folder, as Foundation's own loader keeps it.
@@ -64,6 +64,9 @@ final class DownloadFile: @unchecked Sendable {
     /// Whether every write so far worked, or the first error one threw. `var` because each part
     /// adds a write.
     private var written: Result<Void, any Error>
+
+    /// The bytes of the parts so far. `var` because each part adds to it.
+    private var byteCount: Int64 = 0
 
     /// Whether Foundation took the file. `var` because ``handOver(to:)`` sets it.
     private var handedOver = false
@@ -80,14 +83,16 @@ final class DownloadFile: @unchecked Sendable {
         remove()
     }
 
-    /// Adds `part` to the end of the file. After a failed write, nothing more is written, so the
-    /// download fails when it ends.
-    func append(_ part: Data) {
+    /// Adds `part` to the end of the file, and gives the bytes written so far. After a failed
+    /// write, nothing more is written, so the download fails when it ends.
+    func append(_ part: Data) -> Int64 {
         lock.lock()
         defer {
             lock.unlock()
         }
         written = written.flatMap { Result { try appendToFile(part) } }
+        byteCount += Int64(part.count)
+        return byteCount
     }
 
     /// Records the file in `loading`, where Foundation looks for a finished download's file, and
@@ -125,13 +130,19 @@ final class DownloadFile: @unchecked Sendable {
 }
 
 /// Gives `part` of the body to `loading`'s session: through `didLoad`, or, for a `download` the
-/// stub writes the file of, at the end of that file. Call it inside the attempt's gate.
+/// stub writes the file of, at the end of that file, then tells the download's delegate the
+/// progress, as Linux's own loader would, with the total from the response's `Content-Length`,
+/// else -1. Call it inside the attempt's gate, on the task's queue.
 func load(_ part: Data, through loading: URLProtocol, download: StubDownload?) {
     guard let download else {
         loading.client?.urlProtocol(loading, didLoad: part)
         return
     }
-    download.file.append(part)
+    let totalWritten = download.file.append(part)
+    let expected = loading.task?.response?.expectedContentLength ?? -1
+    // An empty part writes nothing, so, as with Foundation's own loader, it is no progress.
+    let progressTarget = part.isEmpty ? nil : downloadProgressTarget(of: loading.task)
+    progressTarget?.tell(written: Int64(part.count), totalWritten: totalWritten, expected: expected)
 }
 
 /// Ends `request`'s body normally, or, for a `download` the stub writes the file of, hands that

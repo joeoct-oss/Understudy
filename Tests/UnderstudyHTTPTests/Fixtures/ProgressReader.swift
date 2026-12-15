@@ -35,12 +35,11 @@ struct ReadDownload {
     let error: (any Error)?
 }
 
-/// Downloads through a download delegate, the way code that shows a progress bar does. On
-/// Linux, the delegate gets the file but no progress steps yet.
+/// Downloads through a download delegate, the way code that shows a progress bar does.
 ///
 /// `@unchecked Sendable`, as the session calls it on its own queue: ``steps``, ``fileRead``
 /// and ``ending`` are read and written only under ``lock``.
-private final class ProgressReader: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+final class ProgressReader: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     /// Guards ``steps``, ``fileRead`` and ``ending``.
     private let lock = NSLock()
     /// The progress steps so far. `var` because each step is added as it comes.
@@ -50,6 +49,15 @@ private final class ProgressReader: NSObject, URLSessionDownloadDelegate, @unche
     /// Resumed with what was seen once the download ends. `var` because it is set once, then
     /// taken.
     private var ending: CheckedContinuation<ReadDownload, Never>?
+
+    /// The progress steps so far.
+    func recordedSteps() -> [ProgressStep] {
+        lock.lock()
+        defer {
+            lock.unlock()
+        }
+        return steps
+    }
 
     /// Starts `task` and gives what was seen once it ends.
     func read(_ task: URLSessionDownloadTask) async -> ReadDownload {
