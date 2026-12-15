@@ -179,7 +179,9 @@ func headersWithLength(of response: StubResponse, answering request: URLRequest)
     let namesLength = response.headers.keys.contains { name in
         name.caseInsensitiveCompare("Content-Length") == .orderedSame
     }
-    let carriesNoBody = request.httpMethod == HTTPMethod.head.rawValue || hasNoBody(status: response.status)
+    // Through HTTPMethod, which ignores case, the way a route matches the request's method.
+    let method = HTTPMethod(rawValue: request.httpMethod ?? HTTPMethod.get.rawValue)
+    let carriesNoBody = method == .head || hasNoBody(status: response.status)
     guard response.stream == nil, !namesLength, !carriesNoBody else {
         return response.headers
     }

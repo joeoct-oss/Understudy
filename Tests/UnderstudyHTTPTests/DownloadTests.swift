@@ -224,12 +224,12 @@ struct DownloadTests {
         #expect(contentLength(of: response) == nil)
     }
 
-    @Test("An answer to a HEAD request has no Content-Length, as it carries no body")
+    @Test("An answer to a HEAD request, its method in any case, has no Content-Length")
     func headAnswerHasNoLength() async throws {
         server.route(.head, "/reports/q3.pdf").willReturn(.status(200))
-        // `var` because the request's method is set to HEAD below.
+        // `var` because the request's method is set to HEAD, in lower case, below.
         var request = reportRequest
-        request.httpMethod = "HEAD"
+        request.httpMethod = "head"
 
         let (_, response) = try await server.session().data(for: request)
 
