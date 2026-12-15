@@ -39,15 +39,30 @@ struct FilelessEnd: Sendable {
     let report: @Sendable () -> Void
 }
 
-extension LoadingRequest {
-    /// Ends the body normally, or, for a download that gets no file, reports why and fails it.
-    /// Call it inside the attempt's gate, so a download cancelled first reports nothing.
-    func finishLoading() {
-        guard let filelessEnd else {
-            loading.client?.urlProtocolDidFinishLoading(loading)
-            return
-        }
-        filelessEnd.report()
-        loading.client?.urlProtocol(loading, didFailWithError: URLError(.cannotCreateFile))
+/// How a body sent through a ``StubBodyStream`` ends when the test ends it normally: with the
+/// response's scripted failure, if any, or as a fileless download ends, or else normally.
+///
+/// Conformances:
+/// - `Sendable`, so the reader's callbacks can take it: it stores only a `URLError` and a
+///   ``FilelessEnd``, both `Sendable`.
+struct StreamEnding: Sendable {
+    /// The error the body fails with when it ends normally, or `nil`.
+    let scriptedFailure: URLError?
+
+    /// How a download that gets no file ends, or `nil`.
+    let filelessEnd: FilelessEnd?
+}
+
+/// Ends `request`'s body normally, or, with a `filelessEnd`, for a download that gets no file,
+/// reports why and fails it. Call it inside the attempt's gate, so a download cancelled first,
+/// whether its loading has stopped yet or not, reports nothing.
+func endBody(of request: LoadingRequest, filelessEnd: FilelessEnd?) {
+    let loading = request.loading
+    guard let filelessEnd else {
+        loading.client?.urlProtocolDidFinishLoading(loading)
+        return
     }
+    // A download cancelled before its loading stopped ends as cancelled, so it reports nothing.
+    _ = isCancelled(loading.task) ? () : filelessEnd.report()
+    loading.client?.urlProtocol(loading, didFailWithError: URLError(.cannotCreateFile))
 }
