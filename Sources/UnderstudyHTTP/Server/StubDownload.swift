@@ -76,7 +76,12 @@ final class DownloadFile: @unchecked Sendable {
     init() {
         let name = "Understudy_download_\(UUID().uuidString).tmp"
         location = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(name)
-        written = Result { [location] in try Data().write(to: location) }
+        // Read and write for its owner alone, since other users can read the temporary folder.
+        let ownerOnly: [FileAttributeKey: Any] = [.posixPermissions: 0o600]
+        let isMade = FileManager.default.createFile(atPath: location.path, contents: nil, attributes: ownerOnly)
+        let failedPath: [String: Any] = [NSFilePathErrorKey: location.path]
+        let notMade = CocoaError(.fileWriteUnknown, userInfo: failedPath)
+        written = isMade ? .success(()) : .failure(notMade)
     }
 
     /// Removes the file, unless Foundation took it.
