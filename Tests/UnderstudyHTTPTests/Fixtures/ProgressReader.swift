@@ -110,12 +110,12 @@ final class ProgressReader: NSObject, URLSessionDownloadDelegate, @unchecked Sen
     }
 }
 
-/// Waits until every call already queued on `session`'s delegate queue has run. A session made
-/// without a queue of its own runs its delegate calls one at a time, so a call added now runs
-/// after them. A download's `async` call can return before its delegate calls have run.
+/// Waits until every call already queued on `session`'s delegate queue has run, through a
+/// barrier, which runs only once every operation added before it has finished. A download's
+/// `async` call can return before its delegate calls have run.
 func delegateCallsHaveRun(on session: URLSession) async {
     await withCheckedContinuation { continuation in
-        session.delegateQueue.addOperation {
+        session.delegateQueue.addBarrierBlock {
             continuation.resume()
         }
     }
