@@ -28,8 +28,9 @@ struct ProgressStep: Equatable {
 struct ReadDownload {
     /// The progress steps, in order.
     let steps: [ProgressStep]
-    /// The downloaded file's bytes, or the error reading it threw, both taken before the
-    /// session removes the file; `nil` when the download gave no file.
+    /// The downloaded file's bytes, or the error reading it threw, both taken in
+    /// `didFinishDownloadingTo`, before Apple's session removes the file (Linux's leaves it, so
+    /// the reader removes it); `nil` when the download gave no file.
     let fileRead: Result<Data, any Error>?
     /// The error the download ended with, whatever its type, or `nil` when it ended normally.
     let error: (any Error)?
@@ -106,6 +107,17 @@ final class ProgressReader: NSObject, URLSessionDownloadDelegate, @unchecked Sen
         ending = nil
         lock.unlock()
         continuation?.resume(returning: read)
+    }
+}
+
+/// Waits until every call already queued on `session`'s delegate queue has run. A session made
+/// without a queue of its own runs its delegate calls one at a time, so a call added now runs
+/// after them. A download's `async` call can return before its delegate calls have run.
+func delegateCallsHaveRun(on session: URLSession) async {
+    await withCheckedContinuation { continuation in
+        session.delegateQueue.addOperation {
+            continuation.resume()
+        }
     }
 }
 

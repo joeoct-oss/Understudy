@@ -215,11 +215,13 @@ struct DownloadTests {
             let reportParts = [Data("quarterly ".utf8), Data("report".utf8)]
             server.route(.get, "/reports/q3.pdf").willReturn(.parts(reportParts))
             let reader = ProgressReader()
+            let session = server.session()
 
-            let (savedFile, _) = try await server.session().download(for: reportRequest, delegate: reader)
+            let (savedFile, _) = try await session.download(for: reportRequest, delegate: reader)
             defer {
                 try? FileManager.default.removeItem(at: savedFile)
             }
+            await delegateCallsHaveRun(on: session)
 
             let steps = [
                 ProgressStep(written: 10, totalWritten: 10, expected: 16),
@@ -244,6 +246,7 @@ struct DownloadTests {
                 task.resume()
             }
 
+            await delegateCallsHaveRun(on: session)
             #expect(savedBytes == reportBytes)
             #expect(reader.recordedSteps().isEmpty)
         }
