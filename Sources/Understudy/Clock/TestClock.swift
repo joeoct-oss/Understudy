@@ -265,7 +265,8 @@ public final class TestClock: Clock, @unchecked Sendable {
         synchronized {
             sleepWatchers[watcherID] = nil
         }
-        return started == true && !Task.isCancelled
+        // A sleep that started as the time ran out counts, though it hadn't released the wait yet.
+        return !Task.isCancelled && (started == true || hasSleeper(dueBy: latest))
     }
 
     /// Runs `body` while holding the lock.
@@ -324,6 +325,13 @@ public final class TestClock: Clock, @unchecked Sendable {
     private func hasSleepers() -> Bool {
         synchronized {
             !sleepers.isEmpty
+        }
+    }
+
+    /// Whether a sleep waits on this clock with a deadline at or before `latest`.
+    private func hasSleeper(dueBy latest: Instant) -> Bool {
+        synchronized {
+            sleepers.contains { sleeper in sleeper.deadline <= latest }
         }
     }
 
