@@ -225,19 +225,17 @@ public final class StubServer: @unchecked Sendable {
     }
 
     /// The download `request` is, written to `file`, which reports at `routeSite`, the route's
-    /// line, when this Foundation keeps a download's file where the stub can't record it. The
-    /// report names the request as every report does, never the route's path, which can hold a
-    /// credential. It is made only when the download would end normally, so not for an error, a
-    /// body that fails, or a download cancelled first. Holds the problem log, not the server, as a
-    /// broken stub's report does.
+    /// line, when its file can't be handed to the session. The report names the request as every
+    /// report does, never the route's path, which can hold a credential. It is made only when the
+    /// download would end normally, so not for an error, a body that fails, or a download
+    /// cancelled first. Holds the problem log, not the server, as a broken stub's report does.
     private func stubDownload(
         writingTo file: DownloadFile,
         for request: RecordedRequest,
         at routeSite: SourceLocation
     ) -> StubDownload {
-        let reason = "this FoundationNetworking keeps a download's file where a stub can't record it"
-        let problem = "\(request) was answered as a download, but \(reason), so it fails."
-        return StubDownload(file: file) { [problemLog] in problemLog.record(problem, at: routeSite) }
+        let report: @Sendable (String) -> Void = { [problemLog] problem in problemLog.record(problem, at: routeSite) }
+        return StubDownload(file: file, requestDescription: "\(request)", reportProblem: report)
     }
 
     /// The route for `request`'s method, path and host, or else for its method and path on any
