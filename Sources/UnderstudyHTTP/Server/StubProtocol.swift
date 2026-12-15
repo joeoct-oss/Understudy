@@ -67,6 +67,7 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
         let canonical = Self.canonicalRequest(for: request)
         let reading = Result { try RecordedRequest(canonical) }
         let timeout = requestTimeout(of: canonical, in: task)
+        let filelessDownload = getsNoDownloadFile(task)
         let slot = Slot.key - 1
         let loading = LoadingRequest(loading: self)
         let attemptGate = DeliveryGate()
@@ -85,9 +86,9 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
         }
         gate = attemptGate
         answering = Task {
-            let served = await answer(reading, inSlot: slot, timeout: timeout)
+            let served = await answer(reading, inSlot: slot, timeout: timeout, filelessDownload: filelessDownload)
             guard case .success(let response) = served.outcome, let pace = pacing(of: response) else {
-                give(served.outcome, for: canonical.url, through: loading, gate: attemptGate, on: taskQueue)
+                give(served, for: canonical.url, through: loading, gate: attemptGate, on: taskQueue)
                 return
             }
             let delivery = PacedDelivery(
@@ -95,6 +96,7 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
                 pacing: Pacing(interval: pace, start: served.answeredAt, timeout: timeout),
                 url: canonical.url,
                 request: loading,
+                filelessEnd: served.filelessEnd,
                 gate: attemptGate,
                 deliveryQueue: taskQueue ?? DispatchQueue(label: "UnderstudyHTTP.pacedBody")
             )
@@ -182,17 +184,19 @@ struct LoadingRequest: @unchecked Sendable {
 }
 
 /// The answer of the server in `slot` for the request `reading` recorded, given within `timeout`
-/// on the server's clock, or the error that reading its body failed with.
+/// on the server's clock, or the error that reading its body failed with. `filelessDownload`
+/// is passed on to the server.
 private func answer(
     _ reading: Result<RecordedRequest, any Error>,
     inSlot slot: Int,
-    timeout: Duration?
+    timeout: Duration?,
+    filelessDownload: Bool
 ) async -> ServedAnswer {
     switch reading {
     case .success(let recorded):
-        await ServerRegistry.shared.answer(recorded, inSlot: slot, timeout: timeout)
+        await ServerRegistry.shared.answer(recorded, inSlot: slot, timeout: timeout, filelessDownload: filelessDownload)
     case .failure(let error):
-        ServedAnswer(outcome: .failure(error), answeredAt: ServerInstant(nowOn: ContinuousClock()))
+        ServedAnswer(outcome: .failure(error), answeredAt: ServerInstant(nowOn: ContinuousClock()), filelessEnd: nil)
     }
 }
 
@@ -255,10 +259,10 @@ func takesBodyWhole(_ task: URLSessionTask?) -> Bool {
     }
 #endif
 
-/// Gives `loading`'s session `outcome` on `taskQueue`, the queue the loading system runs the
-/// session's task on, or on a global queue where there is none, as on Apple platforms.
+/// Gives `loading`'s session the answer `served` on `taskQueue`, the queue the loading system runs
+/// the session's task on, or on a global queue where there is none, as on Apple platforms.
 private func give(
-    _ outcome: Result<StubResponse, any Error>,
+    _ served: ServedAnswer,
     for url: URL?,
     through loading: LoadingRequest,
     gate: DeliveryGate,
@@ -266,16 +270,17 @@ private func give(
 ) {
     let deliveryQueue = taskQueue ?? DispatchQueue.global()
     deliveryQueue.async {
-        deliver(outcome, for: url, through: loading, gate: gate, on: deliveryQueue)
+        deliver(served, for: url, through: loading, gate: gate, on: deliveryQueue)
     }
 }
 
-/// Gives `loading`'s session `outcome`: the response, its body part by part, and the end of the
-/// body or the error it fails with; or only the error. A body the test sends through a
-/// ``StubBodyStream`` goes on from `deliveryQueue` as the test sends it. Each callback goes through
-/// `gate`, so none runs once the attempt is stopped, even from inside an earlier one.
+/// Gives `loading`'s session the answer `served`: the response, its body part by part, and the
+/// end of the body, a fileless download's end or the error it fails with; or only the error. A
+/// body the test sends through a ``StubBodyStream`` goes on from `deliveryQueue` as the test
+/// sends it. Each callback goes through `gate`, so none runs once the attempt is stopped, even
+/// from inside an earlier one.
 private func deliver(
-    _ outcome: Result<StubResponse, any Error>,
+    _ served: ServedAnswer,
     for url: URL?,
     through request: LoadingRequest,
     gate: DeliveryGate,
@@ -283,10 +288,11 @@ private func deliver(
 ) {
     let loading = request.loading
     do {
-        let response = try outcome.get()
+        let response = try served.outcome.get()
         sendHead(of: response, for: url, through: request, gate: gate)
         if let bodyStream = response.stream {
-            hand(request, to: bodyStream, gate: gate, on: deliveryQueue, failingWith: response.failure)
+            let ending = StreamEnding(scriptedFailure: response.failure, filelessEnd: served.filelessEnd)
+            hand(request, to: bodyStream, gate: gate, on: deliveryQueue, ending: ending)
             return
         }
         let parts = takesBodyWhole(loading.task) ? [response.body] : response.parts
@@ -301,7 +307,7 @@ private func deliver(
             }
         } else {
             gate.send {
-                loading.client?.urlProtocolDidFinishLoading(loading)
+                endBody(of: request, filelessEnd: served.filelessEnd)
             }
         }
     } catch {
@@ -319,10 +325,10 @@ private func hand(
     to bodyStream: StubBodyStream,
     gate: DeliveryGate,
     on deliveryQueue: DispatchQueue,
-    failingWith scriptedFailure: URLError?
+    ending: StreamEnding
 ) {
     let loading = request.loading
-    let reader = streamReader(for: request, gate: gate, on: deliveryQueue, failingWith: scriptedFailure)
+    let reader = streamReader(for: request, gate: gate, on: deliveryQueue, ending: ending)
     let stopStream: @Sendable () -> Void = {
         bodyStream.stop(readBy: reader)
     }
@@ -340,19 +346,18 @@ private func hand(
 }
 
 /// The reader a ``StubBodyStream`` hands `request`'s body to: each callback runs on
-/// `deliveryQueue` and goes through `gate`, and a body that ends normally fails with
-/// `scriptedFailure` when the response was scripted to.
+/// `deliveryQueue` and goes through `gate`, and a body that ends normally ends as `ending` says.
 private func streamReader(
     for request: LoadingRequest,
     gate: DeliveryGate,
     on deliveryQueue: DispatchQueue,
-    failingWith scriptedFailure: URLError?
+    ending: StreamEnding
 ) -> StreamReader {
     let loading = request.loading
     return StreamReader(
         queue: deliveryQueue,
         takesBodyWhole: takesBodyWhole(loading.task),
-        scriptedFailure: scriptedFailure,
+        scriptedFailure: ending.scriptedFailure,
         load: { part in
             // `var` because the gate's callback sets it, once the gate lets the part through.
             var delivered = false
@@ -372,7 +377,7 @@ private func streamReader(
                 if let failure {
                     request.loading.client?.urlProtocol(request.loading, didFailWithError: failure)
                 } else {
-                    request.loading.client?.urlProtocolDidFinishLoading(request.loading)
+                    endBody(of: request, filelessEnd: ending.filelessEnd)
                 }
             }
             // The body ended, so nothing more goes through the gate. Closing it lets go of what
