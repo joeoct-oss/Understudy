@@ -124,6 +124,19 @@ struct PacedPartTests {
         #expect(await fetching.value?.code == .networkConnectionLost)
     }
 
+    @Test("A server clock that fails a wait fails the request with its error")
+    func clockFailureFailsTheRequest() async throws {
+        let failingServer = StubServer(clock: FailingClock(failingWithin: .seconds(30)))
+        let failingRoute = failingServer.route(.get, "/prices")
+        failingRoute.willReturn(.lines(prices).paced(every: .seconds(5)))
+        let session = failingServer.session()
+
+        // Any error: Apple's loader may wrap the clock's own.
+        await #expect(throws: (any Error).self) {
+            try await fetch("https://api.example.com/prices", through: session)
+        }
+    }
+
     @Test("A wait that reaches the request's timeout fails the request as timed out once the clock reaches the timeout")
     func waitPastTheTimeoutTimesOut() async throws {
         pricesRoute.willReturn(.lines(prices).paced(every: .seconds(45)))

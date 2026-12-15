@@ -41,7 +41,8 @@ struct Pacing: Sendable {
 /// scripted failure. A wait that reaches the request's timeout fails the request with
 /// `URLError(.timedOut)` once the timeout passes, after the parts already sent, as a real session
 /// does when a server goes quiet. A reader that takes the body whole gets the parts joined at the
-/// end. A cancel during a wait sends nothing more.
+/// end. A cancel during a wait sends nothing more; any other error from the server's clock during
+/// a wait fails the request with it.
 ///
 /// Every callback runs on ``deliveryQueue``, a serial queue, so the parts keep their order, and
 /// goes through ``gate``, so none runs once the loading attempt is stopped.
@@ -82,6 +83,10 @@ struct PacedDelivery: Sendable {
             do {
                 try await (timeoutFirst.map { limit in pacing.start.advanced(by: limit) } ?? partDue).wait()
             } catch {
+                // A cancel closes the gate or cancels the task first, so this sends nothing then;
+                // any other error from the server's clock fails the request, as a delayed answer's
+                // does.
+                fail(with: error)
                 return
             }
             guard timeoutFirst == nil else {
@@ -119,7 +124,7 @@ struct PacedDelivery: Sendable {
     }
 
     /// Fails the request with `error`.
-    private func fail(with error: URLError) {
+    private func fail(with error: any Error) {
         deliver { loading in
             loading.client?.urlProtocol(loading, didFailWithError: error)
         }
