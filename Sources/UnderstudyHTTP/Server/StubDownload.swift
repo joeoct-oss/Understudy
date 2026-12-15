@@ -92,16 +92,18 @@ final class DownloadFile: @unchecked Sendable {
         remove()
     }
 
-    /// Adds `part` to the end of the file, and gives the bytes written so far. After a failed
-    /// write, nothing more is written, so the download fails when it ends.
-    func append(_ part: Data) -> Int64 {
+    /// Adds `part` to the end of the file, and gives the bytes written so far, or `nil` once a
+    /// write failed. After a failed write, nothing more is written or counted, so the download
+    /// fails when it ends.
+    func append(_ part: Data) -> Int64? {
         lock.lock()
         defer {
             lock.unlock()
         }
         written = written.flatMap { Result { try appendToFile(part) } }
-        byteCount += Int64(part.count)
-        return byteCount
+        let isWritten = if case .success = written { true } else { false }
+        byteCount += isWritten ? Int64(part.count) : 0
+        return isWritten ? byteCount : nil
     }
 
     /// Records the file in `loading`, where Foundation looks for a finished download's file, and
@@ -148,18 +150,21 @@ final class DownloadFile: @unchecked Sendable {
 }
 
 /// Gives `part` of the body to `loading`'s session: through `didLoad`, or, for a `download` the
-/// stub writes the file of, at the end of that file, then tells the download's delegate the
-/// progress, as Linux's own loader would, with the total from the response's `Content-Length`,
-/// else -1. Call it inside the attempt's gate, on the task's queue.
+/// stub writes the file of, at the end of that file, then, once written, tells the download's
+/// delegate the progress, as Linux's own loader would, with the total from the response's
+/// `Content-Length`, else -1. Call it inside the attempt's gate, on the task's queue.
 func load(_ part: Data, through loading: URLProtocol, download: StubDownload?) {
     guard let download else {
         loading.client?.urlProtocol(loading, didLoad: part)
         return
     }
-    let totalWritten = download.file.append(part)
+    // An empty part writes nothing, and a part that couldn't be written reached no file, so,
+    // as with Foundation's own loader, neither is progress.
+    guard let totalWritten = download.file.append(part), !part.isEmpty else {
+        return
+    }
     let expected = loading.task?.response?.expectedContentLength ?? -1
-    // An empty part writes nothing, so, as with Foundation's own loader, it is no progress.
-    let progressTarget = part.isEmpty ? nil : downloadProgressTarget(of: loading.task)
+    let progressTarget = downloadProgressTarget(of: loading.task)
     progressTarget?.tell(written: Int64(part.count), totalWritten: totalWritten, expected: expected)
 }
 
