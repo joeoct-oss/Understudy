@@ -137,7 +137,7 @@ final class DeliveryGate: @unchecked Sendable {
 
     /// Runs `callback`, unless the attempt was stopped, and keeps it from being stopped until
     /// `callback` returns; runs `skipped` instead once the attempt was stopped.
-    func send(otherwise skipped: () -> Void = {}, _ callback: () -> Void) {
+    func send(otherwise skipped: () -> Void = { }, _ callback: () -> Void) {
         lock.lock()
         defer {
             lock.unlock()

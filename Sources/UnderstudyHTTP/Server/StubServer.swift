@@ -432,4 +432,4 @@ private final class RouteOutcome: @unchecked Sendable {
 ///
 /// Conformances:
 /// - `Error`, so a route's spy throws it as its standing answer.
-private struct NoAnswerScripted: Error {}
+private struct NoAnswerScripted: Error { }
