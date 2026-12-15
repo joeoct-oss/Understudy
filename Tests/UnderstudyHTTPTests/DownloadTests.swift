@@ -79,20 +79,22 @@ struct DownloadTests {
             #expect(reportRoute.lastCall?.url.path == "/reports/q3.pdf")
         }
 
-        @Test("Each part of the body is one progress step, with the total from the Content-Length the server adds")
+        @Test("The parts of the body arrive as progress, with the total from the Content-Length the server adds")
         func downloadProgressFollowsParts() async throws {
             let reportParts = [Data("quarterly ".utf8), Data("report, ".utf8), Data("third quarter".utf8)]
             server.route(.get, "/reports/q3.pdf").willReturn(.parts(reportParts))
 
             let read = await readDownload("https://api.example.com/reports/q3.pdf", from: server)
 
-            let steps = [
-                ProgressStep(written: 10, totalWritten: 10, expected: 31),
-                ProgressStep(written: 8, totalWritten: 18, expected: 31),
-                ProgressStep(written: 13, totalWritten: 31, expected: 31),
-            ]
+            // Apple reports progress periodically, so one step can hold more than one part.
+            let reportLength: Int64 = 31
+            let totals = read.steps.map(\.totalWritten)
             #expect(read.error == nil)
-            #expect(read.steps == steps)
+            #expect(!read.steps.isEmpty)
+            #expect(read.steps.allSatisfy { step in step.expected == reportLength })
+            #expect(totals == totals.sorted())
+            #expect(totals.last == reportLength)
+            #expect(read.steps.reduce(0) { sum, step in sum + step.written } == reportLength)
             let fileRead = try #require(read.fileRead)
             #expect(try fileRead.get() == Data("quarterly report, third quarter".utf8))
         }

@@ -183,7 +183,7 @@ func showsEachPriceAsItArrives() async throws {
 }
 ```
 
-A route answers a download task, from `download(for:)`, a completion handler or a download delegate, as it answers `data(for:)`: the request is recorded and matched by its method and path, and the answer's body becomes the downloaded file. Each part of a body in parts is one `didWriteData` for a download delegate, with the total from the `Content-Length` the server adds to every answer whose body it knows up front, so a progress bar's test sees each step. Move the file before the completion returns, as `URLSession` already asks.
+A route answers a download task, from `download(for:)`, a completion handler or a download delegate, as it answers `data(for:)`: the request is recorded and matched by its method and path, and the answer's body becomes the downloaded file. A body in parts reaches a download delegate as `didWriteData` progress, with the total from the `Content-Length` the server adds to every answer whose body it knows up front, so a progress bar's test sees the download advance to its total. Apple reports progress periodically, so one step can hold more than one part. Move the file before the completion returns, as `URLSession` already asks.
 
 ```swift
 @Test("Saves the downloaded report")
