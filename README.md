@@ -183,9 +183,26 @@ func showsEachPriceAsItArrives() async throws {
 }
 ```
 
+A route answers a download task, from `download(for:)`, a completion handler or a download delegate, as it answers `data(for:)`: the request is recorded and matched by its method and path, and the answer's body becomes the downloaded file. A body in parts reaches a download delegate as `didWriteData` progress, with the total from the `Content-Length` the server adds to every answer whose body it knows up front, so a progress bar's test sees the download advance to its total. Apple reports progress periodically, so one step can hold more than one part. Move the file before the completion returns, as `URLSession` already asks.
+
+```swift
+@Test("Saves the downloaded report")
+func savesTheDownloadedReport() async throws {
+    let server = StubServer()
+    let reportBytes = Data("quarterly report".utf8)
+    server.route(.get, "/reports/q3.pdf")
+        .willReturn(.data(reportBytes, headers: ["Content-Type": "application/pdf"]))
+    let downloader = ReportDownloader(session: server.session(), folder: temporaryFolder)
+
+    let savedFile = try await downloader.download(quarter: 3)
+
+    #expect(try Data(contentsOf: savedFile) == reportBytes)
+}
+```
+
 `finish()` ends the body. A send waits up to a second for a request to take its part, as `nextCall(within:)` waits for a call, and throws `StubPartNotSent` when none does or the body already ended; once the code under test cancels its request, a send throws `CancellationError`. One stream answers one request.
 
-What differs by platform: on Linux, the body of `URLSession.upload(for:from:)` never reaches the stub, so it records as empty there, and headers set in `httpAdditionalHeaders` aren't recorded; on Apple platforms both are. Every 3xx is served as a plain response on both, never followed as a redirect. A body in parts reaches a data delegate in order on both, though the loading system can hand it two parts sent together in one piece. `bytes(for:)` reads it part by part only on Apple platforms, since Linux has no `bytes(for:)`; `data(for:)` and a completion handler get the parts joined on both, a stream keeping them on Linux until it ends. On Apple platforms a part sent right before `failing(with:)` or `fail(with:)` can be dropped, so the reader may get only the error, and each answer in parts carries `X-Content-Type-Options: nosniff` unless the test sets that header itself, since Apple's loading system otherwise holds a `text/plain` body until it ends. On Linux, suspending a task stops its stream as a cancel does.
+What differs by platform: on Linux, the body of `URLSession.upload(for:from:)` never reaches the stub, so it records as empty there, and headers set in `httpAdditionalHeaders` aren't recorded; on Apple platforms both are. Every 3xx is served as a plain response on both, never followed as a redirect. A body in parts reaches a data delegate in order on both, though the loading system can hand it two parts sent together in one piece. `bytes(for:)` reads it part by part only on Apple platforms, since Linux has no `bytes(for:)`; `data(for:)` and a completion handler get the parts joined on both, a stream keeping them on Linux until it ends. On Apple platforms a part sent right before `failing(with:)` or `fail(with:)` can be dropped, so the reader may get only the error, and each answer in parts carries `X-Content-Type-Options: nosniff` unless the test sets that header itself, since Apple's loading system otherwise holds a `text/plain` body until it ends. On Linux, suspending a task stops its stream as a cancel does. Downloads work only on Apple platforms: Linux's Foundation gives a download served by a stub no file, so there an answer that would end a download normally fails it with `URLError(.cannotCreateFile)` and fails the test at the route's line, while an error or a cancel still reaches it as on Apple platforms.
 
 For a repository that depends on a client protocol rather than on `URLSession`, spy on that protocol with `@GenerateSpies` instead. A generic `send<Response: Decodable>(_:)` is recorded the same way as any generic function; see *Double generic functions and actors* in the documentation.
 
