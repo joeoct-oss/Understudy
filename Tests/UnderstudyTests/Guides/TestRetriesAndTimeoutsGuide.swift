@@ -29,14 +29,19 @@ private struct User: Codable, Sendable {
 ///
 /// Conformances:
 /// - `Sendable`, so a test calls it from any task: it holds only constants that are `Sendable`.
-private final class ProfileClient<ClientClock: Clock<Duration>>: Sendable {
+private final class ProfileClient: Sendable {
     private let session: URLSession
     private let profileURL: URL
-    private let clock: ClientClock
+    private let clock: any Clock<Duration>
     private let timeout: TimeInterval
     private let attempts = 3
 
-    init(session: URLSession, profileURL: URL, clock: ClientClock, timeout: TimeInterval = 30) {
+    init(
+        session: URLSession,
+        profileURL: URL,
+        clock: any Clock<Duration> = ContinuousClock(),
+        timeout: TimeInterval = 30
+    ) {
         self.session = session
         self.profileURL = profileURL
         self.clock = clock
@@ -45,14 +50,10 @@ private final class ProfileClient<ClientClock: Clock<Duration>>: Sendable {
 
     func currentUser() async throws -> User {
         for attempt in 1..<attempts {
-            let attemptStart = clock.now
             do {
                 return try await fetchUser()
             } catch let error as URLError where error.code == .timedOut {
-                // Counted from the try's start, so the wait ends at the same instant however
-                // late the timeout reaches this task.
-                let retryAt = attemptStart.advanced(by: .seconds(timeout) + .seconds(2 * attempt))
-                try await clock.sleep(until: retryAt, tolerance: nil)
+                try await clock.sleep(for: .seconds(2 * attempt))
             }
         }
         return try await fetchUser()
@@ -64,12 +65,6 @@ private final class ProfileClient<ClientClock: Clock<Duration>>: Sendable {
         request.timeoutInterval = timeout
         let (body, _) = try await session.data(for: request)
         return try JSONDecoder().decode(User.self, from: body)
-    }
-}
-
-extension ProfileClient where ClientClock == ContinuousClock {
-    fileprivate convenience init(session: URLSession, profileURL: URL, timeout: TimeInterval = 30) {
-        self.init(session: session, profileURL: profileURL, clock: ContinuousClock(), timeout: timeout)
     }
 }
 
