@@ -153,8 +153,8 @@ public final class TestClock: Clock, @unchecked Sendable {
     private var nextSleeperID = 0
 
     /// The ``waitForSleep(endingWithin:within:)`` waits still watching for a sleep, by id. `var`
-    /// because waits start and end; only ``waitForSleep(endingWithin:within:)`` and
-    /// ``takeDueWatchers()`` change it.
+    /// because waits start and end; only ``waitForSleep(endingWithin:within:)``,
+    /// ``takeDueWatchers()`` and ``stopWatching(_:)`` change it.
     private var sleepWatchers: [Int: SleepWatcher] = [:]
 
     /// The waits a sleep has matched, by id, kept until each wait returns. A sleep matches under
@@ -263,24 +263,29 @@ public final class TestClock: Clock, @unchecked Sendable {
             return (watcherID, takeDueWatchers())
         }
         release(released)
-        // Closes the wait to new matches under the lock that matching uses, so a sleep that
-        // starts after the time is up can't count; a match made before then still does.
-        let expiry = Task {
-            try? await Task.sleep(nanoseconds: UInt64(max(seconds, 0) * 1_000_000_000))
-            let stillWatching = synchronized { sleepWatchers.removeValue(forKey: watcherID) != nil }
-            if stillWatching {
-                _ = delivery.deliver(false)
-            }
-        }
         await withTaskCancellationHandler {
-            _ = await delivery.value()
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask {
+                    _ = await delivery.value()
+                }
+                group.addTask {
+                    try? await Task.sleep(nanoseconds: UInt64(max(seconds, 0) * 1_000_000_000))
+                    // Closes the wait to new matches under the lock that matching uses, so a sleep
+                    // that starts after the time is up can't count; a match made before then still
+                    // does, and delivers its own answer.
+                    if self.stopWatching(watcherID) {
+                        _ = delivery.deliver(false)
+                    }
+                }
+                await group.next()
+                group.cancelAll()
+            }
         } onCancel: {
             _ = delivery.deliver(false)
         }
-        expiry.cancel()
+        // The time-out child has stopped the watching by now, so only the match is left.
         let matched = synchronized {
-            sleepWatchers[watcherID] = nil
-            return matchedWatchers.remove(watcherID) != nil
+            matchedWatchers.remove(watcherID) != nil
         }
         return !Task.isCancelled && matched
     }
@@ -358,6 +363,14 @@ public final class TestClock: Clock, @unchecked Sendable {
             matchedWatchers.insert(watcherID)
         }
         return due.values.map { watcher in watcher.delivery }
+    }
+
+    /// Stops wait `watcherID` from watching for sleeps, and says whether it still was: `false`
+    /// once a sleep has matched it.
+    private func stopWatching(_ watcherID: Int) -> Bool {
+        synchronized {
+            sleepWatchers.removeValue(forKey: watcherID) != nil
+        }
     }
 
     /// Ends the matched waits whose deliveries ``takeDueWatchers()`` returned. Called outside
