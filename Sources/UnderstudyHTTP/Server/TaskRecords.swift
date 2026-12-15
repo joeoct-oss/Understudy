@@ -83,13 +83,26 @@ struct DownloadProgressTarget: @unchecked Sendable {
     /// `totalWritten` so far, of `expected`, or -1 when the total isn't known.
     func tell(written: Int64, totalWritten: Int64, expected: Int64) {
         session.delegateQueue.addOperation { [self] in
-            delegate.urlSession(
-                session,
-                downloadTask: task,
-                didWriteData: written,
-                totalBytesWritten: totalWritten,
-                totalBytesExpectedToWrite: expected
-            )
+            #if canImport(FoundationNetworking)
+                delegate.urlSession(
+                    session,
+                    downloadTask: task,
+                    didWriteData: written,
+                    totalBytesWritten: totalWritten,
+                    totalBytesExpectedToWrite: expected
+                )
+            #else
+                // On Apple platforms the method is an optional Objective-C requirement. The stub
+                // tells no one there, as `downloadProgressTarget(of:)` gives `nil`, but it still
+                // compiles.
+                delegate.urlSession?(
+                    session,
+                    downloadTask: task,
+                    didWriteData: written,
+                    totalBytesWritten: totalWritten,
+                    totalBytesExpectedToWrite: expected
+                )
+            #endif
         }
     }
 }
