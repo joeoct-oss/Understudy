@@ -21,28 +21,29 @@ import UnderstudyHTTP
         let expected: Int64
     }
 
-    /// What a download delegate saw: each progress step, the downloaded file's bytes, and the
-    /// error the download ended with.
+    /// What a download delegate saw: each progress step, how reading the downloaded file went,
+    /// and the error the download ended with.
     struct ReadDownload {
         /// The progress steps, in order.
         let steps: [ProgressStep]
-        /// The downloaded file's bytes, read before the session removes it, or `nil` with no file.
-        let fileBytes: Data?
-        /// The error the download ended with, or `nil` when it ended normally.
-        let error: URLError?
+        /// The downloaded file's bytes, or the error reading it threw, both taken before the
+        /// session removes the file; `nil` when the download gave no file.
+        let fileRead: Result<Data, any Error>?
+        /// The error the download ended with, whatever its type, or `nil` when it ended normally.
+        let error: (any Error)?
     }
 
     /// Downloads through a download delegate, the way code that shows a progress bar does.
     ///
-    /// `@unchecked Sendable`, as the session calls it on its own queue: ``steps``, ``fileBytes``
+    /// `@unchecked Sendable`, as the session calls it on its own queue: ``steps``, ``fileRead``
     /// and ``ending`` are read and written only under ``lock``.
     private final class ProgressReader: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
-        /// Guards ``steps``, ``fileBytes`` and ``ending``.
+        /// Guards ``steps``, ``fileRead`` and ``ending``.
         private let lock = NSLock()
         /// The progress steps so far. `var` because each step is added as it comes.
         private var steps: [ProgressStep] = []
-        /// The downloaded file's bytes. `var` because they come once the download ends.
-        private var fileBytes: Data?
+        /// How reading the downloaded file went. `var` because it comes once the download ends.
+        private var fileRead: Result<Data, any Error>?
         /// Resumed with what was seen once the download ends. `var` because it is set once, then
         /// taken.
         private var ending: CheckedContinuation<ReadDownload, Never>?
@@ -80,15 +81,15 @@ import UnderstudyHTTP
             didFinishDownloadingTo location: URL
         ) {
             // Read here: the session removes the file once this returns.
-            let bytes = try? Data(contentsOf: location)
+            let read = Result { try Data(contentsOf: location) }
             lock.lock()
-            fileBytes = bytes
+            fileRead = read
             lock.unlock()
         }
 
         func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
             lock.lock()
-            let read = ReadDownload(steps: steps, fileBytes: fileBytes, error: error as? URLError)
+            let read = ReadDownload(steps: steps, fileRead: fileRead, error: error)
             let continuation = ending
             ending = nil
             lock.unlock()

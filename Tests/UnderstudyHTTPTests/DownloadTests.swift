@@ -80,7 +80,7 @@ struct DownloadTests {
         }
 
         @Test("Each part of the body is one progress step, with the total from the Content-Length the server adds")
-        func downloadProgressFollowsParts() async {
+        func downloadProgressFollowsParts() async throws {
             let reportParts = [Data("quarterly ".utf8), Data("report, ".utf8), Data("third quarter".utf8)]
             server.route(.get, "/reports/q3.pdf").willReturn(.parts(reportParts))
 
@@ -93,7 +93,8 @@ struct DownloadTests {
             ]
             #expect(read.error == nil)
             #expect(read.steps == steps)
-            #expect(read.fileBytes == Data("quarterly report, third quarter".utf8))
+            let fileRead = try #require(read.fileRead)
+            #expect(try fileRead.get() == Data("quarterly report, third quarter".utf8))
         }
     #else
         @Test("On Linux, a download that would end normally is recorded, fails, and fails the test at its route")
