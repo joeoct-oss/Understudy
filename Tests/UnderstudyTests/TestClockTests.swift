@@ -348,7 +348,8 @@ struct TestClockTests {
         async let napped: Void = nap(on: clock, for: .seconds(45), logging: "woke", to: log)
         try #require(await clock.waitForSleep(endingWithin: .seconds(45), within: 10))
 
-        let started = await clock.waitForSleep(endingWithin: .seconds(2), within: 0)
+        // A short real-time limit, so the wait polls until it gives up.
+        let started = await clock.waitForSleep(endingWithin: .seconds(2), within: 0.05)
         await clock.advance(by: .seconds(45))
         try await napped
 
