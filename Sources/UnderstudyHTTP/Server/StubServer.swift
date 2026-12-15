@@ -221,19 +221,19 @@ public final class StubServer: @unchecked Sendable {
             outcome = .failure(error)
         }
         let answeredAt = (try? outcome.get())?.answeredAt ?? ServerInstant(nowOn: clock)
-        let downloadEnd = filelessDownload ? filelessEnd(of: request, from: key, at: matched.site) : nil
+        let downloadEnd = filelessDownload ? filelessEnd(of: request, at: matched.site) : nil
         return ServedAnswer(outcome: outcome.map(\.response), answeredAt: answeredAt, filelessEnd: downloadEnd)
     }
 
     /// How `request`, a download that gets no file, ends in place of finishing normally: it
-    /// reports at `routeSite` that `key` answered it. The problem is reported only when the
-    /// download would end normally, so not for an error, a body that fails, or a download
-    /// cancelled first. Holds the problem log, not the server, as a broken stub's report does.
-    private func filelessEnd(of request: RecordedRequest, from key: RouteKey, at routeSite: SourceLocation)
-        -> FilelessEnd
-    {
+    /// reports at `routeSite`, the route's line, that the request was answered as a download. The
+    /// report names the request as every report does, never the route's path, which can hold a
+    /// credential. It is made only when the download would end normally, so not for an error, a
+    /// body that fails, or a download cancelled first. Holds the problem log, not the server, as a
+    /// broken stub's report does.
+    private func filelessEnd(of request: RecordedRequest, at routeSite: SourceLocation) -> FilelessEnd {
         let reason = "Linux's FoundationNetworking gives a download served by a stub no file"
-        let problem = "\(key) answered \(request) as a download. \(reason), so it fails there."
+        let problem = "\(request) was answered as a download. \(reason), so it fails there."
         return FilelessEnd { [problemLog] in
             problemLog.record(problem, at: routeSite)
         }

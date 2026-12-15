@@ -92,7 +92,7 @@ struct DownloadTests {
                 #expect(reportRoute.lastCall?.url.path == "/reports/q3.pdf")
                 let reason = "Linux's FoundationNetworking gives a download served by a stub no file"
                 let problems = [
-                    "GET /reports/q3.pdf answered GET https://api.example.com/…/… as a download. \(reason), so it fails there."
+                    "GET https://api.example.com/…/… was answered as a download. \(reason), so it fails there."
                 ]
                 #expect(server.verify() == problems)
             } matching: { issue in

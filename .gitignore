@@ -26,3 +26,6 @@ __pycache__/
 /ApplePlatforms/*.xcodeproj
 /ApplePlatforms/*.xcworkspace
 /ApplePlatforms/Derived
+
+# What a test binary built for coverage writes when run outside scripts/check-coverage.sh.
+/default.profraw
