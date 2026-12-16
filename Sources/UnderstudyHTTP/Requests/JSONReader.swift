@@ -50,7 +50,7 @@ struct JSONReader {
     /// `body` read as one JSON value with only whitespace around it, or `nil` when it isn't JSON.
     static func value(of body: Data) -> RecordedRequest.JSONValue? {
         let reader = JSONReader(Array(body))
-        let read = reader.readValue(at: 0, depth: 0)
+        let read = reader.readValue(at: 0)
         return read.flatMap { found in reader.skipWhitespace(from: found.end) == reader.bytes.count ? found.value : nil
         }
     }
@@ -83,84 +83,136 @@ struct JSONReader {
         return String(scalars)
     }
 
-    /// The value at `start`, after any whitespace, inside `depth` arrays and objects.
-    func readValue(at start: Int, depth: Int) -> Read<RecordedRequest.JSONValue>? {
+    /// The value at `start`, after any whitespace. Arrays and objects are read in a loop that
+    /// keeps the ones still open in a list, not by calling itself, so a deep body can't exhaust
+    /// the stack of the thread that reads it, however small that stack is.
+    func readValue(at start: Int) -> Read<RecordedRequest.JSONValue>? {
+        // `var` because a container is added when it opens and taken off when it closes.
+        var open: [OpenContainer] = []
+        // `var` because each step reads on from where the last one ended.
+        var position = start
+        while let opening = readOpening(at: position, depth: open.count) {
+            if case .container(let container) = opening.value {
+                open.append(container)
+                position = opening.end
+                continue
+            }
+            guard case .value(let value) = opening.value,
+                let next = close(Read(value: value, end: opening.end), in: &open)
+            else {
+                return nil
+            }
+            if let whole = next.value {
+                return Read(value: whole, end: next.end)
+            }
+            position = next.end
+        }
+        return nil
+    }
+
+    /// What starts at `start`, after any whitespace: a whole value, such as a string or an empty
+    /// array, or an array or object whose contents follow, inside `depth` open ones.
+    func readOpening(at start: Int, depth: Int) -> Read<Opening>? {
         let position = skipWhitespace(from: start)
         switch byte(at: position) {
         case UInt8(ascii: "{"):
-            return readObject(at: position, depth: depth)
+            return readObjectStart(at: position, depth: depth)
         case UInt8(ascii: "["):
-            return readArray(at: position, depth: depth)
-        case UInt8(ascii: "\""):
-            return readString(at: position).map { read in Read(value: .string(read.value), end: read.end) }
-        case UInt8(ascii: "t"):
-            return readWord("true", at: position, as: .bool(true))
-        case UInt8(ascii: "f"):
-            return readWord("false", at: position, as: .bool(false))
-        case UInt8(ascii: "n"):
-            return readWord("null", at: position, as: .null)
+            return readArrayStart(at: position, depth: depth)
         default:
-            return readNumber(at: position).map { read in Read(value: .number(read.value), end: read.end) }
+            return readScalar(at: position).map { read in Read(value: .value(read.value), end: read.end) }
         }
     }
 
-    /// The object whose `{` is at `start`, refused when it would nest deeper than ``maximumDepth``.
-    func readObject(at start: Int, depth: Int) -> Read<RecordedRequest.JSONValue>? {
+    /// The string, `true`, `false`, `null` or number at `start`.
+    func readScalar(at start: Int) -> Read<RecordedRequest.JSONValue>? {
+        switch byte(at: start) {
+        case UInt8(ascii: "\""):
+            return readString(at: start).map { read in Read(value: .string(read.value), end: read.end) }
+        case UInt8(ascii: "t"):
+            return readWord("true", at: start, as: .bool(true))
+        case UInt8(ascii: "f"):
+            return readWord("false", at: start, as: .bool(false))
+        case UInt8(ascii: "n"):
+            return readWord("null", at: start, as: .null)
+        default:
+            return readNumber(at: start).map { read in Read(value: .number(read.value), end: read.end) }
+        }
+    }
+
+    /// The object whose `{` is at `start`: whole when it's empty, else open with its first key
+    /// read; refused when it would nest deeper than ``maximumDepth``.
+    func readObjectStart(at start: Int, depth: Int) -> Read<Opening>? {
         guard depth < Self.maximumDepth else {
             return nil
         }
-        // `var` because each field read moves it on.
-        var position = skipWhitespace(from: start + 1)
-        // `var` because each field read adds to it.
-        var fields: [String: RecordedRequest.JSONValue] = [:]
-        // `var` because a comma after a field asks for another.
-        var expectsField = byte(at: position) != UInt8(ascii: "}")
-        while expectsField {
-            guard let field = readField(at: position, depth: depth + 1) else {
-                return nil
-            }
-            fields[field.value.key] = field.value.value
-            position = skipWhitespace(from: field.end)
-            expectsField = byte(at: position) == UInt8(ascii: ",")
-            position += expectsField ? 1 : 0
+        let first = skipWhitespace(from: start + 1)
+        let noFields: [String: RecordedRequest.JSONValue] = [:]
+        guard byte(at: first) != UInt8(ascii: "}") else {
+            return Read(value: .value(.object(noFields)), end: first + 1)
         }
-        return byte(at: position) == UInt8(ascii: "}") ? Read(value: .object(fields), end: position + 1) : nil
+        let container = OpenContainer(closer: UInt8(ascii: "}"))
+        return readKey(at: first, into: container).map { end in Read(value: .container(container), end: end) }
     }
 
-    /// One `"key": value` field of an object, starting at `start` or the whitespace before it.
-    func readField(at start: Int, depth: Int) -> Read<(key: String, value: RecordedRequest.JSONValue)>? {
+    /// The array whose `[` is at `start`: whole when it's empty, else open; refused when it would
+    /// nest deeper than ``maximumDepth``.
+    func readArrayStart(at start: Int, depth: Int) -> Read<Opening>? {
+        guard depth < Self.maximumDepth else {
+            return nil
+        }
+        let first = skipWhitespace(from: start + 1)
+        let noElements: [RecordedRequest.JSONValue] = []
+        return byte(at: first) == UInt8(ascii: "]")
+            ? Read(value: .value(.array(noElements)), end: first + 1)
+            : Read(value: .container(OpenContainer(closer: UInt8(ascii: "]"))), end: first)
+    }
+
+    /// Reads an object's `"key":` at `start` or the whitespace before it into `container`, and
+    /// gives the position after the colon.
+    func readKey(at start: Int, into container: OpenContainer) -> Int? {
         let keyStart = skipWhitespace(from: start)
         let key = byte(at: keyStart) == UInt8(ascii: "\"") ? readString(at: keyStart) : nil
         let colon = key.map { read in skipWhitespace(from: read.end) }
         let hasColon = colon.map { position in byte(at: position) == UInt8(ascii: ":") } ?? false
-        let value = hasColon ? colon.flatMap { position in readValue(at: position + 1, depth: depth) } : nil
-        guard let key, let value else {
+        guard let key, let colon, hasColon else {
             return nil
         }
-        return Read(value: (key: key.value, value: value.value), end: value.end)
+        container.key = key.value
+        return colon + 1
     }
 
-    /// The array whose `[` is at `start`, refused when it would nest deeper than ``maximumDepth``.
-    func readArray(at start: Int, depth: Int) -> Read<RecordedRequest.JSONValue>? {
-        guard depth < Self.maximumDepth else {
-            return nil
-        }
-        // `var` because each element read moves it on.
-        var position = skipWhitespace(from: start + 1)
-        // `var` because each element read adds to it.
-        var elements: [RecordedRequest.JSONValue] = []
-        // `var` because a comma after an element asks for another.
-        var expectsElement = byte(at: position) != UInt8(ascii: "]")
-        while expectsElement {
-            guard let element = readValue(at: position, depth: depth + 1) else {
+    /// Adds `finished` to the innermost open container, and closes each container it ends: gives
+    /// the whole value once none is left open, or no value and the position where the next one
+    /// starts after a comma.
+    func close(
+        _ finished: Read<RecordedRequest.JSONValue>,
+        in open: inout [OpenContainer]
+    ) -> Read<RecordedRequest.JSONValue?>? {
+        // `var` because each container the value closes becomes the value its parent holds.
+        var value = finished
+        while let parent = open.last {
+            parent.add(value.value)
+            let position = skipWhitespace(from: value.end)
+            if byte(at: position) == UInt8(ascii: ",") {
+                return readNext(in: parent, after: position + 1)
+            }
+            guard byte(at: position) == parent.closer else {
                 return nil
             }
-            elements.append(element.value)
-            position = skipWhitespace(from: element.end)
-            expectsElement = byte(at: position) == UInt8(ascii: ",")
-            position += expectsElement ? 1 : 0
+            open.removeLast()
+            value = Read(value: parent.value, end: position + 1)
         }
-        return byte(at: position) == UInt8(ascii: "]") ? Read(value: .array(elements), end: position + 1) : nil
+        return Read(value: value.value, end: value.end)
+    }
+
+    /// Where the next value of `parent` starts after the comma before `start`: there for an
+    /// array, after the next key's colon for an object.
+    func readNext(in parent: OpenContainer, after start: Int) -> Read<RecordedRequest.JSONValue?>? {
+        guard parent.closer == UInt8(ascii: "}") else {
+            return Read(value: nil, end: start)
+        }
+        return readKey(at: start, into: parent).map { end in Read(value: nil, end: end) }
     }
 
     /// The string whose opening quote is at `start`, with its escapes undone; `nil` when it doesn't
