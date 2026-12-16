@@ -173,7 +173,7 @@ let tokenRoute = server.route(.post, "/token")
 tokenRoute.willReturn(.status(400), when: { request in request.formValue("grant_type") != "refresh_token" })
 ```
 
-On Linux the body of `URLSession.upload(for:from:)` never reaches the stub, so it records as empty there and no body condition matches it; send the body in the request's `httpBody` with `data(for:)` to test it on every platform.
+On Linux the body of `URLSession.upload(for:from:)` never reaches the stub, so it records as empty there: a condition reads no field from it, so one that asks for a field's value is false, while one that asks for a value to differ, such as `formValue("grant_type") != "refresh_token"`, is true. Send the body in the request's `httpBody` with `data(for:)` to test it on every platform.
 
 Code that reads a body as it arrives, such as server-sent events, a list of JSON lines or a download's progress, is tested with the parts it reads. `.parts(_:)`, `.lines(_:)` and `.serverSentEvents(_:)` script the parts up front, and `.failing(with: URLError(.networkConnectionLost))` drops the connection after them. To check what the code does after each part, answer with a `StubBodyStream` and send the parts from the test. Each `send` returns once the session has the part, not once the code under test has read it, so the test waits for the reaction it checks, here the next price the ticker publishes.
 

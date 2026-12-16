@@ -16,7 +16,7 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ### Changed
 
-- Docs: the README's Network section and the `UnderstudyHTTP` documentation show answers picked by the request's body, with `jsonField(_:)` and `hasJSONBody(containing:)` for JSON and `formValue(_:)` for a form, and say that on Linux the body of `upload(for:from:)` records as empty, so no body condition matches it ([`README.md`](README.md), [`UnderstudyHTTP.md`](Sources/UnderstudyHTTP/UnderstudyHTTP.docc/UnderstudyHTTP.md)).
+- Docs: the README's Network section and the `UnderstudyHTTP` documentation show answers picked by the request's body, with `jsonField(_:)` and `hasJSONBody(containing:)` for JSON and `formValue(_:)` for a form, and say that on Linux the body of `upload(for:from:)` records as empty, so a condition reads no field from it there ([`README.md`](README.md), [`UnderstudyHTTP.md`](Sources/UnderstudyHTTP/UnderstudyHTTP.docc/UnderstudyHTTP.md)).
 - Docs: the README's Network section and the `UnderstudyHTTP` documentation's overview say downloads give a file and progress on Linux too, and what happens if a later Foundation moves the record the stub writes ([`README.md`](README.md), [`UnderstudyHTTP.md`](Sources/UnderstudyHTTP/UnderstudyHTTP.docc/UnderstudyHTTP.md)).
 
 ## 1.5.0 - 2026-12-15

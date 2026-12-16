@@ -26,7 +26,7 @@ tokenRoute.willReturn(.status(400), when: { request in request.formValue("grant_
 
 A value is a ``RecordedRequest/JSONValue``, which compares with Swift literals; a number keeps the text it was sent with, so an id above 2^53 keeps every digit, and numbers compare by value. ``RecordedRequest/hasJSONBody(equalTo:using:sourceLocation:)`` compares the whole body with a value's JSON, whatever its key order and spacing. It throws ``StubEncodingFailed`` when the value doesn't encode, so it goes in `willAnswer`, since a `when:` condition can't throw.
 
-On Linux the body of `URLSession.upload(for:from:)` never reaches the stub, so it records as empty there and no body condition matches it.
+On Linux the body of `URLSession.upload(for:from:)` never reaches the stub, so it records as empty there: a condition reads no field from it, so one that asks for a field's value is false, while one that asks for a value to differ, such as `formValue("grant_type") != "refresh_token"`, is true.
 
 ## Topics
 
