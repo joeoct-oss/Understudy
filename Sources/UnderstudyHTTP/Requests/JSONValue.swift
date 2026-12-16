@@ -19,7 +19,8 @@ extension RecordedRequest {
     /// ```
     ///
     /// A number keeps the text it had in the body, so an id above 2^53 keeps every digit that a
-    /// `Double` would round away, and two numbers compare by value: `1.0`, `1` and `1e0` are equal.
+    /// `Double` would round away, and two numbers compare by value: `1.0`, `1` and `1e0` are equal,
+    /// unless an exponent is too large for an `Int`, as ``==(_:_:)`` says.
     /// A JSON `null` is ``null``, which `nil` is not: a field that is missing reads as `nil`.
     /// Strings and object keys compare as Swift strings do, so two spellings of one character,
     /// such as `é` and `e` followed by a combining accent, are equal.
@@ -49,7 +50,9 @@ extension RecordedRequest {
         case object([String: JSONValue])
 
         /// Whether `left` and `right` are the same JSON value. Numbers compare by value, so `10`
-        /// equals `1e1` and `10.0`; a number whose text isn't JSON compares by its text.
+        /// equals `1e1` and `10.0`. A number whose text isn't JSON, or whose power of ten doesn't
+        /// fit an `Int` once its digits are counted in, such as `1e99999999999999999999`, compares
+        /// by its text.
         public static func == (left: JSONValue, right: JSONValue) -> Bool {
             switch (left, right) {
             case (.string(let leftText), .string(let rightText)):
