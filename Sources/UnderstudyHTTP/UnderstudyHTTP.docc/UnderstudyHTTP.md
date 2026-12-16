@@ -20,6 +20,7 @@ loginRoute.willReturn(try .json(["token": "good"]), when: { request in
     request.hasJSONBody(containing: ["username": "ada", "remember": true])
 })
 loginRoute.willReturn(.status(401), when: { request in request.jsonField("username") == "mallory" })
+let tokenRoute = server.route(.post, "/token")
 tokenRoute.willReturn(.status(400), when: { request in request.formValue("grant_type") != "refresh_token" })
 ```
 
