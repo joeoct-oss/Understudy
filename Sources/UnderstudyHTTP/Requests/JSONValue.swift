@@ -21,6 +21,8 @@ extension RecordedRequest {
     /// A number keeps the text it had in the body, so an id above 2^53 keeps every digit that a
     /// `Double` would round away, and two numbers compare by value: `1.0`, `1` and `1e0` are equal.
     /// A JSON `null` is ``null``, which `nil` is not: a field that is missing reads as `nil`.
+    /// Strings and object keys compare as Swift strings do, so two spellings of one character,
+    /// such as `é` and `e` followed by a combining accent, are equal.
     ///
     /// Conformances:
     /// - `Equatable`, so a condition compares a field with what the test expects.
@@ -62,7 +64,7 @@ extension RecordedRequest {
                 return leftElements == rightElements
             case (.object(let leftFields), .object(let rightFields)):
                 return leftFields == rightFields
-            default:
+            case (.string, _), (.number, _), (.bool, _), (.null, _), (.array, _), (.object, _):
                 return false
             }
         }
@@ -98,7 +100,8 @@ extension RecordedRequest {
     ///
     /// A key that holds a dot is read with ``jsonField(_:_:)``, one key per argument.
     public func jsonField(_ path: String) -> JSONValue? {
-        jsonField(atKeys: path.split(separator: ".", omittingEmptySubsequences: false).map(String.init))
+        let keys = path.unicodeScalars.split(separator: ".", omittingEmptySubsequences: false)
+        return jsonField(atKeys: keys.map { key in String(String.UnicodeScalarView(key)) })
     }
 
     /// The value one key per level down in the body read as JSON, for a key that holds a dot,

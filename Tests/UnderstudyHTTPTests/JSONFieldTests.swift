@@ -112,6 +112,22 @@ struct JSONFieldTests {
         #expect(request.jsonField("a") == "q\" b\\ s/ \u{8}\u{C}\n\r\t é 😀 €")
     }
 
+    @Test("A byte order mark at the start of a string or a key is kept as text")
+    func byteOrderMarkInAStringIsKept() {
+        let request = recorded(#"{"a": "\uFEFFx", "\uFEFFkey": 1}"#)
+
+        #expect(request.jsonField("a") == "\u{FEFF}x")
+        #expect(request.jsonField("\u{FEFF}key") == 1)
+        #expect(request.jsonField("key") == nil)
+    }
+
+    @Test("A dot path splits only at a dot, even one a combining mark follows")
+    func dotPathSplitsBeforeACombiningMark() {
+        let request = recorded(#"{"a": {"\u0301b": 1}}"#)
+
+        #expect(request.jsonField("a.\u{0301}b") == 1)
+    }
+
     @Test("When a body repeats a key, the last value counts")
     func repeatedKeyKeepsTheLastValue() {
         #expect(recorded(#"{"a": 1, "a": 2}"#).jsonField("a") == 2)

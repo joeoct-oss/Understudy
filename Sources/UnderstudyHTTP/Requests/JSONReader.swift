@@ -61,6 +61,28 @@ struct JSONReader {
         return reader.readNumber(at: 0)?.end == reader.bytes.count
     }
 
+    /// `bytes` decoded as UTF-8, or `nil` when they aren't UTF-8. Decoded by hand, since
+    /// Foundation's `String(bytes:encoding:)` drops a byte order mark at the start, which inside a
+    /// JSON string is part of the text.
+    static func decodedUTF8(_ bytes: [UInt8]) -> String? {
+        // `var` because decoding reads from it.
+        var iterator = bytes.makeIterator()
+        // `var` because decoding uses it as its buffer.
+        var decoder = UTF8()
+        // `var` because each character decoded adds to it.
+        var scalars = String.UnicodeScalarView()
+        // `var` because each step gives the next result.
+        var result = decoder.decode(&iterator)
+        while case .scalarValue(let scalar) = result {
+            scalars.append(scalar)
+            result = decoder.decode(&iterator)
+        }
+        guard case .emptyInput = result else {
+            return nil
+        }
+        return String(scalars)
+    }
+
     /// The value at `start`, after any whitespace, inside `depth` arrays and objects.
     func readValue(at start: Int, depth: Int) -> Read<RecordedRequest.JSONValue>? {
         let position = skipWhitespace(from: start)
@@ -155,7 +177,7 @@ struct JSONReader {
             text += character.value
             position = character.end
         }
-        return String(bytes: text, encoding: .utf8).map { value in Read(value: value, end: position + 1) }
+        return Self.decodedUTF8(text).map { value in Read(value: value, end: position + 1) }
     }
 
     /// The UTF-8 bytes of the one character of a string at `start`: a byte as it is, or what an
