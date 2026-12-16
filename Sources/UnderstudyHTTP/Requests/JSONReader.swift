@@ -1,0 +1,251 @@
+//
+//  JSONReader.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import Foundation
+
+/// Reads a body as JSON (RFC 8259) into a ``RecordedRequest/JSONValue``, keeping each number's
+/// text. `JSONSerialization` and `JSONDecoder` read numbers as `Double` or a fixed-size integer,
+/// which loses the digits of an id above 2^53, so the body is read here byte by byte instead.
+///
+/// Each read starts at a position in the bytes and gives what it read with the position after it,
+/// or `nil` when the bytes there aren't what JSON allows.
+struct JSONReader {
+    /// What one read found, and the position of the first byte after it.
+    struct Read<Value> {
+        /// What was read.
+        let value: Value
+
+        /// The position of the first byte after what was read.
+        let end: Int
+    }
+
+    /// How deep arrays and objects may nest before the body is refused, so a hostile body can't
+    /// exhaust the stack: the same limit Foundation's own reader keeps.
+    static let maximumDepth = 512
+
+    /// The bytes JSON allows between values: space, tab, line feed and carriage return.
+    static let whitespace: Set<UInt8> = [0x20, 0x09, 0x0A, 0x0D]
+
+    /// What the character after a backslash stands for, except `u`, which four hex digits follow.
+    static let escapes: [UInt8: [UInt8]] = [
+        UInt8(ascii: "\""): Array("\"".utf8), UInt8(ascii: "\\"): Array("\\".utf8), UInt8(ascii: "/"): Array("/".utf8),
+        UInt8(ascii: "b"): Array("\u{8}".utf8), UInt8(ascii: "f"): Array("\u{C}".utf8),
+        UInt8(ascii: "n"): Array("\n".utf8),
+        UInt8(ascii: "r"): Array("\r".utf8), UInt8(ascii: "t"): Array("\t".utf8),
+    ]
+
+    /// The bytes being read.
+    let bytes: [UInt8]
+
+    /// A reader of `bytes`.
+    init(_ bytes: [UInt8]) {
+        self.bytes = bytes
+    }
+
+    /// `body` read as one JSON value with only whitespace around it, or `nil` when it isn't JSON.
+    static func value(of body: Data) -> RecordedRequest.JSONValue? {
+        let reader = JSONReader(Array(body))
+        let read = reader.readValue(at: 0, depth: 0)
+        return read.flatMap { found in reader.skipWhitespace(from: found.end) == reader.bytes.count ? found.value : nil
+        }
+    }
+
+    /// Whether `text` is one whole JSON number, such as `-1.5e3`.
+    static func isNumber(_ text: String) -> Bool {
+        let reader = JSONReader(Array(text.utf8))
+        return reader.readNumber(at: 0)?.end == reader.bytes.count
+    }
+
+    /// The value at `start`, after any whitespace, inside `depth` arrays and objects.
+    func readValue(at start: Int, depth: Int) -> Read<RecordedRequest.JSONValue>? {
+        let position = skipWhitespace(from: start)
+        switch byte(at: position) {
+        case UInt8(ascii: "{"):
+            return readObject(at: position, depth: depth)
+        case UInt8(ascii: "["):
+            return readArray(at: position, depth: depth)
+        case UInt8(ascii: "\""):
+            return readString(at: position).map { read in Read(value: .string(read.value), end: read.end) }
+        case UInt8(ascii: "t"):
+            return readWord("true", at: position, as: .bool(true))
+        case UInt8(ascii: "f"):
+            return readWord("false", at: position, as: .bool(false))
+        case UInt8(ascii: "n"):
+            return readWord("null", at: position, as: .null)
+        default:
+            return readNumber(at: position).map { read in Read(value: .number(read.value), end: read.end) }
+        }
+    }
+
+    /// The object whose `{` is at `start`, refused when it would nest deeper than ``maximumDepth``.
+    func readObject(at start: Int, depth: Int) -> Read<RecordedRequest.JSONValue>? {
+        guard depth < Self.maximumDepth else {
+            return nil
+        }
+        // `var` because each field read moves it on.
+        var position = skipWhitespace(from: start + 1)
+        // `var` because each field read adds to it.
+        var fields: [String: RecordedRequest.JSONValue] = [:]
+        // `var` because a comma after a field asks for another.
+        var expectsField = byte(at: position) != UInt8(ascii: "}")
+        while expectsField {
+            guard let field = readField(at: position, depth: depth + 1) else {
+                return nil
+            }
+            fields[field.value.key] = field.value.value
+            position = skipWhitespace(from: field.end)
+            expectsField = byte(at: position) == UInt8(ascii: ",")
+            position += expectsField ? 1 : 0
+        }
+        return byte(at: position) == UInt8(ascii: "}") ? Read(value: .object(fields), end: position + 1) : nil
+    }
+
+    /// One `"key": value` field of an object, starting at `start` or the whitespace before it.
+    func readField(at start: Int, depth: Int) -> Read<(key: String, value: RecordedRequest.JSONValue)>? {
+        let keyStart = skipWhitespace(from: start)
+        let key = byte(at: keyStart) == UInt8(ascii: "\"") ? readString(at: keyStart) : nil
+        let colon = key.map { read in skipWhitespace(from: read.end) }
+        let hasColon = colon.map { position in byte(at: position) == UInt8(ascii: ":") } ?? false
+        let value = hasColon ? colon.flatMap { position in readValue(at: position + 1, depth: depth) } : nil
+        guard let key, let value else {
+            return nil
+        }
+        return Read(value: (key: key.value, value: value.value), end: value.end)
+    }
+
+    /// The array whose `[` is at `start`, refused when it would nest deeper than ``maximumDepth``.
+    func readArray(at start: Int, depth: Int) -> Read<RecordedRequest.JSONValue>? {
+        guard depth < Self.maximumDepth else {
+            return nil
+        }
+        // `var` because each element read moves it on.
+        var position = skipWhitespace(from: start + 1)
+        // `var` because each element read adds to it.
+        var elements: [RecordedRequest.JSONValue] = []
+        // `var` because a comma after an element asks for another.
+        var expectsElement = byte(at: position) != UInt8(ascii: "]")
+        while expectsElement {
+            guard let element = readValue(at: position, depth: depth + 1) else {
+                return nil
+            }
+            elements.append(element.value)
+            position = skipWhitespace(from: element.end)
+            expectsElement = byte(at: position) == UInt8(ascii: ",")
+            position += expectsElement ? 1 : 0
+        }
+        return byte(at: position) == UInt8(ascii: "]") ? Read(value: .array(elements), end: position + 1) : nil
+    }
+
+    /// The string whose opening quote is at `start`, with its escapes undone; `nil` when it doesn't
+    /// end, holds a control character or a bad escape, or isn't UTF-8.
+    func readString(at start: Int) -> Read<String>? {
+        // `var` because each character read moves it on.
+        var position = start + 1
+        // `var` because each character read adds its bytes.
+        var text: [UInt8] = []
+        while byte(at: position) != UInt8(ascii: "\"") {
+            guard let character = readCharacter(at: position) else {
+                return nil
+            }
+            text += character.value
+            position = character.end
+        }
+        return String(bytes: text, encoding: .utf8).map { value in Read(value: value, end: position + 1) }
+    }
+
+    /// The UTF-8 bytes of the one character of a string at `start`: a byte as it is, or what an
+    /// escape stands for; `nil` at the end of the body or at a control character.
+    func readCharacter(at start: Int) -> Read<[UInt8]>? {
+        let first = byte(at: start)
+        guard let first, first >= 0x20 else {
+            return nil
+        }
+        return first == UInt8(ascii: "\\")
+            ? readEscape(at: start + 1) : Read(value: Array(bytes[start...start]), end: start + 1)
+    }
+
+    /// The UTF-8 bytes of what the escape whose letter is at `start` stands for.
+    func readEscape(at start: Int) -> Read<[UInt8]>? {
+        let letter = byte(at: start)
+        let simple = letter.flatMap { escaped in Self.escapes[escaped] }
+        let scalar = letter == UInt8(ascii: "u") ? readUnicodeEscape(at: start + 1) : nil
+        let unicode = scalar.map { read in Read(value: Array(String(read.value).utf8), end: read.end) }
+        return simple.map { value in Read(value: value, end: start + 1) } ?? unicode
+    }
+
+    /// The character of the four hex digits at `start`, with a second `\uXXXX` when the first is
+    /// the lead half of a surrogate pair; `nil` for a lone half.
+    func readUnicodeEscape(at start: Int) -> Read<Unicode.Scalar>? {
+        guard let lead = readHexUnit(at: start) else {
+            return nil
+        }
+        guard UTF16.isLeadSurrogate(lead.value) else {
+            return Unicode.Scalar(lead.value).map { scalar in Read(value: scalar, end: lead.end) }
+        }
+        let hasSecondEscape = bytes[lead.end...].starts(with: #"\u"#.utf8)
+        let trail = hasSecondEscape ? readHexUnit(at: lead.end + 2) : nil
+        guard let trail, UTF16.isTrailSurrogate(trail.value) else {
+            return nil
+        }
+        let combined = 0x10000 + ((UInt32(lead.value) - 0xD800) << 10) + (UInt32(trail.value) - 0xDC00)
+        return Unicode.Scalar(combined).map { scalar in Read(value: scalar, end: trail.end) }
+    }
+
+    /// The four hex digits at `start` as one UTF-16 code unit.
+    func readHexUnit(at start: Int) -> Read<UInt16>? {
+        let digits = bytes[start...].prefix(4)
+        let text = digits.count == 4 ? String(bytes: digits, encoding: .ascii) : nil
+        let isHex = text?.allSatisfy(\.isHexDigit) ?? false
+        let unit = isHex ? text.flatMap { hex in UInt16(hex, radix: 16) } : nil
+        return unit.map { value in Read(value: value, end: start + 4) }
+    }
+
+    /// The number's text at `start`, such as `-12.5e3`, checked against JSON's grammar: no leading
+    /// `+`, zeros or `.`, and digits after a `.` or an exponent's `e`.
+    func readNumber(at start: Int) -> Read<String>? {
+        let afterSign = start + (byte(at: start) == UInt8(ascii: "-") ? 1 : 0)
+        let wholeEnd = byte(at: afterSign) == UInt8(ascii: "0") ? afterSign + 1 : skipDigits(from: afterSign)
+        let hasPoint = byte(at: wholeEnd) == UInt8(ascii: ".")
+        let fractionEnd = hasPoint ? skipDigits(from: wholeEnd + 1) : wholeEnd
+        let hasExponent = byte(at: fractionEnd).map { letter in (letter | 0x20) == UInt8(ascii: "e") } ?? false
+        let signEnd = fractionEnd + (hasExponent ? 1 : 0)
+        let hasExponentSign =
+            hasExponent && (byte(at: signEnd) == UInt8(ascii: "+") || byte(at: signEnd) == UInt8(ascii: "-"))
+        let exponentStart = signEnd + (hasExponentSign ? 1 : 0)
+        let exponentEnd = hasExponent ? skipDigits(from: exponentStart) : fractionEnd
+        let isNumber =
+            wholeEnd > afterSign && (!hasPoint || fractionEnd > wholeEnd + 1)
+            && (!hasExponent || exponentEnd > exponentStart)
+        let text = isNumber ? String(bytes: bytes[start..<exponentEnd], encoding: .ascii) : nil
+        return text.map { value in Read(value: value, end: exponentEnd) }
+    }
+
+    /// `value` when the bytes at `start` spell `word`.
+    func readWord(
+        _ word: String,
+        at start: Int,
+        as value: RecordedRequest.JSONValue
+    ) -> Read<RecordedRequest.JSONValue>? {
+        bytes[start...].starts(with: word.utf8) ? Read(value: value, end: start + word.utf8.count) : nil
+    }
+
+    /// The position of the first byte at or after `start` that isn't whitespace.
+    func skipWhitespace(from start: Int) -> Int {
+        bytes[start...].firstIndex { byte in !Self.whitespace.contains(byte) } ?? bytes.count
+    }
+
+    /// The position of the first byte at or after `start` that isn't a decimal digit.
+    func skipDigits(from start: Int) -> Int {
+        bytes[start...].firstIndex { byte in !(UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte) } ?? bytes.count
+    }
+
+    /// The byte at `position`, or `nil` past the end.
+    func byte(at position: Int) -> UInt8? {
+        position < bytes.count ? bytes[position] : nil
+    }
+}
