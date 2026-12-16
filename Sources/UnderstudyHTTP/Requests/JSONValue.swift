@@ -50,9 +50,11 @@ extension RecordedRequest {
         case object([String: JSONValue])
 
         /// Whether `left` and `right` are the same JSON value. Numbers compare by value, so `10`
-        /// equals `1e1` and `10.0`. A number whose text isn't JSON, or whose power of ten doesn't
-        /// fit an `Int` once its digits are counted in, such as `1e99999999999999999999`, compares
-        /// by its text.
+        /// equals `1e1` and `10.0`. A number compares by its text instead when its text isn't JSON,
+        /// when its written exponent doesn't fit an `Int`, such as `1e99999999999999999999` or
+        /// `0.1e9223372036854775808`, even where the value's power of ten would, or when the power
+        /// of ten doesn't fit an `Int` once its digits are counted in, such as
+        /// `10e9223372036854775807`.
         public static func == (left: JSONValue, right: JSONValue) -> Bool {
             switch (left, right) {
             case (.string(let leftText), .string(let rightText)):
