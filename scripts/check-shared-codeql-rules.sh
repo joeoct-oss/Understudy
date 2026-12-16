@@ -25,7 +25,7 @@
 set -euo pipefail
 
 secret_name="ENGINEERING_STANDARDS_CODEQL_CONFIG_READ_TOKEN"
-rules_repository="joeoct-oss/engineering-standards"
+rules_repository="JoeOCT91/engineering-standards"
 rules_file="quality/codeql-config.yml"
 rules_ref="${SHARED_RULES_REF:-main}"
 
