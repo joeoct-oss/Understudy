@@ -19,8 +19,11 @@ extension RecordedRequest {
     /// ```
     ///
     /// A number keeps the text it had in the body, so an id above 2^53 keeps every digit that a
-    /// `Double` would round away, and two numbers compare by value: `1.0`, `1` and `1e0` are equal.
+    /// `Double` would round away, and two numbers compare by value: `1.0`, `1` and `1e0` are equal,
+    /// unless an exponent is too large for an `Int`, as ``==(_:_:)`` says.
     /// A JSON `null` is ``null``, which `nil` is not: a field that is missing reads as `nil`.
+    /// Strings and object keys compare as Swift strings do, so two spellings of one character,
+    /// such as `é` and `e` followed by a combining accent, are equal.
     ///
     /// Conformances:
     /// - `Equatable`, so a condition compares a field with what the test expects.
@@ -47,7 +50,11 @@ extension RecordedRequest {
         case object([String: JSONValue])
 
         /// Whether `left` and `right` are the same JSON value. Numbers compare by value, so `10`
-        /// equals `1e1` and `10.0`; a number whose text isn't JSON compares by its text.
+        /// equals `1e1` and `10.0`. A number compares by its text instead when its text isn't JSON,
+        /// when its written exponent doesn't fit an `Int`, such as `1e99999999999999999999` or
+        /// `0.1e9223372036854775808`, even where the value's power of ten would, or when the power
+        /// of ten doesn't fit an `Int` once its digits are counted in, such as
+        /// `10e9223372036854775807`.
         public static func == (left: JSONValue, right: JSONValue) -> Bool {
             switch (left, right) {
             case (.string(let leftText), .string(let rightText)):
@@ -62,7 +69,7 @@ extension RecordedRequest {
                 return leftElements == rightElements
             case (.object(let leftFields), .object(let rightFields)):
                 return leftFields == rightFields
-            default:
+            case (.string, _), (.number, _), (.bool, _), (.null, _), (.array, _), (.object, _):
                 return false
             }
         }
@@ -70,7 +77,8 @@ extension RecordedRequest {
         /// The keys of a dot path, one per level, such as `["items", "0", "id"]` for
         /// `"items.0.id"`.
         static func keys(of path: String) -> [String] {
-            path.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
+            let keys = path.unicodeScalars.split(separator: ".", omittingEmptySubsequences: false)
+            return keys.map { key in String(String.UnicodeScalarView(key)) }
         }
 
         /// The value at `keys`, one per level, under `root`; `nil` when `root` is `nil` or nothing
