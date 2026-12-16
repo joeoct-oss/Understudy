@@ -134,8 +134,10 @@ extension RecordedRequest.JSONValue: ExpressibleByStringLiteral {
 }
 
 extension RecordedRequest.JSONValue: ExpressibleByIntegerLiteral {
-    /// A JSON number with `value`'s digits.
-    public init(integerLiteral value: Int) {
+    /// A JSON number with `value`'s digits. The literal is an `Int64` on every platform, so a
+    /// 64-bit id such as `9007199254740993` is written the same way on watchOS, where `Int` has
+    /// 32 bits.
+    public init(integerLiteral value: Int64) {
         self = .number(String(value))
     }
 }
