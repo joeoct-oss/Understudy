@@ -68,6 +68,26 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
+            name: "a protocol that inherits Equatable and Hashable, with and without their module",
+            source: """
+                @GenerateSpies
+                protocol Price: Equatable, Swift.Hashable, Swift.Equatable, Hashable {
+                    func amount() -> Int
+                }
+                """
+        ),
+        Accepted(
+            name: "a generic spy of a Hashable protocol under a global actor",
+            source: """
+                @GenerateSpies
+                @MainActor
+                public protocol Shelf: Hashable, Identifiable {
+                    associatedtype Item
+                    func first() -> Item?
+                }
+                """
+        ),
+        Accepted(
             name: "a class whose only spied member is a @Recorded property",
             source: """
                 @GenerateSpies

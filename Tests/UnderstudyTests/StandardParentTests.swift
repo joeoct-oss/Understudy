@@ -13,6 +13,7 @@ import Understudy
 /// The spy `@GenerateSpies` writes next to a protocol that inherits a standard library protocol
 /// a spy satisfies by itself, such as `Identifiable`: an object identity when the protocol declares
 /// no `id`, and a spied `id` when it does, on a class, an actor and under a global actor.
+/// `Equatable` and `Hashable` are in `EquatableParentTests`.
 @Suite("Protocol spies for standard library parents")
 struct StandardParentTests {
     @Test("An Identifiable protocol with no id gives each spy its own object identity")

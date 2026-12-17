@@ -45,12 +45,14 @@ struct ProtocolSpy {
 
     /// Standard library protocols a spy satisfies by itself, with nothing to forward: a class or
     /// an actor is `Identifiable` by its object identity, and an `id` the protocol declares is
-    /// spied like any other property.
-    private static let standardParents: Set = ["Identifiable", "Swift.Identifiable"]
+    /// spied like any other property; `Equatable` and `Hashable` compare and hash that identity.
+    private static let standardParents: Set = [
+        "Identifiable", "Swift.Identifiable", "Equatable", "Swift.Equatable", "Hashable", "Swift.Hashable",
+    ]
 
     /// Standard library and Foundation protocols, which have no `@GenerateSpies` to forward to.
     private static let foreignParents: Set = [
-        "Equatable", "Hashable", "Comparable", "Codable", "Encodable", "Decodable",
+        "Comparable", "Codable", "Encodable", "Decodable",
         "CustomStringConvertible", "CustomDebugStringConvertible", "Error", "LocalizedError",
         "Sequence", "Collection", "AsyncSequence", "RawRepresentable", "CaseIterable", "ObservableObject",
     ]
@@ -68,6 +70,11 @@ struct ProtocolSpy {
     let isSendable: Bool
     /// Whether the protocol inherits `Identifiable`, whose `id` is read off any isolation.
     let isIdentifiable: Bool
+    /// Whether the protocol inherits `Equatable`, or `Hashable`, which inherits it, so its spy
+    /// writes `==`.
+    let isEquatable: Bool
+    /// Whether the protocol inherits `Hashable`, so its spy writes `hash(into:)`.
+    let isHashable: Bool
     /// The protocols it inherits that have requirements, whose spies its spy stores.
     let parents: [Parent]
     /// What the protocol's associated types become in the spy: generic parameters, a `where`
@@ -144,6 +151,8 @@ struct ProtocolSpy {
         isActor = written.contains { parent in parent == "Actor" || parent == "_Concurrency.Actor" }
         isSendable = written.contains { parent in parent == "Sendable" || parent == "Swift.Sendable" }
         isIdentifiable = written.contains { parent in parent == "Identifiable" || parent == "Swift.Identifiable" }
+        isHashable = written.contains { parent in parent == "Hashable" || parent == "Swift.Hashable" }
+        isEquatable = isHashable || written.contains { parent in parent == "Equatable" || parent == "Swift.Equatable" }
         parents = try Self.parents(of: declaration, among: inherited, isActor: isActor)
         let identityType = Self.identityType(in: declaration)
         // A parent the spy forwards to may declare the `id`, which the macro can't see.
@@ -168,14 +177,25 @@ struct ProtocolSpy {
             parents: parents
         )
         spyNames = names
-        if generics.hasAssociatedTypes, let shared = requirements.first(where: \.isStatic) {
-            throw UnderstudyError(
-                "'\(shared.baseName)' is static, and a spy with associated types is generic, so it can't "
-                    + "keep a static spy; use @GenerateSpies on a class or an actor that conforms to "
-                    + "'\(declaration.name.text)' instead",
-                at: shared.nameToken
-            )
+        try Self.refuseStaticSpy(among: requirements, of: declaration, isGeneric: generics.hasAssociatedTypes)
+    }
+
+    /// Refuses a static requirement next to an associated type: the spy is then generic, and a
+    /// generic class can't keep a static spy.
+    private static func refuseStaticSpy(
+        among requirements: [any Requirement],
+        of declaration: ProtocolDeclSyntax,
+        isGeneric: Bool
+    ) throws {
+        guard isGeneric, let shared = requirements.first(where: \.isStatic) else {
+            return
         }
+        throw UnderstudyError(
+            "'\(shared.baseName)' is static, and a spy with associated types is generic, so it can't "
+                + "keep a static spy; use @GenerateSpies on a class or an actor that conforms to "
+                + "'\(declaration.name.text)' instead",
+            at: shared.nameToken
+        )
     }
 
     /// The protocols `declaration` inherits that have requirements, each with the label its spy
