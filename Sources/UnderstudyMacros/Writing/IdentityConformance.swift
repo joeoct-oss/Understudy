@@ -41,11 +41,13 @@ extension ProtocolSpy {
             && types.allSatisfy(selfNames.contains) && booleanNames.contains(returned)
     }
 
-    /// Whether `function` is `func hash(into: inout Hasher)`.
+    /// Whether `function` is the instance method `func hash(into: inout Hasher)`.
     private static func isHashing(_ function: FunctionDeclSyntax) -> Bool {
         let parameters = function.signature.parameterClause.parameters
         let types = parameters.map(\.type.trimmedDescription)
-        return function.name.text == "hash" && parameters.first?.firstName.text == "into" && types.count == 1
+        let isStatic = function.modifiers.contains { modifier in modifier.name.text == "static" }
+        return function.name.text == "hash" && !isStatic && parameters.first?.firstName.text == "into"
+            && types.count == 1
             && hasherNames.contains(types.first ?? "")
             && voidNames.contains(function.signature.returnClause?.type.trimmedDescription ?? "")
     }

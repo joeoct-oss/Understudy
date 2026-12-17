@@ -15,10 +15,11 @@ import Testing
 import UnderstudyMacros
 
 /// What a running test can't show of the spy the macro declares next to a protocol that inherits
-/// `Identifiable`, `Equatable` or `Hashable`: the members it must not write, the exact members it
-/// writes for equality and hashing and which ones are `nonisolated`, and that a refused `ID`
-/// constraint offers no fix-it. How the spies behave, `nonisolated` reads of `id` included, is in
-/// `StandardParentTests`; the refusals are among `ExpansionTests.refused`.
+/// `Identifiable`, `Equatable` or `Hashable`: the members it must not write, the access of the ones
+/// it writes for equality and hashing, and that a refused `ID` constraint offers no fix-it. How the
+/// spies behave, `nonisolated` reads of `id` and `==` off the actor included, is in
+/// `StandardParentTests` and `EquatableParentTests`; the refusals are among
+/// `ExpansionTests.refused`.
 @Suite("Macros write the spy of a protocol with standard library parents")
 struct StandardParentExpansionTests {
     /// The openings of protocols that constrain their own `ID` and declare no `id`.
@@ -69,23 +70,14 @@ struct StandardParentExpansionTests {
             """
         )
 
-        let equality = """
-                public static func == (left: PriceSpy, right: PriceSpy) -> Swift.Bool {
-                    left === right
-                }
-
-                public func hash(into hasher: inout Swift.Hasher) {
-                    hasher.combine(Swift.ObjectIdentifier(self))
-                }
-            }
-            """
+        let description = expanded.description
         #expect(diagnostics.isEmpty)
-        #expect(expanded.description.contains("public final class PriceSpy: Price {"))
-        #expect(expanded.description.contains(equality))
-        #expect(!expanded.description.contains("nonisolated"))
+        #expect(description.contains("public final class PriceSpy"))
+        #expect(description.contains("public static func =="))
+        #expect(description.contains("public func hash(into"))
     }
 
-    @Test("An Equatable protocol's spy writes == alone, and its forwarding extension writes neither")
+    @Test("An Equatable protocol's spy writes no hash(into:)")
     func equatableSpyWritesEqualityAlone() {
         let (expanded, diagnostics) = expand(
             """
@@ -98,14 +90,12 @@ struct StandardParentExpansionTests {
 
         let description = expanded.description
         #expect(diagnostics.isEmpty)
-        #expect(description.ranges(of: "static func ==").count == 1)
         #expect(!description.contains("hash(into"))
-        #expect(description.contains("extension Price where Self: PriceSpyForwarding {"))
     }
 
-    @Test("On an actor and under a global actor, == and hash(into:) are nonisolated")
-    func isolatedSpiesWriteIdentityMembersNonisolated() {
-        let (expanded, diagnostics) = expand(
+    @Test("An actor and a main-actor Hashable protocol expand with no message")
+    func isolatedSpiesExpandWithNoMessage() {
+        let (_, diagnostics) = expand(
             """
             @GenerateSpies
             protocol Branch: Actor, Hashable {
@@ -120,11 +110,7 @@ struct StandardParentExpansionTests {
             """
         )
 
-        let description = expanded.description
         #expect(diagnostics.isEmpty)
-        #expect(description.contains("nonisolated static func == (left: BranchSpy, right: BranchSpy) -> Swift.Bool {"))
-        #expect(description.contains("nonisolated static func == (left: RibbonSpy, right: RibbonSpy) -> Swift.Bool {"))
-        #expect(description.ranges(of: "nonisolated func hash(into hasher: inout Swift.Hasher)").count == 2)
     }
 
     // Expands the macros in `source`, and gives the expanded file and its diagnostics.

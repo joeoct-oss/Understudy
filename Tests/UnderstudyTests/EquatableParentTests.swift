@@ -86,6 +86,41 @@ struct EquatableParentTests {
         #expect(first.first() == nil)
     }
 
+    @Test("A main-actor Hashable and Identifiable protocol with an associated type has a generic spy")
+    @MainActor
+    func mainActorGenericSpyHashesByIdentity() {
+        let first = PantrySpy<String>()
+        let second = PantrySpy<String>()
+
+        let pantries: Set = [first, second, first]
+
+        #expect(pantries.count == 2)
+        #expect(first.id != second.id)
+        #expect(first.first() == nil)
+    }
+
+    @Test("A protocol that names Swift.Equatable and Swift.Hashable equals and hashes by identity")
+    func moduleQualifiedParentsHashByIdentity() {
+        let first = ReceiptSpy(total: 5)
+        let second = ReceiptSpy(total: 5)
+
+        let receipts: Set = [first, second, first]
+
+        #expect(receipts.count == 2)
+        #expect(isEqual(first, first))
+        #expect(!isEqual(first, second))
+    }
+
+    @Test("An Equatable protocol that restates == gets it by identity, not spied")
+    func restatedEqualityIsWrittenByIdentity() {
+        let first = QuoteSpy(amount: 2)
+        let second = QuoteSpy(amount: 2)
+
+        #expect(isEqual(first, first))
+        #expect(!isEqual(first, second))
+        #expect(first.amount() == 2)
+    }
+
     @Test("A Hashable protocol that restates == and hash(into:) gets them by identity, not spied")
     func restatedIdentityMembersAreWrittenByIdentity() {
         let first = LedgerbookSpy(total: 4)
@@ -195,6 +230,29 @@ private protocol Shelf: Hashable {
     associatedtype Item
 
     func first() -> Item?
+}
+
+/// A main-actor `Hashable` and `Identifiable` protocol with an associated type, whose generic spy
+/// is identified, equal and hashed by its object.
+@GenerateSpies
+@MainActor
+private protocol Pantry: Hashable, Identifiable {
+    associatedtype Item
+
+    func first() -> Item?
+}
+
+/// A protocol that names `Equatable` and `Hashable` with their module.
+@GenerateSpies
+private protocol Receipt: Swift.Equatable, Swift.Hashable {
+    func total() -> Int
+}
+
+/// An `Equatable` protocol that restates `==`, which its spy writes by identity rather than spies.
+@GenerateSpies
+private protocol Quote: Equatable {
+    static func == (left: Self, right: Self) -> Bool
+    func amount() -> Int
 }
 
 /// An `Identifiable` protocol that declares its own `id`, the spied parent of `TaggedAccount`.

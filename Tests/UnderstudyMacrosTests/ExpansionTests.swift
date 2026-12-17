@@ -143,7 +143,10 @@ struct ExpansionTests {
         return Fixed(name: name, source: double(member), fixIt: fixIt, fixed: double(fixed))
     }
 
-    @Test("GenerateSpies accepts every requirement it can write", arguments: accepted + identifiableAccepted)
+    @Test(
+        "GenerateSpies accepts every requirement it can write",
+        arguments: accepted + identifiableAccepted + equatableAccepted
+    )
     func acceptsEveryRequirementItCanWrite(_ double: Accepted) {
         let (expanded, diagnostics) = expand(double.source)
 

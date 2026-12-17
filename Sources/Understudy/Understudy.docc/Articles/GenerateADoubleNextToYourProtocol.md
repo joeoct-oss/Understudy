@@ -141,7 +141,7 @@ A protocol that restates `==` or `hash(into:)` among its requirements gets the s
 
 A protocol that constrains or redeclares its own `ID`, such as `where ID == UUID` or `associatedtype ID = UUID`, declares `var id: ID { get }` too, or inherits it from a parent it forwards to: otherwise its spy's `id` would be its `ObjectIdentifier`, which the constraint rules out, so the macro refuses it. A redeclared `ID` keeps the `Hashable` that `Identifiable` asks of it on the spy's generic parameter, so `associatedtype ID = UUID` next to `var id: ID { get }` needs no `Hashable` of its own, and neither does an associated type that `where ID == Item` names. An `id` of type `ID` with no `ID` of the protocol's own, such as `var id: ID { get }` alone, makes `ID` a `Hashable` generic parameter of the spy, after its associated types, so its spy is written `AccountSpy<UUID>`. A constraint on another type's `ID`, such as `where Item.ID == UUID`, is fine, and so is an associated type's default, such as `associatedtype Item = ID`, since a default constrains nothing.
 
-A protocol that inherits an `Equatable` or `Hashable` one names `Equatable` or `Hashable` again, such as `protocol SavingsAccount: Account, Hashable`, so its spy writes `==` and `hash(into:)` too. Without it, the child's spy fails to build with "does not conform to protocol 'Equatable'".
+A protocol that inherits an `Equatable` one names `Equatable` again, and one that inherits a `Hashable` one names `Hashable` again, such as `protocol SavingsAccount: Account, Hashable`, so its spy writes `==` and `hash(into:)` too; naming only `Equatable` under a `Hashable` parent writes `==` alone. Without it, the child's spy fails to build with "does not conform to protocol 'Equatable'" or "'Hashable'".
 
 ## See Also
 

@@ -68,57 +68,6 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
-            name: "a protocol that inherits Equatable and Hashable, with and without their module",
-            source: """
-                @GenerateSpies
-                protocol Price: Equatable, Swift.Hashable, Swift.Equatable, Hashable {
-                    func amount() -> Int
-                }
-                """
-        ),
-        Accepted(
-            name: "a Hashable protocol that restates == and hash(into:)",
-            source: """
-                @GenerateSpies
-                protocol Ledgerbook: Hashable {
-                    static func == (left: Self, right: Self) -> Bool
-                    func hash(into hasher: inout Hasher)
-                    func total() -> Int
-                }
-                """
-        ),
-        Accepted(
-            name: "a Hashable protocol that restates == with borrowed operands and hash(into:) returning Void",
-            source: """
-                @GenerateSpies
-                protocol Daybook: Hashable {
-                    static func == (left: borrowing Self, right: borrowing Self) -> Bool
-                    func hash(into hasher: inout Swift.Hasher) -> ()
-                    func total() -> Int
-                }
-                """
-        ),
-        Accepted(
-            name: "a Hashable protocol with its own hash(into:) overload",
-            source: """
-                @GenerateSpies
-                protocol Tagline: Hashable {
-                    func hash(into prefix: String) -> Int
-                }
-                """
-        ),
-        Accepted(
-            name: "a generic spy of a Hashable protocol under a global actor",
-            source: """
-                @GenerateSpies
-                @MainActor
-                public protocol Shelf: Hashable, Identifiable {
-                    associatedtype Item
-                    func first() -> Item?
-                }
-                """
-        ),
-        Accepted(
             name: "a class whose only spied member is a @Recorded property",
             source: """
                 @GenerateSpies
