@@ -19,7 +19,10 @@ import Foundation
 /// `URLProtocol` gives it, so the stub applies the rules a real session applies, Foundation's on
 /// Linux: 301 and 302 turn a `POST` into a `GET`, 303 turns any method but `HEAD` into a `GET`,
 /// both with no body, and 307 and 308 keep the method and body. The body is the one the stub
-/// read, since a body stream can be read once.
+/// read, since a body stream can be read once. A request that loses its body loses the headers
+/// that describe it, and a request to another origin, another scheme, host or port, loses its
+/// `Authorization` and `Cookie` headers, as the Fetch standard and browsers do, so a route on
+/// another host never sees the first host's credentials.
 func redirectedRequest(for response: StubResponse, after request: URLRequest, body: Data) -> URLRequest? {
     let location = response.followsRedirect ? response.headers["Location"] : nil
     guard let target = location.flatMap({ text in URL(string: text, relativeTo: request.url) }) else {
@@ -33,7 +36,35 @@ func redirectedRequest(for response: StubResponse, after request: URLRequest, bo
     next.httpMethod = becomesGet ? "GET" : method
     next.httpBodyStream = nil
     next.httpBody = becomesGet || body.isEmpty ? nil : body
+    let droppedHeaders =
+        (becomesGet ? bodyHeaderNames : []) + (isSameOrigin(request.url, target) ? [] : credentialHeaderNames)
+    for name in droppedHeaders {
+        next.setValue(nil, forHTTPHeaderField: name)
+    }
     return next
+}
+
+/// The headers that describe a request's body, dropped with it.
+private let bodyHeaderNames = [
+    "Content-Type", "Content-Length", "Content-Encoding", "Content-Language", "Content-Location",
+]
+
+/// The headers that carry a request's credentials, dropped on a redirect to another origin.
+private let credentialHeaderNames = ["Authorization", "Cookie"]
+
+/// Whether `first` and `second` share a scheme, host and port, each port read from its scheme
+/// when the URL names none.
+private func isSameOrigin(_ first: URL?, _ second: URL) -> Bool {
+    origin(of: first) == origin(of: second.absoluteURL)
+}
+
+/// `url`'s scheme, host and port, in lowercase, or `nil` without a URL.
+private func origin(of url: URL?) -> String? {
+    url.map { address in
+        let scheme = address.scheme?.lowercased() ?? ""
+        let port = address.port ?? (scheme == "https" ? 443 : 80)
+        return "\(scheme)://\(address.host?.lowercased() ?? ""):\(port)"
+    }
 }
 
 /// The body `reading` recorded, or none when it failed: a body that can't be read fails the
@@ -100,17 +131,22 @@ func redirectResponse(_ response: StubResponse, answering request: URLRequest) -
                 return hasDelegate ? nil : next
             }
             let decided = DecidedRequest()
-            return await withCheckedContinuation { continuation in
-                call.session.delegateQueue.addOperation {
-                    call.delegate.urlSession(
-                        call.session,
-                        task: call.task,
-                        willPerformHTTPRedirection: response,
-                        newRequest: next
-                    ) { chosen in
-                        decided.resume(continuation, with: chosen)
+            return await withTaskCancellationHandler {
+                await withCheckedContinuation { continuation in
+                    decided.wait(continuation)
+                    call.session.delegateQueue.addOperation {
+                        call.delegate.urlSession(
+                            call.session,
+                            task: call.task,
+                            willPerformHTTPRedirection: response,
+                            newRequest: next
+                        ) { chosen in
+                            decided.give(chosen)
+                        }
                     }
                 }
+            } onCancel: {
+                decided.give(nil)
             }
         }
 
@@ -136,26 +172,49 @@ func redirectResponse(_ response: StubResponse, answering request: URLRequest) -
         let task: URLSessionTask
     }
 
-    /// Resumes the task that waits for a delegate's choice once, even if the delegate calls its
-    /// completion handler twice.
+    /// A delegate's choice, given once to the task that waits for it: the first of the delegate's
+    /// answer and the cancel of the request, even if the delegate answers twice or never.
     ///
     /// Conformances:
-    /// - `@unchecked Sendable`, so the delegate's completion handler can take it: ``resumed`` is
-    ///   read and written only under `lock`.
+    /// - `@unchecked Sendable`, so the delegate's completion handler and the cancel handler can
+    ///   take it: ``choice`` and ``waiting`` are read and written only under `lock`.
     private final class DecidedRequest: @unchecked Sendable {
-        /// Guards ``resumed``.
+        /// Guards ``choice`` and ``waiting``.
         private let lock = NSLock()
 
-        /// Whether the waiting task was resumed. `var` because the first choice sets it.
-        private var resumed = false
+        /// The choice, once given: `.some(nil)` for a refusal or a cancel. `var` because the
+        /// first answer sets it.
+        private var choice: URLRequest??
 
-        /// Resumes `continuation` with `chosen`, unless it was already resumed.
-        func resume(_ continuation: CheckedContinuation<URLRequest?, Never>, with chosen: URLRequest?) {
+        /// The task waiting for the choice. `var` because ``wait(_:)`` sets it and the resume
+        /// takes it.
+        private var waiting: CheckedContinuation<URLRequest?, Never>?
+
+        /// Makes `continuation` wait for the choice, or resumes it at once when it was given.
+        func wait(_ continuation: CheckedContinuation<URLRequest?, Never>) {
             lock.lock()
-            let first = !resumed
-            resumed = true
+            waiting = continuation
             lock.unlock()
-            _ = first ? continuation.resume(returning: chosen) : ()
+            resumeWhenReady()
+        }
+
+        /// Gives `chosen`, unless a choice was already given.
+        func give(_ chosen: URLRequest?) {
+            lock.lock()
+            choice = choice ?? .some(chosen)
+            lock.unlock()
+            resumeWhenReady()
+        }
+
+        /// Resumes the waiting task with the choice once both are here, whichever came first.
+        /// The task is taken under `lock`, so it is resumed once.
+        private func resumeWhenReady() {
+            lock.lock()
+            let given = choice
+            let continuation = given == nil ? nil : waiting
+            waiting = given == nil ? waiting : nil
+            lock.unlock()
+            given.map { chosen in continuation?.resume(returning: chosen) }
         }
     }
 

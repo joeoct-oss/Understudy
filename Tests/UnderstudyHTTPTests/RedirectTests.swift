@@ -78,6 +78,43 @@ struct RedirectTests {
         #expect(newRoute.lastCall?.body.isEmpty == true)
     }
 
+    @Test("A request that turns into a GET loses the headers of its body")
+    func getLosesBodyHeaders() async throws {
+        server.route(.post, "/orders").willReturn(.redirect(to: "/orders/7", status: 303))
+        let newRoute = server.route(.get, "/orders/7")
+        newRoute.willReturn(.status(200))
+        let jsonHeaders = ["Content-Type": "application/json", "Accept": "application/json"]
+
+        _ = try await fetch(
+            "https://api.example.com/orders",
+            through: server.session(),
+            method: "POST",
+            headers: jsonHeaders,
+            body: Data("{ }".utf8)
+        )
+
+        #expect(newRoute.lastCall?.header("Content-Type") == nil)
+        #expect(newRoute.lastCall?.header("Accept") == "application/json")
+    }
+
+    @Test("A redirect to another host drops the credentials, and one on the same host keeps them")
+    func credentialsStayOnTheirOrigin() async throws {
+        server.route(.get, "/report").willReturn(.redirect(to: "https://storage.example.com/report"))
+        server.route(.get, "/moved").willReturn(.redirect(to: "/profile"))
+        let storageRoute = server.route(.get, "/report", host: "storage.example.com")
+        storageRoute.willReturn(.status(200))
+        let profileRoute = server.route(.get, "/profile")
+        profileRoute.willReturn(.status(200))
+        let credentials = ["Authorization": "Bearer secret", "Cookie": "session=secret"]
+
+        _ = try await fetch("https://api.example.com/report", through: server.session(), headers: credentials)
+        _ = try await fetch("https://api.example.com/moved", through: server.session(), headers: credentials)
+
+        #expect(storageRoute.lastCall?.header("Authorization") == nil)
+        #expect(storageRoute.lastCall?.header("Cookie") == nil)
+        #expect(profileRoute.lastCall?.bearerToken == "secret")
+    }
+
     @Test("303 turns a PUT into a GET, and 301 keeps it")
     func otherMethodsFollowTheirStatus() async throws {
         server.route(.put, "/seeOther").willReturn(.redirect(to: "/result", status: 303))

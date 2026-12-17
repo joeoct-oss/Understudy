@@ -94,7 +94,8 @@ struct AnswerJob: Sendable {
         /// loader follows one on Linux: each new request is decided by ``decider``, then answered
         /// by the server and recorded on its route. A refused redirect gives the 3xx; the 21st
         /// redirect in a row fails with `URLError(.httpTooManyRedirects)`; a request cancelled
-        /// while its redirect is decided fails as cancelled, without reaching the server again.
+        /// while its redirect is decided fails as cancelled at once, without waiting for the
+        /// delegate or reaching the server again.
         private func followingRedirects(of served: ServedAnswer) async -> AnswerReply {
             // `var` because each followed redirect replaces the answer, the request and its record.
             var current = (served: served, request: request, reading: reading)
@@ -111,11 +112,12 @@ struct AnswerJob: Sendable {
                 guard followedCount < redirectLimit else {
                     return failing(with: URLError(.httpTooManyRedirects), after: current.served, at: current.request)
                 }
-                guard let chosen = await decider.decide(on: redirect, next: next) else {
-                    break
-                }
+                let decision = await decider.decide(on: redirect, next: next)
                 guard !Task.isCancelled else {
                     return failing(with: CancellationError(), after: current.served, at: current.request)
+                }
+                guard let chosen = decision else {
+                    break
                 }
                 followedCount += 1
                 let chosenReading = Result { try RecordedRequest(chosen) }
