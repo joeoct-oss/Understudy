@@ -43,8 +43,9 @@ extension FunctionRequirement {
             )
         }
 
-        /// Reads the effects of a subscript's `get`, or explains why a spy can't have them:
-        /// `rethrows`. `name` is where errors point.
+        /// Reads the effects of a subscript's `get`: its `async` and `throws`. swift-syntax never
+        /// parses `rethrows` as an accessor's effect, so none reaches here. `name` is where errors
+        /// point.
         init(ofAccessor effects: AccessorEffectSpecifiersSyntax?, named name: TokenSyntax, in subject: String) throws {
             // A subscript can't be generic, so it throws none of its generic parameters.
             let noGenerics: [String: String] = [:]
