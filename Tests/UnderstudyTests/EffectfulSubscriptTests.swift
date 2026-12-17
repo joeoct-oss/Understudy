@@ -9,8 +9,8 @@
 import Testing
 import Understudy
 
-/// Subscripts whose `get` throws: their get spy is a `ThrowingSpy`, scripted and checked like a
-/// throwing function's.
+/// Subscripts whose `get` throws or is async: their get spy is scripted, held and checked like the
+/// spy of a function with the same effects.
 @Suite("Subscripts with effects")
 struct EffectfulSubscriptTests {
     /// The error `vault[3]` throws, typed as the subscript declares it.
@@ -105,6 +105,80 @@ struct EffectfulSubscriptTests {
         #expect(vault.vaultSpy.subscriptSpy.calls == expectedSlots)
     }
 
+    @Test("An async subscript's get can be held until the test resumes it")
+    func asyncSubscriptCanBeHeld() async {
+        let inbox = InboxSpy(subscript: 0)
+        let held = inbox.subscriptSpy.holdNextCall()
+
+        let task = Task {
+            await inbox["drafts"]
+        }
+        let folder = await held.arrived()
+        held.resume(returning: 4)
+        let count = await task.value
+
+        #expect(folder == "drafts")
+        #expect(count == 4)
+    }
+
+    @Test("An async subscript with no index answers what the test scripts")
+    func asyncSubscriptWithNoIndexAnswers() async {
+        let counter = CounterSpy(subscript: 2)
+
+        let count = await counter[]
+
+        #expect(count == 2)
+        #expect(counter.subscriptSpy.callCount == 1)
+    }
+
+    @Test("An async throwing subscript answers, then throws what the test scripts")
+    func asyncThrowingSubscriptAnswersAndThrows() async throws {
+        let archive = ArchiveSpy(subscriptYear: "2025")
+        archive.subscriptMonthSpy.willThrow(VaultError.locked)
+
+        let first = try await archive[2025]
+        archive.subscriptYearSpy.willThrow(SettingsError.unavailable)
+        let month = await Result { () async throws(VaultError) in try await archive[month: 3] }
+
+        let expectedYears = [2025, 2026]
+        await #expect(throws: SettingsError.unavailable) {
+            try await archive[2026]
+        }
+        #expect(first == "2025")
+        #expect(month == .failure(.locked))
+        #expect(archive.subscriptYearSpy.calls == expectedYears)
+    }
+
+    @Test("An actor protocol's async throwing subscript is spied through the actor")
+    func actorSubscriptWithEffects() async throws {
+        let shelf = ShelfSpy(subscript: "book")
+        let held = shelf.subscriptSpy.holdNextCall()
+
+        let task = Task {
+            try await shelf[1]
+        }
+        let slot = await held.arrived()
+        held.resume(throwing: SettingsError.unavailable)
+        let result = await task.result
+
+        #expect(slot == 1)
+        #expect(throws: SettingsError.unavailable) {
+            try result.get()
+        }
+    }
+
+    @Test("A main actor protocol's async subscript is read on the main actor")
+    @MainActor
+    func mainActorSubscriptIsAwaited() async {
+        let board = BoardSpy(subscript: "note")
+
+        let pinned = await board[7]
+
+        let expectedPins = [7]
+        #expect(pinned == "note")
+        #expect(board.subscriptSpy.calls == expectedPins)
+    }
+
     // Swift 6.4 is the first to expand a body macro on a subscript's `get`.
     #if compiler(>=6.4)
         @Test("A class's @Spied get that throws gets the same throwing spy")
@@ -147,6 +221,27 @@ struct EffectfulSubscriptTests {
                 try catalog[3, 4]
             }
             #expect(catalog.subscriptRowColumnSpy.lastCall?.column == 4)
+        }
+
+        @Test("A class's and an actor's async @Spied get await the spy, which a test can hold")
+        func classAndActorAsyncSubscripts() async throws {
+            let mailbox = SpyMailbox(subscript: 1)
+            let rack = SpyRack(subscript: "coat")
+            let held = mailbox.subscriptSpy.holdNextCall()
+
+            let task = Task {
+                try await mailbox["inbox"]
+            }
+            let folder = await held.arrived()
+            held.resume(returning: 9)
+            let count = try await task.value
+            let item = await rack[2]
+
+            let expectedHooks = [2]
+            #expect(folder == "inbox")
+            #expect(count == 9)
+            #expect(item == "coat")
+            #expect(rack.subscriptSpy.calls == expectedHooks)
         }
     #endif
 }
@@ -191,6 +286,49 @@ private protocol Vault: AnyObject {
 @GenerateSpies
 private protocol Safe: Vault {
     func open()
+}
+
+/// An inbox whose folder counts load from a server.
+///
+/// Requirements:
+/// - `Sendable`, so a task can read it while the test holds the read.
+@GenerateSpies
+private protocol Inbox: Sendable {
+    subscript(folder: String) -> Int { get async }
+}
+
+/// A counter read with no index.
+///
+/// Requirements:
+/// - `Sendable`, so its spy can be read from any task.
+@GenerateSpies
+private protocol Counter: Sendable {
+    subscript() -> Int { get async }
+}
+
+/// An archive of entries read by year, which may fail, and by month, which fails only with a
+/// `VaultError`.
+@GenerateSpies
+private protocol Archive: AnyObject {
+    subscript(year: Int) -> String { get async throws }
+
+    subscript(month month: Int) -> String? { get async throws(VaultError) }
+}
+
+/// A shelf on its own actor, whose slots load and may fail.
+///
+/// Requirements:
+/// - `Actor`, so its reads run one at a time and its spy is an actor.
+@GenerateSpies
+private protocol Shelf: Actor {
+    subscript(slot: Int) -> String { get async throws }
+}
+
+/// A board of notes pinned by number, owned by the main actor.
+@MainActor
+@GenerateSpies
+private protocol Board {
+    subscript(pin: Int) -> String { get async }
 }
 
 /// The error a catalog throws for a code it doesn't know.
@@ -240,6 +378,44 @@ private enum LookupError: Error, Equatable {
 
         subscript(level: Double) -> Int {
             @Spied get throws(Swift.Never) { }
+        }
+    }
+
+    /// A mailbox whose folder counts load from a server and may fail.
+    ///
+    /// Requirements:
+    /// - `Sendable`, so a task can read it while the test holds the read.
+    private protocol Mailbox: Sendable {
+        subscript(folder: String) -> Int { get async throws }
+    }
+
+    /// A mailbox whose counts the test scripts and holds.
+    ///
+    /// Conformances:
+    /// - `Mailbox`, so a test can pass it where a mailbox is expected.
+    @GenerateSpies
+    private final class SpyMailbox: Mailbox {
+        subscript(folder: String) -> Int {
+            @Spied get async throws { }
+        }
+    }
+
+    /// A coat rack on its own actor, read by hook.
+    ///
+    /// Requirements:
+    /// - `Actor`, so its reads run one at a time.
+    private protocol Rack: Actor {
+        subscript(hook: Int) -> String { get async }
+    }
+
+    /// A rack whose hooks the test scripts.
+    ///
+    /// Conformances:
+    /// - `Rack`, so a test can pass it where a rack is expected.
+    @GenerateSpies
+    private actor SpyRack: Rack {
+        subscript(hook: Int) -> String {
+            @Spied get async { }
         }
     }
 #endif

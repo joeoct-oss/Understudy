@@ -73,8 +73,9 @@ public macro GenerateSpies() = #externalMacro(module: "UnderstudyMacros", type: 
 /// ```
 ///
 /// Its gets go to `subscriptSpy`, a ``Spy`` of the index, or a ``ThrowingSpy`` when the `get`
-/// throws, and its sets to `subscriptSetSpy`, a ``Spy`` of the index and the new value. `@Spied` on
-/// a `get` or `set` needs Swift 6.4; a protocol's subscript requirements work on every version.
+/// throws; an `async` get awaits that spy, so a test can hold it. Its sets go to `subscriptSetSpy`,
+/// a ``Spy`` of the index and the new value. `@Spied` on a `get` or `set` needs Swift 6.4; a
+/// protocol's subscript requirements work on every version.
 @attached(body)
 public macro Spied() = #externalMacro(module: "UnderstudyMacros", type: "SpiedMacro")
 

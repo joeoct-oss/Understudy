@@ -251,6 +251,38 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
+            name: "async subscripts, throwing or not, on classes, actors and protocols",
+            source: """
+                @GenerateSpies
+                final class SpyMailbox: Mailbox {
+                    subscript(folder: String) -> Int { @Spied get async throws {} }
+                }
+
+                @GenerateSpies
+                actor SpyRack: Rack {
+                    subscript(hook: Int) -> String { @Spied get async {} }
+                }
+
+                @GenerateSpies
+                protocol Archive {
+                    subscript(year: Int) -> String { get async throws }
+                    subscript(month month: Int) -> String? { get async throws(VaultError) }
+                    subscript() -> Int { get async }
+                }
+
+                @GenerateSpies
+                protocol Shelf: Actor {
+                    subscript(slot: Int) -> String { get async throws }
+                }
+
+                @MainActor
+                @GenerateSpies
+                protocol Board {
+                    subscript(pin: Int) -> String { get async }
+                }
+                """
+        ),
+        Accepted(
             name: "static requirements and properties, on classes, actors and protocols",
             source: """
                 @GenerateSpies
