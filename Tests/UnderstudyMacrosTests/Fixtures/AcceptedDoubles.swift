@@ -149,6 +149,16 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
+            name: "an Identifiable protocol that redeclares ID with a default and declares its id",
+            source: """
+                @GenerateSpies
+                protocol Voucher: Identifiable {
+                    associatedtype ID = UUID
+                    var id: ID { get }
+                }
+                """
+        ),
+        Accepted(
             name: "an Identifiable child that fixes the ID of the id its parent declares",
             source: """
                 @GenerateSpies

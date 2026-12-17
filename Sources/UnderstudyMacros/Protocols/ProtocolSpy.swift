@@ -156,7 +156,9 @@ struct ProtocolSpy {
         generics = try SpyGenerics(
             of: declaration,
             isSendable: isSendable || isActor,
-            sendableParameters: identityParameters
+            sendableParameters: identityParameters,
+            // `Identifiable` asks `ID` to be `Hashable`, which a redeclared `ID` keeps on the spy.
+            hashableParameters: isIdentifiable ? ["ID"] : []
         )
         let declared = try declaration.memberBlock.members.compactMap { member in
             try Self.requirement(member.decl, in: declaration)

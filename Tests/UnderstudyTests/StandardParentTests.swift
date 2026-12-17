@@ -134,6 +134,15 @@ struct StandardParentTests {
         #expect(identity(of: coupon) == ObjectIdentifier(coupon))
     }
 
+    @Test("A protocol that redeclares ID with a default and declares its id keeps ID Hashable")
+    func redeclaredIDKeepsHashable() {
+        let first = UUID()
+        let voucher = VoucherSpy<UUID>(id: first)
+
+        #expect(identity(of: voucher) == first)
+        #expect(voucher.idSpy.getCount == 1)
+    }
+
     @Test("An actor spy's settable id is read off the actor and set on it")
     func actorSettableIDIsReadAndSet() async {
         let first = UUID()
@@ -310,6 +319,17 @@ private protocol Coupon: Identifiable {
     associatedtype Code where Code == (ID: Int, value: String)
 
     func code() -> Code?
+}
+
+/// A protocol that redeclares `ID` with a default and no constraint of its own, and declares its
+/// `id`, so its spy's `ID` parameter needs the `Hashable` that `Identifiable` asks of `ID`.
+@GenerateSpies
+private protocol Voucher: Identifiable {
+    // The shape under test redeclares `Identifiable`'s own `ID`, so the name can't be longer.
+    // swiftlint:disable:next type_name
+    associatedtype ID = UUID
+
+    var id: ID { get }
 }
 
 /// An actor protocol whose `id` can be set, on the actor.

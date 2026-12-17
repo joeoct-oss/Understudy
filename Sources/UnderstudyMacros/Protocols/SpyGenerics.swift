@@ -71,10 +71,16 @@ struct SpyGenerics {
 
     /// Reads the associated types of `declaration` and the `where` clauses that constrain them,
     /// with `Sendable` added to each generic parameter when `isSendable`, and to those named in
-    /// `sendableParameters` otherwise. A protocol `where` clause with no associated types next to
-    /// it is left out, as before. Refuses a clause that names `Self`, since the spy can't promise
-    /// a conformance it doesn't write.
-    init(of declaration: ProtocolDeclSyntax, isSendable: Bool, sendableParameters: Set<String> = []) throws {
+    /// `sendableParameters` otherwise, and `Hashable` to those named in `hashableParameters`,
+    /// such as the `ID` an `Identifiable` protocol redeclares. A protocol `where` clause with no
+    /// associated types next to it is left out, as before. Refuses a clause that names `Self`,
+    /// since the spy can't promise a conformance it doesn't write.
+    init(
+        of declaration: ProtocolDeclSyntax,
+        isSendable: Bool,
+        sendableParameters: Set<String> = [],
+        hashableParameters: Set<String> = []
+    ) throws {
         let declared = declaration.memberBlock.members.compactMap { member in
             member.decl.as(AssociatedTypeDeclSyntax.self)
         }
@@ -100,7 +106,8 @@ struct SpyGenerics {
                 for: associated,
                 reader: reader,
                 in: protocolName,
-                isSendable: isSendable || sendable.contains(associated.name.text)
+                isSendable: isSendable || sendable.contains(associated.name.text),
+                isHashable: hashableParameters.contains(associated.name.text)
             )
         }
         let fixedConstraints = try declared.filter { associated in fixed[associated.name.text] != nil }
@@ -142,17 +149,25 @@ struct SpyGenerics {
     }
 
     /// The generic parameter for an associated type, with its inherited constraints written for
-    /// the spy, and `Sendable` when `isSendable` and it isn't marked so already.
+    /// the spy, `Hashable` when `isHashable` and it isn't marked so already, and `Sendable` when
+    /// `isSendable` and it isn't marked so already.
     private static func parameter(
         for associated: AssociatedTypeDeclSyntax,
         reader: ClauseReader,
         in protocolName: String,
-        isSendable: Bool
+        isSendable: Bool,
+        isHashable: Bool
     ) throws -> Parameter {
-        // `var` because `Sendable` joins the written constraints for a `Sendable` protocol.
+        // `var` because `Hashable` and `Sendable` join the written constraints when asked for.
         var constraints = try (associated.inheritanceClause?.inheritedTypes ?? []).map { inherited in
             try reader.substituted(withoutSelf(inherited.type, in: protocolName, written: "a constraint"))
                 .trimmedDescription
+        }
+        let isMarkedHashable = constraints.contains { constraint in
+            constraint == "Hashable" || constraint == "Swift.Hashable"
+        }
+        if isHashable, !isMarkedHashable {
+            constraints.insert(GeneratedName.hashable, at: 0)
         }
         let isMarkedSendable = constraints.contains { constraint in
             constraint == "Sendable" || constraint == "Swift.Sendable"
