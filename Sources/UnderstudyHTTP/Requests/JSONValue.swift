@@ -74,6 +74,19 @@ extension RecordedRequest {
             }
         }
 
+        /// The keys of a dot path, one per level, such as `["items", "0", "id"]` for
+        /// `"items.0.id"`.
+        static func keys(of path: String) -> [String] {
+            let keys = path.unicodeScalars.split(separator: ".", omittingEmptySubsequences: false)
+            return keys.map { key in String(String.UnicodeScalarView(key)) }
+        }
+
+        /// The value at `keys`, one per level, under `root`; `nil` when `root` is `nil` or nothing
+        /// is there.
+        static func value(atKeys keys: [String], in root: JSONValue?) -> JSONValue? {
+            keys.reduce(root) { value, key in value?.child(key) }
+        }
+
         /// The element of `elements` at the index `key` writes in decimal digits only, or `nil`
         /// when `key` isn't such an index or is past the end.
         private static func element(_ key: String, of elements: [JSONValue]) -> JSONValue? {
@@ -105,8 +118,7 @@ extension RecordedRequest {
     ///
     /// A key that holds a dot is read with ``jsonField(_:_:)``, one key per argument.
     public func jsonField(_ path: String) -> JSONValue? {
-        let keys = path.unicodeScalars.split(separator: ".", omittingEmptySubsequences: false)
-        return jsonField(atKeys: keys.map { key in String(String.UnicodeScalarView(key)) })
+        JSONValue.value(atKeys: JSONValue.keys(of: path), in: JSONReader.value(of: body))
     }
 
     /// The value one key per level down in the body read as JSON, for a key that holds a dot,
@@ -117,12 +129,7 @@ extension RecordedRequest {
     /// with a dot at the top of the body is read with ``decodedBody(as:using:)`` instead.
     public func jsonField(_ firstKey: String, _ moreKeys: String...) -> JSONValue? {
         let keys = [firstKey] + moreKeys
-        return jsonField(atKeys: keys)
-    }
-
-    /// The value at `keys`, one per level, in the body read as JSON.
-    private func jsonField(atKeys keys: [String]) -> JSONValue? {
-        keys.reduce(JSONReader.value(of: body)) { value, key in value?.child(key) }
+        return JSONValue.value(atKeys: keys, in: JSONReader.value(of: body))
     }
 }
 

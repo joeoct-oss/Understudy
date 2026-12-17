@@ -161,6 +161,20 @@ func refreshesOnceWhenThreeRequestsGet401() async throws {
 
 The auth helpers follow the standards, so a test reads the intent, not the wire format. A `RecordedRequest` gives `authorization` (`.bearer`, `.basic(user:password:)` or `.other`, in any case), `bearerToken`, `basicCredentials`, `header(_:)` in any case, `cookies`, `formBody`, `decodedBody(as:)`, and `oauthTokenRequest`, which reads a token endpoint call's grant (refresh token, authorization code with its PKCE verifier, client credentials or password), scope and client, from a Basic header or the body. A `StubResponse` answers with `.status(_:)`, `.json(_:)`, `.data(_:)`, `.oauthToken(access:refresh:expiresIn:scope:)`, `.oauthError(.invalidGrant)` and `.unauthorized(.invalidToken)`, with the status codes and headers RFC 6749 and RFC 6750 give them, and `.delayed(by:)` waits on the server's clock: `StubServer(clock: TestClock())` tests retry delays and timeouts without waiting, since each request times out on that clock too, after its own `timeoutInterval` or the session's, as a real session does, and `.paced(every:)` waits on it before each part of a body. `try TestJWT.unsigned(expiresAt:claims:)` gives an unsigned token for code that reads `exp` to refresh early, and throws `StubEncodingFailed` for a claim that doesn't encode; it lives in this test product, so it never ships in an app.
 
+A `when:` condition can pick an answer by the body the code sent. For a JSON body, `jsonField(_:)` reads one value by its path, such as `"user.name"` or `"items.0.id"`, and `hasJSONBody(containing:)` checks several fields at once, whatever else the body holds, so no test declares a `Decodable` type just to read a field. Values compare with Swift literals, and a number keeps the text it was sent with, so an id above 2^53 keeps every digit. For a form body, `formValue(_:)` reads a field the same way. `hasJSONBody(equalTo:)` compares the whole body with a value's JSON, whatever its key order, and throws `StubEncodingFailed` when the value doesn't encode, so it goes in `willAnswer`, since a `when:` condition can't throw.
+
+```swift
+let loginRoute = server.route(.post, "/login")
+loginRoute.willReturn(try .json(["token": "good"]), when: { request in
+    request.hasJSONBody(containing: ["username": "ada", "remember": true])
+})
+loginRoute.willReturn(.status(401), when: { request in request.jsonField("username") == "mallory" })
+let tokenRoute = server.route(.post, "/token")
+tokenRoute.willReturn(.status(400), when: { request in request.formValue("grant_type") != "refresh_token" })
+```
+
+On Linux the body of `URLSession.upload(for:from:)` never reaches the stub, so it records as empty there: a condition reads no field from it, so one that asks for a field's value is false, while one that asks for a value to differ, such as `formValue("grant_type") != "refresh_token"`, is true. Send the body in the request's `httpBody` with `data(for:)` to test it on every platform.
+
 Code that reads a body as it arrives, such as server-sent events, a list of JSON lines or a download's progress, is tested with the parts it reads. `.parts(_:)`, `.lines(_:)` and `.serverSentEvents(_:)` script the parts up front, and `.failing(with: URLError(.networkConnectionLost))` drops the connection after them. To check what the code does after each part, answer with a `StubBodyStream` and send the parts from the test. Each `send` returns once the session has the part, not once the code under test has read it, so the test waits for the reaction it checks, here the next price the ticker publishes.
 
 ```swift
