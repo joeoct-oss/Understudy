@@ -142,6 +142,27 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
+            name: "a typed throws of a generic parameter, and metatypes of generic parameters",
+            source: """
+                @GenerateSpies
+                final class SpyStore: DetailedStore {
+                    @Spied func load<Failure: Error>(_ key: String, as failure: Failure.Type) throws(Failure) -> String
+                    @Spied func save<Failure: Error & Sendable>(as failure: Failure.Type) throws(Failure)
+                    @Spied func describe<Value>(_ type: Value.Type)
+                }
+
+                @GenerateSpies
+                protocol Store {
+                    func load<Failure: Error>(_ key: String, as failure: Failure.Type) throws(Failure) -> String
+                }
+
+                @GenerateSpies
+                protocol Archive: Actor {
+                    func open<Failure: Error>(_ name: String, as failure: Failure.Type) throws(Failure) -> Int
+                }
+                """
+        ),
+        Accepted(
             name: "closures in and out, variadic and opaque parameters",
             source: """
                 @GenerateSpies

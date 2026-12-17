@@ -45,6 +45,31 @@ let labels: [Label] = tagger.tags(newLabels)
 
 A set is recorded as `Set<AnyHashable>`, because `any Tag` can't go in a set. An answer of the wrong type stops the test with a message naming the spy and both types.
 
+### Functions that throw a generic error type
+
+A function that throws its own generic parameter, `throws(Failure)` with `<Failure: Error>`, gets a ``ThrowingSpy``, as any throwing function does. Swift needs such a function to take or return its `Failure` somewhere besides the `throws`, usually as a type, `Failure.Type`; the spy records that parameter as `any Error.Type`, or `any (Error & Sendable).Type` with more constraints:
+
+```swift
+@GenerateSpies
+protocol Keychain {
+    func secret<Failure: Error>(
+        for account: String,
+        as failure: Failure.Type
+    ) throws(Failure) -> String
+}
+```
+
+The body throws the scripted error as the type the caller chose:
+
+```swift
+keychain.secretSpy.willThrow(KeychainError.locked)
+#expect(throws: KeychainError.locked) {
+    try keychain.secret(for: "ana", as: KeychainError.self)
+}
+```
+
+A scripted error of another type stops the test with a message naming the spy, the scripted type and the type the caller chose. A caller that chooses `Never` calls with no `try` and gets the answer, and a scripted error stops the test the same way. A class's `@Spied` form works the same.
+
 ### Actors
 
 ``GenerateSpies()`` works on an actor as on a class. The spies are `nonisolated`, so a test reads them without `await`:

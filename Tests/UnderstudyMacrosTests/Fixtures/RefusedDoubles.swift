@@ -63,10 +63,10 @@ extension ExpansionTests {
             column: 26
         ),
         refusedRequirement(
-            "a typed throws of a generic parameter",
-            "func load<Failure: Error>() throws(Failure)",
-            "'load' throws its generic parameter 'Failure'; write its double by hand",
-            column: 47
+            "a typed throws of a type that holds a generic parameter",
+            "func load<Failure: Error>(_ failure: Failure.Type) throws(Wrapped<Failure>)",
+            "'load' throws its generic parameter 'Failure' inside another type; write its double by hand",
+            column: 70
         ),
         refusedRequirement(
             "rethrows",

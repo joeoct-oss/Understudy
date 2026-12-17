@@ -35,6 +35,18 @@ struct DoubleGenericFunctionsAndActorsGuide {
         #expect(tagger.tagsSpy.lastCall?.first as? Label == .new)
     }
 
+    @Test("A function that throws a generic error type throws the scripted error as the caller's type")
+    func genericErrorTypeIsThrownAsTheCallersType() {
+        let keychain = KeychainSpy(secret: "hunter2")
+
+        keychain.secretSpy.willThrow(KeychainError.locked)
+        #expect(throws: KeychainError.locked) {
+            try keychain.secret(for: "ana", as: KeychainError.self)
+        }
+
+        #expect(keychain.secretSpy.lastCall?.account == "ana")
+    }
+
     @Test("An actor double's spies are read without await")
     func actorSpiesAreReadWithoutAwait() async throws {
         let store = SpyStore()
@@ -90,6 +102,24 @@ private final class SpyTagger: Tagger {
     @Spied func tags<Tagged: Tag>(
         _ items: [Tagged]
     ) -> [Tagged]
+}
+
+/// Why a keychain couldn't give a secret.
+///
+/// Conformances:
+/// - `Error`, so a keychain can throw it as the caller's error type.
+/// - `Equatable`, so a test can check which error came out.
+private enum KeychainError: Error, Equatable {
+    case locked
+}
+
+/// Gives secrets by account, throwing whichever error type the caller asks for.
+@GenerateSpies
+private protocol Keychain {
+    func secret<Failure: Error>(
+        for account: String,
+        as failure: Failure.Type
+    ) throws(Failure) -> String
 }
 
 /// An item a store saves.

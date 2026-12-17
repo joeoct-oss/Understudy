@@ -22,11 +22,15 @@ extension FunctionRequirement {
         let throwsError: Bool
         /// The error type a typed `throws` names; `nil` for a plain `throws` or none.
         let typedError: String?
+        /// The generic parameter a typed `throws` names, such as `Failure` for `throws(Failure)`
+        /// with `<Failure: Error>`; `nil` when it names none.
+        let thrownGeneric: String?
         /// Whether it is async.
         let isAsync: Bool
 
         /// Reads the effects of `signature`, the signature of `name`, or explains why a spy can't
-        /// have them: `rethrows`, or a `throws` of one of its generic parameters.
+        /// have them: `rethrows`, or a `throws` of a type that holds one of its generic parameters
+        /// without being it.
         init(
             of signature: FunctionSignatureSyntax,
             named name: TokenSyntax,
@@ -71,17 +75,25 @@ extension FunctionRequirement {
                 throw UnderstudyError("\(subject) rethrows; write its double by hand", at: name)
             }
             let thrown = throwsClause?.type
-            if let thrown,
-                let name = thrown.tokens(viewMode: .sourceAccurate).first(where: { token in
-                    generics[token.text] != nil
-                })
-            {
-                throw UnderstudyError(
-                    "\(subject) throws its generic parameter '\(name.text)'; write its double by hand",
-                    at: thrown
-                )
-            }
             let thrownName = thrown?.trimmedDescription
+            // A generic parameter on its own is thrown as the type the caller chose, as a concrete
+            // typed `throws` is; one inside another type, such as `Wrapped<Failure>`, can't be.
+            if let thrownName, generics[thrownName] != nil {
+                thrownGeneric = thrownName
+            } else {
+                thrownGeneric = nil
+                if let thrown,
+                    let name = thrown.tokens(viewMode: .sourceAccurate).first(where: { token in
+                        generics[token.text] != nil
+                    })
+                {
+                    throw UnderstudyError(
+                        "\(subject) throws its generic parameter '\(name.text)' inside another type; "
+                            + "write its double by hand",
+                        at: thrown
+                    )
+                }
+            }
             // `throws(Never)` throws nothing, and `throws(any Error)` is a plain `throws`.
             throwsError = throwsClause != nil && !Self.neverErrors.contains(thrownName ?? "")
             if throwsError, let thrownName, !Self.untypedErrors.contains(thrownName) {

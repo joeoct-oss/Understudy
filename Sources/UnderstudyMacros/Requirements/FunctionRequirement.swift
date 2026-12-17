@@ -24,6 +24,9 @@ struct FunctionRequirement: SpiedMember {
         let escapes: Bool
     }
 
+    /// The name of the forwarder's last parameter when the requirement throws a generic parameter.
+    private static let thrownTypeParameter = "__understudy_thrownType"
+
     /// The requirement as written.
     let declaration: FunctionDeclSyntax
     /// Whether it is `static` or `class`.
@@ -37,6 +40,9 @@ struct FunctionRequirement: SpiedMember {
     /// The error type a typed `throws` names, such as `AuthError`, which the body rethrows the
     /// spy's error as; `nil` for a plain `throws`, `throws(any Error)` or no `throws`.
     let typedError: String?
+    /// The generic parameter a typed `throws` names, such as `Failure` for `throws(Failure)` with
+    /// `<Failure: Error>`, which the forwarder keeps generic; `nil` when it names none.
+    let thrownGeneric: String?
     /// Whether it is async, so the body goes through `respond(to:)`.
     let isAsync: Bool
     /// The type the spy answers with.
@@ -98,20 +104,27 @@ struct FunctionRequirement: SpiedMember {
         "__understudy_" + baseName
     }
 
-    /// The parameters of the forwarder, with the requirement's labels and the spy's types.
+    /// The parameters of the forwarder, with the requirement's labels and the spy's types. When
+    /// it throws a generic parameter, a last one takes that parameter's type, so the forwarder
+    /// throws the type the caller chose.
     var forwarderParameters: String {
-        zip(labels, parameters).map { label, parameter in
+        let written = zip(labels, parameters).map { label, parameter in
             let names = label == parameter.name ? label : "\(label) \(parameter.name)"
             let escaping = parameter.escapes ? "@escaping " : ""
             return "\(names): \(escaping)\(parameter.type)"
-        }.joined(separator: ", ")
+        }
+        let thrown = thrownGeneric.map { generic in "_ \(Self.thrownTypeParameter): \(generic).Type" }
+        return (written + [thrown].compactMap(\.self)).joined(separator: ", ")
     }
 
-    /// The arguments the requirement's body passes to its forwarder.
+    /// The arguments the requirement's body passes to its forwarder, with the type it throws last
+    /// when that is a generic parameter.
     var forwarderArguments: String {
-        zip(labels, parameters).map { label, parameter in
+        let written = zip(labels, parameters).map { label, parameter in
             label == "_" ? parameter.name : "\(label): \(parameter.name)"
-        }.joined(separator: ", ")
+        }
+        let thrown = thrownGeneric.map { generic in "\(generic).self" }
+        return (written + [thrown].compactMap(\.self)).joined(separator: ", ")
     }
 
     /// The argument the body passes to the spy.
@@ -133,6 +146,7 @@ struct FunctionRequirement: SpiedMember {
         )
         throwsError = effects.throwsError
         typedError = effects.typedError
+        thrownGeneric = effects.thrownGeneric
         isAsync = effects.isAsync
         let parameterList = declaration.signature.parameterClause.parameters
         labels = parameterList.map(\.firstName.text)

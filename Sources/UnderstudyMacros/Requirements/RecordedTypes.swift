@@ -70,6 +70,25 @@ extension FunctionRequirement {
         return nil
     }
 
+    /// The type a spy records for the metatype of a generic parameter, such as `any Error.Type` for
+    /// `Failure.Type` with `<Failure: Error>`, or `Any.Type` for `Value.Type` with `<Value>`, so a
+    /// function that throws or returns a type its caller names can take that type; `nil` for any
+    /// other type.
+    static func erasedMetatype(_ type: TypeSyntax, generics: [String: String]) -> String? {
+        guard let metatype = type.as(MetatypeTypeSyntax.self), metatype.metatypeSpecifier.text == "Type",
+            let erased = generics[metatype.baseType.trimmedDescription]
+        else {
+            return nil
+        }
+        let existential = "any "
+        guard erased.hasPrefix(existential) else {
+            return erased + ".Type"
+        }
+        let constraint = String(erased.dropFirst(existential.count))
+        let wrapped = constraint.contains("&") ? "(\(constraint))" : constraint
+        return existential + wrapped + ".Type"
+    }
+
     /// Whether a type mentions a generic parameter anywhere in it.
     private static func mentionsGeneric(_ type: some SyntaxProtocol, _ generics: [String: String]) -> Bool {
         type.tokens(viewMode: .sourceAccurate).contains { token in generics[token.text] != nil }
@@ -87,8 +106,8 @@ extension FunctionRequirement {
     }
 
     /// The type a spy records for a parameter: `@escaping` dropped, `some` turned into `any`, a
-    /// generic parameter as the type ``erasedGenerics(of:in:)`` gives it, and a variadic parameter
-    /// as an array.
+    /// generic parameter as the type ``erasedGenerics(of:in:)`` gives it, the metatype of one as
+    /// ``erasedMetatype(_:generics:)`` gives it, and a variadic parameter as an array.
     static func storedType(
         of parameter: FunctionParameterSyntax,
         generics: [String: String],
@@ -119,6 +138,8 @@ extension FunctionRequirement {
         var text = type.trimmedDescription
         if let erased = erased(type, generics: generics) {
             text = erased.type
+        } else if let metatype = erasedMetatype(type, generics: generics) {
+            text = metatype
         } else {
             try refuseNested(type, generics: generics, in: subject)
         }
