@@ -165,8 +165,9 @@ struct ProtocolSpy {
             isIdentifiable: isIdentifiable,
             identityType: identityType
         )
-        let declared = try declaration.memberBlock.members.compactMap { member in
-            try Self.requirement(member.decl, in: declaration)
+        let declared = try declaration.memberBlock.members.compactMap { [isEquatable, isHashable] member in
+            Self.restatesIdentityMember(member.decl, isEquatable: isEquatable, isHashable: isHashable)
+                ? nil : try Self.requirement(member.decl, in: declaration)
         }
         let names = try UnderstudyMacros.spyNames(for: declared)
         requirements = try Self.settingInitializers(

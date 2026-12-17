@@ -86,6 +86,18 @@ struct EquatableParentTests {
         #expect(first.first() == nil)
     }
 
+    @Test("A Hashable protocol that restates == and hash(into:) gets them by identity, not spied")
+    func restatedIdentityMembersAreWrittenByIdentity() {
+        let first = LedgerbookSpy(total: 4)
+        let second = LedgerbookSpy(total: 4)
+
+        let books: Set = [first, second, first]
+
+        #expect(books.count == 2)
+        #expect(!isEqual(first, second))
+        #expect(first.total() == 4)
+    }
+
     @Test("A child of a Hashable protocol that names Hashable again is Hashable and forwards to its parent")
     func childOfHashableIsHashableThroughItsParent() {
         let parent = CoinpurseSpy(id: UUID(), owner: "ana")
@@ -167,4 +179,13 @@ private protocol Account: Identifiable {
     var id: UUID { get }
 
     func balance() -> Int
+}
+
+/// A `Hashable` protocol that restates `==` and `hash(into:)`, which its spy writes by identity
+/// rather than spies.
+@GenerateSpies
+private protocol Ledgerbook: Hashable {
+    static func == (left: Self, right: Self) -> Bool
+    func hash(into hasher: inout Hasher)
+    func total() -> Int
 }

@@ -77,6 +77,17 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
+            name: "a Hashable protocol that restates == and hash(into:)",
+            source: """
+                @GenerateSpies
+                protocol Ledgerbook: Hashable {
+                    static func == (left: Self, right: Self) -> Bool
+                    func hash(into hasher: inout Hasher)
+                    func total() -> Int
+                }
+                """
+        ),
+        Accepted(
             name: "a generic spy of a Hashable protocol under a global actor",
             source: """
                 @GenerateSpies
