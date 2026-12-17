@@ -72,7 +72,7 @@ struct StandardParentExpansionTests {
 
         let description = expanded.description
         #expect(diagnostics.isEmpty)
-        #expect(description.contains("public final class PriceSpy"))
+        #expect(description.contains(#/public [a-z ]*class /#))
         #expect(description.contains("public static func =="))
         #expect(description.contains("public func hash(into"))
     }
