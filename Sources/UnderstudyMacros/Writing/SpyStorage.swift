@@ -20,14 +20,15 @@ private struct InitialAnswer {
 extension GenerateSpiesMacro {
     /// One stored spy per requirement, and an initializer that takes every answer with no safe
     /// default, defaulting those with an obvious value. An actor's spies are `nonisolated`, so a
-    /// test reads them without `await`.
+    /// test reads them without `await`, and so is `nonisolatedSpy` under a global actor.
     static func storage(
         for requirements: [any Requirement],
         in typeName: String,
         access: String,
         isActor: Bool,
         isGlobalActor: Bool = false,
-        parents: [ProtocolSpy.Parent] = []
+        parents: [ProtocolSpy.Parent] = [],
+        nonisolatedSpy: String? = nil
     ) throws -> [DeclSyntax] {
         let names = try spyNames(for: requirements)
         let prefix = access.isEmpty ? "" : access + " "
@@ -39,7 +40,11 @@ extension GenerateSpiesMacro {
             declarations.append("\(raw: spyPrefix)let \(raw: parent.property): \(raw: parent.spyType)")
         }
         let instances = zip(requirements, names).filter { requirement, _ in !requirement.isStatic }
-        let (spies, answers) = instanceSpies(for: instances, prefix: spyPrefix)
+        let (spies, answers) = instanceSpies(
+            for: instances,
+            prefix: spyPrefix,
+            nonisolatedSpy: isActor ? nil : nonisolatedSpy
+        )
         declarations += spies
         // Under a global actor, a `nonisolated` protocol `init` delegates to the spy's own
         // initializer, which must then be `nonisolated` too, or the call would cross into the
@@ -70,16 +75,18 @@ extension GenerateSpiesMacro {
     /// The stored spies of the requirements that aren't static, and the answers the initializer
     /// must take for them. A closure answer is taken `@escaping`, because the spy keeps it. An
     /// answer with an obvious value defaults to it, so the test passes only the answers that
-    /// matter to it.
+    /// matter to it. The spies of `nonisolatedSpy` are `nonisolated`.
     private static func instanceSpies(
         for requirements: [(any Requirement, String)],
-        prefix: String
+        prefix: String,
+        nonisolatedSpy: String?
     ) -> (spies: [DeclSyntax], answers: [InitialAnswer]) {
         // `var` because the loop adds each requirement's spies.
         var spies: [DeclSyntax] = []
         // `var` because the loop adds the answer of each requirement that needs one.
         var answers: [InitialAnswer] = []
         for (requirement, name) in requirements {
+            let prefix = name == nonisolatedSpy ? prefix + "nonisolated " : prefix
             if let setSpyType = requirement.setSpyType {
                 spies.append("\(raw: prefix)let \(raw: setSpyName(for: name)) = \(raw: setSpyType)()")
             }

@@ -55,7 +55,7 @@ extension ProtocolSpy {
             "\(prefix)var \(parent.property): \(parent.spyType) { self.\(own.property).\(parent.property) }"
         }
         let implementations = zip(requirements, spyNames).map { requirement, spy in
-            requirement.implementation(spy: spy, access: access).trimmedDescription
+            implementation(of: requirement, spy: spy).trimmedDescription
         }
         let body = (spies + grandparents + implementations).joined(separator: "\n\n")
         let source = """

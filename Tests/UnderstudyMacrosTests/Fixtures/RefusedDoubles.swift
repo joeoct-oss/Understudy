@@ -251,18 +251,56 @@ extension ExpansionTests {
         ),
         refusedProtocol(
             "a standard library parent",
-            "protocol Account: Identifiable {",
-            "'Account' inherits 'Identifiable', which has no spy to forward to; \(classForm) 'Account' instead",
+            "protocol Account: Comparable {",
+            "'Account' inherits 'Comparable', which has no spy to forward to; \(classForm) 'Account' instead",
             line: 2,
             column: 19
         ),
         refusedProtocol(
             "a standard library parent written with its module",
-            "protocol Account: Swift.Identifiable {",
-            "'Account' inherits 'Swift.Identifiable', which has no spy to forward to; \(classForm) 'Account' "
-                + "instead",
+            "protocol Account: Swift.Codable {",
+            "'Account' inherits 'Swift.Codable', which has no spy to forward to; \(classForm) 'Account' instead",
             line: 2,
             column: 19
+        ),
+        refusedProtocol(
+            "a standard library parent next to an accepted one",
+            "protocol Account: Identifiable, Comparable {",
+            "'Account' inherits 'Comparable', which has no spy to forward to; \(classForm) 'Account' instead",
+            line: 2,
+            column: 33
+        ),
+        refusedProtocol(
+            "an Identifiable protocol that fixes ID and declares no id",
+            "protocol Account: Identifiable where ID == UUID {",
+            "'Account' constrains the 'ID' of 'Identifiable' but declares no 'id', so its spy's 'id' would "
+                + "be its ObjectIdentifier; declare 'var id: ID { get }' in 'Account'",
+            line: 2,
+            column: 32
+        ),
+        refusedProtocol(
+            "an Identifiable protocol that fixes Self.ID and declares no id",
+            "protocol Account: Identifiable where Self.ID == UUID {",
+            "'Account' constrains the 'ID' of 'Identifiable' but declares no 'id', so its spy's 'id' would "
+                + "be its ObjectIdentifier; declare 'var id: ID { get }' in 'Account'",
+            line: 2,
+            column: 32
+        ),
+        refusedProtocol(
+            "an Identifiable protocol that declares ID and no id",
+            "protocol Account: Identifiable {\n    associatedtype ID: Hashable",
+            "'Account' constrains the 'ID' of 'Identifiable' but declares no 'id', so its spy's 'id' would "
+                + "be its ObjectIdentifier; declare 'var id: ID { get }' in 'Account'",
+            line: 3,
+            column: 5
+        ),
+        refusedProtocol(
+            "an Identifiable protocol that gives ID a default and declares no id",
+            "protocol Account: Identifiable {\n    associatedtype ID = UUID",
+            "'Account' constrains the 'ID' of 'Identifiable' but declares no 'id', so its spy's 'id' would "
+                + "be its ObjectIdentifier; declare 'var id: ID { get }' in 'Account'",
+            line: 3,
+            column: 5
         ),
         refusedProtocol(
             "a parent written with its associated types",

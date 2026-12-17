@@ -167,10 +167,11 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
                 access: spy.access,
                 isActor: spy.isActor,
                 isGlobalActor: !spy.actors.isEmpty,
-                parents: spy.parents
+                parents: spy.parents,
+                nonisolatedSpy: spy.nonisolatedIdentity
             )
             + zip(spy.requirements, spy.spyNames).map { requirement, name in
-                requirement.implementation(spy: name, access: spy.access)
+                spy.implementation(of: requirement, spy: name)
             }
         let conformances =
             [spy.name] + spy.parents.map(\.forwarding)

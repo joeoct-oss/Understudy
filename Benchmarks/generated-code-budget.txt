@@ -1,4 +1,4 @@
-sources 294
-macro uses 581
-lines written 6936
-declarations written 1736
+sources 313
+macro uses 621
+lines written 8022
+declarations written 2066
