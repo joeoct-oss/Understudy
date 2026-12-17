@@ -32,7 +32,7 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ### Fixed
 
-- `@GenerateSpies` reads `throws(Swift.Never)` as `throws(Never)`: a function or subscript `get` written that way throws nothing, so its spy is a plain `Spy` and needs no `try`. Before, only the short spelling did.
+- Breaking, only for a spy of a function or subscript `get` written `throws(Swift.Never)`: `@GenerateSpies` now reads it as `throws(Never)`, which throws nothing, so its spy is a plain `Spy` rather than a `ThrowingSpy`, and the call needs no `try`. A test that scripted an error with `willThrow` on such a spy no longer compiles; drop that line, since the real requirement can't throw. `throws(Never)` written short and every other typed error are unchanged ([`FunctionSignature.swift`](Sources/UnderstudyMacros/Requirements/FunctionSignature.swift)).
 
 ## 1.5.0 - 2026-12-15
 

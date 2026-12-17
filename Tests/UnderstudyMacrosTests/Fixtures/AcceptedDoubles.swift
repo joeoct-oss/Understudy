@@ -121,7 +121,7 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
-            name: "typed throws, including throws(any Error) and throws(Never)",
+            name: "typed throws, including throws(any Error), throws(Never) and throws(Swift.Never)",
             source: """
                 @GenerateSpies
                 final class SpyAuth: Auth {
@@ -130,12 +130,14 @@ extension ExpansionTests {
                     @Spied func token<Value: Decodable>(for key: String) throws(AuthError) -> Value
                     @Spied func refresh() throws(any Error)
                     @Spied func forget() throws(Never)
+                    @Spied func lock() throws(Swift.Never)
                 }
 
                 @GenerateSpies
                 protocol Auth {
                     func signIn(email: String) async throws(AuthError) -> String
                     func forget() throws(Never)
+                    func lock() throws(Swift.Never)
                 }
                 """
         ),
