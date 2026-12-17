@@ -170,6 +170,16 @@ struct StandardParentTests {
         #expect(pigeonhole.contents() == nil)
     }
 
+    @Test("A protocol that inherits Identifiable, with and without its module, next to a spied parent")
+    func identifiableWithAndWithoutModuleNextToParent() {
+        let drawer = DrawerSpy(coins: 4)
+        let purse = PurseSpy(drawer: drawer)
+
+        #expect(identity(of: purse) == ObjectIdentifier(purse))
+        #expect(purse.coins() == 4)
+        #expect(drawer.coinsSpy.callCount == 1)
+    }
+
     @Test("A child of an Identifiable protocol answers its parent's id through the parent's spy")
     func childOfIdentifiableForwardsTheID() {
         let first = UUID()
@@ -196,6 +206,17 @@ private func identity<Item: Identifiable>(of item: Item) -> Item.ID {
 private protocol Ledger: Identifiable {
     func entries() -> [Int]
 }
+
+/// A plain protocol with a spy, the parent `Purse` forwards to.
+@GenerateSpies
+private protocol Drawer {
+    func coins() -> Int
+}
+
+/// A protocol that names `Identifiable` with and without its module next to a spied parent and
+/// declares no `id`, so its spy is identified by its object.
+@GenerateSpies
+private protocol Purse: Identifiable, Swift.Identifiable, Drawer { }
 
 /// An `Identifiable` protocol that declares its own `id`, which its spy answers.
 @GenerateSpies

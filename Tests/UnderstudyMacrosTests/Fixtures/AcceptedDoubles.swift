@@ -72,7 +72,6 @@ extension ExpansionTests {
             source: """
                 @GenerateSpies
                 protocol Account: Identifiable, Swift.Identifiable, Base {
-                    var id: UUID { get }
                     func balance() -> Int
                 }
                 """
