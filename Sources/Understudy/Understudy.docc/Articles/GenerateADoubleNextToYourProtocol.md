@@ -126,7 +126,9 @@ let account = AccountSpy(id: accountID, balance: 120)
 #expect(account.idSpy.getCount == 1)
 ```
 
-`Identifiable` reads `id` off any actor, so on an actor protocol, or one with a global actor such as `@MainActor`, the spy's `id` and its spy are `nonisolated`, and a test reads them without `await`. Such a global actor protocol can't be forwarded to: a protocol that inherits it needs the class form.
+`Identifiable` reads `id` off any actor, so on an actor protocol, or one with a global actor such as `@MainActor`, the spy's `id` and its spy are `nonisolated`, and a test reads them without `await`; an associated type that `id` uses must then be `Sendable`, which the spy adds. The macro reads only the protocol it is on, so the protocol that declares `id` names `Identifiable` itself. Such a global actor protocol can't be forwarded to: a protocol that inherits it needs the class form.
+
+A protocol that constrains `ID`, such as `where ID == UUID`, declares `var id: ID { get }` too: otherwise its spy's `id` would be its `ObjectIdentifier`, which the constraint rules out, so the macro refuses it.
 
 ## See Also
 

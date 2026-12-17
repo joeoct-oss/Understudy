@@ -78,6 +78,18 @@ struct StandardParentTests {
         #expect(row.title() == "Checking")
     }
 
+    @Test("A main-actor spy whose id is an associated type reads it off the main actor")
+    @MainActor
+    func mainActorGenericIdentityReadsIDNonisolated() async {
+        let first = UUID()
+        let cell = AccountCellSpy<UUID>(id: first)
+
+        let answered = await Task.detached { identity(of: cell) }.value
+
+        #expect(answered == first)
+        #expect(cell.idSpy.getCount == 1)
+    }
+
     @Test("A child of an Identifiable protocol answers its parent's id through the parent's spy")
     func childOfIdentifiableForwardsTheID() {
         let first = UUID()
@@ -141,4 +153,14 @@ private protocol AccountRow: Identifiable {
     var id: UUID { get }
 
     func title() -> String
+}
+
+/// A main-actor protocol whose `id` has an associated type, so its spy is generic, with a
+/// `Sendable` key for the `nonisolated` spy of `id`.
+@GenerateSpies
+@MainActor
+private protocol AccountCell: Identifiable {
+    associatedtype Key: Hashable
+
+    var id: Key { get }
 }
