@@ -88,6 +88,15 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
+            name: "a Hashable protocol with its own hash(into:) overload",
+            source: """
+                @GenerateSpies
+                protocol Tagline: Hashable {
+                    func hash(into prefix: String) -> Int
+                }
+                """
+        ),
+        Accepted(
             name: "a generic spy of a Hashable protocol under a global actor",
             source: """
                 @GenerateSpies

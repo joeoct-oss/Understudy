@@ -135,7 +135,7 @@ let accounts: Set = [checking, savings, checking]
 #expect(accounts.count == 2)
 ```
 
-A protocol that restates `==` or `hash(into:)` among its requirements gets the same members, and the spy doesn't spy them. A test that needs two doubles to be equal by their values uses the class form, which writes its own conformances.
+A protocol that restates `==` or `hash(into:)` among its requirements gets the same members, and the spy doesn't spy them; an overload with other types, such as `func hash(into prefix: String) -> Int`, stays a requirement the spy answers. A test that needs two doubles to be equal by their values uses the class form, which writes its own conformances.
 
 `Identifiable` reads `id`, and the standard library calls `==` and `hash(into:)`, off any actor, so on an actor protocol, or one with a global actor such as `@MainActor`, these members are `nonisolated`, as is the spy of that `id`, and a test reads them without `await`; an associated type that `id` uses must then be `Sendable`, which the spy adds, and so must a member of one that `id` names, such as `Model.Key` in `var id: Model.Key { get }`, which the spy's `where` clause asks for. The macro reads only the protocol it is on, so the protocol that declares `id` names `Identifiable` itself. Such a global actor protocol can't be forwarded to: a protocol that inherits it needs the class form.
 

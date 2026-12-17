@@ -12,21 +12,38 @@ import SwiftSyntaxBuilder
 /// The members a spy writes for an `Equatable` or `Hashable` parent: equality and hashing by the
 /// spy's identity, which a test means when it compares two doubles.
 extension ProtocolSpy {
+    /// How a restated `==` spells its operands.
+    private static let selfNames: Set = ["Self"]
+    /// How a restated `==` spells its result.
+    private static let booleanNames: Set = ["Bool", "Swift.Bool"]
+    /// How a restated `hash(into:)` spells its parameter.
+    private static let hasherNames: Set = ["inout Hasher", "inout Swift.Hasher"]
+
     /// Whether `member` restates `==` of an `Equatable` protocol or `hash(into:)` of a `Hashable`
-    /// one. The spy writes those by identity, so it doesn't spy them as requirements.
+    /// one, signature and all. The spy writes those by identity, so it doesn't spy them as
+    /// requirements; any other overload of either name stays a requirement.
     static func restatesIdentityMember(_ member: DeclSyntax, isEquatable: Bool, isHashable: Bool) -> Bool {
         guard let function = member.as(FunctionDeclSyntax.self) else {
             return false
         }
-        let labels = function.signature.parameterClause.parameters.map(\.firstName.text)
-        switch function.name.text {
-        case "==":
-            return isEquatable && function.modifiers.contains { modifier in modifier.name.text == "static" }
-        case "hash":
-            return isHashable && labels.count == 1 && labels.first == "into"
-        default:
-            return false
-        }
+        return isEquatable && isEquality(function) || isHashable && isHashing(function)
+    }
+
+    /// Whether `function` is `static func == (Self, Self) -> Bool`.
+    private static func isEquality(_ function: FunctionDeclSyntax) -> Bool {
+        let types = function.signature.parameterClause.parameters.map(\.type.trimmedDescription)
+        let returned = function.signature.returnClause?.type.trimmedDescription ?? ""
+        let isStatic = function.modifiers.contains { modifier in modifier.name.text == "static" }
+        return function.name.text == "==" && isStatic && types.count == 2
+            && types.allSatisfy(selfNames.contains) && booleanNames.contains(returned)
+    }
+
+    /// Whether `function` is `func hash(into: inout Hasher)`.
+    private static func isHashing(_ function: FunctionDeclSyntax) -> Bool {
+        let parameters = function.signature.parameterClause.parameters
+        let types = parameters.map(\.type.trimmedDescription)
+        return function.name.text == "hash" && parameters.first?.firstName.text == "into" && types.count == 1
+            && hasherNames.contains(types.first ?? "") && function.signature.returnClause == nil
     }
 
     /// `==` for an `Equatable` or `Hashable` protocol, and `hash(into:)` for a `Hashable` one, for

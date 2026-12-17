@@ -98,6 +98,18 @@ struct EquatableParentTests {
         #expect(first.total() == 4)
     }
 
+    @Test("A Hashable protocol's own hash(into:) overload stays a requirement the spy answers")
+    func hashOverloadStaysARequirement() {
+        let first = TaglineSpy(hash: 7)
+        let second = TaglineSpy(hash: 7)
+
+        let taglines: Set = [first, second, first]
+
+        #expect(taglines.count == 2)
+        #expect(first.hash(into: "sale") == 7)
+        #expect(first.hashSpy.callCount == 1)
+    }
+
     @Test("A child of a Hashable protocol that names Hashable again is Hashable and forwards to its parent")
     func childOfHashableIsHashableThroughItsParent() {
         let parent = CoinpurseSpy(id: UUID(), owner: "ana")
@@ -188,4 +200,11 @@ private protocol Ledgerbook: Hashable {
     static func == (left: Self, right: Self) -> Bool
     func hash(into hasher: inout Hasher)
     func total() -> Int
+}
+
+/// A `Hashable` protocol with its own `hash(into:)` overload, which isn't `Hashable`'s and so stays
+/// a requirement its spy answers.
+@GenerateSpies
+private protocol Tagline: Hashable {
+    func hash(into prefix: String) -> Int
 }
