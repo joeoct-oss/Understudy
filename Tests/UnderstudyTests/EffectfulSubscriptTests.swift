@@ -41,6 +41,7 @@ struct EffectfulSubscriptTests {
         }
         settings.subscriptKeySpy.expect("theme")
         settings.subscriptKeySpy.expect("language")
+        settings.subscriptKeySpy.verify()
         #expect(settings.subscriptRowColumnSpy.lastCall?.column == 2)
     }
 

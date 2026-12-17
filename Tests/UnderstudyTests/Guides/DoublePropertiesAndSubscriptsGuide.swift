@@ -46,6 +46,7 @@ struct DoublePropertiesAndSubscriptsGuide {
             try preferences["theme"]
         }
         preferences.subscriptSpy.expect("theme")
+        preferences.subscriptSpy.verify()
     }
 
     #if compiler(>=6.4)

@@ -105,6 +105,7 @@ preferences.subscriptSpy.willThrow(PreferencesError.unavailable)
     try preferences["theme"]
 }
 preferences.subscriptSpy.expect("theme")
+preferences.subscriptSpy.verify()
 ```
 
 A `get throws(PreferencesError)` rethrows the spy's error as that type, as a function with a typed `throws` does; an error of another type stops the test with a message naming the spy and both types.
