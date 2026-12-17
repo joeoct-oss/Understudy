@@ -27,10 +27,12 @@ The rules (Yousef, 2026-11-26), each as one check:
   too (Yousef, 2026-11-28: text posted from the cloud is cleaned after, and this check is the
   net that holds the merge until it is).
 - Title, where the repository turns on `title_purpose`: the title starts with its purpose in
-  brackets and one space, such as "[Fix] Stop the clock hop" (Yousef, 2026-11-30), using the
-  purpose words of the project's thread titles. Each purpose maps to the type label of the same
-  name in lowercase, which a repository's Pull request type label workflow can set from the title
-  (--type-label), so this file is the one home of the purposes and their labels.
+  brackets and one space, such as "[Fix] [Clock] Stop the hop" (Yousef, 2026-11-30), using the
+  purpose words of the project's thread titles. Its area follows in brackets and one space,
+  naming the epic or feature the pull request belongs to (Yousef, 2026-12-17). Each purpose maps
+  to the type label of the same name in lowercase, which a repository's Pull request type label
+  workflow can set from the title (--type-label), so this file is the one home of the purposes
+  and their labels.
 - No text to publish: nothing under .github/text-to-publish/ changes. Those files carry the text
   scripts/publish-github-text.py publishes, and that script never moves them onto a pull
   request's branch, so one there was pushed by hand and must be taken out before the merge.
@@ -148,7 +150,9 @@ PURPOSE_LABELS = {
 }
 # A bracketed word, one space, then the title's own text.
 TITLE_PREFIX = re.compile(r"^\[([^\]]*)\] \S")
-TITLE_EXAMPLE = "[Fix] Stop the clock hop"
+# The purpose, one space, the bracketed area, one space, then the title's own text.
+TITLE_AREA = re.compile(r"^\[[^\]]*\] \[([^\]]*)\] \S")
+TITLE_EXAMPLE = "[Fix] [Clock] Stop the hop"
 # A commit subject that only marks work in progress or a review round says nothing of why: a
 # fixup!, squash! or amend! subject, or a whole subject such as "WIP", "Address review comments",
 # "Fix review findings", "Review fixes" or GitHub's "Apply suggestions from code review".
@@ -405,14 +409,26 @@ def title_purpose(title: str) -> str | None:
 
 
 def title_errors(title: str) -> list[str]:
-    """Returns why the title doesn't start with a known purpose, or nothing when it does."""
+    """Returns why the title doesn't start with a known purpose and an area, or nothing."""
     if title_purpose(title):
-        return []
+        return area_errors(title)
     purposes = ", ".join(PURPOSE_LABELS)
     match = TITLE_PREFIX.match(title)
     if match:
         return [f'"[{match.group(1)}]" isn\'t a purpose; the purposes are {purposes}']
     return [f'the title doesn\'t start with "[Purpose] ", such as "{TITLE_EXAMPLE}"; the purposes are {purposes}']
+
+
+def area_errors(title: str) -> list[str]:
+    """Returns why the area after a known purpose is missing or malformed, or nothing."""
+    match = TITLE_AREA.match(title)
+    if not match:
+        return [f'after the purpose, name the area in brackets and one space, such as "{TITLE_EXAMPLE}"']
+    area = match.group(1)
+    starts_well = area[:1].isupper() or area[:1].isdigit()
+    if area != area.strip() or not starts_well:
+        return [f'"[{area}]" isn\'t an area; start it with a capital letter or a digit, with no space at its ends']
+    return []
 
 
 def commit_errors(commits: list[tuple[str, int]]) -> list[str]:
@@ -554,7 +570,7 @@ def run() -> int:
         "No text to publish": unpublished_text_errors(changed),
     }
     if rules.title_purpose:
-        checks["Title starts with its purpose"] = title_errors(title)
+        checks["Title starts with its purpose and area"] = title_errors(title)
     if rules.commit_story:
         log = git("log", "--format=%P%x1f%s%x00", f"{base}..{head}")
         commits = [
@@ -1068,18 +1084,30 @@ def unpublished_text_cases() -> list[Case]:
 
 
 def title_cases() -> list[Case]:
-    """A title starts with a known purpose in brackets and one space, and names its label."""
+    """A title starts with a known purpose and an area, each bracketed, and names its label."""
     return [
-        ("a title with a purpose passes", title_errors(TITLE_EXAMPLE), 0),
-        ("every purpose passes", [purpose for purpose in PURPOSE_LABELS if title_errors(f"[{purpose}] Work")], 0),
+        ("a title with a purpose and an area passes", title_errors(TITLE_EXAMPLE), 0),
+        (
+            "every purpose passes",
+            [purpose for purpose in PURPOSE_LABELS if title_errors(f"[{purpose}] [Area] Work")],
+            0,
+        ),
+        ("an area of several words passes", title_errors("[Fix] [Media Preview] Keep the zoom"), 0),
+        ("an area starting with a digit passes", title_errors("[Release] [2026] Ship the year"), 0),
         ("a title without a purpose fails", title_errors("Stop the clock hop"), 1),
         ("an empty title fails", title_errors(""), 1),
-        ("an unknown purpose fails", title_errors("[Bugfix] Stop the clock hop"), 1),
-        ("a purpose in another case fails", title_errors("[fix] Stop the clock hop"), 1),
-        ("a purpose with no space after it fails", title_errors("[Fix]Stop the clock hop"), 1),
-        ("a purpose with two spaces after it fails", title_errors("[Fix]  Stop the clock hop"), 1),
+        ("an unknown purpose fails", title_errors("[Bugfix] [Clock] Stop the hop"), 1),
+        ("a purpose in another case fails", title_errors("[fix] [Clock] Stop the hop"), 1),
+        ("a purpose with no space after it fails", title_errors("[Fix][Clock] Stop the hop"), 1),
+        ("a purpose with two spaces after it fails", title_errors("[Fix]  [Clock] Stop the hop"), 1),
         ("a purpose with no text after it fails", title_errors("[Fix] "), 1),
         ("a purpose later in the title fails", title_errors("Stop the clock hop [Fix]"), 1),
+        ("a title without an area fails", title_errors("[Fix] Stop the clock hop"), 1),
+        ("an area with nothing after it fails", title_errors("[Fix] [Clock] "), 1),
+        ("an area with no space after it fails", title_errors("[Fix] [Clock]Stop the hop"), 1),
+        ("an empty area fails", title_errors("[Fix] [] Stop the hop"), 1),
+        ("a lowercase area fails", title_errors("[Fix] [clock] Stop the hop"), 1),
+        ("an area with a space at its end fails", title_errors("[Fix] [Clock ] Stop the hop"), 1),
         ("a purpose names its label", [] if type_label("[CI] Run the checks") == "ci" else ["ci"], 0),
         ("an unknown purpose names no label", [] if type_label("[Bugfix] Stop it") == "" else ["none"], 0),
     ]
