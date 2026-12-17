@@ -68,6 +68,26 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
+            name: "a protocol that inherits Identifiable, with and without its module",
+            source: """
+                @GenerateSpies
+                protocol Account: Identifiable, Swift.Identifiable, Base {
+                    var id: UUID { get }
+                    func balance() -> Int
+                }
+                """
+        ),
+        Accepted(
+            name: "an actor protocol that inherits Identifiable",
+            source: """
+                @GenerateSpies
+                protocol Vault: Actor, Identifiable {
+                    var id: UUID { get set }
+                    func balance() -> Int
+                }
+                """
+        ),
+        Accepted(
             name: "a class whose only spied member is a @Recorded property",
             source: """
                 @GenerateSpies

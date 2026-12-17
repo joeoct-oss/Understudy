@@ -6,6 +6,7 @@
 //  Copyright © 2026 Yousef Mohamed. MIT License.
 //
 
+import Foundation
 import Testing
 import Understudy
 
@@ -47,6 +48,14 @@ struct GenerateADoubleNextToYourProtocolGuide {
         #expect(child.ping() == 3)
         // read through the child
         #expect(child.pingSpy.callCount == 1)
+    }
+
+    @Test("An Identifiable protocol's spy answers and records the id it declares")
+    func identifiableSpyAnswersItsID() {
+        let accountID = UUID()
+        let account = AccountSpy(id: accountID, balance: 120)
+        #expect(account.id == accountID)
+        #expect(account.idSpy.getCount == 1)
     }
 }
 
@@ -102,4 +111,11 @@ private protocol Base {
 @GenerateSpies
 private protocol Child: Base {
     func pong(_ value: String)
+}
+
+@GenerateSpies
+private protocol Account: Identifiable {
+    var id: UUID { get }
+
+    func balance() -> Decimal
 }

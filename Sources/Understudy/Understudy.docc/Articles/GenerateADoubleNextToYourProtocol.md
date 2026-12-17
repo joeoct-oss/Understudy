@@ -100,11 +100,33 @@ Several parents work the same way, `ProfileSpy(base: BaseSpy(), named: NamedSpy(
 
 Its limits:
 
-- **The parent needs ``GenerateSpies()``**, in its own module. One such as `Identifiable`, which the macro refuses, needs the class form. A parent without ``GenerateSpies()`` shows as the compiler's "cannot find 'BaseSpyForwarding' in scope".
-- **A parent with associated types, an actor protocol, one that declares an `init`, or one declared inside another type** can't be forwarded to: the child's spy fails to build with a message saying why. Use the class form for the child.
+- **The parent needs ``GenerateSpies()``**, in its own module, unless it is `Identifiable` (see below). Another standard library protocol, such as `Comparable` or `Codable`, which the macro refuses, needs the class form. A parent without ``GenerateSpies()`` shows as the compiler's "cannot find 'BaseSpyForwarding' in scope".
+- **A parent with associated types, an actor protocol, one that declares an `init`, one declared inside another type, or a global actor protocol that declares the `id` of `Identifiable`** can't be forwarded to: the child's spy fails to build with a message saying why. Use the class form for the child.
 - **An actor protocol that inherits another** needs the class form, because forwarding across the actor needs its own design.
 - **A `Sendable` child needs `Sendable` parents**, because its spy stores theirs.
 - **Names can clash.** A parent called `Base` gives the child a stored `baseSpy`, which clashes with the spy of a requirement named `base`, and two parents with a requirement of the same name clash too. The compiler reports both.
+
+### Identifiable
+
+A protocol can inherit `Identifiable`, which needs no spy of its own. When the protocol declares no `id`, its spy has the one Swift gives every class and actor, its `ObjectIdentifier`, so two spies always have different ids. When it declares one, the spy answers and records it like any property:
+
+```swift
+@GenerateSpies
+protocol Account: Identifiable {
+    var id: UUID { get }
+
+    func balance() -> Decimal
+}
+```
+
+```swift
+let accountID = UUID()
+let account = AccountSpy(id: accountID, balance: 120)
+#expect(account.id == accountID)
+#expect(account.idSpy.getCount == 1)
+```
+
+`Identifiable` reads `id` off any actor, so on an actor protocol, or one with a global actor such as `@MainActor`, the spy's `id` and its spy are `nonisolated`, and a test reads them without `await`. Such a global actor protocol can't be forwarded to: a protocol that inherits it needs the class form.
 
 ## See Also
 

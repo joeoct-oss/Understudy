@@ -86,6 +86,10 @@ struct ExpansionTests {
         ("protocol Repository {\n    associatedtype Item", "'Repository' has associated types"),
         ("protocol Store: Actor {", "'Store' is an actor protocol"),
         ("enum Shop {\n@GenerateSpies\nprotocol Repository {", "'Repository' is declared inside another type"),
+        (
+            "@MainActor\nprotocol Account: Identifiable {\n    var id: Int { get }",
+            "'Account' declares the 'id' of 'Identifiable' under a global actor"
+        ),
     ]
 
     static let fixed: [Fixed] = [

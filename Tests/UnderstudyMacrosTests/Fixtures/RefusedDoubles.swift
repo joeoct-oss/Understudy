@@ -251,18 +251,24 @@ extension ExpansionTests {
         ),
         refusedProtocol(
             "a standard library parent",
-            "protocol Account: Identifiable {",
-            "'Account' inherits 'Identifiable', which has no spy to forward to; \(classForm) 'Account' instead",
+            "protocol Account: Comparable {",
+            "'Account' inherits 'Comparable', which has no spy to forward to; \(classForm) 'Account' instead",
             line: 2,
             column: 19
         ),
         refusedProtocol(
             "a standard library parent written with its module",
-            "protocol Account: Swift.Identifiable {",
-            "'Account' inherits 'Swift.Identifiable', which has no spy to forward to; \(classForm) 'Account' "
-                + "instead",
+            "protocol Account: Swift.Codable {",
+            "'Account' inherits 'Swift.Codable', which has no spy to forward to; \(classForm) 'Account' instead",
             line: 2,
             column: 19
+        ),
+        refusedProtocol(
+            "a standard library parent next to an accepted one",
+            "protocol Account: Identifiable, Comparable {",
+            "'Account' inherits 'Comparable', which has no spy to forward to; \(classForm) 'Account' instead",
+            line: 2,
+            column: 33
         ),
         refusedProtocol(
             "a parent written with its associated types",
