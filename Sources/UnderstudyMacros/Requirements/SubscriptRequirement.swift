@@ -171,6 +171,9 @@ struct SubscriptRequirement: SpiedMember {
             throw UnderstudyError("\(subject) is generic; write its double by hand", at: keyword)
         }
         let accessors = declaration.accessorBlock?.accessors.as(AccessorDeclListSyntax.self) ?? []
+        // An async or throwing `get` never comes with a `set`: Swift refuses that subscript
+        // itself ("'set' accessor is not allowed on property with 'get' accessor that is 'async'
+        // or 'throws'"), so the spy needs no refusal of its own.
         if !inProtocol, checkingAccessors,
             accessors.isEmpty || accessors.contains(where: { accessor in !isSpied(accessor) })
         {
