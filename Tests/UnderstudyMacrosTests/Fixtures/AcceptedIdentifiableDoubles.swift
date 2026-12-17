@@ -144,6 +144,18 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
+            name: "a main-actor Identifiable protocol whose id is a member of an associated type a where clause fixes",
+            source: """
+                @MainActor
+                @GenerateSpies
+                protocol Consignment: Identifiable where Freight == Cargo {
+                    associatedtype Cargo: Manifested
+                    associatedtype Freight
+                    var id: Freight.Key { get }
+                }
+                """
+        ),
+        Accepted(
             name: "an Identifiable child that fixes the ID of the id its parent declares",
             source: """
                 @GenerateSpies

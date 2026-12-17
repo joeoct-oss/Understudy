@@ -42,8 +42,9 @@ extension ProtocolSpy {
             return generics
         }
         let parameters = Set(generics.parameters.map(\.name))
+        let aliases = Dictionary(uniqueKeysWithValues: generics.aliases.map { alias in (alias.name, alias.type) })
         return generics.requiring(
-            sendableMembers(of: identityType, among: parameters).map { member in
+            sendableMembers(of: identityType, among: parameters, through: aliases).map { member in
                 member + ": " + GeneratedName.sendable
             }
         )
@@ -84,18 +85,25 @@ extension ProtocolSpy {
     }
 
     /// The member types in `identityType` of the generic `parameters`, such as `Model.Key` in
-    /// `var id: Model.Key`, written as in the spy. The nonisolated spy of `id` needs them
-    /// `Sendable`, which `Sendable` on `Model` doesn't promise.
-    private static func sendableMembers(of identityType: TypeSyntax, among parameters: Set<String>) -> [String] {
+    /// `var id: Model.Key`, written as in the spy: a root that a `where` clause fixes to a
+    /// parameter, such as `Alias` in `where Alias == Model`, is written as that parameter, as the
+    /// spy writes it. The nonisolated spy of `id` needs them `Sendable`, which `Sendable` on
+    /// `Model` doesn't promise.
+    private static func sendableMembers(
+        of identityType: TypeSyntax,
+        among parameters: Set<String>,
+        through aliases: [String: String]
+    ) -> [String] {
         let members = identityType.tokens(viewMode: .sourceAccurate).compactMap { token in
             token.parent?.as(MemberTypeSyntax.self)
         }
         let outermost = members.filter { member in member.parent?.as(MemberTypeSyntax.self) == nil }
         // A member path such as `Model.Key.Raw` starts at the name it is written from.
-        let rooted = outermost.filter { member in
-            member.firstToken(viewMode: .sourceAccurate).map { root in parameters.contains(root.text) } ?? false
+        return outermost.compactMap { member in
+            let root = member.firstToken(viewMode: .sourceAccurate)?.text ?? ""
+            let parameter = aliases[root] ?? root
+            return parameters.contains(parameter) ? parameter + member.trimmedDescription.dropFirst(root.count) : nil
         }
-        return rooted.map(\.trimmedDescription)
     }
 
     /// Refuses an `Identifiable` protocol with no `id` and no parent spy that names its own `ID`,

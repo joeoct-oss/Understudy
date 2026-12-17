@@ -181,6 +181,17 @@ struct StandardParentTests {
         #expect(shipment.idSpy.getCount == 1)
     }
 
+    @Test("A main-actor id that is a member of an associated type a where clause fixes is read off the main actor")
+    @MainActor
+    func mainActorAliasedMemberIDReadsIDNonisolated() async {
+        let consignment = ConsignmentSpy<Pallet>(id: 9)
+
+        let answered = await Task.detached { identity(of: consignment) }.value
+
+        #expect(answered == 9)
+        #expect(consignment.idSpy.getCount == 1)
+    }
+
     @Test("An actor spy's settable id is read off the actor and set on it")
     func actorSettableIDIsReadAndSet() async {
         let first = UUID()
@@ -411,6 +422,17 @@ private protocol Shipment: Identifiable {
     associatedtype Cargo: Manifested
 
     var id: Cargo.Key { get }
+}
+
+/// A main-actor protocol whose `id` is a member of an associated type that its `where` clause
+/// fixes to another, which its spy writes as that other one's member and needs `Sendable`.
+@MainActor
+@GenerateSpies
+private protocol Consignment: Identifiable where Freight == Cargo {
+    associatedtype Cargo: Manifested
+    associatedtype Freight
+
+    var id: Freight.Key { get }
 }
 
 /// A `Manifested` cargo keyed by an `Int`, which is `Sendable`.
