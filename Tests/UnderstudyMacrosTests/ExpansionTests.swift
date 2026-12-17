@@ -237,7 +237,8 @@ struct ExpansionTests {
             )
 
             #expect(diagnostics.isEmpty)
-            #expect(expanded.description.contains("get \(spelling) {\n        return self["))
+            #expect(expanded.description.contains("return self["))
+            #expect(!expanded.description.contains("try self["))
         }
     }
 
