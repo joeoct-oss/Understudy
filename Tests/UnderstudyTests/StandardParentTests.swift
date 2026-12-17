@@ -143,6 +143,17 @@ struct StandardParentTests {
         #expect(abacus.idSpy.getCount == 1)
     }
 
+    @Test("A main-actor id of another type's member keeps a same-named associated type free of Sendable")
+    @MainActor
+    func mainActorQualifiedIdentityKeepsItsGenerics() async {
+        let pigeonhole = PigeonholeSpy<Statement>(id: 4)
+
+        let answered = await Task.detached { identity(of: pigeonhole) }.value
+
+        #expect(answered == 4)
+        #expect(pigeonhole.contents() == nil)
+    }
+
     @Test("A child of an Identifiable protocol answers its parent's id through the parent's spy")
     func childOfIdentifiableForwardsTheID() {
         let first = UUID()
@@ -273,6 +284,24 @@ private protocol Abacus: Identifiable {
     associatedtype Key: Hashable where Key == Count
 
     var id: Key { get }
+}
+
+/// A main-actor protocol whose `id` is a member of another type that shares the name of its
+/// associated type, which stays free to be a type that isn't `Sendable`.
+@GenerateSpies
+@MainActor
+private protocol Pigeonhole: Identifiable {
+    associatedtype Model
+
+    var id: Shelving.Model { get }
+
+    func contents() -> Model?
+}
+
+/// A type whose `Model` member is the `id` of `Pigeonhole`.
+private enum Shelving {
+    /// The `id` of `Pigeonhole`.
+    typealias Model = Int
 }
 
 /// A model that isn't `Sendable`, for the associated type a main-actor `id` doesn't use.

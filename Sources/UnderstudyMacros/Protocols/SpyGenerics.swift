@@ -134,9 +134,7 @@ struct SpyGenerics {
         // `var` because each pass looks only at the names the one before added.
         var pending = names
         while !pending.isEmpty {
-            let named = pending.compactMap { name in fixed[name] }.flatMap { type in
-                type.tokens(viewMode: .sourceAccurate).map(\.text)
-            }
+            let named = pending.compactMap { name in fixed[name] }.flatMap(\.unqualifiedNames)
             pending = associated.intersection(named).subtracting(reached)
             reached.formUnion(pending)
         }

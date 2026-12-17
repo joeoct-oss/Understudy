@@ -248,7 +248,7 @@ struct ProtocolSpy {
         let associated = declaration.memberBlock.members.compactMap { member in
             member.decl.as(AssociatedTypeDeclSyntax.self)?.name.text
         }
-        let named = identityType.tokens(viewMode: .sourceAccurate).map(\.text)
+        let named = identityType.unqualifiedNames
         return Set(associated).intersection(named)
     }
 
@@ -263,7 +263,7 @@ struct ProtocolSpy {
                 member.decl.as(AssociatedTypeDeclSyntax.self).map(Syntax.init)
             }
         let constraint = candidates.compactMap { candidate in candidate }.first { candidate in
-            namesOwnIdentity(Array(candidate.tokens(viewMode: .sourceAccurate)))
+            candidate.unqualifiedNames.contains("ID")
         }
         guard let constraint else {
             return
@@ -274,20 +274,6 @@ struct ProtocolSpy {
                 + "be its ObjectIdentifier; declare 'var id: ID { get }' in '\(name)'",
             at: constraint
         )
-    }
-
-    /// Whether `tokens` name the protocol's own `ID`, written alone or as `Self.ID`. An `ID`
-    /// after another type and a dot, such as `Item.ID`, is that type's, so it doesn't count.
-    private static func namesOwnIdentity(_ tokens: [TokenSyntax]) -> Bool {
-        tokens.indices.contains { index in
-            guard tokens[index].text == "ID" else {
-                return false
-            }
-            guard index > 0, tokens[index - 1].tokenKind == .period else {
-                return true
-            }
-            return index > 1 && tokens[index - 2].tokenKind == .keyword(.Self)
-        }
     }
 
     /// The label a parent's spy takes in the child spy's initializer: the parent's name with its
