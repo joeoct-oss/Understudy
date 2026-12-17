@@ -68,7 +68,7 @@ keychain.secretSpy.willThrow(KeychainError.locked)
 }
 ```
 
-A scripted error of another type stops the test with a message naming the spy, the scripted type and the type the caller chose. A caller that chooses `Never` calls with no `try` and gets the answer, and a scripted error stops the test the same way. A class's `@Spied` form works the same.
+A scripted error of another type stops the test with a message naming the spy, the scripted type and the type the caller chose. A caller that chooses `Never` calls with no `try` and gets the answer, and a scripted error stops the test the same way. A class's `@Spied` form works the same. Swift 6.0 and 6.1 can't declare a protocol requirement that throws its generic parameter, so a protocol like `Keychain` needs Swift 6.2 or later.
 
 ### Actors
 
