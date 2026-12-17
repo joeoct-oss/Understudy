@@ -70,10 +70,11 @@ struct SpyGenerics {
     }
 
     /// Reads the associated types of `declaration` and the `where` clauses that constrain them,
-    /// with `Sendable` added to each generic parameter when `isSendable`. A protocol `where` clause
-    /// with no associated types next to it is left out, as before. Refuses a clause that names
-    /// `Self`, since the spy can't promise a conformance it doesn't write.
-    init(of declaration: ProtocolDeclSyntax, isSendable: Bool) throws {
+    /// with `Sendable` added to each generic parameter when `isSendable`, and to those named in
+    /// `sendableParameters` otherwise. A protocol `where` clause with no associated types next to
+    /// it is left out, as before. Refuses a clause that names `Self`, since the spy can't promise
+    /// a conformance it doesn't write.
+    init(of declaration: ProtocolDeclSyntax, isSendable: Bool, sendableParameters: Set<String> = []) throws {
         let declared = declaration.memberBlock.members.compactMap { member in
             member.decl.as(AssociatedTypeDeclSyntax.self)
         }
@@ -94,7 +95,12 @@ struct SpyGenerics {
         }
         let generic = Set(declared.map(\.name.text)).subtracting(fixed.keys)
         parameters = try declared.filter { associated in generic.contains(associated.name.text) }.map { associated in
-            try Self.parameter(for: associated, reader: reader, in: protocolName, isSendable: isSendable)
+            try Self.parameter(
+                for: associated,
+                reader: reader,
+                in: protocolName,
+                isSendable: isSendable || sendableParameters.contains(associated.name.text)
+            )
         }
         let fixedConstraints = try declared.filter { associated in fixed[associated.name.text] != nil }
             .flatMap { associated in try Self.constraintClauses(of: associated, in: protocolName) }

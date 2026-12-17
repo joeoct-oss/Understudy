@@ -88,6 +88,45 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
+            name: "a protocol that inherits Swift.Identifiable and declares no id",
+            source: """
+                @GenerateSpies
+                protocol Badge: Swift.Identifiable {
+                    func title() -> String
+                }
+                """
+        ),
+        Accepted(
+            name: "a main-actor protocol that inherits Identifiable and declares no id",
+            source: """
+                @GenerateSpies
+                @MainActor
+                protocol Shelf: Identifiable {
+                    associatedtype Item
+                    func first() -> Item?
+                }
+                """
+        ),
+        Accepted(
+            name: "an Identifiable protocol with no id that constrains another type's ID",
+            source: """
+                @GenerateSpies
+                protocol Store: Identifiable {
+                    associatedtype Item: Identifiable where Item.ID == UUID
+                    func items() -> [Item]
+                }
+                """
+        ),
+        Accepted(
+            name: "an Identifiable child that fixes the ID of the id its parent declares",
+            source: """
+                @GenerateSpies
+                protocol SavingsAccount: Account, Identifiable where ID == UUID {
+                    func rate() -> Int
+                }
+                """
+        ),
+        Accepted(
             name: "a class whose only spied member is a @Recorded property",
             source: """
                 @GenerateSpies

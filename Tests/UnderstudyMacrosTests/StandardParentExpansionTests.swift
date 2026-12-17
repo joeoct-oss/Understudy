@@ -15,12 +15,19 @@ import Testing
 import UnderstudyMacros
 
 /// What a running test can't show of the spy the macro declares next to a protocol that inherits
-/// `Identifiable`: that the spy lists no parent spy for it, and which members it writes
-/// `nonisolated`. How the spies behave is in `StandardParentTests`; the refusals are among
-/// `ExpansionTests.refused`.
+/// `Identifiable`: the members it must not write, and that a refused `ID` constraint offers no
+/// fix-it. How the spies behave, `nonisolated` reads of `id` included, is in
+/// `StandardParentTests`; the refusals are among `ExpansionTests.refused`.
 @Suite("Macros write the spy of a protocol with standard library parents")
 struct StandardParentExpansionTests {
-    @Test("An Identifiable parent needs no spy: the spy adopts the protocol alone and writes no id")
+    /// The openings of protocols that constrain their own `ID` and declare no `id`.
+    static let identityConstraints = [
+        "protocol Account: Identifiable where ID == UUID {",
+        "protocol Account: Identifiable where Self.ID == UUID {",
+        "protocol Account: Identifiable {\n    associatedtype ID: Hashable",
+    ]
+
+    @Test("An Identifiable parent needs no spy: the spy writes no parent spy and no id for it")
     func identifiableParentNeedsNoSpy() {
         let (expanded, diagnostics) = expand(
             """
@@ -32,71 +39,25 @@ struct StandardParentExpansionTests {
         )
 
         #expect(diagnostics.isEmpty)
-        #expect(expanded.description.contains("final class LedgerSpy: Ledger {"))
         #expect(!expanded.description.contains("identifiableSpy"))
-        #expect(!expanded.description.contains(" id"))
-        #expect(expanded.description.contains("protocol LedgerSpyForwarding: Ledger, AnyObject {"))
+        #expect(!expanded.description.contains("idSpy"))
+        #expect(!expanded.description.contains("var id"))
     }
 
-    @Test("A class spy keeps a declared id isolated as written, like any property")
-    func classSpyKeepsTheIDAsWritten() {
-        let (expanded, diagnostics) = expand(
-            """
-            @GenerateSpies
-            protocol Account: Identifiable {
-                var id: UUID { get }
-            }
-            """
-        )
+    @Test(
+        "A refused constraint on the ID offers no fix-it, since only the author knows the id's type",
+        arguments: identityConstraints
+    )
+    func refusedIdentityConstraintOffersNoFixIt(_ opening: String) {
+        let (_, diagnostics) = expand("@GenerateSpies\n\(opening)\nfunc ping()\n}")
 
-        #expect(diagnostics.isEmpty)
-        #expect(expanded.description.contains("    let idSpy: Understudy.PropertySpy<UUID>\n"))
-        #expect(expanded.description.contains("    var id: UUID {"))
-        #expect(!expanded.description.contains("nonisolated"))
+        #expect(diagnostics.count == 1)
+        #expect(diagnostics.first?.message.contains("constrains the 'ID' of 'Identifiable'") == true)
+        #expect(diagnostics.first?.fixIts.isEmpty == true)
     }
 
-    @Test("Under a global actor the declared id and its spy are nonisolated, and the rest is not")
-    func globalActorSpyReadsTheIDNonisolated() {
-        let (expanded, diagnostics) = expand(
-            """
-            @GenerateSpies
-            @MainActor
-            public protocol AccountRow: Identifiable {
-                var id: UUID { get }
-                var title: String { get }
-            }
-            """
-        )
-
-        #expect(diagnostics.isEmpty)
-        #expect(expanded.description.contains("public nonisolated let idSpy: Understudy.PropertySpy<UUID>\n"))
-        #expect(expanded.description.contains("public nonisolated var id: UUID {"))
-        #expect(expanded.description.contains("public let titleSpy: Understudy.PropertySpy<String>\n"))
-        #expect(expanded.description.contains("public var title: String {"))
-    }
-
-    @Test("On an actor the declared id is nonisolated, as every spy of an actor already is")
-    func actorSpyReadsTheIDNonisolated() {
-        let (expanded, diagnostics) = expand(
-            """
-            @GenerateSpies
-            protocol Vault: Actor, Identifiable {
-                var id: UUID { get set }
-                static var name: String { get }
-            }
-            """
-        )
-
-        #expect(diagnostics.isEmpty)
-        #expect(expanded.description.contains("actor VaultSpy: Vault, Understudy.StaticSpies {"))
-        #expect(expanded.description.contains("nonisolated let idSpy: Understudy.PropertySpy<UUID>\n"))
-        #expect(expanded.description.contains("nonisolated var id: UUID {"))
-        #expect(!expanded.description.contains("nonisolated var name"))
-    }
-
-    // Expands the macros in `source`, and gives the expanded file and the messages of its
-    // diagnostics.
-    private func expand(_ source: String) -> (Syntax, [String]) {
+    // Expands the macros in `source`, and gives the expanded file and its diagnostics.
+    private func expand(_ source: String) -> (Syntax, [Diagnostic]) {
         let file = Parser.parse(source: source)
         let known = BasicMacroExpansionContext.KnownSourceFile(moduleName: "TestModule", fullFilePath: "test.swift")
         let sourceFiles = [file: known]
@@ -109,6 +70,6 @@ struct StandardParentExpansionTests {
             },
             indentationWidth: .spaces(4)
         )
-        return (expanded, context.diagnostics.map(\.message))
+        return (expanded, context.diagnostics)
     }
 }

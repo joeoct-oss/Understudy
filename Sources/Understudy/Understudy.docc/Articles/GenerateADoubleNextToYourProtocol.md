@@ -102,13 +102,13 @@ Its limits:
 
 - **The parent needs ``GenerateSpies()``**, in its own module, unless it is `Identifiable` (see below). Another standard library protocol, such as `Comparable` or `Codable`, which the macro refuses, needs the class form. A parent without ``GenerateSpies()`` shows as the compiler's "cannot find 'BaseSpyForwarding' in scope".
 - **A parent with associated types, an actor protocol, one that declares an `init`, one declared inside another type, or a global actor protocol that declares the `id` of `Identifiable`** can't be forwarded to: the child's spy fails to build with a message saying why. Use the class form for the child.
-- **An actor protocol that inherits another** needs the class form, because forwarding across the actor needs its own design.
+- **An actor protocol that inherits another protocol with a spy** needs the class form (`Identifiable` is fine), because forwarding across the actor needs its own design.
 - **A `Sendable` child needs `Sendable` parents**, because its spy stores theirs.
 - **Names can clash.** A parent called `Base` gives the child a stored `baseSpy`, which clashes with the spy of a requirement named `base`, and two parents with a requirement of the same name clash too. The compiler reports both.
 
 ### Identifiable
 
-A protocol can inherit `Identifiable`, which needs no spy of its own. When the protocol declares no `id`, its spy has the one Swift gives every class and actor, its `ObjectIdentifier`, so two spies always have different ids. When it declares one, the spy answers and records it like any property:
+A protocol can inherit `Identifiable`, which needs no spy of its own. When neither the protocol nor a parent it forwards to declares an `id`, its spy has the one Swift gives every class and actor, its `ObjectIdentifier`, so two spies always have different ids. When it declares one, the spy answers and records it like any property:
 
 ```swift
 @GenerateSpies
@@ -128,7 +128,7 @@ let account = AccountSpy(id: accountID, balance: 120)
 
 `Identifiable` reads `id` off any actor, so on an actor protocol, or one with a global actor such as `@MainActor`, the spy's `id` and its spy are `nonisolated`, and a test reads them without `await`; an associated type that `id` uses must then be `Sendable`, which the spy adds. The macro reads only the protocol it is on, so the protocol that declares `id` names `Identifiable` itself. Such a global actor protocol can't be forwarded to: a protocol that inherits it needs the class form.
 
-A protocol that constrains `ID`, such as `where ID == UUID`, declares `var id: ID { get }` too: otherwise its spy's `id` would be its `ObjectIdentifier`, which the constraint rules out, so the macro refuses it.
+A protocol that constrains its own `ID`, such as `where ID == UUID`, declares `var id: ID { get }` too, or inherits it from a parent it forwards to: otherwise its spy's `id` would be its `ObjectIdentifier`, which the constraint rules out, so the macro refuses it. A constraint on another type's `ID`, such as `where Item.ID == UUID`, is fine.
 
 ## See Also
 

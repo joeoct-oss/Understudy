@@ -279,6 +279,14 @@ extension ExpansionTests {
             column: 32
         ),
         refusedProtocol(
+            "an Identifiable protocol that fixes Self.ID and declares no id",
+            "protocol Account: Identifiable where Self.ID == UUID {",
+            "'Account' constrains the 'ID' of 'Identifiable' but declares no 'id', so its spy's 'id' would "
+                + "be its ObjectIdentifier; declare 'var id: ID { get }' in 'Account'",
+            line: 2,
+            column: 32
+        ),
+        refusedProtocol(
             "an Identifiable protocol that declares ID and no id",
             "protocol Account: Identifiable {\n    associatedtype ID: Hashable",
             "'Account' constrains the 'ID' of 'Identifiable' but declares no 'id', so its spy's 'id' would "

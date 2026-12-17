@@ -145,15 +145,19 @@ struct ProtocolSpy {
         isSendable = written.contains { parent in parent == "Sendable" || parent == "Swift.Sendable" }
         isIdentifiable = written.contains { parent in parent == "Identifiable" || parent == "Swift.Identifiable" }
         parents = try Self.parents(of: declaration, among: inherited, isActor: isActor)
-        let declaresIdentity = Self.declaresIdentity(declaration)
-        if isIdentifiable, !declaresIdentity {
+        let identityType = Self.identityType(in: declaration)
+        // A parent the spy forwards to may declare the `id`, which the macro can't see.
+        if isIdentifiable, identityType == nil, parents.isEmpty {
             try Self.refuseIdentityConstraint(in: declaration)
         }
-        // An actor is Sendable, so its spy's nonisolated spies need Sendable values too, and so
-        // does the nonisolated spy of an `Identifiable` protocol's `id` under a global actor.
-        let hasNonisolatedIdentity =
-            isIdentifiable && declaresIdentity && declaration.attributes.hasGlobalActor
-        generics = try SpyGenerics(of: declaration, isSendable: isSendable || isActor || hasNonisolatedIdentity)
+        // An actor is Sendable, so its spy's nonisolated spies need Sendable values too. Under a
+        // global actor, the nonisolated spy of an `Identifiable` protocol's `id` does as well.
+        let identityParameters = isIdentifiable ? Self.sendableIdentityTypes(of: declaration, identityType) : []
+        generics = try SpyGenerics(
+            of: declaration,
+            isSendable: isSendable || isActor,
+            sendableParameters: identityParameters
+        )
         let declared = try declaration.memberBlock.members.compactMap { member in
             try Self.requirement(member.decl, in: declaration)
         }
@@ -215,24 +219,43 @@ struct ProtocolSpy {
         }
     }
 
-    /// Whether `declaration` declares an instance property named `id`.
-    private static func declaresIdentity(_ declaration: ProtocolDeclSyntax) -> Bool {
-        declaration.memberBlock.members.contains { member in
-            guard let property = member.decl.as(VariableDeclSyntax.self),
-                !property.modifiers.contains(where: { modifier in modifier.name.text == "static" })
-            else {
-                return false
-            }
-            return property.bindings.contains { binding in
-                binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text == "id"
-            }
+    /// The type of the instance property named `id` that `declaration` declares; `nil` when it
+    /// declares none.
+    private static func identityType(in declaration: ProtocolDeclSyntax) -> TypeSyntax? {
+        let properties = declaration.memberBlock.members.compactMap { member in
+            member.decl.as(VariableDeclSyntax.self)
         }
+        let instanceProperties = properties.filter { property in
+            !property.modifiers.contains { modifier in modifier.name.text == "static" }
+        }
+        let bindings = instanceProperties.flatMap(\.bindings)
+        let identity = bindings.first { binding in
+            binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text == "id"
+        }
+        return identity?.typeAnnotation?.type
     }
 
-    /// Refuses an `Identifiable` protocol with no `id` that names `ID`, the associated type of
-    /// `Identifiable`: in an associated type of that name, or in a `where` clause, on the protocol
-    /// or on an associated type. Its spy's `id` would be the `ObjectIdentifier` Swift gives a
-    /// class, which such a constraint can rule out.
+    /// The associated types of a global actor `declaration` that its `id`'s type, `identityType`,
+    /// names, which its spy keeps `Sendable` for the `nonisolated` spy of `id`, and only those.
+    /// Empty with no global actor, where that spy keeps its isolation, or with no `id`.
+    private static func sendableIdentityTypes(
+        of declaration: ProtocolDeclSyntax,
+        _ identityType: TypeSyntax?
+    ) -> Set<String> {
+        guard declaration.attributes.hasGlobalActor, let identityType else {
+            return []
+        }
+        let associated = declaration.memberBlock.members.compactMap { member in
+            member.decl.as(AssociatedTypeDeclSyntax.self)?.name.text
+        }
+        let named = identityType.tokens(viewMode: .sourceAccurate).map(\.text)
+        return Set(associated).intersection(named)
+    }
+
+    /// Refuses an `Identifiable` protocol with no `id` and no parent spy that names its own `ID`,
+    /// the associated type of `Identifiable`: in an associated type of that name, or in a `where`
+    /// clause, on the protocol or on an associated type. Its spy's `id` would be the
+    /// `ObjectIdentifier` Swift gives a class, which such a constraint can rule out.
     private static func refuseIdentityConstraint(in declaration: ProtocolDeclSyntax) throws {
         let candidates =
             [declaration.genericWhereClause.map(Syntax.init)]
@@ -240,7 +263,7 @@ struct ProtocolSpy {
                 member.decl.as(AssociatedTypeDeclSyntax.self).map(Syntax.init)
             }
         let constraint = candidates.compactMap { candidate in candidate }.first { candidate in
-            candidate.tokens(viewMode: .sourceAccurate).contains { token in token.text == "ID" }
+            namesOwnIdentity(Array(candidate.tokens(viewMode: .sourceAccurate)))
         }
         guard let constraint else {
             return
@@ -251,6 +274,20 @@ struct ProtocolSpy {
                 + "be its ObjectIdentifier; declare 'var id: ID { get }' in '\(name)'",
             at: constraint
         )
+    }
+
+    /// Whether `tokens` name the protocol's own `ID`, written alone or as `Self.ID`. An `ID`
+    /// after another type and a dot, such as `Item.ID`, is that type's, so it doesn't count.
+    private static func namesOwnIdentity(_ tokens: [TokenSyntax]) -> Bool {
+        tokens.indices.contains { index in
+            guard tokens[index].text == "ID" else {
+                return false
+            }
+            guard index > 0, tokens[index - 1].tokenKind == .period else {
+                return true
+            }
+            return index > 1 && tokens[index - 2].tokenKind == .keyword(.Self)
+        }
     }
 
     /// The label a parent's spy takes in the child spy's initializer: the parent's name with its

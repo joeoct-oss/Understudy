@@ -78,16 +78,58 @@ struct StandardParentTests {
         #expect(row.title() == "Checking")
     }
 
-    @Test("A main-actor spy whose id is an associated type reads it off the main actor")
+    @Test("A main-actor spy reads an id of an associated type off the main actor; other types needn't be Sendable")
     @MainActor
     func mainActorGenericIdentityReadsIDNonisolated() async {
         let first = UUID()
-        let cell = AccountCellSpy<UUID>(id: first)
+        let cell = AccountCellSpy<UUID, Statement>(id: first)
 
         let answered = await Task.detached { identity(of: cell) }.value
 
         #expect(answered == first)
         #expect(cell.idSpy.getCount == 1)
+        #expect(cell.model() == nil)
+    }
+
+    @Test("A Swift.Identifiable protocol with no id gives each spy its own object identity")
+    func moduleIdentifiableWithNoIDUsesObjectIdentity() {
+        let emblem = EmblemSpy(title: "Gold")
+
+        #expect(identity(of: emblem) == ObjectIdentifier(emblem))
+        #expect(identity(of: emblem) != identity(of: EmblemSpy(title: "Silver")))
+        #expect(emblem.title() == "Gold")
+    }
+
+    @Test("A main-actor protocol with no id keeps its associated types free of Sendable")
+    @MainActor
+    func mainActorIdentifiableWithNoIDKeepsItsGenerics() {
+        let cabinet = CabinetSpy<Statement>()
+
+        #expect(identity(of: cabinet) == ObjectIdentifier(cabinet))
+        #expect(cabinet.first() == nil)
+    }
+
+    @Test("A protocol with no id may still constrain the ID of another Identifiable type")
+    func constraintOnAnotherTypesIDIsAccepted() {
+        let receipts = [Receipt(id: UUID())]
+        let branch = BranchSpy<Receipt>(receipts: receipts)
+
+        #expect(branch.receipts() == receipts)
+        #expect(identity(of: branch) == ObjectIdentifier(branch))
+    }
+
+    @Test("An actor spy's settable id is read off the actor and set on it")
+    func actorSettableIDIsReadAndSet() async {
+        let first = UUID()
+        let second = UUID()
+        let expectedSets = [second]
+        let lockBox = LockBoxSpy(id: first)
+
+        let answered = identity(of: lockBox)
+        await lockBox.replaceID(with: second)
+
+        #expect(answered == first)
+        #expect(lockBox.idSpy.sets == expectedSets)
     }
 
     @Test("A child of an Identifiable protocol answers its parent's id through the parent's spy")
@@ -126,9 +168,9 @@ private protocol Account: Identifiable {
 }
 
 /// A child of `Account` that names `Identifiable` again, so its spy forwards the `id` to the
-/// parent's spy.
+/// parent's spy, and fixes the `ID` of the `id` the parent declares.
 @GenerateSpies
-private protocol SavingsAccount: Account, Identifiable {
+private protocol SavingsAccount: Account, Identifiable where ID == UUID {
     func rate() -> Int
 }
 
@@ -156,11 +198,60 @@ private protocol AccountRow: Identifiable {
 }
 
 /// A main-actor protocol whose `id` has an associated type, so its spy is generic, with a
-/// `Sendable` key for the `nonisolated` spy of `id`.
+/// `Sendable` key for the `nonisolated` spy of `id`, and a model the `id` doesn't use, which
+/// stays free to be a type that isn't `Sendable`.
 @GenerateSpies
 @MainActor
 private protocol AccountCell: Identifiable {
     associatedtype Key: Hashable
+    associatedtype Model
 
     var id: Key { get }
+
+    func model() -> Model?
 }
+
+/// A `Swift.Identifiable` protocol, written with its module, that declares no `id`.
+@GenerateSpies
+private protocol Emblem: Swift.Identifiable {
+    func title() -> String
+}
+
+/// A main-actor protocol that declares no `id`, so its spy is identified by its object and its
+/// associated type stays free to be a type that isn't `Sendable`.
+@GenerateSpies
+@MainActor
+private protocol Cabinet: Identifiable {
+    associatedtype Item
+
+    func first() -> Item?
+}
+
+/// A protocol that declares no `id` and constrains the `ID` of another type, not its own.
+@GenerateSpies
+private protocol Branch: Identifiable {
+    associatedtype Item: Identifiable where Item.ID == UUID
+
+    func receipts() -> [Item]
+}
+
+/// An actor protocol whose `id` can be set, on the actor.
+@GenerateSpies
+private protocol LockBox: Actor, Identifiable {
+    var id: UUID { get set }
+}
+
+extension LockBox {
+    /// Sets the `id` on the actor, as the protocol allows.
+    func replaceID(with identity: UUID) {
+        id = identity
+    }
+}
+
+/// An `Identifiable` value whose `ID` is the `UUID` that `Branch` asks for.
+private struct Receipt: Identifiable, Equatable {
+    let id: UUID
+}
+
+/// A model that isn't `Sendable`, for the associated type a main-actor `id` doesn't use.
+private final class Statement { }
