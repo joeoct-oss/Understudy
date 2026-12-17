@@ -72,7 +72,7 @@ reviews:
     code_guidelines:
       enabled: true
       filePatterns:
-        - "engineering-standards:.claude/rules/*.md"
+        - "JoeOCT91/engineering-standards:.claude/rules/*.md"
     # No repositories linked on their own: the private repos stay out of reviews here.
     multi_repo_analysis:
       automatic_linking_mode: disabled

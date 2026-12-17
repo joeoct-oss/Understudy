@@ -143,7 +143,8 @@ extension StubResponse {
             failure: error,
             stream: stream,
             delay: delay,
-            pace: pace
+            pace: pace,
+            followsRedirect: followsRedirect
         )
     }
 }
@@ -174,7 +175,8 @@ extension StubResponse {
             failure: failure,
             stream: stream,
             delay: delay,
-            pace: interval
+            pace: interval,
+            followsRedirect: followsRedirect
         )
     }
 }

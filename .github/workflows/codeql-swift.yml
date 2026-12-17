@@ -175,7 +175,7 @@ jobs:
           # The shared rules; on a fork's pull request, the suite they start from, as in codeql.yml.
           config-file: >-
             ${{ env.FROM_FORK != 'true'
-            && format('joeoct-oss/engineering-standards/quality/codeql-config.yml@{0}', env.SHARED_RULES_REF)
+            && format('JoeOCT91/engineering-standards/quality/codeql-config.yml@{0}', env.SHARED_RULES_REF)
             || '' }}
           external-repository-token: ${{ secrets.ENGINEERING_STANDARDS_CODEQL_CONFIG_READ_TOKEN }} # zizmor: ignore[secrets-outside-env] as above
           queries: ${{ env.FROM_FORK == 'true' && 'security-extended' || '' }}

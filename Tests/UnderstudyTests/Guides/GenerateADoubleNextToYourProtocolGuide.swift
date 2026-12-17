@@ -6,6 +6,7 @@
 //  Copyright © 2026 Yousef Mohamed. MIT License.
 //
 
+import Foundation
 import Testing
 import Understudy
 
@@ -47,6 +48,22 @@ struct GenerateADoubleNextToYourProtocolGuide {
         #expect(child.ping() == 3)
         // read through the child
         #expect(child.pingSpy.callCount == 1)
+    }
+
+    @Test("An Identifiable protocol's spy answers and records the id it declares")
+    func identifiableSpyAnswersItsID() {
+        let accountID = UUID()
+        let account = AccountSpy(id: accountID, balance: 120)
+        #expect(account.id == accountID)
+        #expect(account.idSpy.getCount == 1)
+    }
+
+    @Test("A Hashable protocol's spies equal only themselves, so a set keeps each once")
+    func hashableSpiesEqualOnlyThemselves() {
+        let checking = AccountSpy(id: UUID(), balance: 120)
+        let savings = AccountSpy(id: UUID(), balance: 900)
+        let accounts: Set = [checking, savings, checking]
+        #expect(accounts.count == 2)
     }
 }
 
@@ -102,4 +119,11 @@ private protocol Base {
 @GenerateSpies
 private protocol Child: Base {
     func pong(_ value: String)
+}
+
+@GenerateSpies
+private protocol Account: Identifiable, Hashable {
+    var id: UUID { get }
+
+    func balance() -> Decimal
 }

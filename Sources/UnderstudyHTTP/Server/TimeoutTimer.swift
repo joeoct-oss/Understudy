@@ -125,16 +125,23 @@ private struct RaceWinner: Sendable {
 
 /// The timeout of `request`, as the server waits for it on its clock: the request's own
 /// `timeoutInterval` when it isn't 60 seconds, `URLRequest`'s default, else the session's
-/// `timeoutIntervalForRequest`, when `task`'s session can be found, else 60 seconds. A timeout
+/// `sessionTimeout`, its session's `timeoutIntervalForRequest`, when the session can be found,
+/// else 60 seconds. A timeout
 /// of zero or less, or one too long for a `Duration`, means none.
 ///
 /// The probe for plan 157 found that neither platform copies the configuration's value into the
-/// request a `URLProtocol` gets, so the session's own value is read from the task.
-func requestTimeout(of request: URLRequest, in task: URLSessionTask?) -> Duration? {
+/// request a `URLProtocol` gets, so the session's own value is read from the task, by
+/// ``sessionTimeout(of:)``.
+func requestTimeout(of request: URLRequest, sessionTimeout: TimeInterval?) -> Duration? {
     let ownTimeout = request.timeoutInterval
-    let sessionTimeout = task.flatMap(sessionConfiguration(of:))?.timeoutIntervalForRequest
     let seconds = ownTimeout == defaultTimeoutInterval ? sessionTimeout ?? ownTimeout : ownTimeout
     return seconds > 0 && seconds <= longestTimeout ? .seconds(seconds) : nil
+}
+
+/// The timeout `task`'s session gives its requests, in seconds, or `nil` where the session
+/// can't be found.
+func sessionTimeout(of task: URLSessionTask?) -> TimeInterval? {
+    task.flatMap(sessionConfiguration(of:))?.timeoutIntervalForRequest
 }
 
 /// `URLRequest`'s and `URLSessionConfiguration`'s default timeout, in seconds.

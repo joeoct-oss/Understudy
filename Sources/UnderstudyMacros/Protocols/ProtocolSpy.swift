@@ -43,9 +43,16 @@ struct ProtocolSpy {
     /// requirements, and `Actor`, which makes the spy an actor.
     private static let markers: Set = ["Sendable", "Swift.Sendable", "AnyObject", "Actor", "_Concurrency.Actor"]
 
+    /// Standard library protocols a spy satisfies by itself, with nothing to forward: a class or
+    /// an actor is `Identifiable` by its object identity, and an `id` the protocol declares is
+    /// spied like any other property; `Equatable` and `Hashable` compare and hash that identity.
+    private static let standardParents: Set = [
+        "Identifiable", "Swift.Identifiable", "Equatable", "Swift.Equatable", "Hashable", "Swift.Hashable",
+    ]
+
     /// Standard library and Foundation protocols, which have no `@GenerateSpies` to forward to.
     private static let foreignParents: Set = [
-        "Identifiable", "Equatable", "Hashable", "Comparable", "Codable", "Encodable", "Decodable",
+        "Comparable", "Codable", "Encodable", "Decodable",
         "CustomStringConvertible", "CustomDebugStringConvertible", "Error", "LocalizedError",
         "Sequence", "Collection", "AsyncSequence", "RawRepresentable", "CaseIterable", "ObservableObject",
     ]
@@ -61,6 +68,13 @@ struct ProtocolSpy {
     let isActor: Bool
     /// Whether the protocol inherits `Sendable`.
     let isSendable: Bool
+    /// Whether the protocol inherits `Identifiable`, whose `id` is read off any isolation.
+    let isIdentifiable: Bool
+    /// Whether the protocol inherits `Equatable`, or `Hashable`, which inherits it, so its spy
+    /// writes `==`.
+    let isEquatable: Bool
+    /// Whether the protocol inherits `Hashable`, so its spy writes `hash(into:)`.
+    let isHashable: Bool
     /// The protocols it inherits that have requirements, whose spies its spy stores.
     let parents: [Parent]
     /// What the protocol's associated types become in the spy: generic parameters, a `where`
@@ -98,6 +112,18 @@ struct ProtocolSpy {
         Parent(type: name, label: Self.initializerLabel(for: name))
     }
 
+    /// The name of the spy of the `id` an `Identifiable` protocol declares on an actor or under a
+    /// global actor; `nil` for any other protocol. `Identifiable` reads its `id` off any actor, so
+    /// that `id` and its spies are `nonisolated`.
+    var nonisolatedIdentity: String? {
+        guard isIdentifiable, isActor || !actors.isEmpty else {
+            return nil
+        }
+        return zip(requirements, spyNames).first { requirement, _ in
+            requirement is PropertyRequirement && !requirement.isStatic && requirement.baseName == "id"
+        }?.1
+    }
+
     /// Why this protocol's requirements can't be forwarded to its spy; `nil` when they can.
     var whyNotForwarded: String? {
         if isActor {
@@ -105,6 +131,9 @@ struct ProtocolSpy {
         }
         if isNested {
             return "is declared inside another type"
+        }
+        if nonisolatedIdentity != nil {
+            return "declares the 'id' of 'Identifiable' under a global actor"
         }
         if requirements.contains(where: { requirement in requirement is InitializerRequirement }) {
             return "declares an init"
@@ -121,11 +150,24 @@ struct ProtocolSpy {
         let written = inherited.map(\.trimmedDescription)
         isActor = written.contains { parent in parent == "Actor" || parent == "_Concurrency.Actor" }
         isSendable = written.contains { parent in parent == "Sendable" || parent == "Swift.Sendable" }
+        isIdentifiable = written.contains { parent in parent == "Identifiable" || parent == "Swift.Identifiable" }
+        isHashable = written.contains { parent in parent == "Hashable" || parent == "Swift.Hashable" }
+        isEquatable = isHashable || written.contains { parent in parent == "Equatable" || parent == "Swift.Equatable" }
         parents = try Self.parents(of: declaration, among: inherited, isActor: isActor)
-        // An actor is Sendable, so its spy's nonisolated spies need Sendable values too.
-        generics = try SpyGenerics(of: declaration, isSendable: isSendable || isActor)
-        let declared = try declaration.memberBlock.members.compactMap { member in
-            try Self.requirement(member.decl, in: declaration)
+        let identityType = Self.identityType(in: declaration)
+        // A parent the spy forwards to may declare the `id`, which the macro can't see.
+        if isIdentifiable, identityType == nil, parents.isEmpty {
+            try Self.refuseIdentityConstraint(in: declaration)
+        }
+        generics = try Self.generics(
+            of: declaration,
+            isSendable: isSendable || isActor,
+            isIdentifiable: isIdentifiable,
+            identityType: identityType
+        )
+        let declared = try declaration.memberBlock.members.compactMap { [isEquatable, isHashable] member in
+            Self.restatesIdentityMember(member.decl, isEquatable: isEquatable, isHashable: isHashable)
+                ? nil : try Self.requirement(member.decl, in: declaration)
         }
         let names = try UnderstudyMacros.spyNames(for: declared)
         requirements = try Self.settingInitializers(
@@ -136,14 +178,25 @@ struct ProtocolSpy {
             parents: parents
         )
         spyNames = names
-        if generics.hasAssociatedTypes, let shared = requirements.first(where: \.isStatic) {
-            throw UnderstudyError(
-                "'\(shared.baseName)' is static, and a spy with associated types is generic, so it can't "
-                    + "keep a static spy; use @GenerateSpies on a class or an actor that conforms to "
-                    + "'\(declaration.name.text)' instead",
-                at: shared.nameToken
-            )
+        try Self.refuseStaticSpy(among: requirements, of: declaration, isGeneric: generics.hasAssociatedTypes)
+    }
+
+    /// Refuses a static requirement next to an associated type: the spy is then generic, and a
+    /// generic class can't keep a static spy.
+    private static func refuseStaticSpy(
+        among requirements: [any Requirement],
+        of declaration: ProtocolDeclSyntax,
+        isGeneric: Bool
+    ) throws {
+        guard isGeneric, let shared = requirements.first(where: \.isStatic) else {
+            return
         }
+        throw UnderstudyError(
+            "'\(shared.baseName)' is static, and a spy with associated types is generic, so it can't "
+                + "keep a static spy; use @GenerateSpies on a class or an actor that conforms to "
+                + "'\(declaration.name.text)' instead",
+            at: shared.nameToken
+        )
     }
 
     /// The protocols `declaration` inherits that have requirements, each with the label its spy
@@ -155,7 +208,11 @@ struct ProtocolSpy {
     ) throws -> [Parent] {
         let name = declaration.name.text
         let classForm = "use @GenerateSpies on a class or an actor that conforms to '\(name)' instead"
-        return try inherited.filter { parent in !markers.contains(parent.trimmedDescription) }.map { parent in
+        let forwarded = inherited.filter { parent in
+            let written = parent.trimmedDescription
+            return !markers.contains(written) && !standardParents.contains(written)
+        }
+        return try forwarded.map { parent in
             let written = parent.trimmedDescription
             if isActor {
                 throw UnderstudyError(
@@ -217,5 +274,16 @@ struct ProtocolSpy {
                 + "subscript or an init; write its double by hand, or use @GenerateSpies on a class or an actor",
             at: member
         )
+    }
+
+    /// The requirement with a body that calls `spy`, for the spy class and the forwarding
+    /// extension: `nonisolated` when it is the `id` of `nonisolatedIdentity`.
+    func implementation(of requirement: any Requirement, spy: String) -> DeclSyntax {
+        let written = requirement.implementation(spy: spy, access: access)
+        guard spy == nonisolatedIdentity, var property = written.as(VariableDeclSyntax.self) else {
+            return written
+        }
+        property.modifiers.append(DeclModifierSyntax(name: .keyword(.nonisolated), trailingTrivia: .space))
+        return DeclSyntax(property)
     }
 }

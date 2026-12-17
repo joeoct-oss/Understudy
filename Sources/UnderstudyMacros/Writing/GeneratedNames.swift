@@ -17,6 +17,7 @@ enum GeneratedName {
     static let staticSpies = "Understudy.StaticSpies"
     static let void = "Swift.Void"
     static let sendable = "Swift.Sendable"
+    static let hashable = "Swift.Hashable"
     static let fatalError = "Swift.fatalError"
 }
 

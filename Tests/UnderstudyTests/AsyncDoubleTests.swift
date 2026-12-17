@@ -66,6 +66,19 @@ struct AsyncDoubleTests {
         #expect(auth.refreshSpy.callCount == 1)
     }
 
+    @Test("A requirement that throws(Swift.Never) is called with no try, like throws(Never)")
+    func qualifiedNeverThrowingRequirementNeedsNoTry() {
+        let auth = SpyAuth(signIn: "ana")
+        let protocolAuth = AuthSpy(signIn: "bo")
+
+        // No `try`: `Swift.Never` is `Never` spelled in full, so both spies are plain `Spy`s.
+        auth.lock()
+        protocolAuth.lock()
+
+        #expect(auth.lockSpy.callCount == 1)
+        #expect(protocolAuth.lockSpy.callCount == 1)
+    }
+
     @Test("An async requirement can be held until the test resumes it")
     func asyncRequirementCanBeHeldUntilTheTestResumesIt() async throws {
         let loader = SpyLoader(load: "scripted")
@@ -119,6 +132,7 @@ private enum AuthError: Error, Equatable {
 @GenerateSpies
 private protocol Auth {
     func signIn(email: String) async throws(AuthError) -> String
+    func lock() throws(Swift.Never)
 }
 
 /// Signs a person in and out, with every way to write `throws`.
@@ -126,6 +140,7 @@ private protocol AuthService {
     func signIn(email: String) async throws(AuthError) -> String
     func refresh() throws(any Error)
     func forget() throws(Never)
+    func lock() throws(Swift.Never)
 }
 
 /// An auth service whose answers and errors the test scripts.
@@ -137,4 +152,5 @@ private final class SpyAuth: AuthService {
     @Spied func signIn(email: String) async throws(AuthError) -> String
     @Spied func refresh() throws(any Error)
     @Spied func forget() throws(Never)
+    @Spied func lock() throws(Swift.Never)
 }
