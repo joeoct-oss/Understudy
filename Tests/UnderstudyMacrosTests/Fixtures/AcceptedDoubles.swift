@@ -130,6 +130,26 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
+            name: "an Identifiable protocol with no id that defaults an associated type to ID",
+            source: """
+                @GenerateSpies
+                protocol Turnpike: Identifiable {
+                    associatedtype Toll = ID
+                    func toll() -> Toll?
+                }
+                """
+        ),
+        Accepted(
+            name: "an Identifiable protocol with no id that fixes a type to a tuple with an ID label",
+            source: """
+                @GenerateSpies
+                protocol Coupon: Identifiable {
+                    associatedtype Code where Code == (ID: Int, value: String)
+                    func code() -> Code?
+                }
+                """
+        ),
+        Accepted(
             name: "an Identifiable child that fixes the ID of the id its parent declares",
             source: """
                 @GenerateSpies

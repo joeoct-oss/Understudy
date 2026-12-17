@@ -128,7 +128,7 @@ let account = AccountSpy(id: accountID, balance: 120)
 
 `Identifiable` reads `id` off any actor, so on an actor protocol, or one with a global actor such as `@MainActor`, the spy's `id` and its spy are `nonisolated`, and a test reads them without `await`; an associated type that `id` uses must then be `Sendable`, which the spy adds. The macro reads only the protocol it is on, so the protocol that declares `id` names `Identifiable` itself. Such a global actor protocol can't be forwarded to: a protocol that inherits it needs the class form.
 
-A protocol that constrains its own `ID`, such as `where ID == UUID`, declares `var id: ID { get }` too, or inherits it from a parent it forwards to: otherwise its spy's `id` would be its `ObjectIdentifier`, which the constraint rules out, so the macro refuses it. A constraint on another type's `ID`, such as `where Item.ID == UUID`, is fine.
+A protocol that constrains its own `ID`, such as `where ID == UUID`, declares `var id: ID { get }` too, or inherits it from a parent it forwards to: otherwise its spy's `id` would be its `ObjectIdentifier`, which the constraint rules out, so the macro refuses it. A constraint on another type's `ID`, such as `where Item.ID == UUID`, is fine, and so is an associated type's default, such as `associatedtype Item = ID`, since a default constrains nothing.
 
 ## See Also
 

@@ -118,6 +118,22 @@ struct StandardParentTests {
         #expect(identity(of: branch) == ObjectIdentifier(branch))
     }
 
+    @Test("A protocol with no id may default an associated type to its own ID")
+    func associatedTypeDefaultOfIDIsAccepted() {
+        let turnpike = TurnpikeSpy<Int>()
+
+        #expect(turnpike.toll() == nil)
+        #expect(identity(of: turnpike) == ObjectIdentifier(turnpike))
+    }
+
+    @Test("A protocol with no id may fix an associated type to a tuple with an ID label")
+    func tupleLabelNamedIDIsAccepted() {
+        let coupon = CouponSpy()
+
+        #expect(coupon.code() == nil)
+        #expect(identity(of: coupon) == ObjectIdentifier(coupon))
+    }
+
     @Test("An actor spy's settable id is read off the actor and set on it")
     func actorSettableIDIsReadAndSet() async {
         let first = UUID()
@@ -255,6 +271,24 @@ private protocol Branch: Identifiable {
     associatedtype Item: Identifiable where Item.ID == UUID
 
     func receipts() -> [Item]
+}
+
+/// A protocol that declares no `id` and defaults an associated type to its own `ID`, which
+/// constrains nothing.
+@GenerateSpies
+private protocol Turnpike: Identifiable {
+    associatedtype Toll = ID
+
+    func toll() -> Toll?
+}
+
+/// A protocol that declares no `id` and fixes an associated type to a tuple with an element
+/// labelled `ID`, which is no type at all.
+@GenerateSpies
+private protocol Coupon: Identifiable {
+    associatedtype Code where Code == (ID: Int, value: String)
+
+    func code() -> Code?
 }
 
 /// An actor protocol whose `id` can be set, on the actor.
