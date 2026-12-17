@@ -173,19 +173,34 @@ struct ExpansionTests {
     }
 
     /// An error of another type than a typed `throws` names stops the process too, so the test
-    /// checks the double says which spy threw it, and both types.
-    @Test("A typed throws error of another type gets a stop message naming the spy and both types")
-    func typedThrowsWithAnotherErrorTypeStopsNamingTheSpy() {
-        let (expanded, _) = expand(
-            """
-            @GenerateSpies
-            final class SpyAuth: Auth {
-                @Spied func signIn(email: String) async throws(AuthError) -> String
-            }
-            """
-        )
+    /// checks the double says which spy threw it, and both types: for a function, and for a
+    /// subscript's `get`.
+    @Test(
+        "A typed throws error of another type gets a stop message naming the spy and both types",
+        arguments: [
+            (
+                """
+                @GenerateSpies
+                final class SpyAuth: Auth {
+                    @Spied func signIn(email: String) async throws(AuthError) -> String
+                }
+                """,
+                #"@GenerateSpies: signInSpy threw \(Swift.type(of: error)), not \(AuthError.self)"#
+            ),
+            (
+                """
+                @GenerateSpies
+                protocol Vault {
+                    subscript(slot: Int) -> String { get throws(VaultError) }
+                }
+                """,
+                #"@GenerateSpies: subscriptSpy threw \(Swift.type(of: error)), not \(VaultError.self)"#
+            ),
+        ]
+    )
+    func typedThrowsWithAnotherErrorTypeStopsNamingTheSpy(source: String, message: String) {
+        let (expanded, _) = expand(source)
 
-        let message = #"@GenerateSpies: signInSpy threw \(Swift.type(of: error)), not \(AuthError.self)"#
         #expect(expanded.description.contains(message))
     }
 
@@ -204,6 +219,27 @@ struct ExpansionTests {
         #expect(diagnostics.isEmpty)
         #expect(expanded.description.contains("subscriptSpy"))
         #expect(!expanded.description.contains("subscriptSetSpy"))
+    }
+
+    /// A class's `@Spied get` written `throws(Never)` throws nothing, so its body calls the
+    /// forwarder with no `try`: a `try` there would warn, and warnings fail a strict build. The
+    /// test checks the body the macro writes, which a running test can't see.
+    @Test("A class's @Spied get that throws Never calls its forwarder with no try")
+    func neverThrowingGetHasNoTry() {
+        for spelling in ["throws(Never)", "throws(Swift.Never)"] {
+            let (expanded, diagnostics) = expand(
+                """
+                @GenerateSpies
+                final class SpyShelf {
+                    subscript(flag: Bool) -> Int { @Spied get \(spelling) {} }
+                }
+                """
+            )
+
+            #expect(diagnostics.isEmpty)
+            #expect(expanded.description.contains("return self["))
+            #expect(!expanded.description.contains("try self["))
+        }
     }
 
     /// The constraints of an associated type stay on the spy's generic parameter, so the compiler

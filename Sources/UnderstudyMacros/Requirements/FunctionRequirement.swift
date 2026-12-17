@@ -172,25 +172,32 @@ struct FunctionRequirement: SpiedMember {
         return false
     }
 
-    /// The statements that call `spy` and return its answer, cast back to the generic parameter
-    /// the requirement returns, with the spy's error rethrown as the typed `throws` names. A
-    /// wrong-typed answer or error stops the test, naming the spy and both types.
-    func body(on spy: String) -> String {
+    /// `statements`, which call `spy`, with the spy's error rethrown as `typedError`, the type a
+    /// typed `throws` names; as they are when there is none. A wrong-typed error stops the test,
+    /// naming the spy and both types.
+    static func rethrowing(_ statements: String, as typedError: String?, from spy: String) -> String {
         guard let typedError else {
-            return answer(on: spy)
+            return statements
         }
         let wrongType =
             "\(GeneratedName.fatalError)(\"@GenerateSpies: \(spy) threw "
             + "\\(Swift.type(of: error)), not \\(\(typedError).self)\")"
         return """
             do {
-            \(answer(on: spy))
+            \(statements)
             } catch let error as \(typedError) {
             throw error
             } catch {
             \(wrongType)
             }
             """
+    }
+
+    /// The statements that call `spy` and return its answer, cast back to the generic parameter
+    /// the requirement returns, with the spy's error rethrown as the typed `throws` names. A
+    /// wrong-typed answer or error stops the test, naming the spy and both types.
+    func body(on spy: String) -> String {
+        Self.rethrowing(answer(on: spy), as: typedError, from: spy)
     }
 
     /// The statements that call `spy` and return its answer, cast back to the generic parameter

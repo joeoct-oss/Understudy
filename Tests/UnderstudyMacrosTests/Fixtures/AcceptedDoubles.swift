@@ -121,7 +121,7 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
-            name: "typed throws, including throws(any Error) and throws(Never)",
+            name: "typed throws, including throws(any Error), throws(Never) and throws(Swift.Never)",
             source: """
                 @GenerateSpies
                 final class SpyAuth: Auth {
@@ -130,12 +130,14 @@ extension ExpansionTests {
                     @Spied func token<Value: Decodable>(for key: String) throws(AuthError) -> Value
                     @Spied func refresh() throws(any Error)
                     @Spied func forget() throws(Never)
+                    @Spied func lock() throws(Swift.Never)
                 }
 
                 @GenerateSpies
                 protocol Auth {
                     func signIn(email: String) async throws(AuthError) -> String
                     func forget() throws(Never)
+                    func lock() throws(Swift.Never)
                 }
                 """
         ),
@@ -223,6 +225,28 @@ extension ExpansionTests {
                 public protocol Table {
                     subscript(row: Int) -> String { get set }
                     subscript(key: String) -> Int? { get }
+                }
+                """
+        ),
+        Accepted(
+            name: "subscripts whose get throws, plainly or a typed error, on classes and protocols",
+            source: """
+                @GenerateSpies
+                final class SpyCatalog: Catalog {
+                    subscript(name: String) -> Int { @Spied get throws {} }
+                    subscript(code: Int) -> String? { @Spied get throws(LookupError) {} }
+                    subscript(row: Int, column: Int) -> Int { @Spied get throws(any Error) {} }
+                    subscript(flag: Bool) -> Int { @Spied get throws(Never) {} }
+                    subscript(level: Double) -> Int { @Spied get throws(Swift.Never) {} }
+                }
+
+                @GenerateSpies
+                protocol Settings {
+                    subscript(key: String) -> String? { get throws }
+                    subscript(slot: Int) -> String { get throws(VaultError) }
+                    subscript(row: Int, column: Int) -> Int { get throws(any Error) }
+                    subscript(flag: Bool) -> Int { get throws(Never) }
+                    subscript(level: Double) -> Int { get throws(Swift.Never) }
                 }
                 """
         ),

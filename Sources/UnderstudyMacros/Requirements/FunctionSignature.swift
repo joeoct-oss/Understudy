@@ -15,6 +15,8 @@ extension FunctionRequirement {
     struct Effects {
         /// The ways to write a typed `throws` that is a plain `throws`.
         private static let untypedErrors = ["any Error", "Error", "any Swift.Error", "Swift.Error"]
+        /// The ways to write a typed `throws` that throws nothing.
+        private static let neverErrors = ["Never", "Swift.Never"]
 
         /// Whether it throws.
         let throwsError: Bool
@@ -32,7 +34,39 @@ extension FunctionRequirement {
             in subject: String
         ) throws {
             let effects = signature.effectSpecifiers
-            let throwsClause = effects?.throwsClause
+            try self.init(
+                throwsClause: effects?.throwsClause,
+                isAsync: effects?.asyncSpecifier != nil,
+                named: name,
+                generics: generics,
+                in: subject
+            )
+        }
+
+        /// Reads the effects of a subscript's `get`: its `async` and `throws`. swift-syntax never
+        /// parses `rethrows` as an accessor's effect, so none reaches here. `name` is where errors
+        /// point.
+        init(ofAccessor effects: AccessorEffectSpecifiersSyntax?, named name: TokenSyntax, in subject: String) throws {
+            // A subscript can't be generic, so it throws none of its generic parameters.
+            let noGenerics: [String: String] = [:]
+            try self.init(
+                throwsClause: effects?.throwsClause,
+                isAsync: effects?.asyncSpecifier != nil,
+                named: name,
+                generics: noGenerics,
+                in: subject
+            )
+        }
+
+        /// Reads a `throws` clause and whether there is an `async`, or explains why a spy can't
+        /// have them.
+        private init(
+            throwsClause: ThrowsClauseSyntax?,
+            isAsync: Bool,
+            named name: TokenSyntax,
+            generics: [String: String],
+            in subject: String
+        ) throws {
             if throwsClause?.throwsSpecifier.tokenKind == .keyword(.rethrows) {
                 throw UnderstudyError("\(subject) rethrows; write its double by hand", at: name)
             }
@@ -49,13 +83,13 @@ extension FunctionRequirement {
             }
             let thrownName = thrown?.trimmedDescription
             // `throws(Never)` throws nothing, and `throws(any Error)` is a plain `throws`.
-            throwsError = throwsClause != nil && thrownName != "Never"
+            throwsError = throwsClause != nil && !Self.neverErrors.contains(thrownName ?? "")
             if throwsError, let thrownName, !Self.untypedErrors.contains(thrownName) {
                 typedError = thrownName
             } else {
                 typedError = nil
             }
-            isAsync = effects?.asyncSpecifier != nil
+            self.isAsync = isAsync
         }
     }
 
