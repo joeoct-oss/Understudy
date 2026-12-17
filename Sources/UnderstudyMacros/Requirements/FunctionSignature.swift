@@ -15,6 +15,8 @@ extension FunctionRequirement {
     struct Effects {
         /// The ways to write a typed `throws` that is a plain `throws`.
         private static let untypedErrors = ["any Error", "Error", "any Swift.Error", "Swift.Error"]
+        /// The ways to write a typed `throws` that throws nothing.
+        private static let neverErrors = ["Never", "Swift.Never"]
 
         /// Whether it throws.
         let throwsError: Bool
@@ -80,7 +82,7 @@ extension FunctionRequirement {
             }
             let thrownName = thrown?.trimmedDescription
             // `throws(Never)` throws nothing, and `throws(any Error)` is a plain `throws`.
-            throwsError = throwsClause != nil && thrownName != "Never"
+            throwsError = throwsClause != nil && !Self.neverErrors.contains(thrownName ?? "")
             if throwsError, let thrownName, !Self.untypedErrors.contains(thrownName) {
                 typedError = thrownName
             } else {

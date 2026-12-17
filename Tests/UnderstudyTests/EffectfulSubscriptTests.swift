@@ -58,6 +58,19 @@ struct EffectfulSubscriptTests {
         #expect(settings.subscriptFlagSpy.calls == expectedFlags)
     }
 
+    @Test("A subscript whose get throws(Swift.Never) is read with no try, like throws(Never)")
+    func qualifiedNeverThrowingSubscriptNeedsNoTry() {
+        let settings = SettingsSpy()
+        settings.subscriptLevelSpy.willReturn(8)
+
+        // No `try`: `Swift.Never` is `Never` spelled in full, so this spy is a plain `Spy` too.
+        let value = settings[0.5]
+
+        let expectedLevels = [0.5]
+        #expect(value == 8)
+        #expect(settings.subscriptLevelSpy.calls == expectedLevels)
+    }
+
     @Test("A subscript with a typed throws rethrows the spy's error as its type")
     func typedThrowingSubscriptRethrowsItsType() {
         let vault = VaultSpy(subscript: "key")
@@ -126,6 +139,8 @@ private protocol Settings: AnyObject {
     subscript(row: Int, column: Int) -> Int { get throws(any Error) }
 
     subscript(flag: Bool) -> Int { get throws(Never) }
+
+    subscript(level: Double) -> Int { get throws(Swift.Never) }
 }
 
 /// The error a vault throws, named by its subscript.

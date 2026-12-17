@@ -241,6 +241,7 @@ extension ExpansionTests {
                     subscript(slot: Int) -> String { get throws(VaultError) }
                     subscript(row: Int, column: Int) -> Int { get throws(any Error) }
                     subscript(flag: Bool) -> Int { get throws(Never) }
+                    subscript(level: Double) -> Int { get throws(Swift.Never) }
                 }
                 """
         ),
