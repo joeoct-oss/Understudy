@@ -59,7 +59,15 @@ public struct SpiedMacro: BodyMacro {
         }
         let target = spied.forwarderTarget
         guard accessor.accessorSpecifier.tokenKind == .keyword(.set) else {
-            let attempt = accessor.effectSpecifiers?.throwsClause != nil ? "try " : ""
+            // A `get` written `throws(Never)` throws nothing, so its forwarder is called with no
+            // `try`.
+            let effects = try? FunctionRequirement.Effects(
+                ofAccessor: accessor.effectSpecifiers,
+                named: declaration.subscriptKeyword,
+                in: "subscript"
+            )
+            let throwing = effects?.throwsError ?? (accessor.effectSpecifiers?.throwsClause != nil)
+            let attempt = throwing ? "try " : ""
             return ["return \(raw: attempt)\(raw: target)"]
         }
         return ["\(raw: target) = newValue"]

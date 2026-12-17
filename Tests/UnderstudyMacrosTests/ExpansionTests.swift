@@ -221,6 +221,26 @@ struct ExpansionTests {
         #expect(!expanded.description.contains("subscriptSetSpy"))
     }
 
+    /// A class's `@Spied get` written `throws(Never)` throws nothing, so its body calls the
+    /// forwarder with no `try`: a `try` there would warn, and warnings fail a strict build. The
+    /// test checks the body the macro writes, which a running test can't see.
+    @Test("A class's @Spied get that throws Never calls its forwarder with no try")
+    func neverThrowingGetHasNoTry() {
+        for spelling in ["throws(Never)", "throws(Swift.Never)"] {
+            let (expanded, diagnostics) = expand(
+                """
+                @GenerateSpies
+                final class SpyShelf {
+                    subscript(flag: Bool) -> Int { @Spied get \(spelling) {} }
+                }
+                """
+            )
+
+            #expect(diagnostics.isEmpty)
+            #expect(expanded.description.contains("get \(spelling) {\n        return self["))
+        }
+    }
+
     /// The constraints of an associated type stay on the spy's generic parameter, so the compiler
     /// keeps a test from making a spy of a type the protocol doesn't allow; with a `Sendable`
     /// protocol, the parameter is `Sendable` too, because the spy stores values of it, and one
