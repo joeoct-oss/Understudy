@@ -240,6 +240,7 @@ extension ExpansionTests {
                     subscript(key: String) -> String? { get throws }
                     subscript(slot: Int) -> String { get throws(VaultError) }
                     subscript(row: Int, column: Int) -> Int { get throws(any Error) }
+                    subscript(flag: Bool) -> Int { get throws(Never) }
                 }
                 """
         ),

@@ -1,4 +1,4 @@
 sources 335
 macro uses 669
-lines written 9767
-declarations written 2586
+lines written 9805
+declarations written 2598

@@ -44,6 +44,19 @@ struct EffectfulSubscriptTests {
         #expect(settings.subscriptRowColumnSpy.lastCall?.column == 2)
     }
 
+    @Test("A subscript whose get throws(Never) is read with no try, and answers what the test scripts")
+    func neverThrowingSubscriptNeedsNoTry() {
+        let settings = SettingsSpy()
+        settings.subscriptFlagSpy.willReturn(5)
+
+        // No `try`: a get that throws `Never` throws nothing, so its spy is a plain `Spy`.
+        let value = settings[true]
+
+        let expectedFlags = [true]
+        #expect(value == 5)
+        #expect(settings.subscriptFlagSpy.calls == expectedFlags)
+    }
+
     @Test("A subscript with a typed throws rethrows the spy's error as its type")
     func typedThrowingSubscriptRethrowsItsType() {
         let vault = VaultSpy(subscript: "key")
@@ -110,6 +123,8 @@ private protocol Settings: AnyObject {
     subscript(key: String) -> String? { get throws }
 
     subscript(row: Int, column: Int) -> Int { get throws(any Error) }
+
+    subscript(flag: Bool) -> Int { get throws(Never) }
 }
 
 /// The error a vault throws, named by its subscript.
