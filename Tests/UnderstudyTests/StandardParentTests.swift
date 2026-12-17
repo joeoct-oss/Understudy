@@ -143,6 +143,14 @@ struct StandardParentTests {
         #expect(voucher.idSpy.getCount == 1)
     }
 
+    @Test("A protocol whose where clause fixes ID to another associated type keeps that type Hashable")
+    func aliasedIDKeepsHashable() {
+        let crate = CrateSpy<Int>(id: 3)
+
+        #expect(identity(of: crate) == 3)
+        #expect(crate.idSpy.getCount == 1)
+    }
+
     @Test("An actor spy's settable id is read off the actor and set on it")
     func actorSettableIDIsReadAndSet() async {
         let first = UUID()
@@ -328,6 +336,15 @@ private protocol Voucher: Identifiable {
     // The shape under test redeclares `Identifiable`'s own `ID`, so the name can't be longer.
     // swiftlint:disable:next type_name
     associatedtype ID = UUID
+
+    var id: ID { get }
+}
+
+/// A protocol whose `where` clause fixes `ID` to another associated type, which its spy keeps as
+/// its parameter, so that parameter needs the `Hashable` that `Identifiable` asks of `ID`.
+@GenerateSpies
+private protocol Crate: Identifiable where ID == Item {
+    associatedtype Item
 
     var id: ID { get }
 }

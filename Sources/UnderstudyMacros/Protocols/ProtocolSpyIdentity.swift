@@ -1,0 +1,107 @@
+//
+//  ProtocolSpyIdentity.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import SwiftSyntax
+
+/// How a protocol that inherits `Identifiable` shapes its spy: the generics its `id` and `ID`
+/// need, and the `ID` constraints its spy's object identity can't meet.
+extension ProtocolSpy {
+    /// The associated type `Identifiable` declares for its `id`.
+    private static let identityName = "ID"
+
+    /// The spy's generics. An actor is `Sendable`, so its spy's nonisolated spies need `Sendable`
+    /// values too; under a global actor, the nonisolated spy of an `Identifiable` protocol's `id`
+    /// does as well. `Identifiable` asks its `ID` to be `Hashable`, which the spy keeps on the
+    /// parameter a redeclared `ID`, or the one a `where` clause fixes it to, stands for.
+    static func generics(
+        of declaration: ProtocolDeclSyntax,
+        isSendable: Bool,
+        isIdentifiable: Bool,
+        identityType: TypeSyntax?
+    ) throws -> SpyGenerics {
+        guard isIdentifiable else {
+            return try SpyGenerics(of: declaration, isSendable: isSendable)
+        }
+        return try SpyGenerics(
+            of: declaration,
+            isSendable: isSendable,
+            sendableParameters: sendableIdentityTypes(of: declaration, identityType),
+            hashableParameters: [identityName],
+            inheritedNames: [identityName]
+        )
+    }
+
+    /// The type of the instance property named `id` that `declaration` declares; `nil` when it
+    /// declares none.
+    static func identityType(in declaration: ProtocolDeclSyntax) -> TypeSyntax? {
+        let properties = declaration.memberBlock.members.compactMap { member in
+            member.decl.as(VariableDeclSyntax.self)
+        }
+        let instanceProperties = properties.filter { property in
+            !property.modifiers.contains { modifier in modifier.name.text == "static" }
+        }
+        let bindings = instanceProperties.flatMap(\.bindings)
+        let identity = bindings.first { binding in
+            binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text == "id"
+        }
+        return identity?.typeAnnotation?.type
+    }
+
+    /// The associated types of a global actor `declaration` that its `id`'s type, `identityType`,
+    /// names, which its spy keeps `Sendable` for the `nonisolated` spy of `id`, and only those.
+    /// Empty with no global actor, where that spy keeps its isolation, or with no `id`.
+    static func sendableIdentityTypes(
+        of declaration: ProtocolDeclSyntax,
+        _ identityType: TypeSyntax?
+    ) -> Set<String> {
+        guard declaration.attributes.hasGlobalActor, let identityType else {
+            return []
+        }
+        let associated = declaration.memberBlock.members.compactMap { member in
+            member.decl.as(AssociatedTypeDeclSyntax.self)?.name.text
+        }
+        let named = identityType.unqualifiedNames
+        return Set(associated).intersection(named)
+    }
+
+    /// Refuses an `Identifiable` protocol with no `id` and no parent spy that names its own `ID`,
+    /// the associated type of `Identifiable`: in an associated type of that name, or in a `where`
+    /// clause, on the protocol or on an associated type. Its spy's `id` would be the
+    /// `ObjectIdentifier` Swift gives a class, which such a constraint can rule out.
+    static func refuseIdentityConstraint(in declaration: ProtocolDeclSyntax) throws {
+        // An associated type's default isn't a constraint, so only its inheritance and `where`
+        // clauses count. Redeclaring `ID` itself, even bare or with a default, makes it the spy's
+        // generic parameter, which an `ObjectIdentifier` can't be.
+        let associatedTypes = declaration.memberBlock.members.compactMap { member in
+            member.decl.as(AssociatedTypeDeclSyntax.self)
+        }
+        let constrainedType = associatedTypes.first { associated in
+            if associated.name.text == "ID" {
+                return true
+            }
+            let clauses = [
+                associated.inheritanceClause.map(Syntax.init),
+                associated.genericWhereClause.map(Syntax.init),
+            ]
+            .compactMap { clause in clause }
+            return clauses.contains { clause in clause.unqualifiedNames.contains("ID") }
+        }
+        let protocolConstraint = declaration.genericWhereClause.flatMap { clause in
+            clause.unqualifiedNames.contains("ID") ? Syntax(clause) : nil
+        }
+        guard let constraint = protocolConstraint ?? constrainedType.map(Syntax.init) else {
+            return
+        }
+        let name = declaration.name.text
+        throw UnderstudyError(
+            "'\(name)' constrains the 'ID' of 'Identifiable' but declares no 'id', so its spy's 'id' would "
+                + "be its ObjectIdentifier; declare 'var id: ID { get }' in '\(name)'",
+            at: constraint
+        )
+    }
+}

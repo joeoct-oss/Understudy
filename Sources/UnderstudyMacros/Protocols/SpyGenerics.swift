@@ -72,14 +72,17 @@ struct SpyGenerics {
     /// Reads the associated types of `declaration` and the `where` clauses that constrain them,
     /// with `Sendable` added to each generic parameter when `isSendable`, and to those named in
     /// `sendableParameters` otherwise, and `Hashable` to those named in `hashableParameters`,
-    /// such as the `ID` an `Identifiable` protocol redeclares. A protocol `where` clause with no
+    /// such as the `ID` an `Identifiable` protocol redeclares. `inheritedNames` are associated
+    /// types a parent declares, such as `Identifiable`'s `ID`, which a clause such as
+    /// `where ID == Item` fixes like the protocol's own. A protocol `where` clause with no
     /// associated types next to it is left out, as before. Refuses a clause that names `Self`,
     /// since the spy can't promise a conformance it doesn't write.
     init(
         of declaration: ProtocolDeclSyntax,
         isSendable: Bool,
         sendableParameters: Set<String> = [],
-        hashableParameters: Set<String> = []
+        hashableParameters: Set<String> = [],
+        inheritedNames: [String] = []
     ) throws {
         let declared = declaration.memberBlock.members.compactMap { member in
             member.decl.as(AssociatedTypeDeclSyntax.self)
@@ -94,20 +97,23 @@ struct SpyGenerics {
             let rewritten = try Self.withoutSelf(requirement, in: protocolName, written: "a where clause")
             return Clause(origin: Syntax(requirement), requirement: rewritten)
         }
-        let (reader, kept) = ClauseReader.read(written, requirement: \.requirement, names: declared.map(\.name.text))
+        let declaredNames = declared.map(\.name.text)
+        let names = declaredNames + inheritedNames.filter { name in !declaredNames.contains(name) }
+        let (reader, kept) = ClauseReader.read(written, requirement: \.requirement, names: names)
         let fixed = reader.fixed
-        aliases = declared.compactMap { associated in
-            fixed[associated.name.text].map { type in Alias(name: associated.name.text, type: type.trimmedDescription) }
+        aliases = names.compactMap { name in
+            fixed[name].map { type in Alias(name: name, type: type.trimmedDescription) }
         }
         let generic = Set(declared.map(\.name.text)).subtracting(fixed.keys)
         let sendable = Self.reached(from: sendableParameters, through: fixed, among: Set(declared.map(\.name.text)))
+        let hashable = Self.aliased(from: hashableParameters, through: fixed)
         parameters = try declared.filter { associated in generic.contains(associated.name.text) }.map { associated in
             try Self.parameter(
                 for: associated,
                 reader: reader,
                 in: protocolName,
                 isSendable: isSendable || sendable.contains(associated.name.text),
-                isHashable: hashableParameters.contains(associated.name.text)
+                isHashable: hashable.contains(associated.name.text)
             )
         }
         let fixedConstraints = try declared.filter { associated in fixed[associated.name.text] != nil }
@@ -146,6 +152,27 @@ struct SpyGenerics {
             reached.formUnion(pending)
         }
         return reached
+    }
+
+    /// `names` and every name that a `typealias` in `fixed` stands for when it is just another
+    /// name, such as `Item` for `ID == Item`, so a requirement on the alias, such as `Hashable`
+    /// on `ID`, reaches the parameter the spy keeps for it. A type built from other names, such
+    /// as `[Item]`, asks nothing of them, so it is left out.
+    private static func aliased(from names: Set<String>, through fixed: [String: TypeSyntax]) -> Set<String> {
+        // `var` because each pass adds the name the one before stands for.
+        var aliased = names
+        // `var` because each pass follows only the names the one before added.
+        var pending = names
+        while !pending.isEmpty {
+            let named = pending.compactMap { name in
+                fixed[name]?.as(IdentifierTypeSyntax.self).flatMap { type in
+                    type.genericArgumentClause == nil ? type.name.text : nil
+                }
+            }
+            pending = Set(named).subtracting(aliased)
+            aliased.formUnion(pending)
+        }
+        return aliased
     }
 
     /// The generic parameter for an associated type, with its inherited constraints written for
