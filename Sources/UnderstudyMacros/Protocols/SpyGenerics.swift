@@ -94,12 +94,13 @@ struct SpyGenerics {
             fixed[associated.name.text].map { type in Alias(name: associated.name.text, type: type.trimmedDescription) }
         }
         let generic = Set(declared.map(\.name.text)).subtracting(fixed.keys)
+        let sendable = Self.reached(from: sendableParameters, through: fixed, among: Set(declared.map(\.name.text)))
         parameters = try declared.filter { associated in generic.contains(associated.name.text) }.map { associated in
             try Self.parameter(
                 for: associated,
                 reader: reader,
                 in: protocolName,
-                isSendable: isSendable || sendableParameters.contains(associated.name.text)
+                isSendable: isSendable || sendable.contains(associated.name.text)
             )
         }
         let fixedConstraints = try declared.filter { associated in fixed[associated.name.text] != nil }
@@ -118,6 +119,28 @@ struct SpyGenerics {
         parameters = []
         aliases = []
         requirements = []
+    }
+
+    /// `names` and every associated type, among `associated`, that a `typealias` in `fixed`
+    /// stands for, so a name that a clause fixes to another associated type passes its
+    /// `Sendable` on to the parameter the spy keeps for it.
+    private static func reached(
+        from names: Set<String>,
+        through fixed: [String: TypeSyntax],
+        among associated: Set<String>
+    ) -> Set<String> {
+        // `var` because each pass adds the associated types the names found so far stand for.
+        var reached = names
+        // `var` because each pass looks only at the names the one before added.
+        var pending = names
+        while !pending.isEmpty {
+            let named = pending.compactMap { name in fixed[name] }.flatMap { type in
+                type.tokens(viewMode: .sourceAccurate).map(\.text)
+            }
+            pending = associated.intersection(named).subtracting(reached)
+            reached.formUnion(pending)
+        }
+        return reached
     }
 
     /// The generic parameter for an associated type, with its inherited constraints written for

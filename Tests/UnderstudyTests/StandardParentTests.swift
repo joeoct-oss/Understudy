@@ -132,6 +132,17 @@ struct StandardParentTests {
         #expect(lockBox.idSpy.sets == expectedSets)
     }
 
+    @Test("A main-actor id whose type a where clause fixes to another associated type is read off the main actor")
+    @MainActor
+    func mainActorAliasedIdentityReadsIDNonisolated() async {
+        let abacus = AbacusSpy<Int>(id: 7)
+
+        let answered = await Task.detached { identity(of: abacus) }.value
+
+        #expect(answered == 7)
+        #expect(abacus.idSpy.getCount == 1)
+    }
+
     @Test("A child of an Identifiable protocol answers its parent's id through the parent's spy")
     func childOfIdentifiableForwardsTheID() {
         let first = UUID()
@@ -251,6 +262,17 @@ extension LockBox {
 /// An `Identifiable` value whose `ID` is the `UUID` that `Branch` asks for.
 private struct Receipt: Identifiable, Equatable {
     let id: UUID
+}
+
+/// A main-actor protocol whose `id` type a `where` clause fixes to another associated type, which
+/// its spy keeps generic and `Sendable`.
+@GenerateSpies
+@MainActor
+private protocol Abacus: Identifiable {
+    associatedtype Count: Hashable
+    associatedtype Key: Hashable where Key == Count
+
+    var id: Key { get }
 }
 
 /// A model that isn't `Sendable`, for the associated type a main-actor `id` doesn't use.

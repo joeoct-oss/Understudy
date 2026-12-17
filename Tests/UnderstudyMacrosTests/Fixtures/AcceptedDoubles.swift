@@ -108,6 +108,18 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
+            name: "a main-actor id whose type a where clause fixes to another associated type",
+            source: """
+                @GenerateSpies
+                @MainActor
+                protocol Tally: Identifiable {
+                    associatedtype Count: Hashable
+                    associatedtype Key: Hashable where Key == Count
+                    var id: Key { get }
+                }
+                """
+        ),
+        Accepted(
             name: "an Identifiable protocol with no id that constrains another type's ID",
             source: """
                 @GenerateSpies
