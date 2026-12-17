@@ -102,7 +102,7 @@ Its limits:
 
 - **The parent needs ``GenerateSpies()``**, in its own module, unless it is `Identifiable`, `Equatable` or `Hashable` (see below). Another standard library protocol, such as `Comparable` or `Codable`, which the macro refuses, needs the class form. A parent without ``GenerateSpies()`` shows as the compiler's "cannot find 'BaseSpyForwarding' in scope".
 - **A parent with associated types, an actor protocol, one that declares an `init`, one declared inside another type, or a global actor protocol that declares the `id` of `Identifiable`** can't be forwarded to: the child's spy fails to build with a message saying why. Use the class form for the child.
-- **An actor protocol that inherits another protocol with a spy** needs the class form (`Identifiable` is fine), because forwarding across the actor needs its own design.
+- **An actor protocol that inherits another protocol with a spy** needs the class form (`Identifiable`, `Equatable` and `Hashable` are fine), because forwarding across the actor needs its own design.
 - **A `Sendable` child needs `Sendable` parents**, because its spy stores theirs.
 - **Names can clash.** A parent called `Base` gives the child a stored `baseSpy`, which clashes with the spy of a requirement named `base`, and two parents with a requirement of the same name clash too. The compiler reports both.
 
