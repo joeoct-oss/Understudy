@@ -25,6 +25,7 @@ struct StandardParentExpansionTests {
         "protocol Account: Identifiable where ID == UUID {",
         "protocol Account: Identifiable where Self.ID == UUID {",
         "protocol Account: Identifiable {\n    associatedtype ID: Hashable",
+        "protocol Account: Identifiable {\n    associatedtype ID = UUID",
     ]
 
     @Test("An Identifiable parent needs no spy: the spy writes no parent spy and no id for it")

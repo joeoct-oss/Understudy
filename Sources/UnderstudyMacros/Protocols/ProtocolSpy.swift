@@ -258,18 +258,21 @@ struct ProtocolSpy {
     /// `ObjectIdentifier` Swift gives a class, which such a constraint can rule out.
     private static func refuseIdentityConstraint(in declaration: ProtocolDeclSyntax) throws {
         // An associated type's default isn't a constraint, so only its inheritance and `where`
-        // clauses count, along with its own name when it redeclares `ID` with a constraint.
+        // clauses count. Redeclaring `ID` itself, even bare or with a default, makes it the spy's
+        // generic parameter, which an `ObjectIdentifier` can't be.
         let associatedTypes = declaration.memberBlock.members.compactMap { member in
             member.decl.as(AssociatedTypeDeclSyntax.self)
         }
         let constrainedType = associatedTypes.first { associated in
+            if associated.name.text == "ID" {
+                return true
+            }
             let clauses = [
                 associated.inheritanceClause.map(Syntax.init),
                 associated.genericWhereClause.map(Syntax.init),
             ]
             .compactMap { clause in clause }
-            let isOwn = associated.name.text == "ID"
-            return clauses.contains { clause in isOwn || clause.unqualifiedNames.contains("ID") }
+            return clauses.contains { clause in clause.unqualifiedNames.contains("ID") }
         }
         let protocolConstraint = declaration.genericWhereClause.flatMap { clause in
             clause.unqualifiedNames.contains("ID") ? Syntax(clause) : nil
