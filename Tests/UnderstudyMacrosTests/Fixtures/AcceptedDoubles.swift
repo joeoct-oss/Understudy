@@ -277,6 +277,11 @@ extension ExpansionTests {
                 }
 
                 @GenerateSpies
+                protocol Scoreboard {
+                    subscript() -> Int { get }
+                }
+
+                @GenerateSpies
                 protocol Shelf: Actor {
                     subscript(slot: Int) -> String { get async throws }
                 }

@@ -144,6 +144,13 @@ extension ExpansionTests {
             marker: ""
         ),
         refusedRequirement(
+            "a subscript with no index",
+            "subscript() -> Int { @Spied get {} }",
+            "'subscript' has no index; write its double by hand",
+            column: 5,
+            marker: ""
+        ),
+        refusedRequirement(
             "a subscript with a body",
             "subscript(index: Int) -> Int { @Spied get { 0 } }",
             "'subscript' has @Spied accessors, so write it as { @Spied get {} @Spied set {} }, "

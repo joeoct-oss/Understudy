@@ -141,6 +141,16 @@ struct EffectfulSubscriptTests {
         #expect(counter.subscriptSpy.callCount == 1)
     }
 
+    @Test("A subscript with no index and no effects answers what the test scripts")
+    func subscriptWithNoIndexAnswers() {
+        let scoreboard = ScoreboardSpy(subscript: 5)
+
+        let count = scoreboard[]
+
+        #expect(count == 5)
+        #expect(scoreboard.subscriptSpy.callCount == 1)
+    }
+
     @Test("An async throwing subscript answers, then throws what the test scripts")
     func asyncThrowingSubscriptAnswersAndThrows() async throws {
         let archive = ArchiveSpy(subscriptYear: "2025")
@@ -329,6 +339,15 @@ private protocol Inbox: Sendable {
 @GenerateSpies
 private protocol Counter: Sendable {
     subscript() -> Int { get async }
+}
+
+/// A scoreboard read with no index and no effects.
+///
+/// Requirements:
+/// - none: the spy is read on the test's own task.
+@GenerateSpies
+private protocol Scoreboard {
+    subscript() -> Int { get }
 }
 
 /// An archive of entries read by year, which may fail, and by month, which fails only with a

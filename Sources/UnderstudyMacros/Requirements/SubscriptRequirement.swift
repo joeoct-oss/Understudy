@@ -155,7 +155,7 @@ struct SubscriptRequirement: SpiedMember {
     }
 
     /// The subscript's accessors. Refuses what a spy can't stand in for: a static or generic
-    /// subscript, and, on a class, accessors without `@Spied`.
+    /// subscript, and, on a class, a subscript with no index or accessors without `@Spied`.
     private static func writableAccessors(
         of declaration: SubscriptDeclSyntax,
         inProtocol: Bool,
@@ -169,6 +169,11 @@ struct SubscriptRequirement: SpiedMember {
         }
         if declaration.genericParameterClause != nil || declaration.genericWhereClause != nil {
             throw UnderstudyError("\(subject) is generic; write its double by hand", at: keyword)
+        }
+        // A class's @Spied accessors go through a private subscript whose first index has a label
+        // of its own; with no index, that subscript would be the class's own one again.
+        if !inProtocol, declaration.parameterClause.parameters.isEmpty {
+            throw UnderstudyError("\(subject) has no index; write its double by hand", at: keyword)
         }
         let accessors = declaration.accessorBlock?.accessors.as(AccessorDeclListSyntax.self) ?? []
         // An async or throwing `get` never comes with a `set`: Swift refuses that subscript
