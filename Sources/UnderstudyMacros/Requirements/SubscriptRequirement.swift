@@ -12,7 +12,8 @@ import SwiftSyntaxBuilder
 /// One subscript a double stands in for, read from its declaration: a subscript of a class whose
 /// `get`, and maybe `set`, are marked `@Spied` with empty bodies, or a subscript requirement of a
 /// protocol. Its gets go to one spy, and its sets, when it has any, to a second. A `get` that
-/// throws has a `ThrowingSpy`, as a function that throws does.
+/// throws has a `ThrowingSpy`, and an async `get` awaits its spy's answer, as a function with the
+/// same effects does.
 ///
 /// - `SpiedMember`: the macros write its spies and accessors like any other requirement's, and a
 ///   class that marks it `@Spied` gets a forwarder to its spies.
@@ -38,6 +39,9 @@ struct SubscriptRequirement: SpiedMember {
     /// The error type a typed `throws` on its `get` names, which the getter rethrows the spy's
     /// error as; `nil` for a plain `throws` or none.
     let typedError: String?
+    /// Whether its `get` is async, so the getter goes through `respond(to:)` and a test can hold
+    /// the get.
+    let isAsync: Bool
     /// The effects of its `get` as written, such as `throws(LookupError)`; empty for none.
     let getEffects: String
 
@@ -95,15 +99,6 @@ struct SubscriptRequirement: SpiedMember {
         obviousDefault(of: declaration.returnClause.type)
     }
 
-    /// The argument the get spy records.
-    private var getArgument: String {
-        guard parameters.count > 1 else {
-            return parameters[0].name
-        }
-        let fields = parameters.map { parameter in "\(parameter.name): \(parameter.name)" }
-        return "(" + fields.joined(separator: ", ") + ")"
-    }
-
     /// The argument the set spy records.
     private var setArgument: String {
         let fields = parameters.map { parameter in "\(parameter.name): \(parameter.name)" } + ["newValue: newValue"]
@@ -118,8 +113,8 @@ struct SubscriptRequirement: SpiedMember {
         return "self[\(arguments)]"
     }
 
-    /// Reads a subscript, or explains why it can't be written. It has a `get`, which may throw,
-    /// and maybe a `set`; on a class, both marked `@Spied`, with empty bodies, unless
+    /// Reads a subscript, or explains why it can't be written. It has a `get`, which may be async
+    /// or throw, and maybe a `set`; on a class, both marked `@Spied`, with empty bodies, unless
     /// `checkingAccessors` is false.
     init(_ declaration: SubscriptDeclSyntax, inProtocol: Bool = false, checkingAccessors: Bool = true) throws {
         self.declaration = declaration
@@ -139,6 +134,7 @@ struct SubscriptRequirement: SpiedMember {
         )
         throwsError = effects.throwsError
         typedError = effects.typedError
+        isAsync = effects.isAsync
         getEffects = getter?.effectSpecifiers?.trimmedDescription ?? ""
         parameters = try declaration.parameterClause.parameters.map { parameter in
             try Self.index(parameter, in: subject)
@@ -159,7 +155,7 @@ struct SubscriptRequirement: SpiedMember {
     }
 
     /// The subscript's accessors. Refuses what a spy can't stand in for: a static or generic
-    /// subscript, an async `get`, and, on a class, accessors without `@Spied`.
+    /// subscript, and, on a class, a subscript with no index or accessors without `@Spied`.
     private static func writableAccessors(
         of declaration: SubscriptDeclSyntax,
         inProtocol: Bool,
@@ -174,11 +170,15 @@ struct SubscriptRequirement: SpiedMember {
         if declaration.genericParameterClause != nil || declaration.genericWhereClause != nil {
             throw UnderstudyError("\(subject) is generic; write its double by hand", at: keyword)
         }
-        let accessors = declaration.accessorBlock?.accessors.as(AccessorDeclListSyntax.self) ?? []
-        // Swift allows effects only on a `get`, and only when there is no `set`.
-        if accessors.contains(where: { accessor in accessor.effectSpecifiers?.asyncSpecifier != nil }) {
-            throw UnderstudyError("\(subject) is async; write its double by hand", at: keyword)
+        // A class's @Spied accessors go through a private subscript whose first index has a label
+        // of its own; with no index, that subscript would be the class's own one again.
+        if !inProtocol, declaration.parameterClause.parameters.isEmpty {
+            throw UnderstudyError("\(subject) has no index; write its double by hand", at: keyword)
         }
+        let accessors = declaration.accessorBlock?.accessors.as(AccessorDeclListSyntax.self) ?? []
+        // An async or throwing `get` never comes with a `set`: Swift refuses that subscript
+        // itself ("'set' accessor is not allowed on property with 'get' accessor that is 'async'
+        // or 'throws'"), so the spy needs no refusal of its own.
         if !inProtocol, checkingAccessors,
             accessors.isEmpty || accessors.contains(where: { accessor in !isSpied(accessor) })
         {
@@ -209,11 +209,22 @@ struct SubscriptRequirement: SpiedMember {
         )
     }
 
-    /// The getter and setter that call the spies. The getter has the `get`'s effects, and
-    /// rethrows the spy's error as the type a typed `throws` names.
+    /// The call that records the indices and gives the get spy's answer: through `respond(to:)`
+    /// when the `get` is async, so the test can hold the get.
+    private func getCall(on spy: String) -> String {
+        let attempt = throwsError ? "try " : ""
+        guard isAsync else {
+            return "\(attempt)self.\(spy)(\(parameters.recordedArgument))"
+        }
+        let input = parameters.isEmpty ? "()" : parameters.recordedArgument
+        return "\(attempt)await self.\(spy).respond(to: \(input))"
+    }
+
+    /// The getter and setter that call the spies. The getter has the `get`'s effects, awaits the
+    /// spy's answer when it is async, and rethrows the spy's error as the type a typed `throws`
+    /// names.
     func accessors(spy: String) -> String {
-        let call = (throwsError ? "try " : "") + "self.\(spy)(\(getArgument))"
-        let statements = FunctionRequirement.rethrowing("return " + call, as: typedError, from: spy)
+        let statements = FunctionRequirement.rethrowing("return " + getCall(on: spy), as: typedError, from: spy)
         let specifier = getEffects.isEmpty ? "get" : "get " + getEffects
         let get = "\(specifier) {\n\(statements)\n}"
         guard isSettable else {
@@ -223,15 +234,22 @@ struct SubscriptRequirement: SpiedMember {
     }
 
     /// The private subscript a subscript's `@Spied` accessors go through on a class: it takes the
-    /// indices after a first label of its own, and calls the spies.
+    /// indices after a first label of its own, keeps the subscript's isolation, and calls the
+    /// spies.
     func forwarder(spy: String) -> DeclSyntax {
+        let actors = declaration.attributes.globalActors
+            .map { actor in actor.trimmedDescription + " " }
+            .joined()
+        let isolation =
+            declaration.modifiers.first { modifier in modifier.name.text == "nonisolated" }
+            .map { modifier in modifier.trimmedDescription + " " } ?? ""
         let indices = parameters.enumerated().map { index, parameter in
             let label = index == 0 ? Self.forwarderLabel : parameter.name
             let escaping = parameter.escapes ? "@escaping " : ""
             return "\(label) \(parameter.name): \(escaping)\(parameter.type)"
         }.joined(separator: ", ")
         return """
-            private subscript(\(raw: indices)) -> \(raw: output) {
+            \(raw: actors)private \(raw: isolation)subscript(\(raw: indices)) -> \(raw: output) {
             \(raw: accessors(spy: spy))
             }
             """

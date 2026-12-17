@@ -110,6 +110,29 @@ preferences.subscriptSpy.verify()
 
 A `get throws(PreferencesError)` rethrows the spy's error as that type, as a function with a typed `throws` does; an error of another type stops the test with a message naming the spy and both types.
 
+An `async` `get`, such as `{ get async }` or `{ get async throws }`, awaits its spy's answer, as an async function does, so a test can hold a get until it resumes it with ``Spy/holdNextCall()``, or wait for one with ``Spy/nextCall(within:)``:
+
+```swift
+@GenerateSpies
+protocol Outbox: Sendable {
+    subscript(folder: String) -> Int { get async }
+}
+```
+
+```swift
+let outbox = OutboxSpy(subscript: 0)
+let held = outbox.subscriptSpy.holdNextCall()
+
+let count = Task {
+    await outbox["drafts"]
+}
+#expect(await held.arrived() == "drafts")
+held.resume(returning: 4)
+#expect(await count.value == 4)
+```
+
+An actor protocol's subscript, and one under a global actor such as `@MainActor`, is read through the spy's isolation, as a function is. In a class or an actor, write the effects on the marked `get`: `@Spied get async throws { }`.
+
 ``Spied()`` on a `get` or `set` needs Swift 6.4 or later. With an older Swift, use a double next to your protocol, whose subscript requirements are written the same way on every Swift version. See <doc:GenerateADoubleNextToYourProtocol>.
 
 ## See Also

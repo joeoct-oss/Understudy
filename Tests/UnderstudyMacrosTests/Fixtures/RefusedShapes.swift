@@ -171,18 +171,6 @@ extension ExpansionTests {
             column: 5
         ),
         Refused(
-            name: "an async protocol subscript",
-            source: """
-                @GenerateSpies
-                protocol Session {
-                    subscript(key: String) -> String { get async }
-                }
-                """,
-            message: "'subscript' is async; write its double by hand",
-            line: 3,
-            column: 5
-        ),
-        Refused(
             name: "a static hash(into:) on a Hashable protocol, which isn't Hashable's",
             source: """
                 @GenerateSpies

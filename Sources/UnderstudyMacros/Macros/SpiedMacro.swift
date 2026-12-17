@@ -68,7 +68,8 @@ public struct SpiedMacro: BodyMacro {
             )
             let throwing = effects?.throwsError ?? (accessor.effectSpecifiers?.throwsClause != nil)
             let attempt = throwing ? "try " : ""
-            return ["return \(raw: attempt)\(raw: target)"]
+            let wait = accessor.effectSpecifiers?.asyncSpecifier != nil ? "await " : ""
+            return ["return \(raw: attempt)\(raw: wait)\(raw: target)"]
         }
         return ["\(raw: target) = newValue"]
     }
