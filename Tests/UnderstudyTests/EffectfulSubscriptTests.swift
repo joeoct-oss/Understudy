@@ -253,6 +253,21 @@ struct EffectfulSubscriptTests {
             #expect(item == "coat")
             #expect(rack.subscriptSpy.calls == expectedHooks)
         }
+
+        @Test("An actor's nonisolated and main actor async @Spied gets keep their isolation")
+        func isolatedAsyncSubscripts() async {
+            let locker = SpyLocker(subscriptCode: true, subscriptSlot: "coats")
+
+            let opens = await locker[7]
+            let label = await locker["top"]
+
+            let expectedCodes = [7]
+            let expectedSlots = ["top"]
+            #expect(opens)
+            #expect(label == "coats")
+            #expect(locker.subscriptCodeSpy.calls == expectedCodes)
+            #expect(locker.subscriptSlotSpy.calls == expectedSlots)
+        }
     #endif
 }
 
@@ -425,6 +440,22 @@ private enum LookupError: Error, Equatable {
     @GenerateSpies
     private actor SpyRack: Rack {
         subscript(hook: Int) -> String {
+            @Spied get async { }
+        }
+    }
+
+    /// A locker on its own actor whose codes are checked off the actor, and whose labels are read
+    /// on the main actor.
+    ///
+    /// Conformances:
+    /// - none: the test reads the actor's own subscripts.
+    @GenerateSpies
+    private actor SpyLocker {
+        nonisolated subscript(code: Int) -> Bool {
+            @Spied get async { }
+        }
+
+        @MainActor subscript(slot: String) -> String {
             @Spied get async { }
         }
     }

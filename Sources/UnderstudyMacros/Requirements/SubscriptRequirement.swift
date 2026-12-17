@@ -226,15 +226,22 @@ struct SubscriptRequirement: SpiedMember {
     }
 
     /// The private subscript a subscript's `@Spied` accessors go through on a class: it takes the
-    /// indices after a first label of its own, and calls the spies.
+    /// indices after a first label of its own, keeps the subscript's isolation, and calls the
+    /// spies.
     func forwarder(spy: String) -> DeclSyntax {
+        let actors = declaration.attributes.globalActors
+            .map { actor in actor.trimmedDescription + " " }
+            .joined()
+        let isolation =
+            declaration.modifiers.first { modifier in modifier.name.text == "nonisolated" }
+            .map { modifier in modifier.trimmedDescription + " " } ?? ""
         let indices = parameters.enumerated().map { index, parameter in
             let label = index == 0 ? Self.forwarderLabel : parameter.name
             let escaping = parameter.escapes ? "@escaping " : ""
             return "\(label) \(parameter.name): \(escaping)\(parameter.type)"
         }.joined(separator: ", ")
         return """
-            private subscript(\(raw: indices)) -> \(raw: output) {
+            \(raw: actors)private \(raw: isolation)subscript(\(raw: indices)) -> \(raw: output) {
             \(raw: accessors(spy: spy))
             }
             """

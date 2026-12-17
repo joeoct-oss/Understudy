@@ -264,6 +264,12 @@ extension ExpansionTests {
                 }
 
                 @GenerateSpies
+                actor SpyLocker {
+                    nonisolated subscript(code: Int) -> Bool { @Spied get async {} }
+                    @MainActor subscript(slot: String) -> String { @Spied get async {} }
+                }
+
+                @GenerateSpies
                 protocol Archive {
                     subscript(year: Int) -> String { get async throws }
                     subscript(month month: Int) -> String? { get async throws(VaultError) }
