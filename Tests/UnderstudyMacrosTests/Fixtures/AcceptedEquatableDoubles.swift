@@ -120,5 +120,25 @@ extension ExpansionTests {
                 }
                 """
         ),
+        Accepted(
+            name: "an Equatable protocol that restates == with __shared operands and a Swift.Bool result",
+            source: """
+                @GenerateSpies
+                protocol Banknote: Equatable {
+                    static func == (left: __shared Self, right: __shared Self) -> Swift.Bool
+                    func value() -> Int
+                }
+                """
+        ),
+        Accepted(
+            name: "a protocol that names Equatable and Hashable together and restates hash(into:) -> Void",
+            source: """
+                @GenerateSpies
+                protocol Giftcard: Equatable, Hashable {
+                    func hash(into hasher: inout Hasher) -> Void
+                    func code() -> String
+                }
+                """
+        ),
     ]
 }

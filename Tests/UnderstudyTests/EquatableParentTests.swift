@@ -121,6 +121,28 @@ struct EquatableParentTests {
         #expect(first.amount() == 2)
     }
 
+    @Test("An Equatable protocol that restates == with __shared operands and a Swift.Bool result gets it by identity")
+    func sharedEqualityIsWrittenByIdentity() {
+        let first = BanknoteSpy(value: 5)
+        let second = BanknoteSpy(value: 5)
+
+        #expect(isEqual(first, first))
+        #expect(!isEqual(first, second))
+        #expect(first.value() == 5)
+    }
+
+    @Test("A protocol that names Equatable and Hashable together equals and hashes by identity")
+    func equatableAndHashableTogetherHashByIdentity() {
+        let first = GiftcardSpy(code: "spring")
+        let second = GiftcardSpy(code: "spring")
+
+        let giftcards: Set = [first, second, first]
+
+        #expect(giftcards.count == 2)
+        #expect(!isEqual(first, second))
+        #expect(first.code() == "spring")
+    }
+
     @Test("A Hashable protocol that restates == and hash(into:) gets them by identity, not spied")
     func restatedIdentityMembersAreWrittenByIdentity() {
         let first = LedgerbookSpy(total: 4)
@@ -279,6 +301,23 @@ private protocol Daybook: Hashable {
     static func == (left: borrowing Self, right: borrowing Self) -> Bool
     func hash(into hasher: inout Swift.Hasher) -> Swift.Void
     func total() -> Int
+}
+
+/// An `Equatable` protocol that restates `==` with `__shared` operands and a `Swift.Bool` result.
+@GenerateSpies
+private protocol Banknote: Equatable {
+    static func == (left: __shared Self, right: __shared Self) -> Swift.Bool
+    func value() -> Int
+}
+
+/// A protocol that names `Equatable` and `Hashable` together, and restates `hash(into:)` with a
+/// bare `Void` result.
+@GenerateSpies
+private protocol Giftcard: Equatable, Hashable {
+    // swift-format-ignore: NoVoidReturnOnFunctionSignature
+    // swiftlint:disable:next redundant_void_return - the bare Void is the spelling this tests
+    func hash(into hasher: inout Hasher) -> Void
+    func code() -> String
 }
 
 /// A `Hashable` protocol with its own `hash(into:)` overload, which isn't `Hashable`'s and so stays
