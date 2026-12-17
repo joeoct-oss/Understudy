@@ -12,19 +12,23 @@ import Foundation
     import FoundationNetworking
 #endif
 
-/// What the session is given for a request: the server's answer, for the URL of the request
-/// that got it, and the request a redirect sends the session to, which the session is asked to
-/// follow first.
+/// What the session is given for a request: the server's answer, the request that got it, with
+/// that request's timeout, and the request a redirect sends the session to, which the session is
+/// asked to follow first.
 ///
 /// Conformances:
 /// - `Sendable`, so the task that answers the request can hand it to the delivery queue: a
-///   ``ServedAnswer``, a URL and a request, all `Sendable`.
+///   ``ServedAnswer``, requests and a duration, all `Sendable`.
 struct AnswerReply: Sendable {
     /// The server's answer.
     let served: ServedAnswer
 
-    /// The URL of the request that got it.
-    let url: URL?
+    /// The request that got it: the last one the stub followed a redirect to on Linux, else the
+    /// request itself. The response names its URL, and its method decides the length header.
+    let answered: URLRequest
+
+    /// The timeout of ``answered``, which a paced body gives way to, or `nil` for none.
+    let timeout: Duration?
 
     /// The request the session is asked to follow to before it gets the answer, as on Apple
     /// platforms; `nil` for any other answer, and always on Linux, where the stub follows it.
@@ -50,6 +54,10 @@ struct AnswerJob: Sendable {
     /// The request's timeout on the server's clock, or `nil` for none.
     let timeout: Duration?
 
+    /// The timeout the task's session gives its requests, in seconds, or `nil` where the session
+    /// can't be found, read again for each request a redirect sends.
+    let sessionTimeout: TimeInterval?
+
     /// The file the stub writes a download to, as on Linux; `nil` for any other request.
     let downloadFile: DownloadFile?
 
@@ -65,7 +73,8 @@ struct AnswerJob: Sendable {
         self.request = request
         reading = Result { try RecordedRequest(request) }
         self.slot = slot
-        timeout = requestTimeout(of: request, in: task)
+        sessionTimeout = UnderstudyHTTP.sessionTimeout(of: task)
+        timeout = requestTimeout(of: request, sessionTimeout: sessionTimeout)
         self.downloadFile = downloadFile
         #if canImport(FoundationNetworking)
             decider = RedirectDecider(for: task)
@@ -85,20 +94,21 @@ struct AnswerJob: Sendable {
             let redirect = served.response.flatMap { response in
                 redirectedRequest(for: response, after: request, body: recordedBody(of: reading))
             }
-            return AnswerReply(served: served, url: request.url, redirect: redirect)
+            return AnswerReply(served: served, answered: request, timeout: timeout, redirect: redirect)
         #endif
     }
 
     #if canImport(FoundationNetworking)
         /// `served`, the server's answer, with every redirect in it followed as Foundation's own
         /// loader follows one on Linux: each new request is decided by ``decider``, then answered
-        /// by the server and recorded on its route. A refused redirect gives the 3xx; the 21st
-        /// redirect in a row fails with `URLError(.httpTooManyRedirects)`; a request cancelled
-        /// while its redirect is decided fails as cancelled at once, without waiting for the
-        /// delegate or reaching the server again.
+        /// by the server, within its own timeout, and recorded on its route. A refused redirect
+        /// gives the 3xx; the 21st redirect in a row fails with `URLError(.httpTooManyRedirects)`;
+        /// a request cancelled while its redirect is decided fails as cancelled at once, without
+        /// waiting for the delegate or reaching the server again.
         private func followingRedirects(of served: ServedAnswer) async -> AnswerReply {
-            // `var` because each followed redirect replaces the answer, the request and its record.
-            var current = (served: served, request: request, reading: reading)
+            // `var` because each followed redirect replaces the answer and the request, with its
+            // record and timeout.
+            var current = (served: served, request: request, reading: reading, timeout: timeout)
             // `var` because each followed redirect counts.
             var followedCount = 0
             while let response = current.served.response,
@@ -121,16 +131,27 @@ struct AnswerJob: Sendable {
                 }
                 followedCount += 1
                 let chosenReading = Result { try RecordedRequest(chosen) }
-                let followed = await answer(chosenReading, inSlot: slot, timeout: timeout, downloadFile: downloadFile)
-                current = (followed, chosen, chosenReading)
+                let chosenTimeout = requestTimeout(of: chosen, sessionTimeout: sessionTimeout)
+                let followed = await answer(
+                    chosenReading,
+                    inSlot: slot,
+                    timeout: chosenTimeout,
+                    downloadFile: downloadFile
+                )
+                current = (followed, chosen, chosenReading, chosenTimeout)
             }
-            return AnswerReply(served: current.served, url: current.request.url, redirect: nil)
+            return AnswerReply(
+                served: current.served,
+                answered: current.request,
+                timeout: current.timeout,
+                redirect: nil
+            )
         }
 
         /// A reply that fails with `error`, given when `served` was, for `request`.
         private func failing(with error: any Error, after served: ServedAnswer, at request: URLRequest) -> AnswerReply {
             let failure = ServedAnswer(outcome: .failure(error), answeredAt: served.answeredAt, download: nil)
-            return AnswerReply(served: failure, url: request.url, redirect: nil)
+            return AnswerReply(served: failure, answered: request, timeout: nil, redirect: nil)
         }
     #endif
 }

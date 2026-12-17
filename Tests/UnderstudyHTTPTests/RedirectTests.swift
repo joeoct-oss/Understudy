@@ -215,6 +215,39 @@ struct RedirectTests {
         #expect(elsewhereRoute.callCount == 1)
     }
 
+    @Test("A delegate that turns HEAD into GET gets the length of the body it is sent")
+    func delegateMethodDecidesTheLength() async throws {
+        server.route(.head, "/old").willReturn(.redirect(to: "/new"))
+        server.route(.get, "/new").willReturn(.data(Data("new".utf8)))
+        let chooser = RedirectChooser(.sendWithMethod("GET"))
+        let session = URLSession(configuration: server.configuration(), delegate: chooser, delegateQueue: nil)
+
+        let reply = try await fetch("https://api.example.com/old", through: session, method: "HEAD")
+
+        #expect(reply.status == 200)
+        #expect(reply.headers["Content-Length"] == "3")
+    }
+
+    @Test("A delegate's new timeout is the one the redirected request waits for")
+    func delegateTimeoutIsKept() async throws {
+        let clock = TestClock()
+        let clockedServer = StubServer(clock: clock)
+        clockedServer.route(.get, "/old").willReturn(.redirect(to: "/new"))
+        let newRoute = clockedServer.route(.get, "/new")
+        newRoute.willReturn(.status(200).delayed(by: .seconds(2)))
+        let chooser = RedirectChooser(.sendWithTimeout(10))
+        let session = URLSession(configuration: clockedServer.configuration(), delegate: chooser, delegateQueue: nil)
+
+        async let reply = fetch("https://api.example.com/old", through: session, timeout: 1)
+        let newCall = await newRoute.nextCall(within: 10)
+        let sleeping = await clock.waitForSleep(endingWithin: .seconds(2), within: 10)
+        await clock.advance(by: .seconds(2))
+
+        #expect(newCall != nil)
+        #expect(sleeping)
+        #expect(try await reply.status == 200)
+    }
+
     @Test("A delegate that follows sees the new request the session will send")
     func delegateSeesTheNewRequest() async throws {
         server.route(.post, "/old").willReturn(.redirect(to: "/new", status: 302))

@@ -20,6 +20,10 @@ enum RedirectChoice {
     case refuse
     /// Sends the request to this URL instead.
     case sendTo(URL)
+    /// Sends the request with this method instead.
+    case sendWithMethod(String)
+    /// Sends the request with this timeout, in seconds, instead.
+    case sendWithTimeout(TimeInterval)
     /// Holds its answer until the test calls ``RedirectChooser/followHeld()``, as a delegate
     /// that is slow to answer.
     case hold
@@ -114,6 +118,10 @@ final class RedirectChooser: NSObject, URLSessionTaskDelegate, @unchecked Sendab
             completionHandler(nil)
         case .sendTo(let url):
             completionHandler(request.sent(to: url))
+        case .sendWithMethod(let method):
+            completionHandler(request.sent(withMethod: method))
+        case .sendWithTimeout(let seconds):
+            completionHandler(request.sent(withTimeout: seconds))
         case .hold:
             hold(completionHandler, request)
         }
@@ -126,6 +134,22 @@ extension URLRequest {
         // `var` because its URL changes after it is copied.
         var rewritten = self
         rewritten.url = url
+        return rewritten
+    }
+
+    /// The same request, sent with `method`.
+    fileprivate func sent(withMethod method: String) -> Self {
+        // `var` because its method changes after it is copied.
+        var rewritten = self
+        rewritten.httpMethod = method
+        return rewritten
+    }
+
+    /// The same request, sent with a timeout of `seconds`.
+    fileprivate func sent(withTimeout seconds: TimeInterval) -> Self {
+        // `var` because its timeout changes after it is copied.
+        var rewritten = self
+        rewritten.timeoutInterval = seconds
         return rewritten
     }
 }

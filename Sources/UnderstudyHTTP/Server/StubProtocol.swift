@@ -97,8 +97,8 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
             }
             let delivery = PacedDelivery(
                 response: response,
-                pacing: Pacing(interval: pace, start: reply.served.answeredAt, timeout: job.timeout),
-                url: reply.url,
+                pacing: Pacing(interval: pace, start: reply.served.answeredAt, timeout: reply.timeout),
+                answered: reply.answered,
                 request: loading,
                 download: reply.served.download,
                 gate: attemptGate,
@@ -258,7 +258,7 @@ private func deliver(
                 }
             }
         #endif
-        sendHead(of: response, for: reply.url, through: request, gate: gate)
+        sendHead(of: response, answering: reply.answered, through: request, gate: gate)
         if let bodyStream = response.stream {
             let ending = StreamEnding(scriptedFailure: response.failure, download: served.download)
             hand(request, to: bodyStream, gate: gate, on: deliveryQueue, ending: ending)
