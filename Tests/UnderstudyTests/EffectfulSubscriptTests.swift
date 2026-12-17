@@ -23,6 +23,14 @@ struct EffectfulSubscriptTests {
         }
     }
 
+    #if compiler(>=6.4)
+        /// A catalog that answers `price` for every name, and 3, 1 and 2 for its other plain
+        /// subscripts.
+        private static func catalog(pricedAt price: Int) -> SpyCatalog {
+            SpyCatalog(subscriptName: price, subscriptRowColumn: 3, subscriptFlag: 1, subscriptLevel: 2)
+        }
+    #endif
+
     @Test("A throwing subscript throws the error the test scripts, and still records the call")
     func throwingSubscriptThrowsTheScriptedError() throws {
         let settings = SettingsSpy()
@@ -101,8 +109,8 @@ struct EffectfulSubscriptTests {
     #if compiler(>=6.4)
         @Test("A class's @Spied get that throws gets the same throwing spy")
         func classSubscriptWithEffects() throws {
-            let catalog = SpyCatalog(subscriptName: 10)
-            let caught = SpyCatalog(subscriptName: 0)
+            let catalog = Self.catalog(pricedAt: 10)
+            let caught = Self.catalog(pricedAt: 0)
             caught.subscriptNameSpy.willThrow(SettingsError.unavailable)
             catalog.subscriptCodeSpy.willThrow(LookupError.unknownCode)
 
@@ -118,6 +126,27 @@ struct EffectfulSubscriptTests {
             }
             #expect(caught.subscriptNameSpy.calls == expectedThrownNames)
             #expect(lookup == .failure(.unknownCode))
+        }
+
+        @Test("A class's @Spied get keeps throws(any Error), throws(Never) and throws(Swift.Never) as written")
+        func classSubscriptWithSpelledOutErrors() throws {
+            let catalog = Self.catalog(pricedAt: 10)
+            catalog.subscriptRowColumnSpy.willThrow(SettingsError.unavailable)
+
+            // No `try`: a get that throws `Never`, written either way, gets a plain `Spy`.
+            let flagged = catalog[true]
+            let levelled = catalog[0.5]
+
+            let expectedFlags = [true]
+            let expectedLevels = [0.5]
+            #expect(flagged == 1)
+            #expect(levelled == 2)
+            #expect(catalog.subscriptFlagSpy.calls == expectedFlags)
+            #expect(catalog.subscriptLevelSpy.calls == expectedLevels)
+            #expect(throws: SettingsError.unavailable) {
+                try catalog[3, 4]
+            }
+            #expect(catalog.subscriptRowColumnSpy.lastCall?.column == 4)
         }
     #endif
 }
@@ -179,6 +208,12 @@ private enum LookupError: Error, Equatable {
         subscript(name: String) -> Int { get throws }
 
         subscript(code: Int) -> String? { get throws(LookupError) }
+
+        subscript(row: Int, column: Int) -> Int { get throws(any Error) }
+
+        subscript(flag: Bool) -> Int { get throws(Never) }
+
+        subscript(level: Double) -> Int { get throws(Swift.Never) }
     }
 
     /// A catalog whose prices the test scripts.
@@ -193,6 +228,18 @@ private enum LookupError: Error, Equatable {
 
         subscript(code: Int) -> String? {
             @Spied get throws(LookupError) { }
+        }
+
+        subscript(row: Int, column: Int) -> Int {
+            @Spied get throws(any Error) { }
+        }
+
+        subscript(flag: Bool) -> Int {
+            @Spied get throws(Never) { }
+        }
+
+        subscript(level: Double) -> Int {
+            @Spied get throws(Swift.Never) { }
         }
     }
 #endif

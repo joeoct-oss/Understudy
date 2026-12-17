@@ -235,6 +235,9 @@ extension ExpansionTests {
                 final class SpyCatalog: Catalog {
                     subscript(name: String) -> Int { @Spied get throws {} }
                     subscript(code: Int) -> String? { @Spied get throws(LookupError) {} }
+                    subscript(row: Int, column: Int) -> Int { @Spied get throws(any Error) {} }
+                    subscript(flag: Bool) -> Int { @Spied get throws(Never) {} }
+                    subscript(level: Double) -> Int { @Spied get throws(Swift.Never) {} }
                 }
 
                 @GenerateSpies
