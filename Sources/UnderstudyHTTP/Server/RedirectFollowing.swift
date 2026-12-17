@@ -59,25 +59,30 @@ func redirectResponse(_ response: StubResponse, answering request: URLRequest) -
     /// delegate queue, as Foundation's own loader asks it.
     ///
     /// Conformances:
-    /// - `@unchecked Sendable`, so the task that answers the request can take it: its fields are
-    ///   constants, and the delegate is called only on the session's delegate queue, as Foundation
-    ///   calls it. A session, a delegate and a task aren't `Sendable`, so the checked form doesn't
-    ///   compile.
-    struct RedirectDecider: @unchecked Sendable {
-        /// The task's delegate, the session's when the task has none of its own; `nil` follows
-        /// every redirect, as with no delegate.
-        let delegate: (any URLSessionTaskDelegate)?
+    /// - `@unchecked Sendable`, so the task that answers the request can take it: ``asking``,
+    ///   which holds the session, the delegate and the task, none of them `Sendable`, is read and
+    ///   written only under `lock`, and the delegate is called only on the session's delegate
+    ///   queue, as Foundation calls it. The checked form can't hold them.
+    final class RedirectDecider: @unchecked Sendable {
+        /// Guards ``asking``.
+        private let lock = NSLock()
+
+        /// Whether the task has a delegate, its own or its session's; without one, every
+        /// redirect is followed.
+        private let hasDelegate: Bool
 
         /// The delegate with the session it is asked through and the task, or `nil` with no
-        /// delegate or where the session can't be found.
-        let asking: DelegateCall?
+        /// delegate or where the session can't be found. `var` because a value that isn't
+        /// `Sendable` in an `@unchecked Sendable` type is kept under the lock, though it is set
+        /// once.
+        private var asking: DelegateCall?
 
         /// Reads `task`'s delegate as Foundation's own loader does, through `task.delegate`, and
         /// its session by reflection. Call it on the task's queue.
         init(for task: URLSessionTask?) {
             let taskDelegate = task?.delegate
             let session = task.flatMap { loadingTask in storedValue(named: "session", in: loadingTask) } as? URLSession
-            delegate = taskDelegate
+            hasDelegate = taskDelegate != nil
             asking = task.flatMap { loadingTask in
                 taskDelegate.flatMap { reader in
                     session.map { taskSession in DelegateCall(session: taskSession, delegate: reader, task: loadingTask)
@@ -91,15 +96,15 @@ func redirectResponse(_ response: StubResponse, answering request: URLRequest) -
         /// can't reach, because the session can't be found, refuses, so the stub never follows a
         /// redirect a delegate could have refused.
         func decide(on response: HTTPURLResponse, next: URLRequest) async -> URLRequest? {
-            guard let asking else {
-                return delegate == nil ? next : nil
+            guard let call = delegateCall() else {
+                return hasDelegate ? nil : next
             }
             let decided = DecidedRequest()
             return await withCheckedContinuation { continuation in
-                asking.session.delegateQueue.addOperation {
-                    asking.delegate.urlSession(
-                        asking.session,
-                        task: asking.task,
+                call.session.delegateQueue.addOperation {
+                    call.delegate.urlSession(
+                        call.session,
+                        task: call.task,
                         willPerformHTTPRedirection: response,
                         newRequest: next
                     ) { chosen in
@@ -107,6 +112,15 @@ func redirectResponse(_ response: StubResponse, answering request: URLRequest) -
                     }
                 }
             }
+        }
+
+        /// The delegate to ask, read under `lock`.
+        private func delegateCall() -> DelegateCall? {
+            lock.lock()
+            defer {
+                lock.unlock()
+            }
+            return asking
         }
     }
 
