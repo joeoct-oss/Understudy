@@ -27,12 +27,16 @@ extension ProtocolSpy {
         guard isIdentifiable else {
             return try SpyGenerics(of: declaration, isSendable: isSendable)
         }
+        // An `id` of type `ID` that the protocol doesn't redeclare still needs a parameter, or
+        // Swift would settle `ID` as the `ObjectIdentifier` it gives a class.
+        let namesIdentity = identityType?.unqualifiedNames.contains(identityName) == true
         return try SpyGenerics(
             of: declaration,
             isSendable: isSendable,
             sendableParameters: sendableIdentityTypes(of: declaration, identityType),
             hashableParameters: [identityName],
-            inheritedNames: [identityName]
+            inheritedNames: [identityName],
+            implicitParameters: namesIdentity ? [identityName] : []
         )
     }
 
@@ -52,8 +56,9 @@ extension ProtocolSpy {
         return identity?.typeAnnotation?.type
     }
 
-    /// The associated types of a global actor `declaration` that its `id`'s type, `identityType`,
-    /// names, which its spy keeps `Sendable` for the `nonisolated` spy of `id`, and only those.
+    /// The associated types of a global actor `declaration`, and the `ID` of `Identifiable`, that
+    /// its `id`'s type, `identityType`, names, which its spy keeps `Sendable` for the `nonisolated`
+    /// spy of `id`, and only those.
     /// Empty with no global actor, where that spy keeps its isolation, or with no `id`.
     static func sendableIdentityTypes(
         of declaration: ProtocolDeclSyntax,
@@ -66,7 +71,7 @@ extension ProtocolSpy {
             member.decl.as(AssociatedTypeDeclSyntax.self)?.name.text
         }
         let named = identityType.unqualifiedNames
-        return Set(associated).intersection(named)
+        return Set(associated + [identityName]).intersection(named)
     }
 
     /// Refuses an `Identifiable` protocol with no `id` and no parent spy that names its own `ID`,

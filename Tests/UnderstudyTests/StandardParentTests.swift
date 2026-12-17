@@ -151,6 +151,25 @@ struct StandardParentTests {
         #expect(crate.idSpy.getCount == 1)
     }
 
+    @Test("A protocol whose id names the ID it inherits keeps ID generic and Hashable")
+    func inheritedIDStaysGeneric() {
+        let first = UUID()
+        let satchel = SatchelSpy<UUID>(id: first)
+
+        #expect(identity(of: satchel) == first)
+        #expect(satchel.idSpy.getCount == 1)
+    }
+
+    @Test("A main-actor id that names the ID it inherits is read off the main actor")
+    @MainActor
+    func mainActorInheritedIDReadsIDNonisolated() async {
+        let kiosk = KioskSpy<NonSendableModel, Int>(id: 5, model: NonSendableModel())
+
+        let answered = await Task.detached { identity(of: kiosk) }.value
+
+        #expect(answered == 5)
+    }
+
     @Test("An actor spy's settable id is read off the actor and set on it")
     func actorSettableIDIsReadAndSet() async {
         let first = UUID()
@@ -348,6 +367,28 @@ private protocol Crate: Identifiable where ID == Item {
 
     var id: ID { get }
 }
+
+/// A protocol whose `id` names the `ID` it inherits from `Identifiable` without redeclaring it,
+/// which its spy keeps as a `Hashable` parameter rather than settling it as `ObjectIdentifier`.
+@GenerateSpies
+private protocol Satchel: Identifiable {
+    var id: ID { get }
+}
+
+/// A main-actor protocol whose `id` names the `ID` it inherits, which its spy's nonisolated `id`
+/// keeps `Sendable`, next to a model it doesn't, which stays free of `Sendable`.
+@MainActor
+@GenerateSpies
+private protocol Kiosk: Identifiable {
+    associatedtype Model
+
+    var id: ID { get }
+
+    func model() -> Model
+}
+
+/// A model that isn't `Sendable`, which a `Kiosk` spy takes since its `id` doesn't use it.
+private final class NonSendableModel { }
 
 /// An actor protocol whose `id` can be set, on the actor.
 @GenerateSpies

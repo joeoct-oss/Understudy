@@ -112,6 +112,27 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
+            name: "an Identifiable protocol whose id names the ID it inherits",
+            source: """
+                @GenerateSpies
+                protocol Satchel: Identifiable {
+                    var id: ID { get }
+                }
+                """
+        ),
+        Accepted(
+            name: "a main-actor Identifiable protocol whose id names the ID it inherits",
+            source: """
+                @MainActor
+                @GenerateSpies
+                protocol Kiosk: Identifiable {
+                    associatedtype Model
+                    var id: ID { get }
+                    func model() -> Model
+                }
+                """
+        ),
+        Accepted(
             name: "an Identifiable child that fixes the ID of the id its parent declares",
             source: """
                 @GenerateSpies

@@ -74,48 +74,49 @@ struct SpyGenerics {
     /// `sendableParameters` otherwise, and `Hashable` to those named in `hashableParameters`,
     /// such as the `ID` an `Identifiable` protocol redeclares. `inheritedNames` are associated
     /// types a parent declares, such as `Identifiable`'s `ID`, which a clause such as
-    /// `where ID == Item` fixes like the protocol's own. A protocol `where` clause with no
-    /// associated types next to it is left out, as before. Refuses a clause that names `Self`,
-    /// since the spy can't promise a conformance it doesn't write.
+    /// `where ID == Item` fixes like the protocol's own. `implicitParameters` are inherited ones
+    /// the protocol names, such as the `ID` of `var id: ID { get }`, which the spy keeps generic,
+    /// after its own, unless a clause fixes them. A protocol `where` clause with no associated
+    /// types next to it is left out, as before. Refuses a clause that names `Self`, since the spy
+    /// can't promise a conformance it doesn't write.
     init(
         of declaration: ProtocolDeclSyntax,
         isSendable: Bool,
         sendableParameters: Set<String> = [],
         hashableParameters: Set<String> = [],
-        inheritedNames: [String] = []
+        inheritedNames: [String] = [],
+        implicitParameters: [String] = []
     ) throws {
         let declared = declaration.memberBlock.members.compactMap { member in
             member.decl.as(AssociatedTypeDeclSyntax.self)
         }
-        guard !declared.isEmpty else {
+        let declaredNames = declared.map(\.name.text)
+        let implicit = implicitParameters.filter { name in !declaredNames.contains(name) }
+        guard !declared.isEmpty || !implicit.isEmpty else {
             self = .none
             return
         }
         let protocolName = declaration.name.text
-        let whereClauses = [declaration.genericWhereClause] + declared.map(\.genericWhereClause)
-        let written = try whereClauses.compactMap(\.self).flatMap(\.requirements).map { requirement in
-            let rewritten = try Self.withoutSelf(requirement, in: protocolName, written: "a where clause")
-            return Clause(origin: Syntax(requirement), requirement: rewritten)
-        }
-        let declaredNames = declared.map(\.name.text)
+        let written = try Self.whereClauses(of: declaration, declared, in: protocolName)
         let names = declaredNames + inheritedNames.filter { name in !declaredNames.contains(name) }
         let (reader, kept) = ClauseReader.read(written, requirement: \.requirement, names: names)
         let fixed = reader.fixed
         aliases = names.compactMap { name in
             fixed[name].map { type in Alias(name: name, type: type.trimmedDescription) }
         }
-        let generic = Set(declared.map(\.name.text)).subtracting(fixed.keys)
-        let sendable = Self.reached(from: sendableParameters, through: fixed, among: Set(declared.map(\.name.text)))
+        let candidates = Set(declaredNames + implicit)
+        let generic = candidates.subtracting(fixed.keys)
+        let sendable = Self.reached(from: sendableParameters, through: fixed, among: candidates)
         let hashable = Self.aliased(from: hashableParameters, through: fixed)
-        parameters = try declared.filter { associated in generic.contains(associated.name.text) }.map { associated in
-            try Self.parameter(
-                for: associated,
-                reader: reader,
-                in: protocolName,
-                isSendable: isSendable || sendable.contains(associated.name.text),
-                isHashable: hashable.contains(associated.name.text)
-            )
-        }
+        // An implicit parameter is read like an associated type declared with no constraints.
+        let parameterTypes = declared + implicit.map { name in AssociatedTypeDeclSyntax(name: .identifier(name)) }
+        parameters = try Self.parameters(
+            for: parameterTypes.filter { associated in generic.contains(associated.name.text) },
+            reader: reader,
+            in: protocolName,
+            sendable: isSendable ? candidates : sendable,
+            hashable: hashable
+        )
         let fixedConstraints = try declared.filter { associated in fixed[associated.name.text] != nil }
             .flatMap { associated in try Self.constraintClauses(of: associated, in: protocolName) }
         let spyClauses = kept + fixedConstraints
@@ -134,45 +135,38 @@ struct SpyGenerics {
         requirements = []
     }
 
-    /// `names` and every associated type, among `associated`, that a `typealias` in `fixed`
-    /// stands for, so a name that a clause fixes to another associated type passes its
-    /// `Sendable` on to the parameter the spy keeps for it.
-    private static func reached(
-        from names: Set<String>,
-        through fixed: [String: TypeSyntax],
-        among associated: Set<String>
-    ) -> Set<String> {
-        // `var` because each pass adds the associated types the names found so far stand for.
-        var reached = names
-        // `var` because each pass looks only at the names the one before added.
-        var pending = names
-        while !pending.isEmpty {
-            let named = pending.compactMap { name in fixed[name] }.flatMap(\.unqualifiedNames)
-            pending = associated.intersection(named).subtracting(reached)
-            reached.formUnion(pending)
+    /// The requirements of the `where` clauses of `declaration` and its `declared` associated
+    /// types, with each `Self.Item` written `Item`.
+    private static func whereClauses(
+        of declaration: ProtocolDeclSyntax,
+        _ declared: [AssociatedTypeDeclSyntax],
+        in protocolName: String
+    ) throws -> [Clause] {
+        let whereClauses = [declaration.genericWhereClause] + declared.map(\.genericWhereClause)
+        return try whereClauses.compactMap(\.self).flatMap(\.requirements).map { requirement in
+            let rewritten = try withoutSelf(requirement, in: protocolName, written: "a where clause")
+            return Clause(origin: Syntax(requirement), requirement: rewritten)
         }
-        return reached
     }
 
-    /// `names` and every name that a `typealias` in `fixed` stands for when it is just another
-    /// name, such as `Item` for `ID == Item`, so a requirement on the alias, such as `Hashable`
-    /// on `ID`, reaches the parameter the spy keeps for it. A type built from other names, such
-    /// as `[Item]`, asks nothing of them, so it is left out.
-    private static func aliased(from names: Set<String>, through fixed: [String: TypeSyntax]) -> Set<String> {
-        // `var` because each pass adds the name the one before stands for.
-        var aliased = names
-        // `var` because each pass follows only the names the one before added.
-        var pending = names
-        while !pending.isEmpty {
-            let named = pending.compactMap { name in
-                fixed[name]?.as(IdentifierTypeSyntax.self).flatMap { type in
-                    type.genericArgumentClause == nil ? type.name.text : nil
-                }
-            }
-            pending = Set(named).subtracting(aliased)
-            aliased.formUnion(pending)
+    /// The generic parameters for `associatedTypes`, with `Sendable` on those named in `sendable`
+    /// and `Hashable` on those named in `hashable`.
+    private static func parameters(
+        for associatedTypes: [AssociatedTypeDeclSyntax],
+        reader: ClauseReader,
+        in protocolName: String,
+        sendable: Set<String>,
+        hashable: Set<String>
+    ) throws -> [Parameter] {
+        try associatedTypes.map { associated in
+            try parameter(
+                for: associated,
+                reader: reader,
+                in: protocolName,
+                isSendable: sendable.contains(associated.name.text),
+                isHashable: hashable.contains(associated.name.text)
+            )
         }
-        return aliased
     }
 
     /// The generic parameter for an associated type, with its inherited constraints written for
