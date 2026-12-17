@@ -170,6 +170,17 @@ struct StandardParentTests {
         #expect(answered == 5)
     }
 
+    @Test("A main-actor id that is a member of an associated type is read off the main actor")
+    @MainActor
+    func mainActorMemberIDReadsIDNonisolated() async {
+        let shipment = ShipmentSpy<Pallet>(id: 8)
+
+        let answered = await Task.detached { identity(of: shipment) }.value
+
+        #expect(answered == 8)
+        #expect(shipment.idSpy.getCount == 1)
+    }
+
     @Test("An actor spy's settable id is read off the actor and set on it")
     func actorSettableIDIsReadAndSet() async {
         let first = UUID()
@@ -385,6 +396,26 @@ private protocol Kiosk: Identifiable {
     var id: ID { get }
 
     func model() -> Model
+}
+
+/// Something whose key can identify it, and which says nothing of the key being `Sendable`.
+private protocol Manifested {
+    associatedtype Key: Hashable
+}
+
+/// A main-actor protocol whose `id` is a member of its associated type, which its spy's
+/// nonisolated `id` needs `Sendable`, though `Manifested` doesn't ask it to be.
+@MainActor
+@GenerateSpies
+private protocol Shipment: Identifiable {
+    associatedtype Cargo: Manifested
+
+    var id: Cargo.Key { get }
+}
+
+/// A `Manifested` cargo keyed by an `Int`, which is `Sendable`.
+private struct Pallet: Manifested {
+    typealias Key = Int
 }
 
 /// A model that isn't `Sendable`, which a `Kiosk` spy takes since its `id` doesn't use it.

@@ -30,13 +30,22 @@ extension ProtocolSpy {
         // An `id` of type `ID` that the protocol doesn't redeclare still needs a parameter, or
         // Swift would settle `ID` as the `ObjectIdentifier` it gives a class.
         let namesIdentity = identityType?.unqualifiedNames.contains(identityName) == true
-        return try SpyGenerics(
+        let generics = try SpyGenerics(
             of: declaration,
             isSendable: isSendable,
             sendableParameters: sendableIdentityTypes(of: declaration, identityType),
             hashableParameters: [identityName],
             inheritedNames: [identityName],
             implicitParameters: namesIdentity ? [identityName] : []
+        )
+        guard isSendable || declaration.attributes.hasGlobalActor, let identityType else {
+            return generics
+        }
+        let parameters = Set(generics.parameters.map(\.name))
+        return generics.requiring(
+            sendableMembers(of: identityType, among: parameters).map { member in
+                member + ": " + GeneratedName.sendable
+            }
         )
     }
 
@@ -72,6 +81,21 @@ extension ProtocolSpy {
         }
         let named = identityType.unqualifiedNames
         return Set(associated + [identityName]).intersection(named)
+    }
+
+    /// The member types in `identityType` of the generic `parameters`, such as `Model.Key` in
+    /// `var id: Model.Key`, written as in the spy. The nonisolated spy of `id` needs them
+    /// `Sendable`, which `Sendable` on `Model` doesn't promise.
+    private static func sendableMembers(of identityType: TypeSyntax, among parameters: Set<String>) -> [String] {
+        let members = identityType.tokens(viewMode: .sourceAccurate).compactMap { token in
+            token.parent?.as(MemberTypeSyntax.self)
+        }
+        let outermost = members.filter { member in member.parent?.as(MemberTypeSyntax.self) == nil }
+        // A member path such as `Model.Key.Raw` starts at the name it is written from.
+        let rooted = outermost.filter { member in
+            member.firstToken(viewMode: .sourceAccurate).map { root in parameters.contains(root.text) } ?? false
+        }
+        return rooted.map(\.trimmedDescription)
     }
 
     /// Refuses an `Identifiable` protocol with no `id` and no parent spy that names its own `ID`,

@@ -47,8 +47,10 @@ struct SpyGenerics {
     let parameters: [Parameter]
     /// The associated types a clause fixes, in the order the protocol declares them.
     let aliases: [Alias]
+    // `var` because `requiring(_:)` adds those a caller knows the spy needs, such as
+    // `Model.Key: Sendable`, to a copy.
     /// The requirements of the spy's `where` clause, such as `Page.Element == Post`.
-    let requirements: [String]
+    private(set) var requirements: [String]
 
     /// The spy's generic parameters, such as `<Item: Equatable>`; empty when it has none.
     var parameterClause: String {
@@ -261,6 +263,15 @@ struct SpyGenerics {
             )
         }
         return rewritten
+    }
+
+    /// These generics with `extra` added to the spy's `where` clause, leaving out any it already
+    /// has.
+    func requiring(_ extra: [String]) -> Self {
+        // `var` because the copy gains the requirements this one lacks.
+        var required = self
+        required.requirements += extra.filter { requirement in !requirements.contains(requirement) }
+        return required
     }
 
     /// A `typealias` for each fixed associated type, written with `prefix`, the access level and
