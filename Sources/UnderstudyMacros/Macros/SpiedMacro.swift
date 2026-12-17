@@ -59,7 +59,8 @@ public struct SpiedMacro: BodyMacro {
         }
         let target = spied.forwarderTarget
         guard accessor.accessorSpecifier.tokenKind == .keyword(.set) else {
-            return ["return \(raw: target)"]
+            let attempt = accessor.effectSpecifiers?.throwsClause != nil ? "try " : ""
+            return ["return \(raw: attempt)\(raw: target)"]
         }
         return ["\(raw: target) = newValue"]
     }

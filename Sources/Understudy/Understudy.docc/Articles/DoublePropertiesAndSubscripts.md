@@ -88,6 +88,27 @@ let setIndexes = list.subscriptSetSpy.calls.map(\.index)
 
 Gets go to `subscriptSpy` and sets to `subscriptSetSpy`, which keeps the index and the `newValue`. A get-only subscript has only `subscriptSpy`. Several indices are kept as a labelled tuple, and overloads add the index names, such as `subscriptRowColumnSpy` for `subscript(row:column:)`.
 
+A subscript whose `get` throws, such as `{ get throws }` in a protocol or `@Spied get throws { }` in a class, gets a ``ThrowingSpy``, scripted like a throwing function's spy: ``ThrowingSpy/willThrow(_:)`` makes the next gets throw, and every get is recorded, whether it answered or threw:
+
+```swift
+@GenerateSpies
+protocol Preferences: AnyObject {
+    subscript(key: String) -> String? { get throws }
+}
+```
+
+```swift
+let preferences = PreferencesSpy()
+preferences.subscriptSpy.willThrow(PreferencesError.unavailable)
+
+#expect(throws: PreferencesError.unavailable) {
+    try preferences["theme"]
+}
+preferences.subscriptSpy.expect("theme")
+```
+
+A `get throws(PreferencesError)` rethrows the spy's error as that type, as a function with a typed `throws` does; an error of another type stops the test with a message naming the spy and both types.
+
 ``Spied()`` on a `get` or `set` needs Swift 6.4 or later. With an older Swift, use a double next to your protocol, whose subscript requirements are written the same way on every Swift version. See <doc:GenerateADoubleNextToYourProtocol>.
 
 ## See Also

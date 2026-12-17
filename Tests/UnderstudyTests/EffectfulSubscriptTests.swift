@@ -1,0 +1,167 @@
+//
+//  EffectfulSubscriptTests.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import Testing
+import Understudy
+
+/// Subscripts whose `get` throws: their get spy is a `ThrowingSpy`, scripted and checked like a
+/// throwing function's.
+@Suite("Subscripts with effects")
+struct EffectfulSubscriptTests {
+    /// The error `vault[3]` throws, typed as the subscript declares it.
+    private static func lockReason(in vault: some Vault) -> VaultError? {
+        do throws(VaultError) {
+            _ = try vault[3]
+            return nil
+        } catch {
+            return error
+        }
+    }
+
+    @Test("A throwing subscript throws the error the test scripts, and still records the call")
+    func throwingSubscriptThrowsTheScriptedError() throws {
+        let settings = SettingsSpy()
+        settings.subscriptKeySpy.willReturn("dark")
+        settings.subscriptRowColumnSpy.willThrow(SettingsError.unavailable)
+
+        let theme = try settings["theme"]
+        settings.subscriptKeySpy.willThrow(SettingsError.unavailable)
+
+        #expect(theme == "dark")
+        #expect(throws: SettingsError.unavailable) {
+            try settings["language"]
+        }
+        #expect(throws: SettingsError.unavailable) {
+            try settings[1, 2]
+        }
+        settings.subscriptKeySpy.expect("theme")
+        settings.subscriptKeySpy.expect("language")
+        #expect(settings.subscriptRowColumnSpy.lastCall?.column == 2)
+    }
+
+    @Test("A subscript with a typed throws rethrows the spy's error as its type")
+    func typedThrowingSubscriptRethrowsItsType() {
+        let vault = VaultSpy(subscript: "key")
+        vault.subscriptSpy.willThrow(VaultError.locked)
+
+        // `lockReason(in:)` compiles only because the subscript throws `VaultError`, not
+        // `any Error`.
+        let caught = Self.lockReason(in: vault)
+
+        let expectedSlots = [3]
+        #expect(caught == .locked)
+        #expect(vault.subscriptSpy.calls == expectedSlots)
+    }
+
+    @Test("The spy of a protocol that inherits one with a throwing subscript forwards its gets")
+    func inheritedThrowingSubscriptForwards() {
+        let vault = SafeSpy(vault: VaultSpy(subscript: "key"))
+        vault.subscriptSpy.willThrow(VaultError.locked)
+
+        let caught = Self.lockReason(in: vault)
+
+        let expectedSlots = [3]
+        #expect(caught == .locked)
+        #expect(vault.vaultSpy.subscriptSpy.calls == expectedSlots)
+    }
+
+    // Swift 6.4 is the first to expand a body macro on a subscript's `get`.
+    #if compiler(>=6.4)
+        @Test("A class's @Spied get that throws gets the same throwing spy")
+        func classSubscriptWithEffects() throws {
+            let catalog = SpyCatalog(subscriptName: 10)
+            let caught = SpyCatalog(subscriptName: 0)
+            caught.subscriptNameSpy.willThrow(SettingsError.unavailable)
+            catalog.subscriptCodeSpy.willThrow(LookupError.unknownCode)
+
+            let price = try catalog["book"]
+            let lookup = Result { () throws(LookupError) in try catalog[7] }
+
+            let expectedNames = ["book"]
+            let expectedThrownNames = ["pen"]
+            #expect(price == 10)
+            #expect(catalog.subscriptNameSpy.calls == expectedNames)
+            #expect(throws: SettingsError.unavailable) {
+                try caught["pen"]
+            }
+            #expect(caught.subscriptNameSpy.calls == expectedThrownNames)
+            #expect(lookup == .failure(.unknownCode))
+        }
+    #endif
+}
+
+/// The error a settings store throws when it can't be read.
+///
+/// Conformances:
+/// - `Error`, so a spy can throw it.
+/// - `Equatable`, so a test can check which error came out.
+private enum SettingsError: Error, Equatable {
+    case unavailable
+}
+
+/// Settings read by key or by position, which may fail.
+@GenerateSpies
+private protocol Settings: AnyObject {
+    subscript(key: String) -> String? { get throws }
+
+    subscript(row: Int, column: Int) -> Int { get throws(any Error) }
+}
+
+/// The error a vault throws, named by its subscript.
+///
+/// Conformances:
+/// - `Error`, so a spy can throw it.
+/// - `Equatable`, so a test can check which error came out.
+private enum VaultError: Error, Equatable {
+    case locked
+}
+
+/// A vault whose slots throw only `VaultError`.
+@GenerateSpies
+private protocol Vault: AnyObject {
+    subscript(slot: Int) -> String { get throws(VaultError) }
+}
+
+/// A vault in a safe, which the safe's spy reaches through the vault's spy.
+@GenerateSpies
+private protocol Safe: Vault {
+    func open()
+}
+
+/// The error a catalog throws for a code it doesn't know.
+///
+/// Conformances:
+/// - `Error`, so a spy can throw it.
+/// - `Equatable`, so a test can compare the failed result.
+private enum LookupError: Error, Equatable {
+    case unknownCode
+}
+
+#if compiler(>=6.4)
+    /// A catalog of prices read by name, and of names read by code, which may fail.
+    private protocol Catalog: AnyObject {
+        subscript(name: String) -> Int { get throws }
+
+        subscript(code: Int) -> String? { get throws(LookupError) }
+    }
+
+    /// A catalog whose prices the test scripts.
+    ///
+    /// Conformances:
+    /// - `Catalog`, so a test can pass it where a catalog is expected.
+    @GenerateSpies
+    private final class SpyCatalog: Catalog {
+        subscript(name: String) -> Int {
+            @Spied get throws { }
+        }
+
+        subscript(code: Int) -> String? {
+            @Spied get throws(LookupError) { }
+        }
+    }
+#endif

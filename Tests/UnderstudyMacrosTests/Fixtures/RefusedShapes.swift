@@ -171,18 +171,6 @@ extension ExpansionTests {
             column: 5
         ),
         Refused(
-            name: "a protocol subscript that throws",
-            source: """
-                @GenerateSpies
-                protocol Session {
-                    subscript(key: String) -> String { get throws }
-                }
-                """,
-            message: "'subscript' is async or throws; write its double by hand",
-            line: 3,
-            column: 5
-        ),
-        Refused(
             name: "an async protocol subscript",
             source: """
                 @GenerateSpies
@@ -190,7 +178,7 @@ extension ExpansionTests {
                     subscript(key: String) -> String { get async }
                 }
                 """,
-            message: "'subscript' is async or throws; write its double by hand",
+            message: "'subscript' is async; write its double by hand",
             line: 3,
             column: 5
         ),

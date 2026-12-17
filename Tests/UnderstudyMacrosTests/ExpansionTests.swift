@@ -173,19 +173,34 @@ struct ExpansionTests {
     }
 
     /// An error of another type than a typed `throws` names stops the process too, so the test
-    /// checks the double says which spy threw it, and both types.
-    @Test("A typed throws error of another type gets a stop message naming the spy and both types")
-    func typedThrowsWithAnotherErrorTypeStopsNamingTheSpy() {
-        let (expanded, _) = expand(
-            """
-            @GenerateSpies
-            final class SpyAuth: Auth {
-                @Spied func signIn(email: String) async throws(AuthError) -> String
-            }
-            """
-        )
+    /// checks the double says which spy threw it, and both types: for a function, and for a
+    /// subscript's `get`.
+    @Test(
+        "A typed throws error of another type gets a stop message naming the spy and both types",
+        arguments: [
+            (
+                """
+                @GenerateSpies
+                final class SpyAuth: Auth {
+                    @Spied func signIn(email: String) async throws(AuthError) -> String
+                }
+                """,
+                #"@GenerateSpies: signInSpy threw \(Swift.type(of: error)), not \(AuthError.self)"#
+            ),
+            (
+                """
+                @GenerateSpies
+                protocol Vault {
+                    subscript(slot: Int) -> String { get throws(VaultError) }
+                }
+                """,
+                #"@GenerateSpies: subscriptSpy threw \(Swift.type(of: error)), not \(VaultError.self)"#
+            ),
+        ]
+    )
+    func typedThrowsWithAnotherErrorTypeStopsNamingTheSpy(source: String, message: String) {
+        let (expanded, _) = expand(source)
 
-        let message = #"@GenerateSpies: signInSpy threw \(Swift.type(of: error)), not \(AuthError.self)"#
         #expect(expanded.description.contains(message))
     }
 

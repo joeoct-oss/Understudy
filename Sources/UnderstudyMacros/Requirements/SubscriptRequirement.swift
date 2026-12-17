@@ -11,7 +11,8 @@ import SwiftSyntaxBuilder
 
 /// One subscript a double stands in for, read from its declaration: a subscript of a class whose
 /// `get`, and maybe `set`, are marked `@Spied` with empty bodies, or a subscript requirement of a
-/// protocol. Its gets go to one spy, and its sets, when it has any, to a second.
+/// protocol. Its gets go to one spy, and its sets, when it has any, to a second. A `get` that
+/// throws has a `ThrowingSpy`, as a function that throws does.
 ///
 /// - `SpiedMember`: the macros write its spies and accessors like any other requirement's, and a
 ///   class that marks it `@Spied` gets a forwarder to its spies.
@@ -32,6 +33,13 @@ struct SubscriptRequirement: SpiedMember {
     let returnsFunction: Bool
     /// Whether it has a setter, which gets a second spy.
     let isSettable: Bool
+    /// Whether its `get` throws, so the get spy is a `ThrowingSpy`.
+    let throwsError: Bool
+    /// The error type a typed `throws` on its `get` names, which the getter rethrows the spy's
+    /// error as; `nil` for a plain `throws` or none.
+    let typedError: String?
+    /// The effects of its `get` as written, such as `throws(LookupError)`; empty for none.
+    let getEffects: String
 
     /// The `subscript` keyword, where errors point.
     var nameToken: TokenSyntax {
@@ -54,7 +62,8 @@ struct SubscriptRequirement: SpiedMember {
 
     /// The get spy's type.
     var spyType: String {
-        "\(GeneratedName.spy)<\(input), \(output)>"
+        let kind = throwsError ? GeneratedName.throwingSpy : GeneratedName.spy
+        return "\(kind)<\(input), \(output)>"
     }
 
     /// A spy that keeps each set as a labelled tuple of the indices and the new value.
@@ -109,8 +118,8 @@ struct SubscriptRequirement: SpiedMember {
         return "self[\(arguments)]"
     }
 
-    /// Reads a subscript, or explains why it can't be written. It has a `get`, and maybe a `set`,
-    /// with no effects; on a class, both marked `@Spied`, with empty bodies, unless
+    /// Reads a subscript, or explains why it can't be written. It has a `get`, which may throw,
+    /// and maybe a `set`; on a class, both marked `@Spied`, with empty bodies, unless
     /// `checkingAccessors` is false.
     init(_ declaration: SubscriptDeclSyntax, inProtocol: Bool = false, checkingAccessors: Bool = true) throws {
         self.declaration = declaration
@@ -122,6 +131,15 @@ struct SubscriptRequirement: SpiedMember {
             in: subject
         )
         isSettable = accessors.contains { accessor in accessor.accessorSpecifier.tokenKind == .keyword(.set) }
+        let getter = accessors.first { accessor in accessor.accessorSpecifier.tokenKind == .keyword(.get) }
+        let effects = try FunctionRequirement.Effects(
+            ofAccessor: getter?.effectSpecifiers,
+            named: declaration.subscriptKeyword,
+            in: subject
+        )
+        throwsError = effects.throwsError
+        typedError = effects.typedError
+        getEffects = getter?.effectSpecifiers?.trimmedDescription ?? ""
         parameters = try declaration.parameterClause.parameters.map { parameter in
             try Self.index(parameter, in: subject)
         }
@@ -141,7 +159,7 @@ struct SubscriptRequirement: SpiedMember {
     }
 
     /// The subscript's accessors. Refuses what a spy can't stand in for: a static or generic
-    /// subscript, async or throwing accessors, and, on a class, accessors without `@Spied`.
+    /// subscript, an async `get`, and, on a class, accessors without `@Spied`.
     private static func writableAccessors(
         of declaration: SubscriptDeclSyntax,
         inProtocol: Bool,
@@ -157,8 +175,9 @@ struct SubscriptRequirement: SpiedMember {
             throw UnderstudyError("\(subject) is generic; write its double by hand", at: keyword)
         }
         let accessors = declaration.accessorBlock?.accessors.as(AccessorDeclListSyntax.self) ?? []
-        if accessors.contains(where: { accessor in accessor.effectSpecifiers != nil }) {
-            throw UnderstudyError("\(subject) is async or throws; write its double by hand", at: keyword)
+        // Swift allows effects only on a `get`, and only when there is no `set`.
+        if accessors.contains(where: { accessor in accessor.effectSpecifiers?.asyncSpecifier != nil }) {
+            throw UnderstudyError("\(subject) is async; write its double by hand", at: keyword)
         }
         if !inProtocol, checkingAccessors,
             accessors.isEmpty || accessors.contains(where: { accessor in !isSpied(accessor) })
@@ -190,9 +209,13 @@ struct SubscriptRequirement: SpiedMember {
         )
     }
 
-    /// The getter and setter that call the spies.
+    /// The getter and setter that call the spies. The getter has the `get`'s effects, and
+    /// rethrows the spy's error as the type a typed `throws` names.
     func accessors(spy: String) -> String {
-        let get = "get {\nself.\(spy)(\(getArgument))\n}"
+        let call = (throwsError ? "try " : "") + "self.\(spy)(\(getArgument))"
+        let statements = FunctionRequirement.rethrowing("return " + call, as: typedError, from: spy)
+        let specifier = getEffects.isEmpty ? "get" : "get " + getEffects
+        let get = "\(specifier) {\n\(statements)\n}"
         guard isSettable else {
             return get
         }

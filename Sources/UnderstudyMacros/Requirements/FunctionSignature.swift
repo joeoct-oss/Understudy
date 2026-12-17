@@ -32,7 +32,38 @@ extension FunctionRequirement {
             in subject: String
         ) throws {
             let effects = signature.effectSpecifiers
-            let throwsClause = effects?.throwsClause
+            try self.init(
+                throwsClause: effects?.throwsClause,
+                isAsync: effects?.asyncSpecifier != nil,
+                named: name,
+                generics: generics,
+                in: subject
+            )
+        }
+
+        /// Reads the effects of a subscript's `get`, or explains why a spy can't have them:
+        /// `rethrows`. `name` is where errors point.
+        init(ofAccessor effects: AccessorEffectSpecifiersSyntax?, named name: TokenSyntax, in subject: String) throws {
+            // A subscript can't be generic, so it throws none of its generic parameters.
+            let noGenerics: [String: String] = [:]
+            try self.init(
+                throwsClause: effects?.throwsClause,
+                isAsync: effects?.asyncSpecifier != nil,
+                named: name,
+                generics: noGenerics,
+                in: subject
+            )
+        }
+
+        /// Reads a `throws` clause and whether there is an `async`, or explains why a spy can't
+        /// have them.
+        private init(
+            throwsClause: ThrowsClauseSyntax?,
+            isAsync: Bool,
+            named name: TokenSyntax,
+            generics: [String: String],
+            in subject: String
+        ) throws {
             if throwsClause?.throwsSpecifier.tokenKind == .keyword(.rethrows) {
                 throw UnderstudyError("\(subject) rethrows; write its double by hand", at: name)
             }
@@ -55,7 +86,7 @@ extension FunctionRequirement {
             } else {
                 typedError = nil
             }
-            isAsync = effects?.asyncSpecifier != nil
+            self.isAsync = isAsync
         }
     }
 

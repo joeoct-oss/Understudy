@@ -37,6 +37,17 @@ struct DoublePropertiesAndSubscriptsGuide {
         #expect(session.$user.sets == expectedUsers)
     }
 
+    @Test("A subscript whose get throws throws what the test scripts and records the get")
+    func throwingSubscriptThrowsWhatTheTestScripts() {
+        let preferences = PreferencesSpy()
+        preferences.subscriptSpy.willThrow(PreferencesError.unavailable)
+
+        #expect(throws: PreferencesError.unavailable) {
+            try preferences["theme"]
+        }
+        preferences.subscriptSpy.expect("theme")
+    }
+
     #if compiler(>=6.4)
         @Test("A subscript's gets and sets go to their own spies")
         func subscriptGetsAndSetsGoToTheirOwnSpies() {
@@ -114,6 +125,24 @@ private enum Item: Equatable, Sendable {
 /// - `AnyObject`, so a set through the subscript reaches the one list every reader sees.
 private protocol ItemList: AnyObject {
     subscript(index: Int) -> Item { get set }
+}
+
+/// The error reading a preference throws.
+///
+/// Conformances:
+/// - `Error`, so a spy can throw it.
+/// - `Equatable`, so a test can check which error came out.
+private enum PreferencesError: Error, Equatable {
+    case unavailable
+}
+
+/// Preferences read by key, which may fail.
+///
+/// Requirements:
+/// - `AnyObject`, so every reader shares one store.
+@GenerateSpies
+private protocol Preferences: AnyObject {
+    subscript(key: String) -> String? { get throws }
 }
 
 #if compiler(>=6.4)

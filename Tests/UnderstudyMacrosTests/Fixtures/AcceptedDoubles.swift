@@ -227,6 +227,23 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
+            name: "subscripts whose get throws, plainly or a typed error, on classes and protocols",
+            source: """
+                @GenerateSpies
+                final class SpyCatalog: Catalog {
+                    subscript(name: String) -> Int { @Spied get throws {} }
+                    subscript(code: Int) -> String? { @Spied get throws(LookupError) {} }
+                }
+
+                @GenerateSpies
+                protocol Settings {
+                    subscript(key: String) -> String? { get throws }
+                    subscript(slot: Int) -> String { get throws(VaultError) }
+                    subscript(row: Int, column: Int) -> Int { get throws(any Error) }
+                }
+                """
+        ),
+        Accepted(
             name: "static requirements and properties, on classes, actors and protocols",
             source: """
                 @GenerateSpies
