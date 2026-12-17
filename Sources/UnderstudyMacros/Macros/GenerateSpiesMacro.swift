@@ -173,6 +173,7 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
             + zip(spy.requirements, spy.spyNames).map { requirement, name in
                 spy.implementation(of: requirement, spy: name)
             }
+            + spy.identityMembers()
         let conformances =
             [spy.name] + spy.parents.map(\.forwarding)
             + (spy.requirements.contains(where: \.isStatic) ? [GeneratedName.staticSpies] : [])

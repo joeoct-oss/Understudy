@@ -57,6 +57,14 @@ struct GenerateADoubleNextToYourProtocolGuide {
         #expect(account.id == accountID)
         #expect(account.idSpy.getCount == 1)
     }
+
+    @Test("A Hashable protocol's spies equal only themselves, so a set keeps each once")
+    func hashableSpiesEqualOnlyThemselves() {
+        let checking = AccountSpy(id: UUID(), balance: 120)
+        let savings = AccountSpy(id: UUID(), balance: 900)
+        let accounts: Set = [checking, savings, checking]
+        #expect(accounts.count == 2)
+    }
 }
 
 @GenerateSpies
@@ -114,7 +122,7 @@ private protocol Child: Base {
 }
 
 @GenerateSpies
-private protocol Account: Identifiable {
+private protocol Account: Identifiable, Hashable {
     var id: UUID { get }
 
     func balance() -> Decimal

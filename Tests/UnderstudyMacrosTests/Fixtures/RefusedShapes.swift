@@ -195,6 +195,18 @@ extension ExpansionTests {
             column: 5
         ),
         Refused(
+            name: "a static hash(into:) on a Hashable protocol, which isn't Hashable's",
+            source: """
+                @GenerateSpies
+                protocol Ledger: Hashable {
+                    static func hash(into hasher: inout Hasher)
+                }
+                """,
+            message: "'hash' takes an inout parameter; write its double by hand",
+            line: 3,
+            column: 22
+        ),
+        Refused(
             name: "a @Spied subscript outside a @GenerateSpies class",
             source: """
                 final class Lonely {
