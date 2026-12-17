@@ -23,6 +23,16 @@ struct EffectfulSubscriptTests {
         }
     }
 
+    /// The error `archive[month: 3]` throws, typed as the subscript declares it.
+    private static func monthLockReason(in archive: some Archive) async -> VaultError? {
+        do throws(VaultError) {
+            _ = try await archive[month: 3]
+            return nil
+        } catch {
+            return error
+        }
+    }
+
     #if compiler(>=6.4)
         /// A catalog that answers `price` for every name, and 3, 1 and 2 for its other plain
         /// subscripts.
@@ -138,14 +148,14 @@ struct EffectfulSubscriptTests {
 
         let first = try await archive[2025]
         archive.subscriptYearSpy.willThrow(SettingsError.unavailable)
-        let month = await Result { () async throws(VaultError) in try await archive[month: 3] }
+        let monthError = await Self.monthLockReason(in: archive)
 
         let expectedYears = [2025, 2026]
         await #expect(throws: SettingsError.unavailable) {
             try await archive[2026]
         }
         #expect(first == "2025")
-        #expect(month == .failure(.locked))
+        #expect(monthError == .locked)
         #expect(archive.subscriptYearSpy.calls == expectedYears)
     }
 
