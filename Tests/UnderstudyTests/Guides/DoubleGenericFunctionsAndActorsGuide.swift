@@ -50,6 +50,28 @@ struct DoubleGenericFunctionsAndActorsGuide {
         }
     #endif
 
+    @Test("A rethrows function's spy records and answers, and never calls the closure")
+    func rethrowsSpyRecordsAndAnswers() {
+        let database = DatabaseSpy()
+
+        database.transactionSpy.willReturn(2)
+        let changes = database.transaction(named: "import") { }
+        #expect(changes == 2)
+        #expect(database.transactionSpy.lastCall == "import")
+    }
+
+    @Test("A hand-written rethrows function runs the closure and still records the call")
+    func handWrittenRethrowsRunsTheClosure() {
+        let database = RunningDatabase()
+        // `var` because the closure counts each run.
+        var runs = 0
+
+        _ = database.transaction(named: "import") { runs += 1 }
+
+        #expect(runs == 1)
+        #expect(database.transactionSpy.lastCall == "import")
+    }
+
     @Test("An actor double's spies are read without await")
     func actorSpiesAreReadWithoutAwait() async throws {
         let store = SpyStore()
@@ -127,6 +149,31 @@ private final class SpyTagger: Tagger {
         ) throws(Failure) -> String
     }
 #endif
+
+/// Runs work in a named transaction, throwing only what that work throws.
+@GenerateSpies
+private protocol Database {
+    func transaction(
+        named name: String,
+        _ work: () throws -> Void
+    ) rethrows -> Int
+}
+
+/// A database whose transactions run the work they are given, written by hand.
+///
+/// Conformances:
+/// - `Database`, so it stands in for the real database.
+private final class RunningDatabase: Database {
+    let transactionSpy = Spy<String, Int>(returning: 0)
+
+    func transaction(
+        named name: String,
+        _ work: () throws -> Void
+    ) rethrows -> Int {
+        try work()
+        return transactionSpy(name)
+    }
+}
 
 /// An item a store saves.
 ///

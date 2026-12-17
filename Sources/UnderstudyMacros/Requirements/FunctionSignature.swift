@@ -27,10 +27,13 @@ extension FunctionRequirement {
         let thrownGeneric: String?
         /// Whether it is async.
         let isAsync: Bool
+        /// Whether it is `rethrows`: its spy never throws, and never calls the closures it is
+        /// given.
+        let isRethrows: Bool
 
         /// Reads the effects of `signature`, the signature of `name`, or explains why a spy can't
-        /// have them: `rethrows`, or a `throws` of a type that holds one of its generic parameters
-        /// without being it.
+        /// have them: a `throws` of a type that holds one of its generic parameters without being
+        /// it.
         init(
             of signature: FunctionSignatureSyntax,
             named name: TokenSyntax,
@@ -74,9 +77,9 @@ extension FunctionRequirement {
             generics: [String: String],
             in subject: String
         ) throws {
-            if throwsClause?.throwsSpecifier.tokenKind == .keyword(.rethrows) {
-                throw UnderstudyError("\(subject) rethrows; write its double by hand", at: name)
-            }
+            // A `rethrows` function throws only what a closure it was given throws. Its spy never
+            // calls that closure, so it never throws.
+            isRethrows = throwsClause?.throwsSpecifier.tokenKind == .keyword(.rethrows)
             let thrown = throwsClause?.type
             let thrownName = thrown?.trimmedDescription
             // A generic parameter on its own is thrown as the type the caller chose, as a concrete
@@ -107,7 +110,9 @@ extension FunctionRequirement {
             // `throws(Never)` throws nothing, and `throws(any Error)` is a plain `throws`; a
             // generic parameter names its own error type, even one spelled `Never` or `Error`.
             let isGeneric = thrownGeneric != nil
-            throwsError = throwsClause != nil && (isGeneric || !Self.neverErrors.contains(thrownName ?? ""))
+            throwsError =
+                throwsClause != nil && !isRethrows
+                && (isGeneric || !Self.neverErrors.contains(thrownName ?? ""))
             if throwsError, let thrownName, isGeneric || !Self.untypedErrors.contains(thrownName) {
                 typedError = thrownName
             } else {

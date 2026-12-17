@@ -1,0 +1,127 @@
+//
+//  RethrowsSpyTests.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import Testing
+import Understudy
+
+/// How a generated double of a `rethrows` function behaves once the compiler builds it: it records
+/// the arguments that aren't throwing closures and answers as scripted, and never calls a closure,
+/// so it never throws.
+@Suite("Generated doubles of rethrows functions")
+struct RethrowsSpyTests {
+    @Test("A rethrows spy records the other arguments and gives the scripted answer")
+    func rethrowsSpyRecordsAndAnswers() {
+        let protocolBatch = BatchSpy(withTransaction: 3)
+        let classBatch = SpyBatch(withTransaction: 4)
+
+        // No `try`: the closures don't throw, so neither does the call.
+        let protocolCount = protocolBatch.withTransaction(named: "import") { }
+        let classCount = classBatch.withTransaction(named: "export") { }
+
+        let expectedProtocolNames = ["import"]
+        let expectedClassNames = ["export"]
+        #expect(protocolCount == 3)
+        #expect(classCount == 4)
+        #expect(protocolBatch.withTransactionSpy.calls == expectedProtocolNames)
+        #expect(classBatch.withTransactionSpy.calls == expectedClassNames)
+    }
+
+    @Test("A rethrows spy never calls the closure, so a throwing one throws nothing")
+    func rethrowsSpyNeverCallsTheClosure() throws {
+        let protocolBatch = BatchSpy(withTransaction: 0)
+        let classBatch = SpyBatch(withTransaction: 0)
+
+        _ = try protocolBatch.withTransaction(named: "import") {
+            Issue.record("the spy called the closure")
+            throw BatchError.aborted
+        }
+        try classBatch.each { _ in
+            Issue.record("the spy called the closure")
+            throw BatchError.aborted
+        }
+
+        #expect(protocolBatch.withTransactionSpy.callCount == 1)
+        #expect(classBatch.eachSpy.callCount == 1)
+    }
+
+    @Test("A rethrows spy answers a generic, async or optional-closure requirement as scripted")
+    func rethrowsSpyAnswersEveryShape() async {
+        let classBatch = SpyBatch(withTransaction: 0)
+        let expectedTitles = ["first", "second"]
+        classBatch.mapSpy.willReturn(expectedTitles)
+
+        let titles: [String] = classBatch.map { item in item.uppercased() }
+        let flushed = await classBatch.flush(limit: 2) { count in
+            Issue.record("the spy called the closure with \(count)")
+        }
+        classBatch.finish(then: nil)
+
+        let expectedLimits = [2]
+        #expect(titles == expectedTitles)
+        #expect(flushed == 0)
+        #expect(classBatch.flushSpy.calls == expectedLimits)
+        #expect(classBatch.finishSpy.callCount == 1)
+    }
+
+    @Test("An actor protocol's rethrows requirement is spied through the actor")
+    func rethrowsInAnActorSpy() async {
+        let chronicle = ChronicleSpy()
+
+        await chronicle.write("opened") {
+            Issue.record("the spy called the closure")
+        }
+
+        let expectedEntries = ["opened"]
+        #expect(chronicle.writeSpy.calls == expectedEntries)
+    }
+}
+
+/// Why a batch stopped.
+///
+/// Conformances:
+/// - `Error`, so a closure given to a batch can throw it.
+private enum BatchError: Error {
+    case aborted
+}
+
+/// Runs work in a named transaction, throwing only what that work throws.
+@GenerateSpies
+private protocol Batch {
+    func withTransaction(named name: String, _ body: () throws -> Void) rethrows -> Int
+}
+
+/// A batch with more shapes of `rethrows`, whose answers the test scripts.
+private protocol DetailedBatch {
+    func withTransaction(named name: String, _ body: () throws -> Void) rethrows -> Int
+    func each(_ body: (String) throws -> Void) rethrows
+    func map<Element>(_ transform: (String) throws -> Element) rethrows -> [Element]
+    func flush(limit: Int, _ progress: @escaping @Sendable (Int) async throws -> Void) async rethrows -> Int
+    func finish(then cleanup: (() throws -> Void)?) rethrows
+}
+
+/// A batch whose answers the test scripts.
+///
+/// Conformances:
+/// - `DetailedBatch`, so a test can pass it where a batch is expected.
+@GenerateSpies
+private final class SpyBatch: DetailedBatch {
+    @Spied func withTransaction(named name: String, _ body: () throws -> Void) rethrows -> Int
+    @Spied func each(_ body: (String) throws -> Void) rethrows
+    @Spied func map<Element>(_ transform: (String) throws -> Element) rethrows -> [Element]
+    @Spied func flush(limit: Int, _ progress: @escaping @Sendable (Int) async throws -> Void) async rethrows -> Int
+    @Spied func finish(then cleanup: (() throws -> Void)?) rethrows
+}
+
+/// Writes entries on its own actor, then runs the work given, throwing only what it throws.
+///
+/// Requirements:
+/// - `Actor`, so entries are written one at a time and its spy is an actor.
+@GenerateSpies
+private protocol Chronicle: Actor {
+    func write(_ entry: String, then body: @Sendable () throws -> Void) rethrows
+}

@@ -70,6 +70,45 @@ keychain.secretSpy.willThrow(KeychainError.locked)
 
 A scripted error of another type stops the test with a message naming the spy, the scripted type and the type the caller chose. A caller that chooses `Never` calls with no `try` and gets the answer, and a scripted error stops the test the same way. A class's `@Spied` form works the same. Swift 6.0 and 6.1 can't declare a protocol requirement that throws its generic parameter, so a protocol like `Keychain` needs Swift 6.2 or later.
 
+### Functions that rethrow
+
+A `rethrows` function throws only what a closure it was given throws. Its spy is a plain ``Spy``: it records every argument that isn't a throwing closure, gives the scripted answer, and never calls the closure, so it never throws:
+
+```swift
+@GenerateSpies
+protocol Database {
+    func transaction(
+        named name: String,
+        _ work: () throws -> Void
+    ) rethrows -> Int
+}
+```
+
+```swift
+database.transactionSpy.willReturn(2)
+let changes = database.transaction(named: "import") { }
+#expect(changes == 2)
+#expect(database.transactionSpy.lastCall == "import")
+```
+
+A spy can't keep a closure that doesn't escape, and doesn't know which arguments to call one with, so `willThrow(_:)` isn't there, and a path the code under test takes only when the closure throws is never reached. A test that needs the closure run writes that function by hand, with a ``Spy`` that still records the call:
+
+```swift
+final class RunningDatabase: Database {
+    let transactionSpy = Spy<String, Int>(returning: 0)
+
+    func transaction(
+        named name: String,
+        _ work: () throws -> Void
+    ) rethrows -> Int {
+        try work()
+        return transactionSpy(name)
+    }
+}
+```
+
+A `rethrows` `init` is still refused.
+
 ### Actors
 
 ``GenerateSpies()`` works on an actor as on a class. The spies are `nonisolated`, so a test reads them without `await`:

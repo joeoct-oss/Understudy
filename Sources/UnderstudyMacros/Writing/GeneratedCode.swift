@@ -32,8 +32,9 @@ extension FunctionRequirement {
         let returned = declaration.signature.returnClause?.type.trimmedDescription ?? GeneratedName.void
         let signature = "\(forwarderName)\(generics)(\(forwarderParameters))\(effects)"
         let kind = isStatic ? "static func" : "func"
+        let note = rethrowsNote.map { line in "/// \(line)\n" }.joined()
         return """
-            \(raw: actors)private \(raw: isolation)\(raw: kind) \(raw: signature) -> \(raw: returned) {
+            \(raw: note)\(raw: actors)private \(raw: isolation)\(raw: kind) \(raw: signature) -> \(raw: returned) {
             \(raw: body(on: spy))
             }
             """
@@ -43,7 +44,10 @@ extension FunctionRequirement {
     func implementation(spy: String, access: String) -> DeclSyntax {
         // `var` because its body, trivia and access are set below.
         var function = declaration
-        function.body = CodeBlockSyntax(statements: SpiedMacro.body(of: self, spy: spy))
+        // A `rethrows` requirement's note goes inside the body, before its first statement: the
+        // spy class is written from each member's trimmed text, which drops a doc comment.
+        let note = rethrowsNote.map { line in "// \(line)\n" }.joined()
+        function.body = CodeBlockSyntax(statements: "\(raw: note)\(SpiedMacro.body(of: self, spy: spy))")
         function.leadingTrivia = []
         if !access.isEmpty {
             function.modifiers.append(DeclModifierSyntax(name: .identifier(access), trailingTrivia: .space))

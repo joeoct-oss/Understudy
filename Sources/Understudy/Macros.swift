@@ -40,7 +40,8 @@
 /// parameters records a labelled tuple of them. A requirement that throws gets a ``ThrowingSpy``;
 /// with a typed `throws`, the body rethrows the scripted error as that type, or as the type the
 /// caller chose when it throws a generic parameter, and an error of another type stops the test,
-/// naming the spy.
+/// naming the spy. A `rethrows` requirement gets a ``Spy`` that records every argument but its
+/// throwing closures, and never calls them, so it never throws.
 /// The double's initializer takes the first answer of every requirement and property, so a double
 /// can't be called with nothing scripted. `Void` and optionals answer `()` and `nil`; a `String`,
 /// a number, a `Bool` and an array, dictionary or set default to `""`, `0`, `false` and empty;

@@ -6,8 +6,8 @@
 //  Copyright © 2026 Yousef Mohamed. MIT License.
 //
 
-/// Every shape of function that throws its generic parameter the macros must accept, on
-/// protocols, actor protocols, classes and actors.
+/// Every shape of function that throws its generic parameter or rethrows the macros must accept,
+/// on protocols, actor protocols and classes.
 extension ExpansionTests {
     static let throwingAccepted: [Accepted] = [
         Accepted(
@@ -44,6 +44,32 @@ extension ExpansionTests {
                     func open<Failure: Error>(_ name: String, as failure: Failure.Type) throws(Failure) -> Int
                 }
                 """
-        )
+        ),
+        Accepted(
+            name: "rethrows, with plain, generic, async, escaping and optional closures",
+            source: """
+                @GenerateSpies
+                final class SpyBatch: DetailedBatch {
+                    @Spied func withTransaction(named name: String, _ body: () throws -> Void) rethrows -> Int
+                    @Spied func each(_ body: (String) throws -> Void) rethrows
+                    @Spied func map<Element>(_ transform: (String) throws -> Element) rethrows -> [Element]
+                    @Spied func flush(
+                        limit: Int,
+                        _ progress: @escaping @Sendable (Int) async throws -> Void
+                    ) async rethrows -> Int
+                    @Spied func finish(then cleanup: (() throws -> Void)?) rethrows
+                }
+
+                @GenerateSpies
+                protocol Batch {
+                    func withTransaction(named name: String, _ body: () throws -> Void) rethrows -> Int
+                }
+
+                @GenerateSpies
+                protocol Chronicle: Actor {
+                    func write(_ entry: String, then body: @Sendable () throws -> Void) rethrows
+                }
+                """
+        ),
     ]
 }

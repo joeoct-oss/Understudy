@@ -42,6 +42,9 @@ struct FunctionRequirement: SpiedMember {
     let thrownGeneric: String?
     /// Whether it is async, so the body goes through `respond(to:)`.
     let isAsync: Bool
+    /// The names of the throwing closures a `rethrows` requirement takes, which its spy neither
+    /// records nor calls; empty for any other requirement.
+    let rethrownClosures: [String]
     /// The type the spy answers with.
     let output: String
     /// The return type as written, which ``obviousAnswer`` reads; `nil` when it returns nothing.
@@ -124,6 +127,19 @@ struct FunctionRequirement: SpiedMember {
         return (written + [thrown].compactMap(\.self)).joined(separator: ", ")
     }
 
+    /// The lines of the comment on a `rethrows` requirement's generated code, which say what its
+    /// spy doesn't do; none for any other requirement.
+    var rethrowsNote: [String] {
+        guard !rethrownClosures.isEmpty else {
+            return []
+        }
+        let closures = rethrownClosures.map { name in "`\(name)`" }.joined(separator: " or ")
+        return [
+            "Written by `@GenerateSpies`: records the other arguments and gives the scripted answer,",
+            "but never calls \(closures), so it never throws.",
+        ]
+    }
+
     /// The argument the body passes to the spy.
     var callArgument: String {
         parameters.recordedArgument
@@ -146,11 +162,18 @@ struct FunctionRequirement: SpiedMember {
         thrownGeneric = effects.thrownGeneric
         isAsync = effects.isAsync
         let parameterList = declaration.signature.parameterClause.parameters
-        if let thrownGeneric {
-            try Self.refuseThrownGenericClashes(thrownGeneric, of: declaration, generics: generics, in: subject)
+        try Self.refuseThrownGenericClashes(thrownGeneric, of: declaration, generics: generics, in: subject)
+        // A `rethrows` requirement's throwing closures are neither recorded nor called: a spy
+        // can't keep a closure that doesn't escape, and doesn't know how to call it.
+        let written = Array(parameterList)
+        let isRethrown = { (parameter: FunctionParameterSyntax) in
+            effects.isRethrows && Self.isThrowingFunction(parameter.type)
         }
-        labels = parameterList.map(\.firstName.text)
-        parameters = try parameterList.map { parameter in
+        let rethrown = written.filter(isRethrown)
+        let recorded = written.filter { parameter in !isRethrown(parameter) }
+        rethrownClosures = rethrown.map { parameter in (parameter.secondName ?? parameter.firstName).text }
+        labels = recorded.map(\.firstName.text)
+        parameters = try recorded.map { parameter in
             try Self.parameter(parameter, generics: generics, in: subject)
         }
         returnType = declaration.signature.returnClause?.type
@@ -168,11 +191,14 @@ struct FunctionRequirement: SpiedMember {
     /// passes `Failure.self` to its forwarder, which a parameter named `Failure` would hide,
     /// backticks or not.
     private static func refuseThrownGenericClashes(
-        _ thrownGeneric: String,
+        _ thrownGeneric: String?,
         of declaration: FunctionDeclSyntax,
         generics: [String: String],
         in subject: String
     ) throws {
+        guard let thrownGeneric else {
+            return
+        }
         try refuseConstraintNamingGeneric(thrownGeneric, near: declaration.name, generics: generics, in: subject)
         let parameterList = declaration.signature.parameterClause.parameters
         if let shadowing = parameterList.first(where: { parameter in
@@ -190,6 +216,26 @@ struct FunctionRequirement: SpiedMember {
         type.is(OptionalTypeSyntax.self)
             || type.is(ImplicitlyUnwrappedOptionalTypeSyntax.self)
             || type.trimmedDescription.hasPrefix("Optional<")
+    }
+
+    /// Whether a type is a closure that throws, such as `() throws -> Void`,
+    /// `@escaping (Int) async throws -> Void`, `(() throws -> Void)` or `(() throws -> Void)?`.
+    static func isThrowingFunction(_ type: TypeSyntax) -> Bool {
+        if let function = type.as(FunctionTypeSyntax.self) {
+            return function.effectSpecifiers?.throwsClause != nil
+        }
+        if let attributed = type.as(AttributedTypeSyntax.self) {
+            return isThrowingFunction(attributed.baseType)
+        }
+        if let optional = type.as(OptionalTypeSyntax.self) {
+            return isThrowingFunction(optional.wrappedType)
+        }
+        if let tuple = type.as(TupleTypeSyntax.self), tuple.elements.count == 1,
+            let only = tuple.elements.first, only.firstName == nil
+        {
+            return isThrowingFunction(only.type)
+        }
+        return false
     }
 
     /// Whether a type is a closure, such as `() -> Void`, `@Sendable () -> Void` or `(() -> Void)`.

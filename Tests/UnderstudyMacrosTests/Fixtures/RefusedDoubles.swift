@@ -69,12 +69,6 @@ extension ExpansionTests {
             column: 43
         ),
         refusedRequirement(
-            "rethrows",
-            "func each(_ body: () throws -> Void) rethrows",
-            "'each' rethrows; write its double by hand",
-            column: 17
-        ),
-        refusedRequirement(
             "a parameter with no name",
             "func move(_: Int)",
             "'move' has a parameter with no name; name it",
