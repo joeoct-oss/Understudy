@@ -98,6 +98,18 @@ struct EquatableParentTests {
         #expect(first.total() == 4)
     }
 
+    @Test("A restated == with borrowed operands and a hash(into:) that returns Void are written by identity")
+    func borrowedAndVoidRestatementsAreWrittenByIdentity() {
+        let first = DaybookSpy(total: 6)
+        let second = DaybookSpy(total: 6)
+
+        let books: Set = [first, second, first]
+
+        #expect(books.count == 2)
+        #expect(!isEqual(first, second))
+        #expect(first.total() == 6)
+    }
+
     @Test("A Hashable protocol's own hash(into:) overload stays a requirement the spy answers")
     func hashOverloadStaysARequirement() {
         let first = TaglineSpy(hash: 7)
@@ -199,6 +211,15 @@ private protocol Account: Identifiable {
 private protocol Ledgerbook: Hashable {
     static func == (left: Self, right: Self) -> Bool
     func hash(into hasher: inout Hasher)
+    func total() -> Int
+}
+
+/// A `Hashable` protocol that restates `==` as the standard library spells it, with borrowed
+/// operands, and `hash(into:)` with its `Swift.Void` result spelled out.
+@GenerateSpies
+private protocol Daybook: Hashable {
+    static func == (left: borrowing Self, right: borrowing Self) -> Bool
+    func hash(into hasher: inout Swift.Hasher) -> Swift.Void
     func total() -> Int
 }
 

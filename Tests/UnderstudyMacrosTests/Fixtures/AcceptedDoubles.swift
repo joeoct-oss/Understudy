@@ -88,6 +88,17 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
+            name: "a Hashable protocol that restates == with borrowed operands and hash(into:) returning Void",
+            source: """
+                @GenerateSpies
+                protocol Daybook: Hashable {
+                    static func == (left: borrowing Self, right: borrowing Self) -> Bool
+                    func hash(into hasher: inout Swift.Hasher) -> ()
+                    func total() -> Int
+                }
+                """
+        ),
+        Accepted(
             name: "a Hashable protocol with its own hash(into:) overload",
             source: """
                 @GenerateSpies

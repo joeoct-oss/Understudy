@@ -12,12 +12,15 @@ import SwiftSyntaxBuilder
 /// The members a spy writes for an `Equatable` or `Hashable` parent: equality and hashing by the
 /// spy's identity, which a test means when it compares two doubles.
 extension ProtocolSpy {
-    /// How a restated `==` spells its operands.
-    private static let selfNames: Set = ["Self"]
+    /// How a restated `==` spells its operands, with or without the ownership the standard
+    /// library writes.
+    private static let selfNames: Set = ["Self", "borrowing Self", "__shared Self"]
     /// How a restated `==` spells its result.
     private static let booleanNames: Set = ["Bool", "Swift.Bool"]
     /// How a restated `hash(into:)` spells its parameter.
     private static let hasherNames: Set = ["inout Hasher", "inout Swift.Hasher"]
+    /// How a restated `hash(into:)` spells its result, when it spells one.
+    private static let voidNames: Set = ["", "Void", "Swift.Void", "()"]
 
     /// Whether `member` restates `==` of an `Equatable` protocol or `hash(into:)` of a `Hashable`
     /// one, signature and all. The spy writes those by identity, so it doesn't spy them as
@@ -43,7 +46,8 @@ extension ProtocolSpy {
         let parameters = function.signature.parameterClause.parameters
         let types = parameters.map(\.type.trimmedDescription)
         return function.name.text == "hash" && parameters.first?.firstName.text == "into" && types.count == 1
-            && hasherNames.contains(types.first ?? "") && function.signature.returnClause == nil
+            && hasherNames.contains(types.first ?? "")
+            && voidNames.contains(function.signature.returnClause?.type.trimmedDescription ?? "")
     }
 
     /// `==` for an `Equatable` or `Hashable` protocol, and `hash(into:)` for a `Hashable` one, for
