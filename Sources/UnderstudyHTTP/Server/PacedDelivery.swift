@@ -57,8 +57,8 @@ struct PacedDelivery: Sendable {
     /// How the parts are timed.
     let pacing: Pacing
 
-    /// The request's URL, which the response names.
-    let url: URL?
+    /// The request the response answers, as ``AnswerReply/answered``.
+    let answered: URLRequest
 
     /// The protocol instance the request is loading in.
     let request: LoadingRequest
@@ -113,7 +113,7 @@ struct PacedDelivery: Sendable {
     private func sendHead() async -> Bool {
         await withCheckedContinuation { continuation in
             deliveryQueue.async {
-                UnderstudyHTTP.sendHead(of: response, for: url, through: request, gate: gate)
+                UnderstudyHTTP.sendHead(of: response, answering: answered, through: request, gate: gate)
                 continuation.resume(returning: takesBodyWhole(request.loading.task))
             }
         }
@@ -156,12 +156,18 @@ struct PacedDelivery: Sendable {
     }
 }
 
-/// Gives `request`'s session the status and headers of `response`, through `gate`.
-func sendHead(of response: StubResponse, for url: URL?, through request: LoadingRequest, gate: DeliveryGate) {
+/// Gives `request`'s session the status and headers of `response`, the answer to `answered`,
+/// through `gate`.
+func sendHead(
+    of response: StubResponse,
+    answering answered: URLRequest,
+    through request: LoadingRequest,
+    gate: DeliveryGate
+) {
     let loading = request.loading
     let status = response.status
-    let headers = headersWithLength(of: response, answering: loading.request)
-    if let url,
+    let headers = headersWithLength(of: response, answering: answered)
+    if let url = answered.url,
         let reply = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)
     {
         gate.send {

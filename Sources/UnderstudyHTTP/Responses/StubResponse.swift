@@ -23,8 +23,9 @@ import Understudy
 /// ``serverSentEvents(_:status:headers:)`` and ``failing(with:)``. Or the test can send each part
 /// while the code under test reads the body: see ``stream(_:status:headers:)``.
 ///
-/// Every 3xx is served as a plain response: the stub never asks the session to follow a
-/// redirect, so the code under test sees the status and its `Location` header on every platform.
+/// A 3xx is served as a plain response, so the code under test sees the status and its
+/// `Location` header, unless the answer is a ``redirect(to:status:)``, which the session follows
+/// to another route of the same server.
 ///
 /// Conformances:
 /// - `Sendable`, so a route's spy can give it to the task that answers the request: it stores
@@ -60,6 +61,12 @@ public struct StubResponse: Sendable, Equatable {
     /// answered with the status and headers; `nil` sends the parts one after another at once.
     public let pace: Duration?
 
+    /// Whether the session follows this answer to its `Location`, as a real server's redirect,
+    /// rather than handing it to the code under test: `true` only for
+    /// ``redirect(to:status:)`` with a status a session follows. Two answers that differ only
+    /// here are not equal.
+    public let followsRedirect: Bool
+
     /// Creates a response with `status`, `headers` and `body`, answered after `delay`.
     public init(status: Int = 200, headers: [String: String] = [:], body: Data = Data(), delay: Duration? = nil) {
         let wholeBody = [body]
@@ -67,7 +74,8 @@ public struct StubResponse: Sendable, Equatable {
     }
 
     /// Creates a response with `status`, `headers` and its body in `parts` or sent through
-    /// `stream`, failing with `failure` once they are sent, and answered after `delay`.
+    /// `stream`, failing with `failure` once they are sent, and answered after `delay`; the
+    /// session follows it when `followsRedirect` is `true`.
     init(
         status: Int,
         headers: [String: String],
@@ -75,7 +83,8 @@ public struct StubResponse: Sendable, Equatable {
         failure: URLError?,
         stream: StubBodyStream?,
         delay: Duration?,
-        pace: Duration? = nil
+        pace: Duration? = nil,
+        followsRedirect: Bool = false
     ) {
         self.status = status
         self.headers = headers
@@ -85,6 +94,7 @@ public struct StubResponse: Sendable, Equatable {
         self.stream = stream
         self.delay = delay
         self.pace = pace
+        self.followsRedirect = followsRedirect
     }
 
     /// A response with `status` and nothing else, such as `.status(204)`.
@@ -167,7 +177,8 @@ public struct StubResponse: Sendable, Equatable {
             failure: failure,
             stream: stream,
             delay: delay,
-            pace: pace
+            pace: pace,
+            followsRedirect: followsRedirect
         )
     }
 }
