@@ -97,6 +97,21 @@ struct RedirectTests {
         #expect(newRoute.lastCall?.header("Accept") == "application/json")
     }
 
+    @Test("A GET sent on by a 303 stays a GET and keeps its headers")
+    func getKeepsItsHeadersThrough303() async throws {
+        server.route(.get, "/search").willReturn(.redirect(to: "/results", status: 303))
+        let newRoute = server.route(.get, "/results")
+        newRoute.willReturn(.status(200))
+
+        _ = try await fetch(
+            "https://api.example.com/search",
+            through: server.session(),
+            headers: ["Content-Type": "application/json"]
+        )
+
+        #expect(newRoute.lastCall?.header("Content-Type") == "application/json")
+    }
+
     @Test("A redirect to another host drops the credentials, and one on the same host keeps them")
     func credentialsStayOnTheirOrigin() async throws {
         server.route(.get, "/report").willReturn(.redirect(to: "https://storage.example.com/report"))

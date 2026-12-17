@@ -21,8 +21,8 @@ extension StubResponse {
     ///
     /// The new request is the one a real session sends: 301 and 302 turn a `POST` into a `GET`
     /// with no body, 303 turns any method but `HEAD` into a `GET` with no body, and 307 and 308
-    /// keep the method and body. A request that loses its body loses the headers that describe it,
-    /// such as `Content-Type`, and a redirect to another scheme, host or port drops the
+    /// keep the method and body. A request turned into a `GET` loses the headers that describe its
+    /// body, such as `Content-Type`, and a redirect to another scheme, host or port drops the
     /// `Authorization` and `Cookie` headers, as browsers do. A delegate's
     /// `urlSession(_:task:willPerformHTTPRedirection:newRequest:completionHandler:)` is asked
     /// first: one that refuses gets this answer as a plain response, with its status and

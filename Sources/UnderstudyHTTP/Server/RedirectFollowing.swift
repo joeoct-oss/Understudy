@@ -19,10 +19,11 @@ import Foundation
 /// `URLProtocol` gives it, so the stub applies the rules a real session applies, Foundation's on
 /// Linux: 301 and 302 turn a `POST` into a `GET`, 303 turns any method but `HEAD` into a `GET`,
 /// both with no body, and 307 and 308 keep the method and body. The body is the one the stub
-/// read, since a body stream can be read once. A request that loses its body loses the headers
-/// that describe it, and a request to another origin, another scheme, host or port, loses its
-/// `Authorization` and `Cookie` headers, as the Fetch standard and browsers do, so a route on
-/// another host never sees the first host's credentials.
+/// read, since a body stream can be read once. A request turned into a `GET` loses the headers
+/// that describe its body, while a `GET` that stays one keeps its headers, and a request to
+/// another origin, another scheme, host or port, loses its `Authorization` and `Cookie` headers,
+/// as the Fetch standard and browsers do, so a route on another host never sees the first
+/// host's credentials.
 func redirectedRequest(for response: StubResponse, after request: URLRequest, body: Data) -> URLRequest? {
     let location = response.followsRedirect ? response.headers["Location"] : nil
     guard let target = location.flatMap({ text in URL(string: text, relativeTo: request.url) }) else {
@@ -30,6 +31,7 @@ func redirectedRequest(for response: StubResponse, after request: URLRequest, bo
     }
     let method = request.httpMethod ?? "GET"
     let becomesGet = response.status == 303 ? method != "HEAD" : response.status < 303 && method == "POST"
+    let losesBody = becomesGet && method != "GET"
     // `var` because the URL, method and body change after it is copied.
     var next = request
     next.url = target.absoluteURL
@@ -37,7 +39,7 @@ func redirectedRequest(for response: StubResponse, after request: URLRequest, bo
     next.httpBodyStream = nil
     next.httpBody = becomesGet || body.isEmpty ? nil : body
     let droppedHeaders =
-        (becomesGet ? bodyHeaderNames : []) + (isSameOrigin(request.url, target) ? [] : credentialHeaderNames)
+        (losesBody ? bodyHeaderNames : []) + (isSameOrigin(request.url, target) ? [] : credentialHeaderNames)
     for name in droppedHeaders {
         next.setValue(nil, forHTTPHeaderField: name)
     }
@@ -135,14 +137,7 @@ func redirectResponse(_ response: StubResponse, answering request: URLRequest) -
                 await withCheckedContinuation { continuation in
                     decided.wait(continuation)
                     call.session.delegateQueue.addOperation {
-                        call.delegate.urlSession(
-                            call.session,
-                            task: call.task,
-                            willPerformHTTPRedirection: response,
-                            newRequest: next
-                        ) { chosen in
-                            decided.give(chosen)
-                        }
+                        _ = decided.isGiven ? () : call.ask(about: response, next: next, then: decided.give)
                     }
                 }
             } onCancel: {
@@ -170,6 +165,22 @@ func redirectResponse(_ response: StubResponse, answering request: URLRequest) -
 
         /// The task.
         let task: URLSessionTask
+
+        /// Asks ``delegate`` whether ``task`` follows `response` to `next`, handing its choice to
+        /// `give`.
+        func ask(
+            about response: HTTPURLResponse,
+            next: URLRequest,
+            then give: @escaping @Sendable (URLRequest?) -> Void
+        ) {
+            delegate.urlSession(
+                session,
+                task: task,
+                willPerformHTTPRedirection: response,
+                newRequest: next,
+                completionHandler: give
+            )
+        }
     }
 
     /// A delegate's choice, given once to the task that waits for it: the first of the delegate's
@@ -189,6 +200,16 @@ func redirectResponse(_ response: StubResponse, answering request: URLRequest) -
         /// The task waiting for the choice. `var` because ``wait(_:)`` sets it and the resume
         /// takes it.
         private var waiting: CheckedContinuation<URLRequest?, Never>?
+
+        /// Whether a choice was given, so a request cancelled before its delegate is asked never
+        /// asks it.
+        var isGiven: Bool {
+            lock.lock()
+            defer {
+                lock.unlock()
+            }
+            return choice != nil
+        }
 
         /// Makes `continuation` wait for the choice, or resumes it at once when it was given.
         func wait(_ continuation: CheckedContinuation<URLRequest?, Never>) {
