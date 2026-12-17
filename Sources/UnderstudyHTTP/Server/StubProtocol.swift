@@ -70,10 +70,8 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
             return
         }
         let canonical = Self.canonicalRequest(for: request)
-        let reading = Result { try RecordedRequest(canonical) }
-        let timeout = requestTimeout(of: canonical, in: task)
         let downloadFile = needsStubDownloadFile(task) ? DownloadFile() : nil
-        let slot = Slot.key - 1
+        let job = AnswerJob(request: canonical, slot: Slot.key - 1, downloadFile: downloadFile, task: task)
         let loading = LoadingRequest(loading: self)
         let attemptGate = DeliveryGate()
         let taskQueue = task.flatMap(workQueue(of:))
@@ -92,17 +90,17 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
         gate = attemptGate
         attemptDownloadFile = downloadFile
         answering = Task {
-            let served = await answer(reading, inSlot: slot, timeout: timeout, downloadFile: downloadFile)
-            guard case .success(let response) = served.outcome, let pace = pacing(of: response) else {
-                give(served, for: canonical.url, through: loading, gate: attemptGate, on: taskQueue)
+            let reply = await job.reply()
+            guard let response = reply.served.response, let pace = pacing(of: response) else {
+                give(reply, through: loading, gate: attemptGate, on: taskQueue)
                 return
             }
             let delivery = PacedDelivery(
                 response: response,
-                pacing: Pacing(interval: pace, start: served.answeredAt, timeout: timeout),
-                url: canonical.url,
+                pacing: Pacing(interval: pace, start: reply.served.answeredAt, timeout: job.timeout),
+                url: reply.url,
                 request: loading,
-                download: served.download,
+                download: reply.served.download,
                 gate: attemptGate,
                 deliveryQueue: taskQueue ?? DispatchQueue(label: "UnderstudyHTTP.pacedBody")
             )
@@ -193,27 +191,11 @@ struct LoadingRequest: @unchecked Sendable {
     let loading: URLProtocol
 }
 
-/// The answer of the server in `slot` for the request `reading` recorded, given within `timeout`
-/// on the server's clock, or the error that reading its body failed with. `downloadFile` is
-/// passed on to the server.
-private func answer(
-    _ reading: Result<RecordedRequest, any Error>,
-    inSlot slot: Int,
-    timeout: Duration?,
-    downloadFile: DownloadFile?
-) async -> ServedAnswer {
-    switch reading {
-    case .success(let recorded):
-        await ServerRegistry.shared.answer(recorded, inSlot: slot, timeout: timeout, downloadFile: downloadFile)
-    case .failure(let error):
-        ServedAnswer(outcome: .failure(error), answeredAt: ServerInstant(nowOn: ContinuousClock()), download: nil)
-    }
-}
-
 /// The wait before each part of `response`'s body, or `nil` when its parts go at once, as a body
-/// the test sends through a ``StubBodyStream`` always does.
+/// the test sends through a ``StubBodyStream`` always does, and a redirect the session follows,
+/// whose 3xx goes as one step after the session is asked to follow it.
 private func pacing(of response: StubResponse) -> Duration? {
-    response.stream == nil ? response.pace : nil
+    response.stream == nil && !response.followsRedirect ? response.pace : nil
 }
 
 /// Whether `task` was cancelled or has finished, so its session no longer takes callbacks for it.
@@ -235,38 +217,48 @@ private func workQueue(of task: URLSessionTask) -> DispatchQueue? {
     #endif
 }
 
-/// Gives `loading`'s session the answer `served` on `taskQueue`, the queue the loading system runs
-/// the session's task on, or on a global queue where there is none, as on Apple platforms.
+/// Gives `loading`'s session `reply` on `taskQueue`, the queue the loading system runs the
+/// session's task on, or on a global queue where there is none, as on Apple platforms.
 private func give(
-    _ served: ServedAnswer,
-    for url: URL?,
+    _ reply: AnswerReply,
     through loading: LoadingRequest,
     gate: DeliveryGate,
     on taskQueue: DispatchQueue?
 ) {
     let deliveryQueue = taskQueue ?? DispatchQueue.global()
     deliveryQueue.async {
-        deliver(served, for: url, through: loading, gate: gate, on: deliveryQueue)
+        deliver(reply, through: loading, gate: gate, on: deliveryQueue)
     }
 }
 
-/// Gives `loading`'s session the answer `served`: the response, its body part by part, and the
+/// Gives `loading`'s session the answer in `reply`: the response, its body part by part, and the
 /// end of the body, handing a stub's download its file, or the error it fails with; or only the
-/// error. A
-/// body the test sends through a ``StubBodyStream`` goes on from `deliveryQueue` as the test
-/// sends it. Each callback goes through `gate`, so none runs once the attempt is stopped, even
-/// from inside an earlier one.
+/// error. A body the test sends through a ``StubBodyStream`` goes on from `deliveryQueue` as the
+/// test sends it. Each callback goes through `gate`, so none runs once the attempt is stopped,
+/// even from inside an earlier one.
+///
+/// A redirect asks the session to follow it first. The probe for plan 188 found that Apple's
+/// session then stops this attempt and loads the new request, or, when its delegate refuses,
+/// waits for this attempt to answer, so the 3xx follows as a plain response.
 private func deliver(
-    _ served: ServedAnswer,
-    for url: URL?,
+    _ reply: AnswerReply,
     through request: LoadingRequest,
     gate: DeliveryGate,
     on deliveryQueue: DispatchQueue
 ) {
     let loading = request.loading
+    let served = reply.served
     do {
         let response = try served.outcome.get()
-        sendHead(of: response, for: url, through: request, gate: gate)
+        #if !canImport(FoundationNetworking)
+            if let redirect = reply.redirect, let redirectReply = redirectResponse(response, answering: loading.request)
+            {
+                gate.send {
+                    loading.client?.urlProtocol(loading, wasRedirectedTo: redirect, redirectResponse: redirectReply)
+                }
+            }
+        #endif
+        sendHead(of: response, for: reply.url, through: request, gate: gate)
         if let bodyStream = response.stream {
             let ending = StreamEnding(scriptedFailure: response.failure, download: served.download)
             hand(request, to: bodyStream, gate: gate, on: deliveryQueue, ending: ending)

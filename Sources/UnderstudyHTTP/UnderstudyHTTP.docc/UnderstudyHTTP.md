@@ -28,6 +28,21 @@ A value is a ``RecordedRequest/JSONValue``, which compares with Swift literals; 
 
 On Linux the body of `URLSession.upload(for:from:)` never reaches the stub, so it records as empty there: a condition reads no field from it, so one that asks for a field's value is false, while one that asks for a value to differ, such as `formValue("grant_type") != "refresh_token"`, is true.
 
+### Redirects the session follows
+
+A route answers with ``StubResponse/redirect(to:status:)`` when the code under test relies on a redirect: an API that moved a resource, a download link that goes on to storage, or a delegate that refuses a redirect to another host. The session sends the new request to the same server, where the route that matches it answers and records it, so the test reads each request on its own route.
+
+```swift
+let server = StubServer()
+let oldRoute = server.route(.get, "/v1/profile")
+oldRoute.willReturn(.redirect(to: "/v2/profile", status: 308))
+server.route(.get, "/v2/profile").willReturn(.data(Data(#"{"name":"Ada"}"#.utf8)))
+```
+
+The new request is the one a real session sends: 301 and 302 turn a `POST` into a `GET`, 303 turns any method but `HEAD` into a `GET`, and 307 and 308 keep the method and body. A delegate's `urlSession(_:task:willPerformHTTPRedirection:newRequest:completionHandler:)` decides first: a refusal hands the code the 3xx with its `Location`, as a plain `.status(302)` always does. A new request no route matches, such as one to a host the server has no route for, fails and is reported at ``StubServer/verify()``.
+
+On Linux, Foundation stops the process when a `URLProtocol` asks it to follow a redirect, so the stub follows it as Linux's own loader would. Two things differ there: the task's `currentRequest` keeps the first request, and the delegate given to an async call such as `data(for:delegate:)` isn't asked, as Linux's own loader doesn't ask it for a real server either. A loop stops after 20 redirects there with `URLError(.httpTooManyRedirects)`; on Apple platforms the session's own limit applies.
+
 ## Topics
 
 ### The server and its routes
