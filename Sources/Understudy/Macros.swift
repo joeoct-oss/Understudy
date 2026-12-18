@@ -48,7 +48,7 @@
 /// goes through ``Spy/respond(to:isolation:)``, so the test can hold the call. A generic
 /// parameter `T` is recorded as `any` of its constraints, and so is one inside an array, an
 /// optional, a dictionary's value or a set: `[T]` as `[any Tag]`, `Set<T>` as `Set<AnyHashable>`,
-/// and its metatype `T.Type` as `any Tag.Type`.
+/// and its metatype `T.Type` as `Any.Type`.
 /// A generic answer is cast back to the type the caller asks for. A subscript gets a spy for its
 /// gets and one for its sets; see ``Spied()``.
 ///

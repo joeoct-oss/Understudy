@@ -94,9 +94,11 @@ extension FunctionRequirement {
                     )
                 }
             }
-            // `throws(Never)` throws nothing, and `throws(any Error)` is a plain `throws`.
-            throwsError = throwsClause != nil && !Self.neverErrors.contains(thrownName ?? "")
-            if throwsError, let thrownName, !Self.untypedErrors.contains(thrownName) {
+            // `throws(Never)` throws nothing, and `throws(any Error)` is a plain `throws`; a
+            // generic parameter names its own error type, even one spelled `Never` or `Error`.
+            let isGeneric = thrownGeneric != nil
+            throwsError = throwsClause != nil && (isGeneric || !Self.neverErrors.contains(thrownName ?? ""))
+            if throwsError, let thrownName, isGeneric || !Self.untypedErrors.contains(thrownName) {
                 typedError = thrownName
             } else {
                 typedError = nil

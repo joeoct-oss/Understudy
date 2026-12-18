@@ -47,7 +47,7 @@ A set is recorded as `Set<AnyHashable>`, because `any Tag` can't go in a set. An
 
 ### Functions that throw a generic error type
 
-A function that throws its own generic parameter, `throws(Failure)` with `<Failure: Error>`, gets a ``ThrowingSpy``, as any throwing function does. Swift needs such a function to take or return its `Failure` somewhere besides the `throws`, usually as a type, `Failure.Type`; the spy records that parameter as `any Error.Type`, or `any (Error & Sendable).Type` with more constraints:
+A function that throws its own generic parameter, `throws(Failure)` with `<Failure: Error>`, gets a ``ThrowingSpy``, as any throwing function does. Swift needs such a function to take or return its `Failure` somewhere besides the `throws`, usually as a type, `Failure.Type`; the spy records that parameter as `Any.Type`, which any metatype converts to:
 
 ```swift
 @GenerateSpies

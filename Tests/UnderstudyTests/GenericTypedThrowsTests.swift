@@ -86,19 +86,22 @@
             #expect(classData == "cached")
         }
 
-        @Test("A type parameter with no constraint or with several is recorded as its metatype")
+        @Test("A type parameter with no constraint, several, or a class one is recorded as its metatype")
         func metatypesOfEveryConstraintAreRecorded() throws {
             let classStore = SpyStore(load: "unused")
             classStore.saveSpy.willThrow(StoreError.locked)
 
             classStore.describe(Int.self)
+            classStore.inspect(Invoice.self)
             let saveError = Self.lockReason { () throws(StoreError) in
                 _ = try classStore.save("draft", as: StoreError.self)
             }
 
             let described = try #require(classStore.describeSpy.calls.first)
             let saved = try #require(classStore.saveSpy.calls.first)
+            let inspected = try #require(classStore.inspectSpy.calls.first)
             #expect(ObjectIdentifier(described) == ObjectIdentifier(Int.self))
+            #expect(ObjectIdentifier(inspected) == ObjectIdentifier(Invoice.self))
             #expect(ObjectIdentifier(saved.failure) == ObjectIdentifier(StoreError.self))
             #expect(saveError == .locked)
         }
@@ -117,6 +120,38 @@
             #expect(pages == 3)
             #expect(error == .locked)
             #expect(archive.openSpy.calls.map(\.name) == expectedNames)
+        }
+
+        @Test("An actor's @Spied generic typed throw throws the caller's type and records it")
+        func genericTypedThrowInAnActorDouble() async throws {
+            let archive = SpyArchive(open: 2)
+            archive.openSpy.willThrow(StoreError.locked)
+
+            let error = await Self.asyncLockReason { () async throws(StoreError) in
+                _ = try await archive.open("notes", as: StoreError.self)
+            }
+
+            let call = try #require(archive.openSpy.calls.first)
+            #expect(error == .locked)
+            #expect(call.name == "notes")
+            #expect(ObjectIdentifier(call.failure) == ObjectIdentifier(StoreError.self))
+        }
+
+        @Test("A generic parameter named Never or Error is still the caller's error type")
+        func genericParameterNamedLikeAStandardTypeIsTheCallersType() {
+            let classStore = SpyStore(load: "unused")
+            classStore.haltSpy.willThrow(StoreError.locked)
+            classStore.resetSpy.willThrow(StoreError.locked)
+
+            let haltError = Self.lockReason { () throws(StoreError) in
+                try classStore.halt(as: StoreError.self)
+            }
+            let resetError = Self.lockReason { () throws(StoreError) in
+                try classStore.reset(as: StoreError.self)
+            }
+
+            #expect(haltError == .locked)
+            #expect(resetError == .locked)
         }
     }
 
@@ -140,6 +175,9 @@
         func load<Failure: Error>(_ key: String, as failure: Failure.Type) throws(Failure) -> String
         func save<Failure: Error & Sendable>(_ value: String, as failure: Failure.Type) throws(Failure)
         func describe<Value>(_ type: Value.Type)
+        func inspect<Model: Record>(_ type: Model.Type)
+        func halt<Never: Swift.Error>(as failure: Never.Type) throws(Never)
+        func reset<Error: Swift.Error>(as failure: Error.Type) throws(Error)
     }
 
     /// A store whose answers and errors the test scripts.
@@ -151,6 +189,24 @@
         @Spied func load<Failure: Error>(_ key: String, as failure: Failure.Type) throws(Failure) -> String
         @Spied func save<Failure: Error & Sendable>(_ value: String, as failure: Failure.Type) throws(Failure)
         @Spied func describe<Value>(_ type: Value.Type)
+        @Spied func inspect<Model: Record>(_ type: Model.Type)
+        @Spied func halt<Never: Swift.Error>(as failure: Never.Type) throws(Never)
+        @Spied func reset<Error: Swift.Error>(as failure: Error.Type) throws(Error)
+    }
+
+    /// A record a store keeps, a class that a generic parameter can be constrained to.
+    private class Record { }
+
+    /// A kind of record, which a test names as the type a store inspects.
+    private final class Invoice: Record { }
+
+    /// An archive whose answers and errors the test scripts, an actor like the real one.
+    ///
+    /// Conformances:
+    /// - `Archive`, so a test can pass it where an archive is expected.
+    @GenerateSpies
+    private actor SpyArchive: Archive {
+        @Spied func open<Failure: Error>(_ name: String, as failure: Failure.Type) throws(Failure) -> Int
     }
 
     /// Opens named documents on its own actor, throwing whichever error type the caller asks for.

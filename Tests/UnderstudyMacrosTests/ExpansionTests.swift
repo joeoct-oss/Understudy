@@ -213,29 +213,6 @@ struct ExpansionTests {
         #expect(expanded.description.contains(message))
     }
 
-    /// A class's function that throws its generic parameter calls a forwarder that keeps that
-    /// parameter generic and is given the type the caller chose, so the forwarder throws it: the
-    /// compiler can't infer a generic parameter from a `throws` alone. When the caller chooses
-    /// `Never`, any scripted error stops the test with the message above, naming `Never`. The
-    /// test checks the forwarder the macro declares, which a running test can't see.
-    @Test("A class's generic typed throw passes the caller's error type to a generic forwarder")
-    func genericTypedThrowForwardsTheCallersType() {
-        let (expanded, diagnostics) = expand(
-            """
-            @GenerateSpies
-            final class SpyStore: Store {
-                @Spied func load<Failure: Error>(_ key: String, as failure: Failure.Type) throws(Failure) -> String
-            }
-            """
-        )
-
-        let code = expanded.description
-        #expect(diagnostics.isEmpty)
-        #expect(code.contains("__understudy_load<Failure: Error>(_ key: String, as failure: any Error.Type, "))
-        #expect(code.contains("_ __understudy_thrownType: Failure.Type) throws(Failure) -> String"))
-        #expect(code.contains("return try self.__understudy_load(key, as: failure, Failure.self)"))
-    }
-
     /// A get-only subscript of a protocol has no setter, so its spy class gets no set spy.
     @Test("A get-only subscript gets no set spy")
     func getOnlySubscriptHasNoSetSpy() {

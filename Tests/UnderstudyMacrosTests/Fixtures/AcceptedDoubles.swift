@@ -149,6 +149,14 @@ extension ExpansionTests {
                     @Spied func load<Failure: Error>(_ key: String, as failure: Failure.Type) throws(Failure) -> String
                     @Spied func save<Failure: Error & Sendable>(as failure: Failure.Type) throws(Failure)
                     @Spied func describe<Value>(_ type: Value.Type)
+                    @Spied func inspect<Model: Record>(_ type: Model.Type)
+                    @Spied func halt<Never: Swift.Error>(as failure: Never.Type) throws(Never)
+                    @Spied func reset<Error: Swift.Error>(as failure: Error.Type) throws(Error)
+                }
+
+                @GenerateSpies
+                actor SpyArchive: Archive {
+                    @Spied func open<Failure: Error>(_ name: String, as failure: Failure.Type) throws(Failure) -> Int
                 }
 
                 @GenerateSpies

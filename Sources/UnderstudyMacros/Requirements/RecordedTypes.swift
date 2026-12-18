@@ -70,23 +70,17 @@ extension FunctionRequirement {
         return nil
     }
 
-    /// The type a spy records for the metatype of a generic parameter, such as `any Error.Type` for
-    /// `Failure.Type` with `<Failure: Error>`, or `Any.Type` for `Value.Type` with `<Value>`, so a
-    /// function that throws or returns a type its caller names can take that type; `nil` for any
-    /// other type.
+    /// The type a spy records for the metatype of a generic parameter, such as `Failure.Type`:
+    /// `Any.Type`, which every metatype converts to, whether the parameter is constrained to a
+    /// protocol, a composition or a class, so a function that throws or returns a type its caller
+    /// names can take that type; `nil` for any other type.
     static func erasedMetatype(_ type: TypeSyntax, generics: [String: String]) -> String? {
         guard let metatype = type.as(MetatypeTypeSyntax.self), metatype.metatypeSpecifier.text == "Type",
-            let erased = generics[metatype.baseType.trimmedDescription]
+            generics[metatype.baseType.trimmedDescription] != nil
         else {
             return nil
         }
-        let existential = "any "
-        guard erased.hasPrefix(existential) else {
-            return erased + ".Type"
-        }
-        let constraint = String(erased.dropFirst(existential.count))
-        let wrapped = constraint.contains("&") ? "(\(constraint))" : constraint
-        return existential + wrapped + ".Type"
+        return "Any.Type"
     }
 
     /// Whether a type mentions a generic parameter anywhere in it.
