@@ -104,21 +104,28 @@ extension FunctionRequirement {
             } else {
                 typedError = nil
             }
-            // The stop message names the error type inside the `catch` that binds the wrong-typed
-            // error, so a type that names the binding anywhere, as `understudyCaughtError.Failure`
-            // or a generic argument, would name the error instead.
-            if typedError != nil, let thrown,
-                let named = thrown.tokens(viewMode: .sourceAccurate).first(where: { token in
-                    FunctionRequirement.unescaped(token.text) == GeneratedName.caughtError
-                })
-            {
+            if typedError != nil, let thrown {
+                try Self.refuseCaughtErrorName(in: thrown, subject: subject)
+            }
+            self.isAsync = isAsync
+        }
+
+        /// Refuses a thrown type that starts a lookup with the name a spy catches a wrong-typed
+        /// error as, `understudyCaughtError.Failure` or a generic argument of that name: the stop
+        /// message names the type inside that `catch`, where the name means the caught error.
+        /// After a dot, as in `Errors.understudyCaughtError`, the name is a member and is fine.
+        private static func refuseCaughtErrorName(in thrown: TypeSyntax, subject: String) throws {
+            let named = thrown.tokens(viewMode: .sourceAccurate).first { token in
+                FunctionRequirement.unescaped(token.text) == GeneratedName.caughtError
+                    && token.previousToken(viewMode: .sourceAccurate)?.tokenKind != .period
+            }
+            if let named {
                 throw UnderstudyError(
                     "\(subject) throws a type that names '\(GeneratedName.caughtError)', a name its spy uses; "
                         + "rename it",
                     at: named
                 )
             }
-            self.isAsync = isAsync
         }
     }
 
