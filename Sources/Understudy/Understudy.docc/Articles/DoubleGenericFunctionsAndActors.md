@@ -107,7 +107,7 @@ final class RunningDatabase: Database {
 }
 ```
 
-A `rethrows` `init` is still refused, and so is a `rethrows` function whose throwing closure has a type alias for its type, such as `_ body: Body`: the macros read the closure type as written, so write it out, `_ body: () throws -> Void`, and write out every other throwing closure's type too. So is one that takes a closure that neither throws nor escapes, such as `after finished: () -> Void`, which its spy would record and so try to keep: mark it `@escaping` or make it optional.
+A `rethrows` `init` is still refused, and so is a `rethrows` function whose throwing closure has a type alias for its type, such as `_ body: Body`: the macros read the closure type as written, so write it out, `_ body: () throws -> Void`, and write out every other throwing closure's type too (`(() throws -> Void)?` and `Optional<() throws -> Void>` both count). Next to one that is written out, a closure behind a name is an ordinary argument to the macros: Swift reports it in the spy when it doesn't escape, and an optional one, such as `then cleanup: Body?`, is recorded like any other argument, so the spy keeps it, though it never calls it. So is one that takes a closure that neither throws nor escapes, such as `after finished: () -> Void`, which its spy would record and so try to keep: mark it `@escaping` or make it optional.
 
 ### Actors
 
