@@ -49,6 +49,19 @@ struct DoublePropertiesAndSubscriptsGuide {
         preferences.subscriptSpy.verify()
     }
 
+    @Test("An async subscript's get can be held until the test resumes it")
+    func asyncSubscriptGetCanBeHeld() async {
+        let outbox = OutboxSpy(subscript: 0)
+        let held = outbox.subscriptSpy.holdNextCall()
+
+        let count = Task {
+            await outbox["drafts"]
+        }
+        #expect(await held.arrived() == "drafts")
+        held.resume(returning: 4)
+        #expect(await count.value == 4)
+    }
+
     #if compiler(>=6.4)
         @Test("A subscript's gets and sets go to their own spies")
         func subscriptGetsAndSetsGoToTheirOwnSpies() {
@@ -144,6 +157,15 @@ private enum PreferencesError: Error, Equatable {
 @GenerateSpies
 private protocol Preferences: AnyObject {
     subscript(key: String) -> String? { get throws }
+}
+
+/// An outbox whose folder counts load from a server.
+///
+/// Requirements:
+/// - `Sendable`, so a task can read it while the test holds the read.
+@GenerateSpies
+private protocol Outbox: Sendable {
+    subscript(folder: String) -> Int { get async }
 }
 
 #if compiler(>=6.4)
