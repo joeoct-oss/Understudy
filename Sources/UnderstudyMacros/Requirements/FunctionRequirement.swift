@@ -144,11 +144,20 @@ struct FunctionRequirement: SpiedMember {
         throwsError = effects.throwsError
         typedError = effects.typedError
         thrownGeneric = effects.thrownGeneric
-        if let thrownGeneric {
-            try Self.refuseThrownConstraint(thrownGeneric, of: declaration, generics: generics, in: subject)
-        }
         isAsync = effects.isAsync
         let parameterList = declaration.signature.parameterClause.parameters
+        // A class's body passes `Failure.self` to its forwarder, which a parameter named `Failure`
+        // would hide.
+        if let thrownGeneric,
+            let shadowing = parameterList.first(where: { parameter in
+                (parameter.secondName ?? parameter.firstName).text == thrownGeneric
+            })
+        {
+            let name = shadowing.secondName ?? shadowing.firstName
+            let message =
+                "\(subject) has a parameter named '\(thrownGeneric)', like the error type it throws; rename it"
+            throw UnderstudyError(message, at: name)
+        }
         labels = parameterList.map(\.firstName.text)
         parameters = try parameterList.map { parameter in
             try Self.parameter(parameter, generics: generics, in: subject)

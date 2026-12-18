@@ -35,6 +35,7 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ### Fixed
 
+- `@GenerateSpies` refuses a generic parameter whose constraint names another generic parameter, such as `func keep<Value, Item: Wrapped<Value>>(_ value: Value, _ item: Item)`, with "'keep' constrains 'Item' with its generic parameter 'Value'; write its double by hand". Before, the spy it wrote didn't compile ("cannot find type 'Value' in scope"), so no code that built is refused now ([`RecordedTypes.swift`](Sources/UnderstudyMacros/Requirements/RecordedTypes.swift)).
 - Breaking, only for a spy of a function or subscript `get` written `throws(Swift.Never)`: `@GenerateSpies` now reads it as `throws(Never)`, which throws nothing, so its spy is a plain `Spy` rather than a `ThrowingSpy`, and the call needs no `try`. A test that scripted an error with `willThrow` on such a spy no longer compiles; drop that line, since the real requirement can't throw. `throws(Never)` written short and every other typed error are unchanged ([`FunctionSignature.swift`](Sources/UnderstudyMacros/Requirements/FunctionSignature.swift)).
 
 ## 1.5.0 - 2026-12-15
