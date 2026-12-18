@@ -19,6 +19,9 @@ enum GeneratedName {
     static let sendable = "Swift.Sendable"
     static let hashable = "Swift.Hashable"
     static let fatalError = "Swift.fatalError"
+    /// The name a wrong-typed error is caught as, which no generic parameter is likely to have:
+    /// a bare `catch` names it `error`, which would hide a generic parameter named `error`.
+    static let caughtError = "understudyCaughtError"
 }
 
 /// The name of the spy that keeps a subscript's sets, from the name of the one that keeps its

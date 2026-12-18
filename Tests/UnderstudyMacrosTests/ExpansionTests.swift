@@ -100,7 +100,7 @@ struct ExpansionTests {
             "@SpiedProperty var token: String"
         ),
         fixedMember(
-            "a body",
+            "a requirement with a body",
             "@Spied func write(_ text: String) {}",
             "Remove the body",
             "@Spied func write(_ text: String)"
@@ -145,7 +145,7 @@ struct ExpansionTests {
 
     @Test(
         "GenerateSpies accepts every requirement it can write",
-        arguments: accepted + identifiableAccepted + equatableAccepted
+        arguments: accepted + identifiableAccepted + equatableAccepted + throwingAccepted
     )
     func acceptsEveryRequirementItCanWrite(_ double: Accepted) {
         let (expanded, diagnostics) = expand(double.source)
@@ -185,7 +185,7 @@ struct ExpansionTests {
                     @Spied func signIn(email: String) async throws(AuthError) -> String
                 }
                 """,
-                #"@GenerateSpies: signInSpy threw \(Swift.type(of: error)), not \(AuthError.self)"#
+                #"@GenerateSpies: signInSpy threw \(Swift.type(of: understudyCaughtError)), not \(AuthError.self)"#
             ),
             (
                 """
@@ -194,7 +194,25 @@ struct ExpansionTests {
                     subscript(slot: Int) -> String { get throws(VaultError) }
                 }
                 """,
-                #"@GenerateSpies: subscriptSpy threw \(Swift.type(of: error)), not \(VaultError.self)"#
+                #"@GenerateSpies: subscriptSpy threw \(Swift.type(of: understudyCaughtError)), not \(VaultError.self)"#
+            ),
+            (
+                """
+                @GenerateSpies
+                protocol Store {
+                    func load<Failure: Error>(_ key: String, as failure: Failure.Type) throws(Failure) -> String
+                }
+                """,
+                #"@GenerateSpies: loadSpy threw \(Swift.type(of: understudyCaughtError)), not \(Failure.self)"#
+            ),
+            (
+                """
+                @GenerateSpies
+                protocol Store {
+                    func load<error: Error>(_ key: String, as failure: error.Type) throws(error) -> String
+                }
+                """,
+                #"@GenerateSpies: loadSpy threw \(Swift.type(of: understudyCaughtError)), not \(error.self)"#
             ),
         ]
     )
@@ -406,12 +424,16 @@ struct ExpansionTests {
         #expect(!expanded.description.contains("set {"))
     }
 
+    /// Checks message, line, column and fix-it: a refusal offers a fix-it only when `fixed` names
+    /// the same shape.
     @Test("GenerateSpies refuses what it can't write, at the requirement", arguments: refused)
     func refusesWhatItCannotWriteAtTheRequirement(_ double: Refused) {
         let (_, diagnostics) = expand(double.source)
+        let fixedDouble = Self.fixed.first { fixedDouble in fixedDouble.name == double.name }
+        let fixIt = fixedDouble.map { fixedDouble in " (fix-it: \(fixedDouble.fixIt))" } ?? ""
 
         let expected = [
-            "\(double.line):\(double.column): understudy.error: @GenerateSpies: \(double.message)"
+            "\(double.line):\(double.column): understudy.error: @GenerateSpies: \(double.message)\(fixIt)"
         ]
         #expect(diagnostics == expected)
     }
@@ -445,7 +467,7 @@ struct ExpansionTests {
     }
 
     /// Expands the macros in `source`, and gives the expanded file and each diagnostic as
-    /// "line:column: source: message".
+    /// "line:column: source: message", then " (fix-it: message)" for each fix-it it offers.
     private func expand(_ source: String) -> (Syntax, [String]) {
         let file = Parser.parse(source: source)
         let context = BasicMacroExpansionContext(
@@ -465,7 +487,8 @@ struct ExpansionTests {
                 fileName: "test.swift"
             )
             let source = diagnostic.diagnosticID == Self.understudyError ? "understudy.error" : "other"
-            return "\(location.line):\(location.column): \(source): \(diagnostic.message)"
+            let fixIts = diagnostic.fixIts.map { fixIt in " (fix-it: \(fixIt.message.message))" }
+            return "\(location.line):\(location.column): \(source): \(diagnostic.message)" + fixIts.joined()
         }
         return (expanded, diagnostics)
     }

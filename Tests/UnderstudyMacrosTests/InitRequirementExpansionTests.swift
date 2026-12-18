@@ -75,6 +75,20 @@ struct InitRequirementExpansionTests {
         #expect(diagnostics.isEmpty)
     }
 
+    /// An error of another type than an init's typed `throws` names stops the process, so the
+    /// test checks the double says which spy threw it, and both types.
+    @Test("A typed throws init's error of another type gets a stop message naming the spy and both types")
+    func typedThrowsInitWithAnotherErrorTypeStopsNamingTheSpy() {
+        let (expanded, diagnostics) = expand(
+            "@GenerateSpies\nprotocol Connection {\n    init(port: Int) throws(ConnectionError)\n}"
+        )
+
+        let message =
+            #"@GenerateSpies: initSpy threw \(Swift.type(of: understudyCaughtError)), not \(ConnectionError.self)"#
+        #expect(diagnostics.isEmpty)
+        #expect(expanded.description.contains(message))
+    }
+
     // The isolation these shapes are written with is checked where the compiler builds the
     // doubles, in `InitRequirementTests` and `StaticDoubleTests`.
     @Test("Inits and statics under a global actor or in an actor are written with no diagnostic")

@@ -29,6 +29,82 @@ struct GenericDoubleTests {
         #expect(number == 7)
     }
 
+    @Test("A generic parameter named like an attribute leaves the attribute alone")
+    func genericNamedLikeAnAttributeLeavesTheAttribute() {
+        let protocolQueue = QueueSpy()
+        let classQueue = SpyQueue()
+
+        protocolQueue.keep("report") { }
+        classQueue.keep(3) { }
+
+        #expect(protocolQueue.keepSpy.lastCall?.value as? String == "report")
+        #expect(classQueue.keepSpy.lastCall?.value as? Int == 3)
+        #expect(protocolQueue.keepSpy.callCount == 1)
+        #expect(classQueue.keepSpy.callCount == 1)
+    }
+
+    @Test("A generic parameter named like an attribute's argument leaves the argument alone")
+    func genericNamedLikeAnAttributeArgumentLeavesTheArgument() {
+        let protocolQueue = QueueSpy()
+        let classQueue = SpyQueue()
+
+        protocolQueue.run("report") { }
+        classQueue.run(3) { }
+
+        #expect(protocolQueue.runSpy.lastCall?.value as? String == "report")
+        #expect(classQueue.runSpy.lastCall?.value as? Int == 3)
+    }
+
+    @Test("A protocol's returned set of a generic whose constraint names another generic is answered")
+    func returnedSetOfGenericConstrainedByAnotherIsAnswered() {
+        let collector = CollectorSpy()
+        let numbers = [1, 2]
+        let scripted: Set<AnyHashable> = [AnyHashable(numbers)]
+        collector.collectSpy.willReturn(scripted)
+
+        let expected: Set<[Int]> = [numbers]
+
+        let collected: Set<[Int]> = collector.collect(1)
+
+        #expect(collected == expected)
+        #expect(collector.collectSpy.lastCall as? Int == 1)
+    }
+
+    @Test("A constraint whose attribute is named like a generic parameter is recorded")
+    func constraintWithAttributeNamedLikeGenericIsRecorded() {
+        let protocolQueue = QueueSpy()
+        let classQueue = SpyQueue()
+        let jobs: [@Sendable () -> Void] = [{ }, { }]
+
+        protocolQueue.hold("report", jobs: jobs)
+        classQueue.hold(3, jobs: jobs)
+
+        #expect(protocolQueue.holdSpy.lastCall?.value as? String == "report")
+        #expect(classQueue.holdSpy.lastCall?.value as? Int == 3)
+        #expect((protocolQueue.holdSpy.lastCall?.jobs as? [@Sendable () -> Void])?.count == 2)
+        #expect((classQueue.holdSpy.lastCall?.jobs as? [@Sendable () -> Void])?.count == 2)
+    }
+
+    @Test("A set of a generic parameter whose constraint names another generic parameter is recorded")
+    func setOfGenericConstrainedByAnotherIsRecorded() {
+        let protocolQueue = QueueSpy()
+        let classQueue = SpyQueue()
+        let numbers = [1, 2]
+        let words = ["first"]
+        let numberSets: Set<[Int]> = [numbers]
+        let wordSets: Set<[String]> = [words]
+        let recordedNumbers: Set<AnyHashable> = [AnyHashable(numbers)]
+        let recordedWords: Set<AnyHashable> = [AnyHashable(words)]
+
+        protocolQueue.gather(1, items: numberSets)
+        classQueue.gather("first", items: wordSets)
+
+        #expect(protocolQueue.gatherSpy.lastCall?.value as? Int == 1)
+        #expect(protocolQueue.gatherSpy.lastCall?.items == recordedNumbers)
+        #expect(classQueue.gatherSpy.lastCall?.value as? String == "first")
+        #expect(classQueue.gatherSpy.lastCall?.items == recordedWords)
+    }
+
     @Test("A generic parameter inside an array or optional is recorded")
     func genericArrayParameterIsRecorded() {
         let noItems: [Int] = []
@@ -153,4 +229,37 @@ private protocol Shelf {
 @GenerateSpies
 private protocol Reader {
     func read<Value: Decodable>(_ key: String) -> Value
+}
+
+/// Collects sets of sequences of a value's type. Only a protocol's spy writes it: a class's
+/// forwarder would keep `Items: Sequence<Value>` without `Value`.
+@GenerateSpies
+private protocol Collector {
+    func collect<Value, Items: Sequence<Value> & Hashable>(_ value: Value) -> Set<Items>
+}
+
+/// Queues values with an action to run, under a generic parameter named like the `@Sendable`
+/// attribute or the `@convention(swift)` argument its action carries, gathers sets of
+/// sequences of values, and holds jobs under a constraint whose `@Sendable` attribute
+/// shares that parameter's name.
+@GenerateSpies
+private protocol Queue {
+    func keep<Sendable>(_ value: Sendable, action: @escaping @Sendable () -> Void)
+    // swiftlint:disable:next generic_type_name - the lowercase name is the spelling under test
+    func run<swift>(_ value: swift, action: @escaping @convention(swift) () -> Void)
+    func gather<Value, Items: Sequence<Value> & Hashable>(_ value: Value, items: Set<Items>)
+    func hold<Sendable, Jobs: Sequence<@Sendable () -> Void>>(_ value: Sendable, jobs: Jobs)
+}
+
+/// A queue whose calls the test reads.
+///
+/// Conformances:
+/// - `Queue`, so a test can pass it where a queue is expected.
+@GenerateSpies
+private final class SpyQueue: Queue {
+    @Spied func keep<Sendable>(_ value: Sendable, action: @escaping @Sendable () -> Void)
+    // swiftlint:disable:next generic_type_name - the lowercase name is the spelling under test
+    @Spied func run<swift>(_ value: swift, action: @escaping @convention(swift) () -> Void)
+    @Spied func gather<Value, Items: Sequence<Value> & Hashable>(_ value: Value, items: Set<Items>)
+    @Spied func hold<Sendable, Jobs: Sequence<@Sendable () -> Void>>(_ value: Sendable, jobs: Jobs)
 }

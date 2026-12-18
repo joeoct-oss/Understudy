@@ -9,7 +9,7 @@
 /// Every shape of double the macros must refuse, with the message and the place it points to.
 extension ExpansionTests {
     /// Each refused double, with the message the macros give and the line and column it points to.
-    static let refused: [Refused] = refusedMembers + refusedShapes + refusedInitializers
+    static let refused: [Refused] = refusedMembers + refusedThrows + refusedShapes + refusedInitializers
 
     /// The members the macros can't write, each refused at that member.
     private static let refusedMembers: [Refused] = [
@@ -63,10 +63,10 @@ extension ExpansionTests {
             column: 26
         ),
         refusedRequirement(
-            "a typed throws of a generic parameter",
-            "func load<Failure: Error>() throws(Failure)",
-            "'load' throws its generic parameter 'Failure'; write its double by hand",
-            column: 47
+            "a constraint on a recorded generic that names another generic parameter",
+            "func keep<Value, Item: Wrapped<Value>>(_ value: Value, _ item: Item)",
+            "'keep' constrains 'Item' with its generic parameter 'Value'; write its double by hand",
+            column: 43
         ),
         refusedRequirement(
             "rethrows",
@@ -370,7 +370,7 @@ extension ExpansionTests {
     }
 
     /// A double whose one requirement, on line 3, the macros can't write.
-    private static func refusedRequirement(
+    static func refusedRequirement(
         _ name: String,
         _ requirement: String,
         _ message: String,

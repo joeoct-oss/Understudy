@@ -8,7 +8,7 @@ The macros write the same spies for these as for any other function, with a few 
 
 ### Generic functions
 
-A generic function can be ``Spied()`` when each generic parameter is a whole type (`Value`), or sits inside an array, an optional, a dictionary's value or a set (`[Value]`, `Value?`, `[String: Value]`, `Set<Value>`). The spy records the parameter as `any` of its constraints, or `Any`, in the same container, and casts the answer back to the type the caller asks for:
+A generic function can be ``Spied()`` when each generic parameter is a whole type (`Value`), or sits inside an array, an optional, a dictionary's value or a set (`[Value]`, `Value?`, `[String: Value]`, `Set<Value>`). The spy records the parameter as `any` of its constraints, or `Any`, in the same container, and casts the answer back to the type the caller asks for. A constraint that names another generic parameter, such as `Item: Wrapped<Value>`, is refused where the spy would write it, for a value, a returned or a thrown generic, but not for a set of it, except a set a class's or an actor's ``Spied()`` function returns; <doc:WhatTheMacrosRefuse> lists every shape the macros refuse:
 
 ```swift
 @GenerateSpies
@@ -44,6 +44,31 @@ let labels: [Label] = tagger.tags(newLabels)
 ```
 
 A set is recorded as `Set<AnyHashable>`, because `any Tag` can't go in a set. An answer of the wrong type stops the test with a message naming the spy and both types.
+
+### Functions that throw a generic error type
+
+A function that throws its own generic parameter, `throws(Failure)` with `<Failure: Error>`, gets a ``ThrowingSpy``, as any throwing function does. Swift needs such a function to take or return its `Failure` somewhere besides the `throws`, usually as a type, `Failure.Type`; the spy records that parameter as `Any.Type`, which any metatype converts to:
+
+```swift
+@GenerateSpies
+protocol Keychain {
+    func secret<Failure: Error>(
+        for account: String,
+        as failure: Failure.Type
+    ) throws(Failure) -> String
+}
+```
+
+The body throws the scripted error as the type the caller chose:
+
+```swift
+keychain.secretSpy.willThrow(KeychainError.locked)
+#expect(throws: KeychainError.locked) {
+    try keychain.secret(for: "ana", as: KeychainError.self)
+}
+```
+
+A scripted error of another type stops the test with a message naming the spy, the scripted type and the type the caller chose. A caller that chooses `Never` calls with no `try` and gets the answer, and a scripted error stops the test the same way. A class's `@Spied` form works the same. Swift 6.0 and 6.1 can't declare a protocol requirement that throws its generic parameter, so a protocol like `Keychain` needs Swift 6.2 or later.
 
 ### Actors
 
