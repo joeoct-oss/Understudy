@@ -24,9 +24,6 @@ struct FunctionRequirement: SpiedMember {
         let escapes: Bool
     }
 
-    /// The name of the forwarder's last parameter when the requirement throws a generic parameter.
-    private static let thrownTypeParameter = "__understudy_thrownType"
-
     /// The requirement as written.
     let declaration: FunctionDeclSyntax
     /// Whether it is `static` or `class`.
@@ -113,7 +110,7 @@ struct FunctionRequirement: SpiedMember {
             let escaping = parameter.escapes ? "@escaping " : ""
             return "\(names): \(escaping)\(parameter.type)"
         }
-        let thrown = thrownGeneric.map { generic in "_ \(Self.thrownTypeParameter): \(generic).Type" }
+        let thrown = thrownGeneric.map { generic in "_ _: \(generic).Type" }
         return (written + [thrown].compactMap(\.self)).joined(separator: ", ")
     }
 
