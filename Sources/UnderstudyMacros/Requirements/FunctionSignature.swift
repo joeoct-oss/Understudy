@@ -113,11 +113,13 @@ extension FunctionRequirement {
         /// Refuses a thrown type that starts a lookup with the name a spy catches a wrong-typed
         /// error as, `understudyCaughtError.Failure` or a generic argument of that name: the stop
         /// message names the type inside that `catch`, where the name means the caught error.
-        /// After a dot, as in `Errors.understudyCaughtError`, the name is a member and is fine.
+        /// After a dot, as in `Errors.understudyCaughtError`, the name is a member, and before a
+        /// colon, as in `(understudyCaughtError: Int)`, a tuple label; both are fine.
         private static func refuseCaughtErrorName(in thrown: TypeSyntax, subject: String) throws {
             let named = thrown.tokens(viewMode: .sourceAccurate).first { token in
                 FunctionRequirement.unescaped(token.text) == GeneratedName.caughtError
                     && token.previousToken(viewMode: .sourceAccurate)?.tokenKind != .period
+                    && token.nextToken(viewMode: .sourceAccurate)?.tokenKind != .colon
             }
             if let named {
                 throw UnderstudyError(

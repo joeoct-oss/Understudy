@@ -60,5 +60,38 @@ extension ExpansionTests {
             "'load' throws a type that names 'understudyCaughtError', a name its spy uses; rename it",
             column: 31
         ),
+        refusedRequirement(
+            "a typed throws of a type holding one named like the error its spy catches",
+            "func load() throws(Wrapped<understudyCaughtError>)",
+            "'load' throws a type that names 'understudyCaughtError', a name its spy uses; rename it",
+            column: 39
+        ),
+        refusedRequirement(
+            "a typed throws of a backticked type named like the error its spy catches",
+            "func load() throws(`understudyCaughtError`)",
+            "'load' throws a type that names 'understudyCaughtError', a name its spy uses; rename it",
+            column: 31
+        ),
+        Refused(
+            name: "a subscript whose get throws a type named like the error its spy catches",
+            source: "@GenerateSpies\nprotocol Vault {\n"
+                + "    subscript(slot: Int) -> String { get throws(understudyCaughtError) }\n}",
+            message: "'subscript' throws a type that names 'understudyCaughtError', a name its spy uses; rename it",
+            line: 3,
+            column: 49
+        ),
+        Refused(
+            name: "an init that throws a type named like the error its spy catches",
+            source: "@GenerateSpies\nprotocol Session {\n    init(user: String) throws(understudyCaughtError)\n}",
+            message: "'init(user:)' throws a type that names 'understudyCaughtError', a name its spy uses; rename it",
+            line: 3,
+            column: 31
+        ),
+        refusedRequirement(
+            "a constraint on a recorded generic that names another backticked generic parameter",
+            "func keep<Value, Item: Wrapped<`Value`>>(_ value: Value, _ item: Item)",
+            "'keep' constrains 'Item' with its generic parameter '`Value`'; write its double by hand",
+            column: 43
+        ),
     ]
 }

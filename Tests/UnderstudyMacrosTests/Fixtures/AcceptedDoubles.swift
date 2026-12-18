@@ -132,6 +132,7 @@ extension ExpansionTests {
                     @Spied func forget() throws(Never)
                     @Spied func lock() throws(Swift.Never)
                     @Spied func audit() throws(Errors.understudyCaughtError)
+                    @Spied func tally() throws(Tally<(understudyCaughtError: Int, other: Int)>)
                 }
 
                 @GenerateSpies
