@@ -100,7 +100,7 @@ struct ExpansionTests {
             "@SpiedProperty var token: String"
         ),
         fixedMember(
-            "a body",
+            "a requirement with a body",
             "@Spied func write(_ text: String) {}",
             "Remove the body",
             "@Spied func write(_ text: String)"
@@ -424,12 +424,16 @@ struct ExpansionTests {
         #expect(!expanded.description.contains("set {"))
     }
 
+    /// Checks message, line, column and fix-it: a refusal offers a fix-it only when `fixed` names
+    /// the same shape.
     @Test("GenerateSpies refuses what it can't write, at the requirement", arguments: refused)
     func refusesWhatItCannotWriteAtTheRequirement(_ double: Refused) {
         let (_, diagnostics) = expand(double.source)
+        let fixedDouble = Self.fixed.first { fixedDouble in fixedDouble.name == double.name }
+        let fixIt = fixedDouble.map { fixedDouble in " (fix-it: \(fixedDouble.fixIt))" } ?? ""
 
         let expected = [
-            "\(double.line):\(double.column): understudy.error: @GenerateSpies: \(double.message)"
+            "\(double.line):\(double.column): understudy.error: @GenerateSpies: \(double.message)\(fixIt)"
         ]
         #expect(diagnostics == expected)
     }
@@ -463,7 +467,7 @@ struct ExpansionTests {
     }
 
     /// Expands the macros in `source`, and gives the expanded file and each diagnostic as
-    /// "line:column: source: message".
+    /// "line:column: source: message", then " (fix-it: message)" for each fix-it it offers.
     private func expand(_ source: String) -> (Syntax, [String]) {
         let file = Parser.parse(source: source)
         let context = BasicMacroExpansionContext(
@@ -483,7 +487,8 @@ struct ExpansionTests {
                 fileName: "test.swift"
             )
             let source = diagnostic.diagnosticID == Self.understudyError ? "understudy.error" : "other"
-            return "\(location.line):\(location.column): \(source): \(diagnostic.message)"
+            let fixIts = diagnostic.fixIts.map { fixIt in " (fix-it: \(fixIt.message.message))" }
+            return "\(location.line):\(location.column): \(source): \(diagnostic.message)" + fixIts.joined()
         }
         return (expanded, diagnostics)
     }
