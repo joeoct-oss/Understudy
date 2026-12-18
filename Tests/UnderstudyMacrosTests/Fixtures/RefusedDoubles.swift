@@ -81,6 +81,12 @@ extension ExpansionTests {
             column: 40
         ),
         refusedRequirement(
+            "a backticked parameter named like the generic error type it throws",
+            "func load<Failure: Error>(_ `Failure`: Int, as kind: Failure.Type) throws(Failure)",
+            "'load' has a parameter named 'Failure', like the error type it throws; rename it",
+            column: 40
+        ),
+        refusedRequirement(
             "a thrown generic whose constraint names another generic parameter",
             "func load<Value, Failure: Wrapped<Value>>(_ failure: Failure.Type) throws(Failure)",
             "'load' constrains 'Failure' with its generic parameter 'Value'; write its double by hand",

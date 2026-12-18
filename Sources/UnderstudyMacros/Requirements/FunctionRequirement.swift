@@ -147,10 +147,12 @@ struct FunctionRequirement: SpiedMember {
         isAsync = effects.isAsync
         let parameterList = declaration.signature.parameterClause.parameters
         // A class's body passes `Failure.self` to its forwarder, which a parameter named `Failure`
-        // would hide.
+        // would hide, backticks or not.
         if let thrownGeneric,
             let shadowing = parameterList.first(where: { parameter in
-                (parameter.secondName ?? parameter.firstName).text == thrownGeneric
+                let name = (parameter.secondName ?? parameter.firstName).text
+                return name.filter { character in character != "`" }
+                    == thrownGeneric.filter { character in character != "`" }
             })
         {
             let name = shadowing.secondName ?? shadowing.firstName
