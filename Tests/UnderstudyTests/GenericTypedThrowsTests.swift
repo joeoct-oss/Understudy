@@ -175,6 +175,29 @@
             #expect(protocolError == .locked)
             #expect(classError == .locked)
         }
+
+        @Test("A static function that throws its generic error type throws the caller's type and records it")
+        func staticGenericTypedThrowIsTheCallersType() async throws {
+            try await CodecSpy.withFreshSpies {
+                try await SpyCodec.withFreshSpies {
+                    CodecSpy.lookupSpy.willReturn("shared")
+                    SpyCodec.lookupSpy.willThrow(StoreError.locked)
+
+                    let protocolAnswer = try CodecSpy.lookup("theme", as: StoreError.self)
+                    let classError = Self.lockReason { () throws(StoreError) in
+                        _ = try SpyCodec.lookup("theme", as: StoreError.self)
+                    }
+
+                    let protocolCall = try #require(CodecSpy.lookupSpy.calls.first)
+                    let classCall = try #require(SpyCodec.lookupSpy.calls.first)
+                    #expect(protocolAnswer == "shared")
+                    #expect(classError == .locked)
+                    #expect(protocolCall.key == "theme")
+                    #expect(ObjectIdentifier(protocolCall.failure) == ObjectIdentifier(StoreError.self))
+                    #expect(ObjectIdentifier(classCall.failure) == ObjectIdentifier(StoreError.self))
+                }
+            }
+        }
     }
 
     /// Why a store couldn't answer.
@@ -189,6 +212,7 @@
     /// Decodes values by key as the type the caller asks for, throwing the error type it asks for.
     @GenerateSpies
     private protocol Codec {
+        static func lookup<Failure: Error>(_ key: String, as failure: Failure.Type) throws(Failure) -> String
         func decode<Value, Failure: Error>(_ key: String, as failure: Failure.Type) throws(Failure) -> Value
     }
 
@@ -198,6 +222,7 @@
     /// - `Codec`, so a test can pass it where a codec is expected.
     @GenerateSpies
     private final class SpyCodec: Codec {
+        @Spied static func lookup<Failure: Error>(_ key: String, as failure: Failure.Type) throws(Failure) -> String
         @Spied func decode<Value, Failure: Error>(_ key: String, as failure: Failure.Type) throws(Failure) -> Value
     }
 
