@@ -72,6 +72,12 @@ extension ExpansionTests {
             "'load' throws a type that names 'understudyCaughtError', a name its spy uses; rename it",
             column: 31
         ),
+        refusedRequirement(
+            "a typed throws of a type holding a dictionary key named like the error its spy catches",
+            "func load() throws(Tally<[understudyCaughtError: Int]>)",
+            "'load' throws a type that names 'understudyCaughtError', a name its spy uses; rename it",
+            column: 38
+        ),
         Refused(
             name: "a subscript whose get throws a type named like the error its spy catches",
             source: "@GenerateSpies\nprotocol Vault {\n"
