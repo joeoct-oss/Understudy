@@ -114,8 +114,9 @@ extension FunctionRequirement {
         /// error as, `understudyCaughtError.Failure` or a generic argument of that name: the stop
         /// message names the type inside that `catch`, where the name means the caught error.
         /// After a dot, as in `Errors.understudyCaughtError`, the name is a member, and before a
-        /// colon after `(` or `,`, as in `(understudyCaughtError: Int)`, a tuple label; both are
-        /// fine. A dictionary key, `[understudyCaughtError: Int]`, is a type and is refused.
+        /// colon after `(`, `,` or `_`, as in `(understudyCaughtError: Int)` or
+        /// `(_ understudyCaughtError: Int) -> Void`, a label; both are fine. A dictionary key,
+        /// `[understudyCaughtError: Int]`, is a type and is refused.
         private static func refuseCaughtErrorName(in thrown: TypeSyntax, subject: String) throws {
             let named = thrown.tokens(viewMode: .sourceAccurate).first { token in
                 FunctionRequirement.unescaped(token.text) == GeneratedName.caughtError
@@ -131,14 +132,15 @@ extension FunctionRequirement {
             }
         }
 
-        /// Whether a token is a tuple label: right after `(` or `,` and right before `:`.
+        /// Whether a token is a tuple label or a function type's parameter name: right after `(`,
+        /// `,` or `_`, and right before `:`.
         private static func isTupleLabel(_ token: TokenSyntax) -> Bool {
             guard token.nextToken(viewMode: .sourceAccurate)?.tokenKind == .colon,
                 let before = token.previousToken(viewMode: .sourceAccurate)?.tokenKind
             else {
                 return false
             }
-            return before == .leftParen || before == .comma
+            return before == .leftParen || before == .comma || before == .wildcard
         }
     }
 
