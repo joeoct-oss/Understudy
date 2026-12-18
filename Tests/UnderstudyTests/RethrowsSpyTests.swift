@@ -109,6 +109,23 @@ struct RethrowsSpyTests {
         #expect(classBatch.retrySpy.calls == expectedTimes)
     }
 
+    @Test("Rethrows overloads that differ only in a closure's label each get their own spy")
+    func rethrowsOverloadsByLabel() {
+        let protocolBatch = BatchSpy(withTransaction: 0)
+        let classBatch = SpyBatch(withTransaction: 0)
+
+        protocolBatch.undo(first: { }, times: 1)
+        classBatch.undo(second: { }, times: 2)
+        classBatch.undo(second: { }, times: 3)
+
+        let expectedProtocolTimes = [1]
+        let expectedClassTimes = [2, 3]
+        #expect(protocolBatch.undoFirstTimesSpy.calls == expectedProtocolTimes)
+        #expect(protocolBatch.undoSecondTimesSpy.callCount == 0)
+        #expect(classBatch.undoFirstTimesSpy.callCount == 0)
+        #expect(classBatch.undoSecondTimesSpy.calls == expectedClassTimes)
+    }
+
     @Test("A rethrows spy drops a closure with a typed throw and never calls it")
     func rethrowsSpyWithATypedClosure() throws {
         let classBatch = SpyBatch(withTransaction: 0)
@@ -134,6 +151,8 @@ private enum BatchError: Error {
 @GenerateSpies
 private protocol Batch {
     func withTransaction(named name: String, _ body: () throws -> Void) rethrows -> Int
+    func undo(first step: () throws -> Void, times: Int) rethrows
+    func undo(second step: () throws -> Void, times: Int) rethrows
 }
 
 /// A batch with more shapes of `rethrows`, whose answers the test scripts.
@@ -145,6 +164,8 @@ private protocol DetailedBatch {
     func finish(then cleanup: (() throws -> Void)?) rethrows
     func retry(times: Int, _ attempt: () throws -> Void, recover: (any Error) throws -> Void) rethrows
     func guarded(_ step: () throws(BatchError) -> Void) rethrows
+    func undo(first step: () throws -> Void, times: Int) rethrows
+    func undo(second step: () throws -> Void, times: Int) rethrows
 }
 
 /// A batch whose answers the test scripts.
@@ -160,6 +181,8 @@ private final class SpyBatch: DetailedBatch {
     @Spied func finish(then cleanup: (() throws -> Void)?) rethrows
     @Spied func retry(times: Int, _ attempt: () throws -> Void, recover: (any Error) throws -> Void) rethrows
     @Spied func guarded(_ step: () throws(BatchError) -> Void) rethrows
+    @Spied func undo(first step: () throws -> Void, times: Int) rethrows
+    @Spied func undo(second step: () throws -> Void, times: Int) rethrows
 }
 
 /// A diary whose answers the test scripts, an actor like the real one.

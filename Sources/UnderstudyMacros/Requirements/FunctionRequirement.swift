@@ -28,8 +28,10 @@ struct FunctionRequirement: SpiedMember {
     let declaration: FunctionDeclSyntax
     /// Whether it is `static` or `class`.
     let isStatic: Bool
-    /// The argument labels, `_` for none.
+    /// The argument labels, `_` for none, which tell overloads' spies apart.
     let labels: [String]
+    /// The labels of the arguments the spy records, which its forwarder takes.
+    let recordedLabels: [String]
     /// Its parameters, as the spy records them.
     let parameters: [Parameter]
     /// Whether it throws, so its spy is a `ThrowingSpy`.
@@ -45,6 +47,8 @@ struct FunctionRequirement: SpiedMember {
     /// The names of the throwing closures a `rethrows` requirement takes, which its spy neither
     /// records nor calls; empty for any other requirement.
     let rethrownClosures: [String]
+    /// The argument labels of those closures, which tell the forwarders of overloads apart.
+    let rethrownLabels: [String]
     /// The type the spy answers with.
     let output: String
     /// The return type as written, which ``obviousAnswer`` reads; `nil` when it returns nothing.
@@ -99,16 +103,20 @@ struct FunctionRequirement: SpiedMember {
     }
 
     /// The name of the private function `@GenerateSpies` writes for this requirement on a class.
-    /// The requirement's body calls it with its own labels, so overloads reach their own spy.
+    /// The requirement's body calls it with its own labels, so overloads reach their own spy. A
+    /// `rethrows` requirement's forwarder doesn't take its throwing closures, so their labels go
+    /// in its name: `run(first:)` and `run(second:)` get `__understudy_run_first` and
+    /// `__understudy_run_second`.
     var forwarderName: String {
-        "__understudy_" + baseName
+        let dropped = rethrownLabels.filter { label in label != "_" }
+        return "__understudy_" + baseName + dropped.map { label in "_" + label }.joined()
     }
 
     /// The parameters of the forwarder, with the requirement's labels and the spy's types. When
     /// it throws a generic parameter, a last one takes that parameter's type, so the forwarder
     /// throws the type the caller chose.
     var forwarderParameters: String {
-        let written = zip(labels, parameters).map { label, parameter in
+        let written = zip(recordedLabels, parameters).map { label, parameter in
             let names = label == parameter.name ? label : "\(label) \(parameter.name)"
             let escaping = parameter.escapes ? "@escaping " : ""
             return "\(names): \(escaping)\(parameter.type)"
@@ -120,7 +128,7 @@ struct FunctionRequirement: SpiedMember {
     /// The arguments the requirement's body passes to its forwarder, with the type it throws last
     /// when that is a generic parameter.
     var forwarderArguments: String {
-        let written = zip(labels, parameters).map { label, parameter in
+        let written = zip(recordedLabels, parameters).map { label, parameter in
             label == "_" ? parameter.name : "\(label): \(parameter.name)"
         }
         let thrown = thrownGeneric.map { generic in "\(generic).self" }
@@ -172,7 +180,9 @@ struct FunctionRequirement: SpiedMember {
         let rethrown = written.filter(isRethrown)
         let recorded = written.filter { parameter in !isRethrown(parameter) }
         rethrownClosures = rethrown.map { parameter in (parameter.secondName ?? parameter.firstName).text }
-        labels = recorded.map(\.firstName.text)
+        rethrownLabels = rethrown.map(\.firstName.text)
+        labels = written.map(\.firstName.text)
+        recordedLabels = recorded.map(\.firstName.text)
         parameters = try recorded.map { parameter in
             try Self.parameter(parameter, generics: generics, in: subject)
         }
@@ -216,42 +226,6 @@ struct FunctionRequirement: SpiedMember {
         type.is(OptionalTypeSyntax.self)
             || type.is(ImplicitlyUnwrappedOptionalTypeSyntax.self)
             || type.trimmedDescription.hasPrefix("Optional<")
-    }
-
-    /// Whether a type is a closure that throws, such as `() throws -> Void`,
-    /// `@escaping (Int) async throws -> Void`, `(() throws -> Void)` or `(() throws -> Void)?`.
-    static func isThrowingFunction(_ type: TypeSyntax) -> Bool {
-        if let function = type.as(FunctionTypeSyntax.self) {
-            return function.effectSpecifiers?.throwsClause != nil
-        }
-        if let attributed = type.as(AttributedTypeSyntax.self) {
-            return isThrowingFunction(attributed.baseType)
-        }
-        if let optional = type.as(OptionalTypeSyntax.self) {
-            return isThrowingFunction(optional.wrappedType)
-        }
-        if let tuple = type.as(TupleTypeSyntax.self), tuple.elements.count == 1,
-            let only = tuple.elements.first, only.firstName == nil
-        {
-            return isThrowingFunction(only.type)
-        }
-        return false
-    }
-
-    /// Whether a type is a closure, such as `() -> Void`, `@Sendable () -> Void` or `(() -> Void)`.
-    static func isFunction(_ type: TypeSyntax) -> Bool {
-        if type.is(FunctionTypeSyntax.self) {
-            return true
-        }
-        if let attributed = type.as(AttributedTypeSyntax.self) {
-            return isFunction(attributed.baseType)
-        }
-        if let tuple = type.as(TupleTypeSyntax.self), tuple.elements.count == 1,
-            let only = tuple.elements.first, only.firstName == nil
-        {
-            return isFunction(only.type)
-        }
-        return false
     }
 
     /// `statements`, which call `spy`, with the spy's error rethrown as `typedError`, the type a

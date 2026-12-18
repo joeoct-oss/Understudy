@@ -19,6 +19,12 @@ extension ExpansionTests {
             column: 17
         ),
         refusedRequirement(
+            "a rethrows function that takes a closure that neither throws nor escapes",
+            "func run(_ work: () throws -> Void, after finished: () -> Void) rethrows",
+            "'run' takes 'finished', a closure its spy can't keep; make it @escaping or write it by hand",
+            column: 54
+        ),
+        refusedRequirement(
             "a typed throws of a type that holds a generic parameter",
             "func load<Failure: Error>(_ failure: Failure.Type) throws(Wrapped<Failure>)",
             "'load' throws its generic parameter 'Failure' inside another type; write its double by hand",

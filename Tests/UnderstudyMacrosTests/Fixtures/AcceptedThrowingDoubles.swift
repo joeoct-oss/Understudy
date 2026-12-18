@@ -46,7 +46,7 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
-            name: "rethrows: plain, generic, async, escaping, optional, typed and two closures, class and actor",
+            name: "rethrows: every closure shape, two closures and label overloads, in a class and an actor",
             source: """
                 @GenerateSpies
                 final class SpyBatch: DetailedBatch {
@@ -64,6 +64,8 @@ extension ExpansionTests {
                         recover: (any Error) throws -> Void
                     ) rethrows
                     @Spied func guarded(_ step: () throws(BatchError) -> Void) rethrows
+                    @Spied func undo(first step: () throws -> Void, times: Int) rethrows
+                    @Spied func undo(second step: () throws -> Void, times: Int) rethrows
                 }
 
                 @GenerateSpies
@@ -74,6 +76,8 @@ extension ExpansionTests {
                 @GenerateSpies
                 protocol Batch {
                     func withTransaction(named name: String, _ body: () throws -> Void) rethrows -> Int
+                    func undo(first step: () throws -> Void, times: Int) rethrows
+                    func undo(second step: () throws -> Void, times: Int) rethrows
                 }
 
                 @GenerateSpies
