@@ -840,22 +840,25 @@ def run_exit(
     required_head: str,
     reviews: list[dict[str, Any]] | None = None,
     author: dict[str, Any] | None = None,
-    commits_refused: bool = False,
+    commit_read: str = "answered",
     commit_reads: list[str] | None = None,
 ) -> int | str | None:
     """Runs run() with REQUIRED_HEAD_SHA set as given, and returns its exit status.
 
     GitHub's answers are stood in for: pull request 1 by author, a person when None, with the
-    reviews given, both bots' approvals of HEAD when None, and Dependabot's own commits unless
-    commits_refused, when reading them fails. Each read of the commits adds a line to
-    commit_reads when given. The status is None when run() returns.
+    reviews given, both bots' approvals of HEAD when None, and Dependabot's own commits when
+    commit_read is "answered"; "refused" makes reading them fail and "timeout" makes it time out.
+    Each read of the commits adds a line to commit_reads when given. The status is None when
+    run() returns.
     """
 
     def answered_commits(_repository: str, number: str) -> list[dict[str, Any]]:
         if commit_reads is not None:
             commit_reads.append(number)
-        if commits_refused:
+        if commit_read == "refused":
             raise subprocess.CalledProcessError(1, GITHUB_CLI, stderr="refused")
+        if commit_read == "timeout":
+            raise subprocess.TimeoutExpired(GITHUB_CLI, CALL_TIMEOUT_SECONDS)
         return BY_DEPENDABOT
 
     module = globals()
@@ -968,16 +971,16 @@ def run_failures() -> int:
     if run_exit(HEAD, [review(GITAR, "APPROVED")], DEPENDABOT) is not None:
         failures += 1
         print("FAIL: run() passes Dependabot's pull request on Gitar's approval alone", file=sys.stderr)
-    if run_exit(HEAD, [review(GITAR, "APPROVED")], DEPENDABOT, commits_refused=True) != 1:
+    if run_exit(HEAD, [review(GITAR, "APPROVED")], DEPENDABOT, commit_read="refused") != 1:
         failures += 1
         print(
             "FAIL: run() ends undecided, not NOT_APPROVED, when Gitar approved but commits can't be read",
             file=sys.stderr,
         )
-    if run_exit(HEAD, None, DEPENDABOT, commits_refused=True) is not None:
+    if run_exit(HEAD, None, DEPENDABOT, commit_read="refused") is not None:
         failures += 1
         print("FAIL: run() passes when both bots approved, though Dependabot's commits can't be read", file=sys.stderr)
-    if run_exit(HEAD, [review(GITAR, "DISMISSED")], DEPENDABOT, commits_refused=True) != NOT_APPROVED:
+    if run_exit(HEAD, [review(GITAR, "DISMISSED")], DEPENDABOT, commit_read="refused") != NOT_APPROVED:
         failures += 1
         print("FAIL: run() gives Gitar's withdrawn approval as a verdict when commits can't be read", file=sys.stderr)
     if run_exit(HEAD, [review(GITAR, "APPROVED")]) != NOT_APPROVED:
@@ -1003,12 +1006,12 @@ def read_order_failures() -> int:
         failures += 1
         print("FAIL: both approvals pass Dependabot's pull request without reading its commits", file=sys.stderr)
     withdrawn = [review(RABBIT, "APPROVED", OLD), review(RABBIT, "DISMISSED", OLD), review(GITAR, "APPROVED")]
-    for refused in (False, True):
-        found_exit = run_exit(HEAD, withdrawn, DEPENDABOT, commits_refused=refused, commit_reads=commit_reads)
+    for answer in ("answered", "refused", "timeout"):
+        found_exit = run_exit(HEAD, withdrawn, DEPENDABOT, commit_read=answer, commit_reads=commit_reads)
         if found_exit != NOT_APPROVED or commit_reads:
             failures += 1
             print(
-                f"FAIL: CodeRabbit's withdrawn review holds Dependabot's pull request ({refused=}): {found_exit}",
+                f"FAIL: CodeRabbit's withdrawn review holds Dependabot's pull request ({answer=}): {found_exit}",
                 file=sys.stderr,
             )
     holding = [review(RABBIT, "CHANGES_REQUESTED"), review(GITAR, "APPROVED")]
@@ -1021,6 +1024,9 @@ def read_order_failures() -> int:
     ):
         failures += 1
         print("FAIL: Gitar's approval alone reads the commits, which decide the verdict", file=sys.stderr)
+    if run_exit(HEAD, [review(GITAR, "APPROVED")], DEPENDABOT, commit_read="timeout") != 1:
+        failures += 1
+        print("FAIL: a commit read that times out ends the run undecided, like a refused one", file=sys.stderr)
     return failures
 
 
@@ -1071,7 +1077,7 @@ def self_check() -> None:
         + len(REFUSED_WRITE_CASES)
         + len(DEPENDABOT_CASES)
         + len(AUTHOR_CASES)
-        + 11
+        + 13
     )
     print(f"All {count} cases pass.")
 
