@@ -126,6 +126,19 @@ struct RethrowsSpyTests {
         #expect(classBatch.undoSecondTimesSpy.calls == expectedClassTimes)
     }
 
+    @Test("A rethrows spy keeps an escaping closure that doesn't throw, and calls neither closure")
+    func rethrowsSpyKeepsAnEscapingClosure() {
+        let classBatch = SpyBatch(withTransaction: 0)
+
+        classBatch.schedule {
+            Issue.record("the spy called the work")
+        } then: {
+            Issue.record("the spy called the completion")
+        }
+
+        #expect(classBatch.scheduleSpy.callCount == 1)
+    }
+
     @Test("A rethrows spy drops a closure with a typed throw and never calls it")
     func rethrowsSpyWithATypedClosure() throws {
         let classBatch = SpyBatch(withTransaction: 0)
@@ -166,6 +179,7 @@ private protocol DetailedBatch {
     func guarded(_ step: () throws(BatchError) -> Void) rethrows
     func undo(first step: () throws -> Void, times: Int) rethrows
     func undo(second step: () throws -> Void, times: Int) rethrows
+    func schedule(_ work: () throws -> Void, then done: @escaping @Sendable () -> Void) rethrows
 }
 
 /// A batch whose answers the test scripts.
@@ -183,6 +197,7 @@ private final class SpyBatch: DetailedBatch {
     @Spied func guarded(_ step: () throws(BatchError) -> Void) rethrows
     @Spied func undo(first step: () throws -> Void, times: Int) rethrows
     @Spied func undo(second step: () throws -> Void, times: Int) rethrows
+    @Spied func schedule(_ work: () throws -> Void, then done: @escaping @Sendable () -> Void) rethrows
 }
 
 /// A diary whose answers the test scripts, an actor like the real one.

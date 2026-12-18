@@ -66,6 +66,7 @@ extension ExpansionTests {
                     @Spied func guarded(_ step: () throws(BatchError) -> Void) rethrows
                     @Spied func undo(first step: () throws -> Void, times: Int) rethrows
                     @Spied func undo(second step: () throws -> Void, times: Int) rethrows
+                    @Spied func schedule(_ work: () throws -> Void, then done: @escaping @Sendable () -> Void) rethrows
                 }
 
                 @GenerateSpies
