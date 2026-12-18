@@ -49,6 +49,12 @@ extension ExpansionTests {
             column: 41
         ),
         refusedRequirement(
+            "a thrown generic parameter named like the Swift module",
+            "func load<Swift: Error>(as kind: Swift.Type) throws(Swift)",
+            "'load' throws a generic parameter named 'Swift', a module its spy uses; rename it",
+            column: 64
+        ),
+        refusedRequirement(
             "a thrown generic whose constraint names another generic parameter",
             "func load<Value, Failure: Wrapped<Value>>(_ failure: Failure.Type) throws(Failure)",
             "'load' constrains 'Failure' with its generic parameter 'Value'; write its double by hand",

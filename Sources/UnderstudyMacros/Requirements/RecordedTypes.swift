@@ -116,16 +116,35 @@ extension FunctionRequirement {
         return generics.keys.first { key in unescaped(key) == bare }
     }
 
+    /// Whether a name token starts a type lookup, so it can name a generic parameter: not a member
+    /// after a dot, as in `Codes.Value`, and not a tuple label or a function type's parameter name,
+    /// right after `(`, `,` or `_` and right before `:`, as in `(Value: Int)` or `(_ Value: Int)`.
+    /// A dictionary key, `[Value: Int]`, starts a lookup.
+    static func startsTypeLookup(_ token: TokenSyntax) -> Bool {
+        let before = token.previousToken(viewMode: .sourceAccurate)?.tokenKind
+        if before == .period {
+            return false
+        }
+        let isBeforeColon = token.nextToken(viewMode: .sourceAccurate)?.tokenKind == .colon
+        let isAfterOpening = before == .leftParen || before == .comma || before == .wildcard
+        return !(isBeforeColon && isAfterOpening)
+    }
+
+    /// The first token of a type that names a generic parameter; `nil` when none does.
+    private static func genericReference(in type: some SyntaxProtocol, _ generics: [String: String]) -> TokenSyntax? {
+        type.tokens(viewMode: .sourceAccurate).first { token in
+            generic(named: token.text, in: generics) != nil && startsTypeLookup(token)
+        }
+    }
+
     /// Whether a type mentions a generic parameter anywhere in it.
     private static func mentionsGeneric(_ type: some SyntaxProtocol, _ generics: [String: String]) -> Bool {
-        type.tokens(viewMode: .sourceAccurate).contains { token in generic(named: token.text, in: generics) != nil }
+        genericReference(in: type, generics) != nil
     }
 
     /// Refuses a type that mentions a generic parameter without being it.
     static func refuseNested(_ type: some SyntaxProtocol, generics: [String: String], in subject: String) throws {
-        let mentioned = type.tokens(viewMode: .sourceAccurate).first { token in
-            generic(named: token.text, in: generics) != nil
-        }
+        let mentioned = genericReference(in: type, generics)
         if let name = mentioned?.text {
             throw UnderstudyError(
                 "\(subject) uses '\(name)' inside another type; write its double by hand",

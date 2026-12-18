@@ -40,6 +40,19 @@
             }
         }
 
+        /// The `Failure` detail of the count `body` throws, read through a `do` that catches only
+        /// that type.
+        private static func refusedCount(
+            _ body: () throws(StoreFaults.Count<(Failure: Int, other: Int)>) -> Void
+        ) -> Int? {
+            do throws(StoreFaults.Count<(Failure: Int, other: Int)>) {
+                try body()
+                return nil
+            } catch {
+                return error.detail.Failure
+            }
+        }
+
         /// The `StoreError` an async `body` throws, as ``lockReason(_:)`` reads it.
         private static func asyncLockReason(_ body: () async throws(StoreError) -> Void) async -> StoreError? {
             do throws(StoreError) {
@@ -225,6 +238,33 @@
             #expect(classValue as? String == "receipt")
         }
 
+        @Test("A member or a label named like a generic parameter is not that parameter")
+        func memberAndLabelNamedLikeTheGenericAreNotTheGeneric() throws {
+            let protocolStore = StoreSpy(load: "unused")
+            let classStore = SpyStore(load: "unused")
+            let refusal = StoreFaults.Count(detail: (Failure: 3, other: 1))
+            protocolStore.tallySpy.willThrow(refusal)
+            classStore.tallySpy.willThrow(refusal)
+
+            protocolStore.file("invoice", code: .overdue)
+            classStore.file(7, code: .overdue)
+            let protocolRefused = Self.refusedCount { () throws(StoreFaults.Count<(Failure: Int, other: Int)>) in
+                try protocolStore.tally("receipt")
+            }
+            let classRefused = Self.refusedCount { () throws(StoreFaults.Count<(Failure: Int, other: Int)>) in
+                try classStore.tally(4)
+            }
+
+            let protocolFiled = try #require(protocolStore.fileSpy.calls.first)
+            let classFiled = try #require(classStore.fileSpy.calls.first)
+            #expect(protocolFiled.value as? String == "invoice")
+            #expect(protocolFiled.code == .overdue)
+            #expect(classFiled.value as? Int == 7)
+            #expect(classFiled.code == .overdue)
+            #expect(protocolRefused == 3)
+            #expect(classRefused == 3)
+        }
+
         @Test("A function that returns one generic parameter and throws another gives both as the caller's types")
         func returnedAndThrownGenericsAreTheCallersTypes() {
             let protocolCodec = CodecSpy(decode: 7)
@@ -290,6 +330,19 @@
         enum Failure: Error, Equatable {
             case sealed
         }
+
+        /// A code a store files a value under.
+        enum Value: Equatable {
+            case overdue
+        }
+
+        /// How many values a store refused, with details whose labels share a generic's name.
+        ///
+        /// Conformances:
+        /// - `Error`, so a store can throw it.
+        struct Count<Detail: Sendable>: Error {
+            let detail: Detail
+        }
     }
 
     /// Decodes values by key as the type the caller asks for, throwing the error type it asks for.
@@ -314,6 +367,8 @@
     private protocol Store {
         func load<Failure: Error>(_ key: String, as failure: Failure.Type) throws(Failure) -> String
         func keep<Failure>(_ value: Failure) throws(StoreFaults.`Failure`)
+        func file<Value>(_ value: Value, code: StoreFaults.`Value`)
+        func tally<Failure>(_ value: Failure) throws(StoreFaults.Count<(`Failure`: Int, other: Int)>)
         // The backticked declaration is the spelling under test.
         // swiftlint:disable:next generic_type_name
         func probe<`Failure`: Error>(as failure: Failure.Type) throws(Failure)
@@ -329,6 +384,8 @@
         func reset<Error: Swift.Error>(as failure: Error.Type) throws(Error)
         func peek<Failure: Error>(as failure: `Failure`.Type) throws(`Failure`)
         func keep<Failure>(_ value: Failure) throws(StoreFaults.`Failure`)
+        func file<Value>(_ value: Value, code: StoreFaults.`Value`)
+        func tally<Failure>(_ value: Failure) throws(StoreFaults.Count<(`Failure`: Int, other: Int)>)
         // The backticked declaration is the spelling under test.
         // swiftlint:disable:next generic_type_name
         func probe<`Failure`: Error>(as failure: Failure.Type) throws(Failure)
@@ -348,6 +405,8 @@
         @Spied func reset<Error: Swift.Error>(as failure: Error.Type) throws(Error)
         @Spied func peek<Failure: Error>(as failure: `Failure`.Type) throws(`Failure`)
         @Spied func keep<Failure>(_ value: Failure) throws(StoreFaults.`Failure`)
+        @Spied func file<Value>(_ value: Value, code: StoreFaults.`Value`)
+        @Spied func tally<Failure>(_ value: Failure) throws(StoreFaults.Count<(`Failure`: Int, other: Int)>)
         // The backticked declaration is the spelling under test.
         // swiftlint:disable:next generic_type_name
         @Spied func probe<`Failure`: Error>(as failure: Failure.Type) throws(Failure)

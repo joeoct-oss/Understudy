@@ -79,15 +79,23 @@ extension FunctionRequirement {
             // A generic parameter on its own is thrown as the type the caller chose, as a concrete
             // typed `throws` is; one inside another type, such as `Wrapped<Failure>`, can't be.
             // Names are matched without backticks, so `Failure` and `` `Failure` `` are one name;
-            // a member name such as `Errors.Failure` is another type, not the generic.
+            // a member such as `Errors.Failure` or a label such as `(Failure: Int)` is not the
+            // generic.
             if let thrownName, let generic = FunctionRequirement.generic(named: thrownName, in: generics) {
+                // The spy writes `Swift.type(of:)` and `Swift.Void`, which a generic `Swift` hides.
+                if FunctionRequirement.unescaped(generic) == "Swift", let thrown {
+                    throw UnderstudyError(
+                        "\(subject) throws a generic parameter named 'Swift', a module its spy uses; rename it",
+                        at: thrown
+                    )
+                }
                 thrownGeneric = generic
             } else {
                 thrownGeneric = nil
                 if let thrown,
                     let name = thrown.tokens(viewMode: .sourceAccurate).first(where: { token in
                         FunctionRequirement.generic(named: token.text, in: generics) != nil
-                            && token.previousToken(viewMode: .sourceAccurate)?.tokenKind != .period
+                            && FunctionRequirement.startsTypeLookup(token)
                     })
                 {
                     throw UnderstudyError(
@@ -122,8 +130,7 @@ extension FunctionRequirement {
         private static func refuseCaughtErrorName(in thrown: TypeSyntax, subject: String) throws {
             let named = thrown.tokens(viewMode: .sourceAccurate).first { token in
                 FunctionRequirement.unescaped(token.text) == GeneratedName.caughtError
-                    && token.previousToken(viewMode: .sourceAccurate)?.tokenKind != .period
-                    && !isTupleLabel(token)
+                    && FunctionRequirement.startsTypeLookup(token)
             }
             if let named {
                 throw UnderstudyError(
@@ -132,17 +139,6 @@ extension FunctionRequirement {
                     at: named
                 )
             }
-        }
-
-        /// Whether a token is a tuple label or a function type's parameter name: right after `(`,
-        /// `,` or `_`, and right before `:`.
-        private static func isTupleLabel(_ token: TokenSyntax) -> Bool {
-            guard token.nextToken(viewMode: .sourceAccurate)?.tokenKind == .colon,
-                let before = token.previousToken(viewMode: .sourceAccurate)?.tokenKind
-            else {
-                return false
-            }
-            return before == .leftParen || before == .comma || before == .wildcard
         }
     }
 
