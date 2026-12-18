@@ -150,5 +150,11 @@ extension ExpansionTests {
             "'make' constrains 'Item' with its generic parameter 'Value'; write its double by hand",
             column: 43
         ),
+        refusedRequirement(
+            "a class's returned set of a generic whose constraint names another generic parameter",
+            "func collect<Value, Items: Sequence<Value> & Hashable>(_ value: Value) -> Set<Items>",
+            "'collect' constrains 'Items' with its generic parameter 'Value'; write its double by hand",
+            column: 48
+        ),
     ]
 }

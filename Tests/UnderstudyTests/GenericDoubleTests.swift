@@ -55,6 +55,21 @@ struct GenericDoubleTests {
         #expect(classQueue.runSpy.lastCall?.value as? Int == 3)
     }
 
+    @Test("A protocol's returned set of a generic whose constraint names another generic is answered")
+    func returnedSetOfGenericConstrainedByAnotherIsAnswered() {
+        let collector = CollectorSpy()
+        let numbers = [1, 2]
+        let scripted: Set<AnyHashable> = [AnyHashable(numbers)]
+        collector.collectSpy.willReturn(scripted)
+
+        let expected: Set<[Int]> = [numbers]
+
+        let collected: Set<[Int]> = collector.collect(1)
+
+        #expect(collected == expected)
+        #expect(collector.collectSpy.lastCall as? Int == 1)
+    }
+
     @Test("A constraint whose attribute is named like a generic parameter is recorded")
     func constraintWithAttributeNamedLikeGenericIsRecorded() {
         let protocolQueue = QueueSpy()
@@ -214,6 +229,13 @@ private protocol Shelf {
 @GenerateSpies
 private protocol Reader {
     func read<Value: Decodable>(_ key: String) -> Value
+}
+
+/// Collects sets of sequences of a value's type. Only a protocol's spy writes it: a class's
+/// forwarder would keep `Items: Sequence<Value>` without `Value`.
+@GenerateSpies
+private protocol Collector {
+    func collect<Value, Items: Sequence<Value> & Hashable>(_ value: Value) -> Set<Items>
 }
 
 /// Queues values with an action to run, under a generic parameter named like the `@Sendable`

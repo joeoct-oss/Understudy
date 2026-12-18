@@ -219,7 +219,9 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
                     fixIt: .replace(message: UnderstudyFixIt("Remove the body"), oldNode: function, newNode: bare)
                 )
             }
-            return try FunctionRequirement(function)
+            let requirement = try FunctionRequirement(function)
+            try requirement.refuseForwardedConstraint()
+            return requirement
         }
     }
 

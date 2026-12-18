@@ -166,6 +166,7 @@ extension ExpansionTests {
                     func run<swift>(_ value: swift, action: @escaping @convention(swift) () -> Void)
                     func gather<Value, Items: Sequence<Value> & Hashable>(_ value: Value, items: Set<Items>)
                     func hold<Sendable, Jobs: Sequence<@Sendable () -> Void>>(_ value: Sendable, jobs: Jobs)
+                    func collect<Value, Items: Sequence<Value> & Hashable>(_ value: Value) -> Set<Items>
                 }
                 """
         ),

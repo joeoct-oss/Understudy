@@ -47,8 +47,9 @@ extension FunctionRequirement {
     /// Refuses the generic parameter `name` when its constraint names another generic parameter, as
     /// in `Item: Wrapped<Value>`. Call it only where a spy writes that constraint: a value recorded
     /// as `any` of it, a returned or a thrown generic, which a class's forwarder keeps without the
-    /// other parameter. A set of it is recorded as `Set<AnyHashable>` and needs no call. `node` is
-    /// any part of the function that declares the parameter.
+    /// other parameter. A set of it is recorded as `Set<AnyHashable>` and needs no call, unless a
+    /// class's forwarder returns it. `node` is any part of the function that declares the
+    /// parameter.
     static func refuseConstraintNamingGeneric(
         _ name: String,
         near node: some SyntaxProtocol,

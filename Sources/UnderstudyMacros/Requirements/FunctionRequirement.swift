@@ -229,6 +229,19 @@ struct FunctionRequirement: SpiedMember {
             """
     }
 
+    /// Refuses a returned generic parameter whose constraint names another generic parameter, for a
+    /// class's or an actor's `@Spied` function: its forwarder keeps the returned parameter with its
+    /// constraint, and drops the other. A protocol's spy answers a returned set with no constraint,
+    /// so only the class form calls this.
+    func refuseForwardedConstraint() throws {
+        guard let returnedParameter, let returnType else {
+            return
+        }
+        let subject = "'\(declaration.name.text)'"
+        let generics = try Self.erasedGenerics(of: declaration, in: subject)
+        try Self.refuseConstraintNamingGeneric(returnedParameter, near: returnType, generics: generics, in: subject)
+    }
+
     /// The statements that call `spy` and return its answer, cast back to the generic parameter
     /// the requirement returns, with the spy's error rethrown as the typed `throws` names. A
     /// wrong-typed answer or error stops the test, naming the spy and both types.
