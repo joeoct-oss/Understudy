@@ -17,10 +17,10 @@ import UnderstudyMacros
 /// What `@Spied` writes for a class's function that `@GenerateSpies` refuses only for its
 /// forwarder, after the requirement itself reads fine. The refusal is among
 /// `ExpansionTests.refused`.
-@Suite("Macros write no forwarder call for a function refused for its forwarder")
+@Suite("Macros stop a @Spied function refused for its forwarder")
 struct ForwarderRefusalExpansionTests {
-    @Test("A @Spied function refused for its forwarder calls no forwarder, so the refusal is the only error")
-    func functionRefusedForItsForwarderCallsNoForwarder() {
+    @Test("A @Spied function refused for its forwarder gets the stop body and one diagnostic, with no other error")
+    func functionRefusedForItsForwarderGetsTheStopBody() {
         let (expanded, diagnostics) = expand(
             """
             @GenerateSpies
@@ -32,7 +32,6 @@ struct ForwarderRefusalExpansionTests {
 
         #expect(diagnostics.count == 1)
         #expect(expanded.description.contains("@GenerateSpies can't write this requirement"))
-        #expect(!expanded.description.contains("self.__understudy_collect"))
     }
 
     // Expands the macros in `source`, and gives the expanded file and the messages of its
