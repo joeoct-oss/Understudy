@@ -48,5 +48,11 @@ extension ExpansionTests {
             "'load' constrains 'Failure' with its generic parameter '`Value`'; write its double by hand",
             column: 46
         ),
+        refusedRequirement(
+            "a thrown generic named like the error its spy catches",
+            "func load<understudyCaughtError: Error>(_ kind: understudyCaughtError.Type) throws(understudyCaughtError)",
+            "'load' throws a type named 'understudyCaughtError', a name its spy uses; rename it",
+            column: 95
+        ),
     ]
 }

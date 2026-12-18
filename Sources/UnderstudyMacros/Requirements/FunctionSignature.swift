@@ -104,6 +104,14 @@ extension FunctionRequirement {
             } else {
                 typedError = nil
             }
+            // The stop message names the error type inside the `catch` that binds the wrong-typed
+            // error, so a type with the binding's name would name the error instead.
+            if let thrown, let typedError, FunctionRequirement.unescaped(typedError) == GeneratedName.caughtError {
+                throw UnderstudyError(
+                    "\(subject) throws a type named '\(typedError)', a name its spy uses; rename it",
+                    at: thrown
+                )
+            }
             self.isAsync = isAsync
         }
     }
