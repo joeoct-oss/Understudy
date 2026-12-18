@@ -55,6 +55,21 @@ struct GenericDoubleTests {
         #expect(classQueue.runSpy.lastCall?.value as? Int == 3)
     }
 
+    @Test("A constraint whose attribute is named like a generic parameter is recorded")
+    func constraintWithAttributeNamedLikeGenericIsRecorded() {
+        let protocolQueue = QueueSpy()
+        let classQueue = SpyQueue()
+        let jobs: [@Sendable () -> Void] = [{ }, { }]
+
+        protocolQueue.hold("report", jobs: jobs)
+        classQueue.hold(3, jobs: jobs)
+
+        #expect(protocolQueue.holdSpy.lastCall?.value as? String == "report")
+        #expect(classQueue.holdSpy.lastCall?.value as? Int == 3)
+        #expect((protocolQueue.holdSpy.lastCall?.jobs as? [@Sendable () -> Void])?.count == 2)
+        #expect((classQueue.holdSpy.lastCall?.jobs as? [@Sendable () -> Void])?.count == 2)
+    }
+
     @Test("A set of a generic parameter whose constraint names another generic parameter is recorded")
     func setOfGenericConstrainedByAnotherIsRecorded() {
         let protocolQueue = QueueSpy()
@@ -202,14 +217,16 @@ private protocol Reader {
 }
 
 /// Queues values with an action to run, under a generic parameter named like the `@Sendable`
-/// attribute or the `@convention(swift)` argument its action carries, and gathers sets of
-/// sequences of values.
+/// attribute or the `@convention(swift)` argument its action carries, gathers sets of
+/// sequences of values, and holds jobs under a constraint whose `@Sendable` attribute
+/// shares that parameter's name.
 @GenerateSpies
 private protocol Queue {
     func keep<Sendable>(_ value: Sendable, action: @escaping @Sendable () -> Void)
     // swiftlint:disable:next generic_type_name - the lowercase name is the spelling under test
     func run<swift>(_ value: swift, action: @escaping @convention(swift) () -> Void)
     func gather<Value, Items: Sequence<Value> & Hashable>(_ value: Value, items: Set<Items>)
+    func hold<Sendable, Jobs: Sequence<@Sendable () -> Void>>(_ value: Sendable, jobs: Jobs)
 }
 
 /// A queue whose calls the test reads.
@@ -222,4 +239,5 @@ private final class SpyQueue: Queue {
     // swiftlint:disable:next generic_type_name - the lowercase name is the spelling under test
     @Spied func run<swift>(_ value: swift, action: @escaping @convention(swift) () -> Void)
     @Spied func gather<Value, Items: Sequence<Value> & Hashable>(_ value: Value, items: Set<Items>)
+    @Spied func hold<Sendable, Jobs: Sequence<@Sendable () -> Void>>(_ value: Sendable, jobs: Jobs)
 }

@@ -66,8 +66,10 @@ extension FunctionRequirement {
             }),
             let inherited = declared.inheritedType,
             let named = inherited.tokens(viewMode: .sourceAccurate).first(where: { token in
-                // `Swift.Error` names the standard library's type, not a parameter `Error`.
+                // `Swift.Error` names the standard library's type, not a parameter `Error`, and
+                // `@Sendable` names an attribute, not a parameter `Sendable`.
                 token.parent?.is(IdentifierTypeSyntax.self) == true
+                    && startsTypeLookup(token)
                     && generic(named: token.text, in: generics) != nil
             })
         else {
