@@ -10,7 +10,13 @@ Each of these is a compile error at the line it's about, saying what to do inste
 |---|---|
 | A `static` member whose answer has no obvious first value | No initializer takes its first answer; make it optional. |
 | A generic parameter inside a closure, a tuple or another generic type (`Result<Value, Failure>`), a `where` clause, a parameter pack | A spy records one input type, and only these containers can be recorded and cast back. |
-| `rethrows`, or a function that throws its own generic type (`throws(Failure)` with `<Failure: Error>`) | The spy can't tell when the function may throw, or which type it throws. |
+| A generic parameter whose constraint names another generic parameter (`Item: Wrapped<Value>`), when the function records it, returns it or throws it | The spy records it as `any` of its constraint, where the other generic parameter doesn't exist. A protocol may return a set of it; a class or an actor can't. |
+| `rethrows` | The spy can't tell when the function may throw. |
+| A function that throws a type holding its own generic parameter, `throws(Wrapped<Failure>)` | The spy can't tell which type it throws. A function that throws the generic parameter itself, `throws(Failure)`, is fine; see <doc:DoubleGenericFunctionsAndActors>. |
+| A parameter named like the generic error type the function throws, `_ Failure: Int` next to `throws(Failure)` | The parameter would hide the type the spy throws. |
+| A generic parameter named `Swift` in a function that throws a generic parameter | It would hide the module the spy calls. |
+| A parameter named `Swift`, `_ Swift: Int`, in a function with a typed throw other than `throws(any Error)` or `throws(Never)` | It would hide the module the spy calls. |
+| A typed throw of a type that starts a lookup with `understudyCaughtError` | The spy catches a wrong error under that name. A member or a label of that name, `Errors.understudyCaughtError` or `(understudyCaughtError: Int)`, is fine. |
 | `inout` or `@autoclosure` parameters, opaque (`some`) return types | A spy can't keep or hand back these safely. |
 | `mutating` functions | The macro writes classes and actors. |
 | A parameter named `_` with no internal name | The body has no name to pass to the spy; name it. |
