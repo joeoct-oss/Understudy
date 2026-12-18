@@ -29,7 +29,8 @@ is the one home for these rules:
   patch and minor updates. Every commit on the pull request must be Dependabot's own, committed
   and signed by GitHub: once anyone else pushes to its branch or rewrites a commit there,
   CodeRabbit's approval is needed again, since auto-merge reads the kind of update from the first
-  commit only.
+  commit only. The commits must end at the head commit the run checks, and when they can't be
+  read, both bots are needed, so Gitar's verdict still stands.
 - The run summary says, for each reviewer, whether it approved, and if not, what it did last.
 - With --status it sets one commit status, "Reviewer approvals so far", on the head commit, and
   the run itself passes (Yousef, 2026-12-04). Each push, each review and each completed bot
@@ -139,18 +140,19 @@ def exempt_author(author: dict[str, Any] | None) -> str:
     return ""
 
 
-def all_commits_by(commits: list[dict[str, Any]], login: str) -> bool:
-    """Whether the pull request has commits and every one is login's own, committed by GitHub.
+def all_commits_by(commits: list[dict[str, Any]], login: str, head: str) -> bool:
+    """Whether the commits end at head and every one is login's own, committed by GitHub.
 
-    commits is GitHub's list of the pull request's commits. A commit counts only when its author
-    is login, its committer is GITHUB_COMMITTER and it is Verified, so a commit someone else
-    rewrote doesn't. Each account is the one GitHub matched to the commit, and one it couldn't
-    match counts as someone else's. A list at
-    COMMIT_LIST_LIMIT may be cut short, so it never counts as every commit.
+    commits is GitHub's list of the pull request's commits, read after head was. The list must
+    end at head, so a push between the two reads never lends the new commits' exemption to the
+    head this run decides on. A commit counts only when its author is login, its committer is
+    GITHUB_COMMITTER and it is Verified, so a commit someone else rewrote doesn't. Each account
+    is the one GitHub matched to the commit, and one it couldn't match counts as someone else's.
+    A list at COMMIT_LIST_LIMIT may be cut short, so it never counts as every commit.
     """
-    if len(commits) >= COMMIT_LIST_LIMIT:
+    if not commits or len(commits) >= COMMIT_LIST_LIMIT or commits[-1].get("sha") != head:
         return False
-    return bool(commits) and all(
+    return all(
         (commit.get("author") or {}).get("login") == login
         and (commit.get("committer") or {}).get("login") == GITHUB_COMMITTER
         and ((commit.get("commit") or {}).get("verification") or {}).get("verified") is True
@@ -158,22 +160,32 @@ def all_commits_by(commits: list[dict[str, Any]], login: str) -> bool:
     )
 
 
-def required_reviewers(author: dict[str, Any] | None, commits: list[dict[str, Any]]) -> dict[str, str]:
+def required_reviewers(author: dict[str, Any] | None, commits: list[dict[str, Any]], head: str) -> dict[str, str]:
     """The reviewers that must approve a pull request by this author with these commits.
 
-    author is the pull request's user and commits its commits, as GitHub returns them. A bot in
-    SKIPPED_REVIEWERS is excused from the reviewers that skip it only while every commit is its
-    own and Verified, so a commit anyone else pushed brings every reviewer back.
+    author is the pull request's user and commits its commits up to head, as GitHub returns
+    them. A bot in SKIPPED_REVIEWERS is excused from the reviewers that skip it only while every
+    commit is its own and Verified, so a commit anyone else pushed brings every reviewer back.
     """
     login = exempt_author(author)
-    skipped = SKIPPED_REVIEWERS[login] if login and all_commits_by(commits, login) else frozenset()
+    skipped = SKIPPED_REVIEWERS[login] if login and all_commits_by(commits, login, head) else frozenset()
     return {reviewer: name for reviewer, name in REQUIRED_REVIEWERS.items() if reviewer not in skipped}
 
 
-def reviewers_for(repository: str, number: str, author: dict[str, Any] | None) -> dict[str, str]:
-    """The reviewers the pull request needs. Its commits are read only for an exempt bot's."""
-    commits = pull_request_commits(repository, number) if exempt_author(author) else []
-    return required_reviewers(author, commits)
+def reviewers_for(repository: str, number: str, author: dict[str, Any] | None, head: str) -> dict[str, str]:
+    """The reviewers the pull request with this head needs; only an exempt bot's commits are read.
+
+    A failed read of the commits brings every reviewer back instead of stopping the run, so a
+    missing approval from a reviewer every pull request needs still gives the verdict.
+    """
+    if not exempt_author(author):
+        return REQUIRED_REVIEWERS
+    try:
+        commits = pull_request_commits(repository, number)
+    except (subprocess.CalledProcessError, TypeError, ValueError) as failure:
+        print(f"::warning::The commits of #{number} could not be read, so every reviewer is needed: {failure}")
+        commits = []
+    return required_reviewers(author, commits, head)
 
 
 def standing(reviews: list[dict[str, Any]], login: str, head_commit: str) -> tuple[bool, str]:
@@ -347,7 +359,7 @@ def read_decision(repository: str, number: str) -> Decision:
     reviews = pull_request_reviews(repository, number)
     pull_request = github_object(f"repos/{repository}/pulls/{number}")
     head = pull_request["head"]["sha"]
-    reviewers = reviewers_for(repository, number, pull_request.get("user"))
+    reviewers = reviewers_for(repository, number, pull_request.get("user"), head)
     lines = verdict(reviews, head, reviewers)[1]
     missing = missing_approvals(reviews, head, reviewers)
     reviewed = reviewed_logins(reviews, head)
@@ -426,7 +438,7 @@ def run() -> None:
             file=sys.stderr,
         )
         sys.exit(NOT_APPROVED)
-    reviewers = reviewers_for(repository, number, author)
+    reviewers = reviewers_for(repository, number, author, current_head)
     passed, lines = verdict(reviews, current_head, reviewers)
     names = " and ".join(reviewers.values())
     heading = f"{names} approved the head commit." if passed else f"Waiting for {names} to approve the head commit."
@@ -526,9 +538,12 @@ DEPENDABOT = {"login": "dependabot[bot]", "type": "Bot"}
 ONLY_GITAR = {GITAR: "Gitar"}
 
 
-def commit(login: str | None, verified: bool = True, committer: str = GITHUB_COMMITTER) -> dict[str, Any]:
+def commit(
+    login: str | None, verified: bool = True, committer: str = GITHUB_COMMITTER, sha: str = HEAD
+) -> dict[str, Any]:
     """A pull request commit as the API returns it, with only the fields the exemption reads."""
     return {
+        "sha": sha,
         "author": {"login": login} if login else None,
         "committer": {"login": committer},
         "commit": {"verification": {"verified": verified}},
@@ -594,6 +609,12 @@ AUTHOR_CASES = [
         [commit("renovate[bot]")],
         REQUIRED_REVIEWERS,
         "another bot needs both bots",
+    ),
+    (
+        DEPENDABOT,
+        [commit("dependabot[bot]", sha=OLD)],
+        REQUIRED_REVIEWERS,
+        "commits that end at another head, read after a push, mean no exemption",
     ),
     (None, [], REQUIRED_REVIEWERS, "a deleted author needs both bots"),
 ]
@@ -778,19 +799,27 @@ def run_exit(
     required_head: str,
     reviews: list[dict[str, Any]] | None = None,
     author: dict[str, Any] | None = None,
+    commits_refused: bool = False,
 ) -> int | str | None:
     """Runs run() with REQUIRED_HEAD_SHA set as given, and returns its exit status.
 
     GitHub's answers are stood in for: pull request 1 by author, a person when None, with the
-    reviews given, both bots' approvals of HEAD when None. The status is None when run() returns.
+    reviews given, both bots' approvals of HEAD when None, and Dependabot's own commits unless
+    commits_refused, when reading them fails. The status is None when run() returns.
     """
+
+    def answered_commits(_repository: str, _number: str) -> list[dict[str, Any]]:
+        if commits_refused:
+            raise subprocess.CalledProcessError(1, GITHUB_CLI, stderr="refused")
+        return BY_DEPENDABOT
+
     module = globals()
     answered_reviews = reviews if reviews is not None else [review(RABBIT, "APPROVED"), review(GITAR, "APPROVED")]
     answered_author = author if author is not None else {"login": "JoeOCT91", "type": "User"}
     stand_ins = {
         "pull_request_reviews": lambda _repository, _number: answered_reviews,
         "head_and_author": lambda _repository, _number: (HEAD, answered_author),
-        "pull_request_commits": lambda _repository, _number: BY_DEPENDABOT,
+        "pull_request_commits": answered_commits,
     }
     saved_functions = {name: module[name] for name in stand_ins}
     saved_environment = {name: os.environ.get(name) for name in RUN_ENVIRONMENT}
@@ -894,6 +923,12 @@ def run_failures() -> int:
     if run_exit(HEAD, [review(GITAR, "APPROVED")], DEPENDABOT) is not None:
         failures += 1
         print("FAIL: run() passes Dependabot's pull request on Gitar's approval alone", file=sys.stderr)
+    if run_exit(HEAD, [review(GITAR, "APPROVED")], DEPENDABOT, commits_refused=True) != NOT_APPROVED:
+        failures += 1
+        print("FAIL: run() needs both bots when Dependabot's commits can't be read", file=sys.stderr)
+    if run_exit(HEAD, [review(GITAR, "DISMISSED")], DEPENDABOT, commits_refused=True) != NOT_APPROVED:
+        failures += 1
+        print("FAIL: run() gives Gitar's withdrawn approval as a verdict when commits can't be read", file=sys.stderr)
     if run_exit(HEAD, [review(GITAR, "APPROVED")]) != NOT_APPROVED:
         failures += 1
         print("FAIL: run() holds a person's pull request with Gitar's approval alone", file=sys.stderr)
@@ -914,7 +949,7 @@ def author_failures() -> int:
             failures += 1
             print(f"FAIL: {promise}: expected {expected}, got {found}", *lines, sep="\n  ", file=sys.stderr)
     for author, commits, expected_reviewers, promise in AUTHOR_CASES:
-        if required_reviewers(author, commits) != expected_reviewers:
+        if required_reviewers(author, commits, HEAD) != expected_reviewers:
             failures += 1
             print(f"FAIL: {promise}", file=sys.stderr)
     return failures
