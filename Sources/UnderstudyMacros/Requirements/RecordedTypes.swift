@@ -43,7 +43,8 @@ extension FunctionRequirement {
             if let inherited = parameter.inheritedType,
                 let named = inherited.tokens(viewMode: .sourceAccurate).first(where: { token in
                     // `Swift.Error` names the standard library's type, not a parameter `Error`.
-                    token.parent?.is(IdentifierTypeSyntax.self) == true && generics[token.text] != nil
+                    token.parent?.is(IdentifierTypeSyntax.self) == true
+                        && generic(named: token.text, in: generics) != nil
                 })
             {
                 let message =
@@ -60,8 +61,12 @@ extension FunctionRequirement {
     /// A set is recorded as `Set<AnyHashable>`, because `any` of a protocol isn't `Hashable`.
     static func erased(_ type: TypeSyntax, generics: [String: String]) -> Erased? {
         func generic(_ element: some SyntaxProtocol) -> Erased? {
-            let name = element.trimmedDescription
-            return generics[name].map { erased in Erased(type: erased, parameter: name) }
+            guard let name = FunctionRequirement.generic(named: element.trimmedDescription, in: generics),
+                let erased = generics[name]
+            else {
+                return nil
+            }
+            return Erased(type: erased, parameter: name)
         }
         if let whole = generic(type) {
             return whole
@@ -92,21 +97,35 @@ extension FunctionRequirement {
     /// names can take that type; `nil` for any other type.
     static func erasedMetatype(_ type: TypeSyntax, generics: [String: String]) -> String? {
         guard let metatype = type.as(MetatypeTypeSyntax.self), metatype.metatypeSpecifier.text == "Type",
-            generics[metatype.baseType.trimmedDescription] != nil
+            generic(named: metatype.baseType.trimmedDescription, in: generics) != nil
         else {
             return nil
         }
         return "Any.Type"
     }
 
+    /// `name` without the backticks that let a keyword be a name.
+    static func unescaped(_ name: String) -> String {
+        name.filter { character in character != "`" }
+    }
+
+    /// The generic parameter `name` names, as its declaration writes it; `nil` when it names none.
+    /// Names are matched without backticks, so `Failure` and `` `Failure` `` are one name.
+    static func generic(named name: String, in generics: [String: String]) -> String? {
+        let bare = unescaped(name)
+        return generics.keys.first { key in unescaped(key) == bare }
+    }
+
     /// Whether a type mentions a generic parameter anywhere in it.
     private static func mentionsGeneric(_ type: some SyntaxProtocol, _ generics: [String: String]) -> Bool {
-        type.tokens(viewMode: .sourceAccurate).contains { token in generics[token.text] != nil }
+        type.tokens(viewMode: .sourceAccurate).contains { token in generic(named: token.text, in: generics) != nil }
     }
 
     /// Refuses a type that mentions a generic parameter without being it.
     static func refuseNested(_ type: some SyntaxProtocol, generics: [String: String], in subject: String) throws {
-        let mentioned = type.tokens(viewMode: .sourceAccurate).first { token in generics[token.text] != nil }
+        let mentioned = type.tokens(viewMode: .sourceAccurate).first { token in
+            generic(named: token.text, in: generics) != nil
+        }
         if let name = mentioned?.text {
             throw UnderstudyError(
                 "\(subject) uses '\(name)' inside another type; write its double by hand",

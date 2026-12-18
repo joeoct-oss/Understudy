@@ -185,7 +185,7 @@ struct ExpansionTests {
                     @Spied func signIn(email: String) async throws(AuthError) -> String
                 }
                 """,
-                #"@GenerateSpies: signInSpy threw \(Swift.type(of: error)), not \(AuthError.self)"#
+                #"@GenerateSpies: signInSpy threw \(Swift.type(of: understudyCaughtError)), not \(AuthError.self)"#
             ),
             (
                 """
@@ -194,7 +194,7 @@ struct ExpansionTests {
                     subscript(slot: Int) -> String { get throws(VaultError) }
                 }
                 """,
-                #"@GenerateSpies: subscriptSpy threw \(Swift.type(of: error)), not \(VaultError.self)"#
+                #"@GenerateSpies: subscriptSpy threw \(Swift.type(of: understudyCaughtError)), not \(VaultError.self)"#
             ),
             (
                 """
@@ -203,7 +203,16 @@ struct ExpansionTests {
                     func load<Failure: Error>(_ key: String, as failure: Failure.Type) throws(Failure) -> String
                 }
                 """,
-                #"@GenerateSpies: loadSpy threw \(Swift.type(of: error)), not \(Failure.self)"#
+                #"@GenerateSpies: loadSpy threw \(Swift.type(of: understudyCaughtError)), not \(Failure.self)"#
+            ),
+            (
+                """
+                @GenerateSpies
+                protocol Store {
+                    func load<error: Error>(_ key: String, as failure: error.Type) throws(error) -> String
+                }
+                """,
+                #"@GenerateSpies: loadSpy threw \(Swift.type(of: understudyCaughtError)), not \(error.self)"#
             ),
         ]
     )

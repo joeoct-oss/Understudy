@@ -254,7 +254,7 @@
         func inspect<Model: Record>(_ type: Model.Type)
         func halt<Never: Swift.Error>(as failure: Never.Type) throws(Never)
         func reset<Error: Swift.Error>(as failure: Error.Type) throws(Error)
-        func peek<Failure: Error>(as failure: Failure.Type) throws(`Failure`)
+        func peek<Failure: Error>(as failure: `Failure`.Type) throws(`Failure`)
     }
 
     /// A store whose answers and errors the test scripts.
@@ -269,7 +269,7 @@
         @Spied func inspect<Model: Record>(_ type: Model.Type)
         @Spied func halt<Never: Swift.Error>(as failure: Never.Type) throws(Never)
         @Spied func reset<Error: Swift.Error>(as failure: Error.Type) throws(Error)
-        @Spied func peek<Failure: Error>(as failure: Failure.Type) throws(`Failure`)
+        @Spied func peek<Failure: Error>(as failure: `Failure`.Type) throws(`Failure`)
     }
 
     /// A record a store keeps, a class that a generic parameter can be constrained to.

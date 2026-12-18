@@ -79,14 +79,13 @@ extension FunctionRequirement {
             // A generic parameter on its own is thrown as the type the caller chose, as a concrete
             // typed `throws` is; one inside another type, such as `Wrapped<Failure>`, can't be.
             // Names are matched without backticks, so `Failure` and `` `Failure` `` are one name.
-            let genericNames = Self.unescapedNames(of: generics)
-            if let thrownName, let generic = genericNames[Self.unescaped(thrownName)] {
+            if let thrownName, let generic = FunctionRequirement.generic(named: thrownName, in: generics) {
                 thrownGeneric = generic
             } else {
                 thrownGeneric = nil
                 if let thrown,
                     let name = thrown.tokens(viewMode: .sourceAccurate).first(where: { token in
-                        genericNames[Self.unescaped(token.text)] != nil
+                        FunctionRequirement.generic(named: token.text, in: generics) != nil
                     })
                 {
                     throw UnderstudyError(
@@ -106,19 +105,6 @@ extension FunctionRequirement {
                 typedError = nil
             }
             self.isAsync = isAsync
-        }
-
-        /// `name` without the backticks that let a keyword be a name.
-        private static func unescaped(_ name: String) -> String {
-            name.filter { character in character != "`" }
-        }
-
-        /// Each generic parameter's name as written, by its name without backticks.
-        private static func unescapedNames(of generics: [String: String]) -> [String: String] {
-            Dictionary(
-                generics.keys.map { name in (unescaped(name), name) },
-                uniquingKeysWith: { first, _ in first }
-            )
         }
     }
 

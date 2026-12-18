@@ -150,9 +150,7 @@ struct FunctionRequirement: SpiedMember {
         // would hide, backticks or not.
         if let thrownGeneric,
             let shadowing = parameterList.first(where: { parameter in
-                let name = (parameter.secondName ?? parameter.firstName).text
-                return name.filter { character in character != "`" }
-                    == thrownGeneric.filter { character in character != "`" }
+                Self.unescaped((parameter.secondName ?? parameter.firstName).text) == Self.unescaped(thrownGeneric)
             })
         {
             let name = shadowing.secondName ?? shadowing.firstName
@@ -206,13 +204,13 @@ struct FunctionRequirement: SpiedMember {
         }
         let wrongType =
             "\(GeneratedName.fatalError)(\"@GenerateSpies: \(spy) threw "
-            + "\\(Swift.type(of: error)), not \\(\(typedError).self)\")"
+            + "\\(Swift.type(of: \(GeneratedName.caughtError))), not \\(\(typedError).self)\")"
         return """
             do {
             \(statements)
             } catch let error as \(typedError) {
             throw error
-            } catch {
+            } catch let \(GeneratedName.caughtError) {
             \(wrongType)
             }
             """
