@@ -146,17 +146,8 @@ struct FunctionRequirement: SpiedMember {
         thrownGeneric = effects.thrownGeneric
         isAsync = effects.isAsync
         let parameterList = declaration.signature.parameterClause.parameters
-        // A class's body passes `Failure.self` to its forwarder, which a parameter named `Failure`
-        // would hide, backticks or not.
-        if let thrownGeneric,
-            let shadowing = parameterList.first(where: { parameter in
-                Self.unescaped((parameter.secondName ?? parameter.firstName).text) == Self.unescaped(thrownGeneric)
-            })
-        {
-            let name = shadowing.secondName ?? shadowing.firstName
-            let message =
-                "\(subject) has a parameter named '\(thrownGeneric)', like the error type it throws; rename it"
-            throw UnderstudyError(message, at: name)
+        if let thrownGeneric {
+            try Self.refuseThrownGenericClashes(thrownGeneric, of: declaration, generics: generics, in: subject)
         }
         labels = parameterList.map(\.firstName.text)
         parameters = try parameterList.map { parameter in
@@ -170,6 +161,28 @@ struct FunctionRequirement: SpiedMember {
         returnsNothing = returned.isNothing
         returnsOptional = returned.isOptional
         returnsFunction = returned.isFunction
+    }
+
+    /// Refuses a thrown generic parameter whose constraint names another generic parameter, which a
+    /// class's forwarder would keep without it, and a parameter named like it: a class's body
+    /// passes `Failure.self` to its forwarder, which a parameter named `Failure` would hide,
+    /// backticks or not.
+    private static func refuseThrownGenericClashes(
+        _ thrownGeneric: String,
+        of declaration: FunctionDeclSyntax,
+        generics: [String: String],
+        in subject: String
+    ) throws {
+        try refuseConstraintNamingGeneric(thrownGeneric, near: declaration.name, generics: generics, in: subject)
+        let parameterList = declaration.signature.parameterClause.parameters
+        if let shadowing = parameterList.first(where: { parameter in
+            unescaped((parameter.secondName ?? parameter.firstName).text) == unescaped(thrownGeneric)
+        }) {
+            let name = shadowing.secondName ?? shadowing.firstName
+            let message =
+                "\(subject) has a parameter named '\(thrownGeneric)', like the error type it throws; rename it"
+            throw UnderstudyError(message, at: name)
+        }
     }
 
     /// Whether a type is optional: `T?`, `T!` or `Optional<T>`, so `nil` is a fine first answer.

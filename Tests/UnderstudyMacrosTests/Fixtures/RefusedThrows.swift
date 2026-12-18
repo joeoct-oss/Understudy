@@ -144,5 +144,11 @@ extension ExpansionTests {
             "'keep' constrains 'Item' with its generic parameter '`Value`'; write its double by hand",
             column: 43
         ),
+        refusedRequirement(
+            "a constraint on a returned generic that names another generic parameter",
+            "func make<Value, Item: Wrapped<Value>>(_ value: Value) -> Item",
+            "'make' constrains 'Item' with its generic parameter 'Value'; write its double by hand",
+            column: 43
+        ),
     ]
 }

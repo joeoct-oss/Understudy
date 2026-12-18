@@ -17,9 +17,13 @@ extension FunctionRequirement {
         let parameter: String
     }
 
+    /// The type a spy records for a set of a generic parameter.
+    static let setOfAnyHashable = "Swift.Set<Swift.AnyHashable>"
+
     /// Each generic parameter's name, and the type its spy records it as: `any` of its constraints,
-    /// or `Any` when it has none. Refuses what a spy can't record: a `where` clause, a pack, or a
-    /// constraint that names another generic parameter (`Item: Wrapped<Value>`).
+    /// or `Any` when it has none. Refuses what a spy can't record: a `where` clause or a pack. A
+    /// constraint that names another generic parameter is refused only where a spy writes it, by
+    /// ``refuseConstraintNamingGeneric(_:near:generics:in:)``.
     static func erasedGenerics(of declaration: FunctionDeclSyntax, in subject: String) throws -> [String: String] {
         guard let clause = declaration.genericParameterClause else {
             return [:]
@@ -37,23 +41,42 @@ extension FunctionRequirement {
             generics[parameter.name.text] =
                 parameter.inheritedType.map { inherited in "any " + inherited.trimmedDescription } ?? "Any"
         }
-        // A constraint that names another generic parameter can't be kept: the spy records `any`
-        // of it, and a forwarder keeps only the parameters it returns or throws.
-        for parameter in clause.parameters {
-            if let inherited = parameter.inheritedType,
-                let named = inherited.tokens(viewMode: .sourceAccurate).first(where: { token in
-                    // `Swift.Error` names the standard library's type, not a parameter `Error`.
-                    token.parent?.is(IdentifierTypeSyntax.self) == true
-                        && generic(named: token.text, in: generics) != nil
-                })
-            {
-                let message =
-                    "\(subject) constrains '\(parameter.name.text)' with its generic parameter "
-                    + "'\(named.text)'; write its double by hand"
-                throw UnderstudyError(message, at: named)
-            }
-        }
         return generics
+    }
+
+    /// Refuses the generic parameter `name` when its constraint names another generic parameter, as
+    /// in `Item: Wrapped<Value>`. Call it only where a spy writes that constraint: a value recorded
+    /// as `any` of it, a returned or a thrown generic, which a class's forwarder keeps without the
+    /// other parameter. A set of it is recorded as `Set<AnyHashable>` and needs no call. `node` is
+    /// any part of the function that declares the parameter.
+    static func refuseConstraintNamingGeneric(
+        _ name: String,
+        near node: some SyntaxProtocol,
+        generics: [String: String],
+        in subject: String
+    ) throws {
+        // `var` because the loop below climbs to the function that declares `name`.
+        var ancestor = node.parent
+        while let current = ancestor, !current.is(FunctionDeclSyntax.self) {
+            ancestor = current.parent
+        }
+        guard let clause = ancestor?.as(FunctionDeclSyntax.self)?.genericParameterClause,
+            let declared = clause.parameters.first(where: { parameter in
+                unescaped(parameter.name.text) == unescaped(name)
+            }),
+            let inherited = declared.inheritedType,
+            let named = inherited.tokens(viewMode: .sourceAccurate).first(where: { token in
+                // `Swift.Error` names the standard library's type, not a parameter `Error`.
+                token.parent?.is(IdentifierTypeSyntax.self) == true
+                    && generic(named: token.text, in: generics) != nil
+            })
+        else {
+            return
+        }
+        let message =
+            "\(subject) constrains '\(declared.name.text)' with its generic parameter "
+            + "'\(named.text)'; write its double by hand"
+        throw UnderstudyError(message, at: named)
     }
 
     /// The type a spy records for a type that is a generic parameter, or an array, an optional, a
@@ -86,7 +109,7 @@ extension FunctionRequirement {
             let arguments = set.genericArgumentClause?.arguments, arguments.count == 1,
             let element = arguments.first.flatMap({ argument in generic(argument.argument) })
         {
-            return Erased(type: "Swift.Set<Swift.AnyHashable>", parameter: element.parameter)
+            return Erased(type: setOfAnyHashable, parameter: element.parameter)
         }
         return nil
     }
@@ -117,14 +140,22 @@ extension FunctionRequirement {
     }
 
     /// Whether a name token starts a type lookup, so it can name a generic parameter: not a member
-    /// after a dot, as in `Codes.Value`, not an attribute after `@`, as in `@Sendable () -> Void`,
-    /// and not a tuple label or a function type's parameter name, right after `(`, `,` or `_` and
-    /// right before `:`, as in `(Value: Int)` or `(_ Value: Int)`. A dictionary key,
-    /// `[Value: Int]`, starts a lookup.
+    /// after a dot, as in `Codes.Value`, not part of an attribute, as in `@Sendable () -> Void` or
+    /// `@convention(c) () -> Void`, and not a tuple label or a function type's parameter name,
+    /// right after `(`, `,` or `_` and right before `:`, as in `(Value: Int)` or
+    /// `(_ Value: Int)`. A dictionary key, `[Value: Int]`, starts a lookup.
     static func startsTypeLookup(_ token: TokenSyntax) -> Bool {
         let before = token.previousToken(viewMode: .sourceAccurate)?.tokenKind
         if before == .period || before == .atSign {
             return false
+        }
+        // `var` because the loop below climbs out of an attribute, if the token is in one.
+        var ancestor = token.parent
+        while let current = ancestor {
+            if current.is(AttributeSyntax.self) {
+                return false
+            }
+            ancestor = current.parent
         }
         let isBeforeColon = token.nextToken(viewMode: .sourceAccurate)?.tokenKind == .colon
         let isAfterOpening = before == .leftParen || before == .comma || before == .wildcard
@@ -186,6 +217,9 @@ extension FunctionRequirement {
         // `var` because a generic, a `some` or a variadic parameter replaces it below.
         var text = type.trimmedDescription
         if let erased = erased(type, generics: generics) {
+            if erased.type != setOfAnyHashable {
+                try refuseConstraintNamingGeneric(erased.parameter, near: parameter, generics: generics, in: subject)
+            }
             text = erased.type
         } else if let metatype = erasedMetatype(type, generics: generics) {
             text = metatype

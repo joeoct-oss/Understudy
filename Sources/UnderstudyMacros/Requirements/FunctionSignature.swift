@@ -201,6 +201,12 @@ extension FunctionRequirement {
             }
             let unwrapped = returnType.as(OptionalTypeSyntax.self)?.wrappedType ?? returnType
             if let erased = FunctionRequirement.erased(unwrapped, generics: generics) {
+                try FunctionRequirement.refuseConstraintNamingGeneric(
+                    erased.parameter,
+                    near: returnType,
+                    generics: generics,
+                    in: subject
+                )
                 let optional = returnType.is(OptionalTypeSyntax.self)
                 self.init(
                     output: optional ? "(\(erased.type))?" : erased.type,
