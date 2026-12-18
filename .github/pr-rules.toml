@@ -9,8 +9,8 @@ author_text_sections = ["What changed and why", "Tests"]
 # template has no "Merge method" section.
 merge_method = false
 # The title starts with its purpose in brackets, then its area, such as "[Fix] [Clock] Stop the
-# hop". This check reads only the purpose, and the Pull request type label workflow sets the label
-# it names; CodeRabbit's title check warns when the area is missing.
+# hop", and the check fails a title without both; the Pull request type label workflow sets the
+# label the purpose names.
 title_purpose = true
 # Off: a pull request here may squash, so its commits need not each tell the story.
 commit_story = false
