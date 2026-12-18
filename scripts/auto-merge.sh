@@ -19,8 +19,8 @@
 # the pull request joins the queue once its checks and reviews pass.
 # - On for a pull request from a branch of this repo, opened by a member or collaborator, that is
 #   ready for review, has no "hold" label, and whose head commit the review bots approved
-#   (Yousef, 2026-12-04): both, or Gitar alone on a Dependabot pull request, which CodeRabbit
-#   skips (Yousef, 2026-12-18). Outsiders' pull requests are left exactly as they are, auto-merge
+#   (Yousef, 2026-12-04): both, or Gitar alone on a Dependabot pull request whose commits are
+#   all Dependabot's own and verified, since CodeRabbit skips it (Yousef, 2026-12-18). Outsiders' pull requests are left exactly as they are, auto-merge
 #   included: the workflow doesn't run this for a fork, and an author with any other association
 #   is left for Yousef. A closed pull request, and one into a branch other than the default, are
 #   left alone too.

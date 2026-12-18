@@ -26,7 +26,9 @@ is the one home for these rules:
   skips pull requests by a bot that has no CodeRabbit review seat, and its free plan can't assign
   one, so it would hold every Dependabot update forever. The author is matched by login and by
   GitHub's Bot account type, as a reviewer is, and scripts/auto-merge.sh still merges only its
-  patch and minor updates.
+  patch and minor updates. Every commit on the pull request must be Dependabot's own and
+  Verified: once anyone else pushes to its branch, CodeRabbit's approval is needed again, since
+  auto-merge reads the kind of update from the first commit only.
 - The run summary says, for each reviewer, whether it approved, and if not, what it did last.
 - With --status it sets one commit status, "Reviewer approvals so far", on the head commit, and
   the run itself passes (Yousef, 2026-12-04). Each push, each review and each completed bot
@@ -118,16 +120,46 @@ GITHUB_CLI = shutil.which("gh") or "gh"
 NOT_APPROVED = 3
 
 
-def required_reviewers(author: dict[str, Any] | None) -> dict[str, str]:
-    """The reviewers that must approve a pull request by this author, login to name.
+def exempt_author(author: dict[str, Any] | None) -> str:
+    """The author's login when it is a Bot account in SKIPPED_REVIEWERS, else an empty string.
 
-    author is the pull request's user as GitHub returns it. Only a Bot account's login is looked
-    up in SKIPPED_REVIEWERS, so no person's account can take a bot's exemption.
+    Only a Bot account's login is looked up, so no person's account can take a bot's exemption.
     """
-    skipped: frozenset[str] = frozenset()
-    if (author or {}).get("type") == "Bot":
-        skipped = SKIPPED_REVIEWERS.get((author or {}).get("login", ""), frozenset())
-    return {login: name for login, name in REQUIRED_REVIEWERS.items() if login not in skipped}
+    login = (author or {}).get("login", "")
+    if (author or {}).get("type") == "Bot" and login in SKIPPED_REVIEWERS:
+        return login
+    return ""
+
+
+def all_commits_by(commits: list[dict[str, Any]], login: str) -> bool:
+    """Whether the pull request has commits and every one is login's own and Verified.
+
+    commits is GitHub's list of the pull request's commits. A commit's author is the GitHub
+    account GitHub matched to it, and one it couldn't match counts as someone else's.
+    """
+    return bool(commits) and all(
+        (commit.get("author") or {}).get("login") == login
+        and ((commit.get("commit") or {}).get("verification") or {}).get("verified") is True
+        for commit in commits
+    )
+
+
+def required_reviewers(author: dict[str, Any] | None, commits: list[dict[str, Any]]) -> dict[str, str]:
+    """The reviewers that must approve a pull request by this author with these commits.
+
+    author is the pull request's user and commits its commits, as GitHub returns them. A bot in
+    SKIPPED_REVIEWERS is excused from the reviewers that skip it only while every commit is its
+    own and Verified, so a commit anyone else pushed brings every reviewer back.
+    """
+    login = exempt_author(author)
+    skipped = SKIPPED_REVIEWERS[login] if login and all_commits_by(commits, login) else frozenset()
+    return {reviewer: name for reviewer, name in REQUIRED_REVIEWERS.items() if reviewer not in skipped}
+
+
+def reviewers_for(repository: str, number: str, author: dict[str, Any] | None) -> dict[str, str]:
+    """The reviewers the pull request needs. Its commits are read only for an exempt bot's."""
+    commits = pull_request_commits(repository, number) if exempt_author(author) else []
+    return required_reviewers(author, commits)
 
 
 def standing(reviews: list[dict[str, Any]], login: str, head_commit: str) -> tuple[bool, str]:
@@ -301,7 +333,7 @@ def read_decision(repository: str, number: str) -> Decision:
     reviews = pull_request_reviews(repository, number)
     pull_request = github_object(f"repos/{repository}/pulls/{number}")
     head = pull_request["head"]["sha"]
-    reviewers = required_reviewers(pull_request.get("user"))
+    reviewers = reviewers_for(repository, number, pull_request.get("user"))
     lines = verdict(reviews, head, reviewers)[1]
     missing = missing_approvals(reviews, head, reviewers)
     reviewed = reviewed_logins(reviews, head)
@@ -333,6 +365,11 @@ def write_status(repository: str, decision: Decision) -> None:
         arguments += ["-f", f"target_url={server}/{repository}/actions/runs/{run_id}"]
     # The arguments are this script's own: a fixed API path, a SHA GitHub gave and its own words.
     subprocess.run(arguments, check=True, capture_output=True, text=True)
+
+
+def pull_request_commits(repository: str, number: str) -> list[dict[str, Any]]:
+    """Every commit of the pull request, oldest first."""
+    return github_list(f"repos/{repository}/pulls/{number}/commits?per_page=100")
 
 
 def pull_request_reviews(repository: str, number: str) -> list[dict[str, Any]]:
@@ -375,7 +412,7 @@ def run() -> None:
             file=sys.stderr,
         )
         sys.exit(NOT_APPROVED)
-    reviewers = required_reviewers(author)
+    reviewers = reviewers_for(repository, number, author)
     passed, lines = verdict(reviews, current_head, reviewers)
     names = " and ".join(reviewers.values())
     heading = f"{names} approved the head commit." if passed else f"Waiting for {names} to approve the head commit."
@@ -474,17 +511,64 @@ GITAR = "gitar-bot[bot]"
 DEPENDABOT = {"login": "dependabot[bot]", "type": "Bot"}
 ONLY_GITAR = {GITAR: "Gitar"}
 
-# (author, the reviewers it needs, promise)
+
+def commit(login: str | None, verified: bool = True) -> dict[str, Any]:
+    """A pull request commit as the API returns it, with only the fields the exemption reads."""
+    return {
+        "author": {"login": login} if login else None,
+        "commit": {"verification": {"verified": verified}},
+    }
+
+
+BY_DEPENDABOT = [commit("dependabot[bot]")]
+
+# (author, its pull request's commits, the reviewers it needs, promise)
 AUTHOR_CASES = [
-    ({"login": "JoeOCT91", "type": "User"}, REQUIRED_REVIEWERS, "a person's pull request needs both bots"),
-    (DEPENDABOT, ONLY_GITAR, "Dependabot's pull request needs only Gitar"),
+    (
+        {"login": "JoeOCT91", "type": "User"},
+        [commit("JoeOCT91")],
+        REQUIRED_REVIEWERS,
+        "a person's pull request needs both bots",
+    ),
+    (DEPENDABOT, BY_DEPENDABOT, ONLY_GITAR, "Dependabot's pull request needs only Gitar"),
+    (
+        DEPENDABOT,
+        [commit("dependabot[bot]"), commit("dependabot[bot]")],
+        ONLY_GITAR,
+        "Dependabot's own rebase keeps the exemption",
+    ),
+    (
+        DEPENDABOT,
+        [commit("dependabot[bot]"), commit("JoeOCT91")],
+        REQUIRED_REVIEWERS,
+        "a commit someone else pushed brings CodeRabbit back",
+    ),
+    (
+        DEPENDABOT,
+        [commit("dependabot[bot]"), commit(None)],
+        REQUIRED_REVIEWERS,
+        "a commit GitHub matched to no account brings CodeRabbit back",
+    ),
+    (
+        DEPENDABOT,
+        [commit("dependabot[bot]", verified=False)],
+        REQUIRED_REVIEWERS,
+        "an unverified commit brings CodeRabbit back",
+    ),
+    (DEPENDABOT, [], REQUIRED_REVIEWERS, "no commits read means no exemption"),
     (
         {"login": "dependabot[bot]", "type": "User"},
+        BY_DEPENDABOT,
         REQUIRED_REVIEWERS,
         "an account that isn't a bot can't take Dependabot's exemption",
     ),
-    ({"login": "renovate[bot]", "type": "Bot"}, REQUIRED_REVIEWERS, "another bot needs both bots"),
-    (None, REQUIRED_REVIEWERS, "a deleted author needs both bots"),
+    (
+        {"login": "renovate[bot]", "type": "Bot"},
+        [commit("renovate[bot]")],
+        REQUIRED_REVIEWERS,
+        "another bot needs both bots",
+    ),
+    (None, [], REQUIRED_REVIEWERS, "a deleted author needs both bots"),
 ]
 
 # (reviews oldest first, expected pass, promise)
@@ -679,6 +763,7 @@ def run_exit(
     stand_ins = {
         "pull_request_reviews": lambda _repository, _number: answered_reviews,
         "head_and_author": lambda _repository, _number: (HEAD, answered_author),
+        "pull_request_commits": lambda _repository, _number: BY_DEPENDABOT,
     }
     saved_functions = {name: module[name] for name in stand_ins}
     saved_environment = {name: os.environ.get(name) for name in RUN_ENVIRONMENT}
@@ -801,8 +886,8 @@ def author_failures() -> int:
         if found != expected:
             failures += 1
             print(f"FAIL: {promise}: expected {expected}, got {found}", *lines, sep="\n  ", file=sys.stderr)
-    for author, expected_reviewers, promise in AUTHOR_CASES:
-        if required_reviewers(author) != expected_reviewers:
+    for author, commits, expected_reviewers, promise in AUTHOR_CASES:
+        if required_reviewers(author, commits) != expected_reviewers:
             failures += 1
             print(f"FAIL: {promise}", file=sys.stderr)
     return failures
