@@ -27,6 +27,19 @@
             }
         }
 
+        /// The `StoreFaults.Failure` `body` throws, read through a `do` that catches only that
+        /// type.
+        private static func sealReason(
+            _ body: () throws(StoreFaults.Failure) -> Void
+        ) -> StoreFaults.Failure? {
+            do throws(StoreFaults.Failure) {
+                try body()
+                return nil
+            } catch {
+                return error
+            }
+        }
+
         /// The `StoreError` an async `body` throws, as ``lockReason(_:)`` reads it.
         private static func asyncLockReason(_ body: () async throws(StoreError) -> Void) async -> StoreError? {
             do throws(StoreError) {
@@ -190,6 +203,28 @@
             #expect(ObjectIdentifier(classCall) == ObjectIdentifier(StoreError.self))
         }
 
+        @Test("A member type named like a generic parameter is thrown as that member type")
+        func memberNamedLikeTheGenericIsThrownAsTheMember() throws {
+            let protocolStore = StoreSpy(load: "unused")
+            let classStore = SpyStore(load: "unused")
+            protocolStore.keepSpy.willThrow(StoreFaults.Failure.sealed)
+            classStore.keepSpy.willThrow(StoreFaults.Failure.sealed)
+
+            let protocolFault = Self.sealReason { () throws(StoreFaults.Failure) in
+                try protocolStore.keep(4)
+            }
+            let classFault = Self.sealReason { () throws(StoreFaults.Failure) in
+                try classStore.keep("receipt")
+            }
+
+            let protocolValue = try #require(protocolStore.keepSpy.calls.first)
+            let classValue = try #require(classStore.keepSpy.calls.first)
+            #expect(protocolFault == .sealed)
+            #expect(classFault == .sealed)
+            #expect(protocolValue as? Int == 4)
+            #expect(classValue as? String == "receipt")
+        }
+
         @Test("A function that returns one generic parameter and throws another gives both as the caller's types")
         func returnedAndThrownGenericsAreTheCallersTypes() {
             let protocolCodec = CodecSpy(decode: 7)
@@ -245,6 +280,18 @@
         case locked
     }
 
+    /// Faults a store reports, grouped so one of them can share a generic parameter's name.
+    private enum StoreFaults {
+        /// Why a store refused to keep a value.
+        ///
+        /// Conformances:
+        /// - `Error`, so a store can throw it.
+        /// - `Equatable`, so a test can check which fault came out.
+        enum Failure: Error, Equatable {
+            case sealed
+        }
+    }
+
     /// Decodes values by key as the type the caller asks for, throwing the error type it asks for.
     @GenerateSpies
     private protocol Codec {
@@ -266,6 +313,7 @@
     @GenerateSpies
     private protocol Store {
         func load<Failure: Error>(_ key: String, as failure: Failure.Type) throws(Failure) -> String
+        func keep<Failure>(_ value: Failure) throws(StoreFaults.`Failure`)
         // The backticked declaration is the spelling under test.
         // swiftlint:disable:next generic_type_name
         func probe<`Failure`: Error>(as failure: Failure.Type) throws(Failure)
@@ -280,6 +328,7 @@
         func halt<Never: Swift.Error>(as failure: Never.Type) throws(Never)
         func reset<Error: Swift.Error>(as failure: Error.Type) throws(Error)
         func peek<Failure: Error>(as failure: `Failure`.Type) throws(`Failure`)
+        func keep<Failure>(_ value: Failure) throws(StoreFaults.`Failure`)
         // The backticked declaration is the spelling under test.
         // swiftlint:disable:next generic_type_name
         func probe<`Failure`: Error>(as failure: Failure.Type) throws(Failure)
@@ -298,6 +347,7 @@
         @Spied func halt<Never: Swift.Error>(as failure: Never.Type) throws(Never)
         @Spied func reset<Error: Swift.Error>(as failure: Error.Type) throws(Error)
         @Spied func peek<Failure: Error>(as failure: `Failure`.Type) throws(`Failure`)
+        @Spied func keep<Failure>(_ value: Failure) throws(StoreFaults.`Failure`)
         // The backticked declaration is the spelling under test.
         // swiftlint:disable:next generic_type_name
         @Spied func probe<`Failure`: Error>(as failure: Failure.Type) throws(Failure)

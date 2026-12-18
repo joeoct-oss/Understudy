@@ -78,7 +78,8 @@ extension FunctionRequirement {
             let thrownName = thrown?.trimmedDescription
             // A generic parameter on its own is thrown as the type the caller chose, as a concrete
             // typed `throws` is; one inside another type, such as `Wrapped<Failure>`, can't be.
-            // Names are matched without backticks, so `Failure` and `` `Failure` `` are one name.
+            // Names are matched without backticks, so `Failure` and `` `Failure` `` are one name;
+            // a member name such as `Errors.Failure` is another type, not the generic.
             if let thrownName, let generic = FunctionRequirement.generic(named: thrownName, in: generics) {
                 thrownGeneric = generic
             } else {
@@ -86,6 +87,7 @@ extension FunctionRequirement {
                 if let thrown,
                     let name = thrown.tokens(viewMode: .sourceAccurate).first(where: { token in
                         FunctionRequirement.generic(named: token.text, in: generics) != nil
+                            && token.previousToken(viewMode: .sourceAccurate)?.tokenKind != .period
                     })
                 {
                     throw UnderstudyError(
