@@ -18,12 +18,13 @@
 # queue, which squashes and tests each entry on top of the latest main, so auto-merge here means
 # the pull request joins the queue once its checks and reviews pass.
 # - On for a pull request from a branch of this repo, opened by a member or collaborator, that is
-#   ready for review, has no "hold" label, and whose head commit both review bots approved
-#   (Yousef, 2026-12-04). Outsiders' pull requests are left exactly as they are, auto-merge
+#   ready for review, has no "hold" label, and whose head commit the review bots approved
+#   (Yousef, 2026-12-04): both, or Gitar alone on a Dependabot pull request, which CodeRabbit
+#   skips (Yousef, 2026-12-18). Outsiders' pull requests are left exactly as they are, auto-merge
 #   included: the workflow doesn't run this for a fork, and an author with any other association
 #   is left for Yousef. A closed pull request, and one into a branch other than the default, are
 #   left alone too.
-# - Both approvals come first because the merge queue's required Reviewer approvals check fails
+# - The approvals come first because the merge queue's required Reviewer approvals check fails
 #   an entry without them: a pull request that joined earlier was dropped, which turned
 #   auto-merge off, and a second workflow had to turn it back on. scripts/check-reviewer-approvals.py
 #   decides, for the head commit this run read, so the verdict and the commit auto-merge is set
@@ -34,7 +35,7 @@
 # - A pull request whose description's "Merge method" section asks for a merge commit waits for
 #   Yousef too: the queue only squashes.
 # - Off when none of that holds and it was on, so a draft, a "hold" label, a new major update or
-#   a push that leaves the head without both approvals stops a merge that was set up earlier. A
+#   a push that leaves the head without its approvals stops a merge that was set up earlier. A
 #   draft, a "hold" label, a major update and a merge commit also take the pull request out of
 #   the queue. A missing approval doesn't: a push takes it out by itself, and the Reviewer
 #   approvals workflow's "Leave the merge queue" job does after a withdrawn approval.
@@ -105,11 +106,11 @@ is_managed() {
     esac
 }
 
-# Whether both review bots approved this head commit, as scripts/check-reviewer-approvals.py
-# reads it now: 0 when both did, 3 when one didn't or the head moved since this run read it, so
+# Whether the review bots approved this head commit, as scripts/check-reviewer-approvals.py
+# reads it now: 0 when they did, 3 when one didn't or the head moved since this run read it, so
 # a newer head is never taken for an approved one, and any other status when the script couldn't
 # decide. Its report goes to this run's log and summary.
-both_bots_approved() {
+review_bots_approved() {
     local number="$1" head_sha="$2"
     PULL_REQUEST_NUMBER="$number" REQUIRED_HEAD_SHA="$head_sha" \
         python3 -I "$script_folder/check-reviewer-approvals.py"
@@ -287,11 +288,11 @@ set_auto_merge() {
         return
     fi
     local approvals=0
-    both_bots_approved "$number" "$head_sha" || approvals=$?
+    review_bots_approved "$number" "$head_sha" || approvals=$?
     if [[ "$approvals" == 3 ]]; then
         # Not taken out of the queue here: a push does that by itself, and after a withdrawn
         # approval the Reviewer approvals workflow's "Leave the merge queue" job does.
-        reason="both review bots haven't approved its head commit ${head_sha:0:7}"
+        reason="the review bots haven't approved its head commit ${head_sha:0:7}"
         turn_off "$number" "$url" "$auto_merge_on"
         return
     fi
@@ -302,12 +303,12 @@ set_auto_merge() {
         return 1
     fi
     if [[ "$auto_merge_on" == "true" ]]; then
-        note "#$number: auto-merge stays on ($reason, and both bots approved ${head_sha:0:7})."
+        note "#$number: auto-merge stays on ($reason, and the review bots approved ${head_sha:0:7})."
         return 0
     fi
     # The merge queue squashes; --squash only says so to gh.
     if gh pr merge --auto --squash --match-head-commit "$head_sha" "$url"; then
-        note "#$number: auto-merge on ($reason, and both bots approved ${head_sha:0:7})."
+        note "#$number: auto-merge on ($reason, and the review bots approved ${head_sha:0:7})."
         undo_if_held "$number" "$url" "$node_id"
     elif [[ "$(gh api "repos/$repo/pulls/$number" \
         --jq '.mergeable_state == "clean" and .draft == false
