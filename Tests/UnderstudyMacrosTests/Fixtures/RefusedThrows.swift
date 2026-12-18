@@ -51,8 +51,14 @@ extension ExpansionTests {
         refusedRequirement(
             "a thrown generic named like the error its spy catches",
             "func load<understudyCaughtError: Error>(_ kind: understudyCaughtError.Type) throws(understudyCaughtError)",
-            "'load' throws a type named 'understudyCaughtError', a name its spy uses; rename it",
+            "'load' throws a type that names 'understudyCaughtError', a name its spy uses; rename it",
             column: 95
+        ),
+        refusedRequirement(
+            "a typed throws of a type inside one named like the error its spy catches",
+            "func load() throws(understudyCaughtError.Failure)",
+            "'load' throws a type that names 'understudyCaughtError', a name its spy uses; rename it",
+            column: 31
         ),
     ]
 }
