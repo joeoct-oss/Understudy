@@ -1,6 +1,7 @@
 <!--
-Title: "[Purpose] What changes", such as "[Fix] Stop the clock hop". The purposes, and the type
-label each one sets, are in scripts/check-pr-rules.py.
+Title: "[Purpose] [Area] What changes", such as "[Fix] [Clock] Stop the hop". The area names the
+epic or feature the pull request belongs to, spelled as earlier pull requests spell it. The
+purposes, and the type label each one sets, are in scripts/check-pr-rules.py.
 Fill in every section. The required "Pull request rules" check holds the merge while a section
 is missing, or while "What changed and why" or "Tests" still holds only this template's text.
 Write "not needed, because ..." instead of deleting a section or a line. The comments can stay;
