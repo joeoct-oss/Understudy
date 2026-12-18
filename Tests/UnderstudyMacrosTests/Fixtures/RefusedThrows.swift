@@ -61,6 +61,27 @@ extension ExpansionTests {
             column: 91
         ),
         refusedRequirement(
+            "a parameter named like the Swift module next to a typed throws",
+            "func load(_ Swift: Int) throws(LoadError)",
+            "'load' has a parameter named 'Swift', a module its spy uses; rename it",
+            column: 24
+        ),
+        Refused(
+            name: "a subscript index named like the Swift module next to a typed throws",
+            source: "@GenerateSpies\nprotocol Vault {\n"
+                + "    subscript(Swift: Int) -> String { get throws(LoadError) }\n}",
+            message: "'subscript' has a parameter named 'Swift', a module its spy uses; rename it",
+            line: 3,
+            column: 15
+        ),
+        Refused(
+            name: "an init parameter named like the Swift module next to a typed throws",
+            source: "@GenerateSpies\nprotocol Session {\n    init(Swift: String) throws(LoadError)\n}",
+            message: "'init(Swift:)' has a parameter named 'Swift', a module its spy uses; rename it",
+            line: 3,
+            column: 10
+        ),
+        refusedRequirement(
             "a thrown generic whose constraint names another generic parameter",
             "func load<Value, Failure: Wrapped<Value>>(_ failure: Failure.Type) throws(Failure)",
             "'load' constrains 'Failure' with its generic parameter 'Value'; write its double by hand",

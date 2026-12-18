@@ -117,12 +117,13 @@ extension FunctionRequirement {
     }
 
     /// Whether a name token starts a type lookup, so it can name a generic parameter: not a member
-    /// after a dot, as in `Codes.Value`, and not a tuple label or a function type's parameter name,
-    /// right after `(`, `,` or `_` and right before `:`, as in `(Value: Int)` or `(_ Value: Int)`.
-    /// A dictionary key, `[Value: Int]`, starts a lookup.
+    /// after a dot, as in `Codes.Value`, not an attribute after `@`, as in `@Sendable () -> Void`,
+    /// and not a tuple label or a function type's parameter name, right after `(`, `,` or `_` and
+    /// right before `:`, as in `(Value: Int)` or `(_ Value: Int)`. A dictionary key,
+    /// `[Value: Int]`, starts a lookup.
     static func startsTypeLookup(_ token: TokenSyntax) -> Bool {
         let before = token.previousToken(viewMode: .sourceAccurate)?.tokenKind
-        if before == .period {
+        if before == .period || before == .atSign {
             return false
         }
         let isBeforeColon = token.nextToken(viewMode: .sourceAccurate)?.tokenKind == .colon

@@ -29,6 +29,20 @@ struct GenericDoubleTests {
         #expect(number == 7)
     }
 
+    @Test("A generic parameter named like an attribute leaves the attribute alone")
+    func genericNamedLikeAnAttributeLeavesTheAttribute() {
+        let protocolQueue = QueueSpy()
+        let classQueue = SpyQueue()
+
+        protocolQueue.keep("report") { }
+        classQueue.keep(3) { }
+
+        #expect(protocolQueue.keepSpy.lastCall?.value as? String == "report")
+        #expect(classQueue.keepSpy.lastCall?.value as? Int == 3)
+        #expect(protocolQueue.keepSpy.callCount == 1)
+        #expect(classQueue.keepSpy.callCount == 1)
+    }
+
     @Test("A generic parameter inside an array or optional is recorded")
     func genericArrayParameterIsRecorded() {
         let noItems: [Int] = []
@@ -153,4 +167,20 @@ private protocol Shelf {
 @GenerateSpies
 private protocol Reader {
     func read<Value: Decodable>(_ key: String) -> Value
+}
+
+/// Queues values with an action to run, under a generic parameter named like the `@Sendable`
+/// attribute its action carries.
+@GenerateSpies
+private protocol Queue {
+    func keep<Sendable>(_ value: Sendable, action: @escaping @Sendable () -> Void)
+}
+
+/// A queue whose calls the test reads.
+///
+/// Conformances:
+/// - `Queue`, so a test can pass it where a queue is expected.
+@GenerateSpies
+private final class SpyQueue: Queue {
+    @Spied func keep<Sendable>(_ value: Sendable, action: @escaping @Sendable () -> Void)
 }

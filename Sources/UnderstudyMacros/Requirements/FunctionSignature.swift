@@ -45,6 +45,9 @@ extension FunctionRequirement {
                 generics: generics,
                 in: subject
             )
+            if typedError != nil {
+                try Self.refuseSwiftParameter(in: signature.parameterClause.parameters, subject: subject)
+            }
         }
 
         /// Reads the effects of a subscript's `get`: its `async` and `throws`. swift-syntax never
@@ -128,6 +131,21 @@ extension FunctionRequirement {
                 throw UnderstudyError(
                     "\(subject) has a generic parameter named 'Swift', a module its spy uses; rename it",
                     at: thrown
+                )
+            }
+        }
+
+        /// Refuses a requirement with a typed `throws` that takes a parameter named `Swift`: its
+        /// spy's stop message calls `Swift.type(of:)` and `Swift.fatalError` where the parameters
+        /// are in scope, so that one would hide the module. A label alone, as in
+        /// `Swift value: Int`, names no value and is fine.
+        static func refuseSwiftParameter(in parameters: FunctionParameterListSyntax, subject: String) throws {
+            let named = parameters.lazy.map { parameter in parameter.secondName ?? parameter.firstName }
+                .first { name in FunctionRequirement.unescaped(name.text) == "Swift" }
+            if let named {
+                throw UnderstudyError(
+                    "\(subject) has a parameter named 'Swift', a module its spy uses; rename it",
+                    at: named
                 )
             }
         }

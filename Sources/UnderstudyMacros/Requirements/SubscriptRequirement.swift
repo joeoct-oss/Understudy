@@ -134,6 +134,12 @@ struct SubscriptRequirement: SpiedMember {
         )
         throwsError = effects.throwsError
         typedError = effects.typedError
+        if typedError != nil {
+            try FunctionRequirement.Effects.refuseSwiftParameter(
+                in: declaration.parameterClause.parameters,
+                subject: subject
+            )
+        }
         isAsync = effects.isAsync
         getEffects = getter?.effectSpecifiers?.trimmedDescription ?? ""
         parameters = try declaration.parameterClause.parameters.map { parameter in
