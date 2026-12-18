@@ -188,9 +188,10 @@ def reviewers_for(
 ) -> tuple[dict[str, str], bool]:
     """(reviewers, read): the reviewers this head needs, and whether that is known.
 
-    The commits are read only when they decide the verdict: when the reviewers needed in any case
-    approved the head and the others haven't. A refusal by a reviewer needed in any case is the
-    verdict already, so it never waits on that read.
+    The commits are read only when they can change who is needed: when some reviewers are needed
+    in any case, the others haven't all approved, and not every reviewer has approved. run() gives
+    a refusal by a reviewer needed in any case as the verdict without calling this; the status
+    calls it even then, since it stays pending while any reviewer the head needs is reviewing.
 
     A failed read of the commits brings every reviewer back instead of stopping the run, and
     returns False, since the verdict then turns on what the read would have shown.
@@ -198,8 +199,6 @@ def reviewers_for(
     least = exempt_reviewers(author, reviews)
     if least == REQUIRED_REVIEWERS or verdict(reviews, head)[0]:
         return REQUIRED_REVIEWERS, True
-    if not verdict(reviews, head, least)[0]:
-        return least, True
     try:
         commits = pull_request_commits(repository, number)
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, TypeError, ValueError) as failure:
@@ -472,7 +471,13 @@ def run() -> None:
             file=sys.stderr,
         )
         sys.exit(NOT_APPROVED)
-    reviewers, known = reviewers_for(repository, number, author, current_head, reviews)
+    # A refusal by a reviewer needed in any case is the verdict already, so it never waits on
+    # reading the commits.
+    least = exempt_reviewers(author, reviews)
+    if verdict(reviews, current_head, least)[0]:
+        reviewers, known = reviewers_for(repository, number, author, current_head, reviews)
+    else:
+        reviewers, known = least, True
     passed, lines = verdict(reviews, current_head, reviewers)
     names = " and ".join(reviewers.values())
     heading = f"{names} approved the head commit." if passed else f"Waiting for {names} to approve the head commit."
@@ -1027,7 +1032,38 @@ def read_order_failures() -> int:
     if run_exit(HEAD, [review(GITAR, "APPROVED")], DEPENDABOT, commit_read="timeout") != 1:
         failures += 1
         print("FAIL: a commit read that times out ends the run undecided, like a refused one", file=sys.stderr)
+    decision = pending_refusal_decision()
+    if decision.state != "pending" or "CodeRabbit" not in decision.description:
+        failures += 1
+        print(
+            f"FAIL: the status waits for CodeRabbit on a Dependabot pull request someone else pushed to, "
+            f"even after Gitar's refusal: {decision.state}: {decision.description}",
+            file=sys.stderr,
+        )
     return failures
+
+
+def pending_refusal_decision() -> Decision:
+    """Runs read_decision() for a Dependabot pull request that a person pushed to.
+
+    Gitar asked for changes on the head and CodeRabbit is still reviewing it.
+    """
+    module = globals()
+    stand_ins = {
+        "pull_request_reviews": lambda _repository, _number: [review(GITAR, "CHANGES_REQUESTED")],
+        "github_object": lambda _path: {"head": {"sha": HEAD}, "user": DEPENDABOT, "draft": False},
+        "pull_request_commits": lambda _repository, _number: [commit("dependabot[bot]", sha=OLD), commit("JoeOCT91")],
+        "latest_review_checks": lambda _repository, _commit: {
+            RABBIT: check_run("coderabbitai", "in_progress"),
+            GITAR: check_run("gitar-bot"),
+        },
+    }
+    saved_functions = {name: module[name] for name in stand_ins}
+    module.update(stand_ins)
+    try:
+        return read_decision("owner/repo", "1")
+    finally:
+        module.update(saved_functions)
 
 
 def author_failures() -> int:
@@ -1077,7 +1113,7 @@ def self_check() -> None:
         + len(REFUSED_WRITE_CASES)
         + len(DEPENDABOT_CASES)
         + len(AUTHOR_CASES)
-        + 13
+        + 14
     )
     print(f"All {count} cases pass.")
 
