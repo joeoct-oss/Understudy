@@ -168,6 +168,28 @@
             #expect(ObjectIdentifier(call) == ObjectIdentifier(StoreError.self))
         }
 
+        @Test("A generic error type declared in backticks is still the caller's error type")
+        func backtickedGenericDeclarationIsTheCallersType() throws {
+            let protocolStore = StoreSpy(load: "unused")
+            let classStore = SpyStore(load: "unused")
+            protocolStore.probeSpy.willThrow(StoreError.locked)
+            classStore.probeSpy.willThrow(StoreError.locked)
+
+            let protocolError = Self.lockReason { () throws(StoreError) in
+                try protocolStore.probe(as: StoreError.self)
+            }
+            let classError = Self.lockReason { () throws(StoreError) in
+                try classStore.probe(as: StoreError.self)
+            }
+
+            let protocolCall = try #require(protocolStore.probeSpy.calls.first)
+            let classCall = try #require(classStore.probeSpy.calls.first)
+            #expect(protocolError == .locked)
+            #expect(classError == .locked)
+            #expect(ObjectIdentifier(protocolCall) == ObjectIdentifier(StoreError.self))
+            #expect(ObjectIdentifier(classCall) == ObjectIdentifier(StoreError.self))
+        }
+
         @Test("A function that returns one generic parameter and throws another gives both as the caller's types")
         func returnedAndThrownGenericsAreTheCallersTypes() {
             let protocolCodec = CodecSpy(decode: 7)
@@ -244,6 +266,9 @@
     @GenerateSpies
     private protocol Store {
         func load<Failure: Error>(_ key: String, as failure: Failure.Type) throws(Failure) -> String
+        // The backticked declaration is the spelling under test.
+        // swiftlint:disable:next generic_type_name
+        func probe<`Failure`: Error>(as failure: Failure.Type) throws(Failure)
     }
 
     /// A store with more ways to name a type, whose answers and errors the test scripts.
@@ -255,6 +280,9 @@
         func halt<Never: Swift.Error>(as failure: Never.Type) throws(Never)
         func reset<Error: Swift.Error>(as failure: Error.Type) throws(Error)
         func peek<Failure: Error>(as failure: `Failure`.Type) throws(`Failure`)
+        // The backticked declaration is the spelling under test.
+        // swiftlint:disable:next generic_type_name
+        func probe<`Failure`: Error>(as failure: Failure.Type) throws(Failure)
     }
 
     /// A store whose answers and errors the test scripts.
@@ -270,6 +298,9 @@
         @Spied func halt<Never: Swift.Error>(as failure: Never.Type) throws(Never)
         @Spied func reset<Error: Swift.Error>(as failure: Error.Type) throws(Error)
         @Spied func peek<Failure: Error>(as failure: `Failure`.Type) throws(`Failure`)
+        // The backticked declaration is the spelling under test.
+        // swiftlint:disable:next generic_type_name
+        @Spied func probe<`Failure`: Error>(as failure: Failure.Type) throws(Failure)
     }
 
     /// A record a store keeps, a class that a generic parameter can be constrained to.
