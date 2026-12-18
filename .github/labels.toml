@@ -83,20 +83,26 @@ name = "breaking"
 color = "b60205"
 description = "Changes public API or behaviour in a way that breaks users"
 
+# Where an issue stands before work on it starts. Issues live in the planning repositories, so
+# only those take this group (Yousef, 2026-12-18).
+
 [[label]]
 name = "idea"
 color = "f9e79f"
 description = "Not committed work yet; waits for a decision to take it up"
+group = "issue-state"
 
 [[label]]
 name = "needs-decision"
 color = "f9d0c4"
 description = "Needs a decision from Yousef before work continues"
+group = "issue-state"
 
 [[label]]
 name = "blocked"
 color = "000000"
 description = "Waiting on something outside this issue"
+group = "issue-state"
 
 # The review flow, where the Review gate and Auto-merge run. scripts/review-gate.sh and
 # scripts/auto-merge.sh read these two names.
