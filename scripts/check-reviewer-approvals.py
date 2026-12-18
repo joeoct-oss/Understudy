@@ -31,8 +31,10 @@ is the one home for these rules:
   CodeRabbit's approval is needed again, since auto-merge reads the kind of update from the first
   commit only. The commits must end at the head commit the run checks. When they can't be
   read, both bots are needed, so Gitar's verdict still stands; but when Gitar approved, the run
-  ends undecided rather than with NOT_APPROVED, so a failed read never turns auto-merge off or
-  takes the pull request out of the merge queue, and the next run decides.
+  ends undecided (exit 1) rather than with NOT_APPROVED, so the Auto-merge workflow leaves
+  auto-merge as it is and "Leave the merge queue" tries again instead of taking the pull request
+  out. As the merge queue's required check, that run still fails, so the queue drops the entry
+  until a later Auto-merge run, after the next push or review, queues it again.
 - The run summary says, for each reviewer, whether it approved, and if not, what it did last.
 - With --status it sets one commit status, "Reviewer approvals so far", on the head commit, and
   the run itself passes (Yousef, 2026-12-04). Each push, each review and each completed bot
@@ -460,7 +462,7 @@ def run() -> None:
     if not passed and not commits_read and verdict(reviews, current_head, exempt_reviewers(author))[0]:
         print(
             f"::error::The commits of #{number} could not be read, so whether its author's own approvals "
-            "are enough isn't known. Nothing is decided; the next run reads them again.",
+            "are enough isn't known, so this run decides nothing and fails; a later run reads them again.",
             file=sys.stderr,
         )
         sys.exit(1)
