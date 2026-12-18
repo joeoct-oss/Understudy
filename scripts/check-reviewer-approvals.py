@@ -29,8 +29,10 @@ is the one home for these rules:
   patch and minor updates. Every commit on the pull request must be Dependabot's own, committed
   and signed by GitHub: once anyone else pushes to its branch or rewrites a commit there,
   CodeRabbit's approval is needed again, since auto-merge reads the kind of update from the first
-  commit only. The commits must end at the head commit the run checks, and when they can't be
-  read, both bots are needed, so Gitar's verdict still stands.
+  commit only. The commits must end at the head commit the run checks. When they can't be
+  read, both bots are needed, so Gitar's verdict still stands; but when Gitar approved, the run
+  ends undecided rather than with NOT_APPROVED, so a failed read never turns auto-merge off or
+  takes the pull request out of the merge queue, and the next run decides.
 - The run summary says, for each reviewer, whether it approved, and if not, what it did last.
 - With --status it sets one commit status, "Reviewer approvals so far", on the head commit, and
   the run itself passes (Yousef, 2026-12-04). Each push, each review and each completed bot
@@ -172,20 +174,30 @@ def required_reviewers(author: dict[str, Any] | None, commits: list[dict[str, An
     return {reviewer: name for reviewer, name in REQUIRED_REVIEWERS.items() if reviewer not in skipped}
 
 
-def reviewers_for(repository: str, number: str, author: dict[str, Any] | None, head: str) -> dict[str, str]:
-    """The reviewers the pull request with this head needs; only an exempt bot's commits are read.
+def reviewers_for(
+    repository: str, number: str, author: dict[str, Any] | None, head: str
+) -> tuple[dict[str, str], bool]:
+    """(reviewers, read): the reviewers this head needs, and whether the commits were read.
+
+    Only an exempt bot's commits are read, since only they decide its reviewers.
 
     A failed read of the commits brings every reviewer back instead of stopping the run, so a
     missing approval from a reviewer every pull request needs still gives the verdict.
     """
     if not exempt_author(author):
-        return REQUIRED_REVIEWERS
+        return REQUIRED_REVIEWERS, True
     try:
         commits = pull_request_commits(repository, number)
     except (subprocess.CalledProcessError, TypeError, ValueError) as failure:
         print(f"::warning::The commits of #{number} could not be read, so every reviewer is needed: {failure}")
-        commits = []
-    return required_reviewers(author, commits, head)
+        return REQUIRED_REVIEWERS, False
+    return required_reviewers(author, commits, head), True
+
+
+def exempt_reviewers(author: dict[str, Any] | None) -> dict[str, str]:
+    """The reviewers an exempt author's pull request needs when every commit is its own."""
+    skipped = SKIPPED_REVIEWERS.get(exempt_author(author), frozenset())
+    return {reviewer: name for reviewer, name in REQUIRED_REVIEWERS.items() if reviewer not in skipped}
 
 
 def standing(reviews: list[dict[str, Any]], login: str, head_commit: str) -> tuple[bool, str]:
@@ -359,7 +371,7 @@ def read_decision(repository: str, number: str) -> Decision:
     reviews = pull_request_reviews(repository, number)
     pull_request = github_object(f"repos/{repository}/pulls/{number}")
     head = pull_request["head"]["sha"]
-    reviewers = reviewers_for(repository, number, pull_request.get("user"), head)
+    reviewers = reviewers_for(repository, number, pull_request.get("user"), head)[0]
     lines = verdict(reviews, head, reviewers)[1]
     missing = missing_approvals(reviews, head, reviewers)
     reviewed = reviewed_logins(reviews, head)
@@ -438,13 +450,20 @@ def run() -> None:
             file=sys.stderr,
         )
         sys.exit(NOT_APPROVED)
-    reviewers = reviewers_for(repository, number, author, current_head)
+    reviewers, commits_read = reviewers_for(repository, number, author, current_head)
     passed, lines = verdict(reviews, current_head, reviewers)
     names = " and ".join(reviewers.values())
     heading = f"{names} approved the head commit." if passed else f"Waiting for {names} to approve the head commit."
     report = "\n".join([f"### Reviewer approvals: #{number}", "", heading, "", *lines])
     print(report)
     write_summary(report)
+    if not passed and not commits_read and verdict(reviews, current_head, exempt_reviewers(author))[0]:
+        print(
+            f"::error::The commits of #{number} could not be read, so whether its author's own approvals "
+            "are enough isn't known. Nothing is decided; the next run reads them again.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
     if not passed:
         print(
             f"::error::{names} must approve the head commit. The Auto-merge workflow turns "
@@ -923,9 +942,15 @@ def run_failures() -> int:
     if run_exit(HEAD, [review(GITAR, "APPROVED")], DEPENDABOT) is not None:
         failures += 1
         print("FAIL: run() passes Dependabot's pull request on Gitar's approval alone", file=sys.stderr)
-    if run_exit(HEAD, [review(GITAR, "APPROVED")], DEPENDABOT, commits_refused=True) != NOT_APPROVED:
+    if run_exit(HEAD, [review(GITAR, "APPROVED")], DEPENDABOT, commits_refused=True) != 1:
         failures += 1
-        print("FAIL: run() needs both bots when Dependabot's commits can't be read", file=sys.stderr)
+        print(
+            "FAIL: run() ends undecided, not NOT_APPROVED, when Gitar approved but commits can't be read",
+            file=sys.stderr,
+        )
+    if run_exit(HEAD, None, DEPENDABOT, commits_refused=True) is not None:
+        failures += 1
+        print("FAIL: run() passes when both bots approved, though Dependabot's commits can't be read", file=sys.stderr)
     if run_exit(HEAD, [review(GITAR, "DISMISSED")], DEPENDABOT, commits_refused=True) != NOT_APPROVED:
         failures += 1
         print("FAIL: run() gives Gitar's withdrawn approval as a verdict when commits can't be read", file=sys.stderr)
