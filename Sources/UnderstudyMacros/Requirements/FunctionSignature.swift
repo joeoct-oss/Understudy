@@ -82,12 +82,8 @@ extension FunctionRequirement {
             // a member such as `Errors.Failure` or a label such as `(Failure: Int)` is not the
             // generic.
             if let thrownName, let generic = FunctionRequirement.generic(named: thrownName, in: generics) {
-                // The spy writes `Swift.type(of:)` and `Swift.Void`, which a generic `Swift` hides.
-                if FunctionRequirement.unescaped(generic) == "Swift", let thrown {
-                    throw UnderstudyError(
-                        "\(subject) throws a generic parameter named 'Swift', a module its spy uses; rename it",
-                        at: thrown
-                    )
+                if let thrown {
+                    try Self.refuseSwiftGeneric(in: generics, thrown: thrown, subject: subject)
                 }
                 thrownGeneric = generic
             } else {
@@ -118,6 +114,22 @@ extension FunctionRequirement {
                 try Self.refuseCaughtErrorName(in: thrown, subject: subject)
             }
             self.isAsync = isAsync
+        }
+
+        /// Refuses a function that throws a generic parameter while one of its generic parameters
+        /// is named `Swift`: the spy writes `Swift.type(of:)`, `Swift.fatalError` and `Swift.Void`
+        /// where every generic parameter is in scope, so that one would hide the module.
+        private static func refuseSwiftGeneric(
+            in generics: [String: String],
+            thrown: TypeSyntax,
+            subject: String
+        ) throws {
+            if generics.keys.contains(where: { key in FunctionRequirement.unescaped(key) == "Swift" }) {
+                throw UnderstudyError(
+                    "\(subject) has a generic parameter named 'Swift', a module its spy uses; rename it",
+                    at: thrown
+                )
+            }
         }
 
         /// Refuses a thrown type that starts a lookup with the name a spy catches a wrong-typed
