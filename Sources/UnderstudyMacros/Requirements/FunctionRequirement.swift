@@ -102,16 +102,6 @@ struct FunctionRequirement: SpiedMember {
         returnType.flatMap(obviousDefault(of:))
     }
 
-    /// The name of the private function `@GenerateSpies` writes for this requirement on a class.
-    /// The requirement's body calls it with its own labels, so overloads reach their own spy. A
-    /// `rethrows` requirement's forwarder doesn't take its throwing closures, so their labels go
-    /// in its name: `run(first:)` and `run(second:)` get `__understudy_run_first` and
-    /// `__understudy_run_second`.
-    var forwarderName: String {
-        let dropped = rethrownLabels.filter { label in label != "_" }
-        return "__understudy_" + baseName + dropped.map { label in "_" + label }.joined()
-    }
-
     /// The parameters of the forwarder, with the requirement's labels and the spy's types. When
     /// it throws a generic parameter, a last one takes that parameter's type, so the forwarder
     /// throws the type the caller chose.

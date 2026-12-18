@@ -139,6 +139,45 @@ struct RethrowsSpyTests {
         #expect(classBatch.scheduleSpy.callCount == 1)
     }
 
+    @Test("Rethrows overloads whose closure labels join the same way each get their own spy")
+    func rethrowsOverloadsWithJoinedLabels() {
+        let classBatch = SpyBatch(withTransaction: 0)
+
+        classBatch.relay(first_second: { }, third: { }, times: 1)
+        classBatch.relay(first: { }, second_third: { }, times: 2)
+        classBatch.relay(first: { }, second_third: { }, times: 3)
+
+        let expectedJoinedFirst = [1]
+        let expectedJoinedSecond = [2, 3]
+        #expect(classBatch.relayFirst_secondThirdTimesSpy.calls == expectedJoinedFirst)
+        #expect(classBatch.relayFirstSecond_thirdTimesSpy.calls == expectedJoinedSecond)
+    }
+
+    @Test("A rethrows overload whose closure label is a keyword in backticks gets its own spy")
+    func rethrowsSpyWithAKeywordLabel() {
+        let classBatch = SpyBatch(withTransaction: 0)
+
+        classBatch.rerun(default: { Issue.record("the spy called the step") }, times: 4)
+
+        let expectedTimes = [4]
+        #expect(classBatch.rerunDefaultTimesSpy.calls == expectedTimes)
+        #expect(classBatch.rerunAgainTimesSpy.callCount == 0)
+    }
+
+    @Test("A rethrows spy drops closures written as Optional or Swift.Optional and calls neither")
+    func rethrowsSpyWithLongOptionalSpellings() {
+        let classBatch = SpyBatch(withTransaction: 0)
+
+        let sizes = [1, 2]
+        classBatch.close({ Issue.record("the spy called the body") }, sizes: sizes, code: 7) {
+            Issue.record("the spy called the follow-up")
+        }
+
+        #expect(classBatch.closeSpy.callCount == 1)
+        #expect(classBatch.closeSpy.calls.first?.sizes == sizes)
+        #expect(classBatch.closeSpy.calls.first?.code == 7)
+    }
+
     @Test("A rethrows spy drops a closure with a typed throw and never calls it")
     func rethrowsSpyWithATypedClosure() throws {
         let classBatch = SpyBatch(withTransaction: 0)
@@ -180,6 +219,23 @@ private protocol DetailedBatch {
     func undo(first step: () throws -> Void, times: Int) rethrows
     func undo(second step: () throws -> Void, times: Int) rethrows
     func schedule(_ work: () throws -> Void, then done: @escaping @Sendable () -> Void) rethrows
+    // Labels that join the same way with an underscore are this test's subject.
+    // swift-format-ignore: AlwaysUseLowerCamelCase
+    func relay(first_second step: () throws -> Void, third next: () throws -> Void, times: Int) rethrows
+    // swift-format-ignore: AlwaysUseLowerCamelCase
+    func relay(first step: () throws -> Void, second_third next: () throws -> Void, times: Int) rethrows
+    func rerun(`default` step: () throws -> Void, times: Int) rethrows
+    func rerun(again step: () throws -> Void, times: Int) rethrows
+    // The long spellings of optional are this test's subject.
+    // swiftlint:disable syntactic_sugar
+    // swift-format-ignore: UseShorthandTypeNames
+    func close(
+        _ body: Optional<() throws -> Void>,
+        sizes: [Int],
+        code: Swift.Int,
+        after: Swift.Optional<() throws -> Void>
+    ) rethrows
+    // swiftlint:enable syntactic_sugar
 }
 
 /// A batch whose answers the test scripts.
@@ -198,6 +254,23 @@ private final class SpyBatch: DetailedBatch {
     @Spied func undo(first step: () throws -> Void, times: Int) rethrows
     @Spied func undo(second step: () throws -> Void, times: Int) rethrows
     @Spied func schedule(_ work: () throws -> Void, then done: @escaping @Sendable () -> Void) rethrows
+    // Labels that join the same way with an underscore are this test's subject.
+    // swift-format-ignore: AlwaysUseLowerCamelCase
+    @Spied func relay(first_second step: () throws -> Void, third next: () throws -> Void, times: Int) rethrows
+    // swift-format-ignore: AlwaysUseLowerCamelCase
+    @Spied func relay(first step: () throws -> Void, second_third next: () throws -> Void, times: Int) rethrows
+    @Spied func rerun(`default` step: () throws -> Void, times: Int) rethrows
+    @Spied func rerun(again step: () throws -> Void, times: Int) rethrows
+    // The long spellings of optional are this test's subject.
+    // swiftlint:disable syntactic_sugar
+    // swift-format-ignore: UseShorthandTypeNames
+    @Spied func close(
+        _ body: Optional<() throws -> Void>,
+        sizes: [Int],
+        code: Swift.Int,
+        after: Swift.Optional<() throws -> Void>
+    ) rethrows
+    // swiftlint:enable syntactic_sugar
 }
 
 /// A diary whose answers the test scripts, an actor like the real one.

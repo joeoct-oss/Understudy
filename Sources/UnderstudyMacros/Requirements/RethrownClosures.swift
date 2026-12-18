@@ -11,11 +11,30 @@ import SwiftSyntax
 /// How the macros read the closures a `rethrows` requirement takes: which ones throw, which ones
 /// the spy can keep, and which shapes it refuses.
 extension FunctionRequirement {
+    /// The name of the private function `@GenerateSpies` writes for this requirement on a class.
+    /// The requirement's body calls it with its own labels, so overloads reach their own spy. A
+    /// `rethrows` requirement's forwarder doesn't take its throwing closures, so its name spells
+    /// the base name and their labels, each after its length: `run(first:)` and `run(second:)`
+    /// get `__understudy_3run5first` and `__understudy_3run6second`. The lengths keep the parts
+    /// apart, so `run(a_b:c:)` and `run(a:b_c:)` get different names, and no name of a function
+    /// starts with a digit, so none of these is the forwarder of a function that drops nothing.
+    var forwarderName: String {
+        guard !rethrownLabels.isEmpty else {
+            return "__understudy_" + baseName
+        }
+        let parts = ([baseName] + rethrownLabels).map(Self.unescaped)
+        return "__understudy_" + parts.map { part in "\(part.count)\(part)" }.joined()
+    }
+
     /// Whether a type is a closure that throws, such as `() throws -> Void`,
-    /// `@escaping (Int) async throws -> Void`, `(() throws -> Void)` or `(() throws -> Void)?`.
+    /// `@escaping (Int) async throws -> Void`, `(() throws -> Void)`, `(() throws -> Void)?` or
+    /// `Optional<() throws -> Void>`.
     static func isThrowingFunction(_ type: TypeSyntax) -> Bool {
         if let function = type.as(FunctionTypeSyntax.self) {
             return function.effectSpecifiers?.throwsClause != nil
+        }
+        if let wrapped = optionalWrapped(type) {
+            return isThrowingFunction(wrapped)
         }
         if let attributed = type.as(AttributedTypeSyntax.self) {
             return isThrowingFunction(attributed.baseType)
@@ -80,6 +99,26 @@ extension FunctionRequirement {
                 + "make it @escaping or write it by hand"
             throw UnderstudyError(message, at: kept.secondName ?? kept.firstName)
         }
+    }
+
+    /// The type an optional written as `Optional<Wrapped>` or `Swift.Optional<Wrapped>` wraps;
+    /// `nil` for any other type.
+    private static func optionalWrapped(_ type: TypeSyntax) -> TypeSyntax? {
+        let name: TokenSyntax
+        let clause: GenericArgumentClauseSyntax?
+        if let identifier = type.as(IdentifierTypeSyntax.self) {
+            (name, clause) = (identifier.name, identifier.genericArgumentClause)
+        } else if let member = type.as(MemberTypeSyntax.self), member.baseType.trimmedDescription == "Swift" {
+            (name, clause) = (member.name, member.genericArgumentClause)
+        } else {
+            return nil
+        }
+        guard name.text == "Optional", let arguments = clause?.arguments, arguments.count == 1,
+            let wrapped = arguments.first
+        else {
+            return nil
+        }
+        return Syntax(wrapped.argument).as(TypeSyntax.self)
     }
 
     /// Whether a type is marked `@escaping`, such as `@escaping () -> Void`.

@@ -67,6 +67,16 @@ extension ExpansionTests {
                     @Spied func undo(first step: () throws -> Void, times: Int) rethrows
                     @Spied func undo(second step: () throws -> Void, times: Int) rethrows
                     @Spied func schedule(_ work: () throws -> Void, then done: @escaping @Sendable () -> Void) rethrows
+                    @Spied func relay(first_second step: () throws -> Void, third next: () throws -> Void) rethrows
+                    @Spied func relay(first step: () throws -> Void, second_third next: () throws -> Void) rethrows
+                    @Spied func rerun(`default` step: () throws -> Void, times: Int) rethrows
+                    @Spied func rerun(again step: () throws -> Void, times: Int) rethrows
+                    @Spied func close(
+                        _ body: Optional<() throws -> Void>,
+                        sizes: [Int],
+                        code: Swift.Int,
+                        after: Swift.Optional<() throws -> Void>
+                    ) rethrows
                 }
 
                 @GenerateSpies
