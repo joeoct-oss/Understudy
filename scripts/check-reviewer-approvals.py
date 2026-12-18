@@ -26,9 +26,10 @@ is the one home for these rules:
   skips pull requests by a bot that has no CodeRabbit review seat, and its free plan can't assign
   one, so it would hold every Dependabot update forever. The author is matched by login and by
   GitHub's Bot account type, as a reviewer is, and scripts/auto-merge.sh still merges only its
-  patch and minor updates. Every commit on the pull request must be Dependabot's own and
-  Verified: once anyone else pushes to its branch, CodeRabbit's approval is needed again, since
-  auto-merge reads the kind of update from the first commit only.
+  patch and minor updates. Every commit on the pull request must be Dependabot's own, committed
+  and signed by GitHub: once anyone else pushes to its branch or rewrites a commit there,
+  CodeRabbit's approval is needed again, since auto-merge reads the kind of update from the first
+  commit only.
 - The run summary says, for each reviewer, whether it approved, and if not, what it did last.
 - With --status it sets one commit status, "Reviewer approvals so far", on the head commit, and
   the run itself passes (Yousef, 2026-12-04). Each push, each review and each completed bot
@@ -96,6 +97,13 @@ REQUIRED_REVIEWERS = {
 SKIPPED_REVIEWERS = {
     "dependabot[bot]": frozenset({"coderabbitai[bot]"}),
 }
+# The most commits GitHub lists for a pull request. A list this long may be cut short, so it never
+# proves every commit is the exempt bot's.
+COMMIT_LIST_LIMIT = 250
+# The account GitHub commits as when it signs a commit itself, as it does each of Dependabot's. A
+# commit someone rewrote on their own machine, by an amend, a rebase or a cherry-pick, keeps its
+# author but names them as committer, so it is never taken for the bot's own.
+GITHUB_COMMITTER = "web-flow"
 # Each required reviewer's own check run: the app that posts it and its name. It completes once
 # the bot has finished reviewing the commit it is on.
 REVIEW_CHECKS = {
@@ -132,13 +140,19 @@ def exempt_author(author: dict[str, Any] | None) -> str:
 
 
 def all_commits_by(commits: list[dict[str, Any]], login: str) -> bool:
-    """Whether the pull request has commits and every one is login's own and Verified.
+    """Whether the pull request has commits and every one is login's own, committed by GitHub.
 
-    commits is GitHub's list of the pull request's commits. A commit's author is the GitHub
-    account GitHub matched to it, and one it couldn't match counts as someone else's.
+    commits is GitHub's list of the pull request's commits. A commit counts only when its author
+    is login, its committer is GITHUB_COMMITTER and it is Verified, so a commit someone else
+    rewrote doesn't. Each account is the one GitHub matched to the commit, and one it couldn't
+    match counts as someone else's. A list at
+    COMMIT_LIST_LIMIT may be cut short, so it never counts as every commit.
     """
+    if len(commits) >= COMMIT_LIST_LIMIT:
+        return False
     return bool(commits) and all(
         (commit.get("author") or {}).get("login") == login
+        and (commit.get("committer") or {}).get("login") == GITHUB_COMMITTER
         and ((commit.get("commit") or {}).get("verification") or {}).get("verified") is True
         for commit in commits
     )
@@ -512,10 +526,11 @@ DEPENDABOT = {"login": "dependabot[bot]", "type": "Bot"}
 ONLY_GITAR = {GITAR: "Gitar"}
 
 
-def commit(login: str | None, verified: bool = True) -> dict[str, Any]:
+def commit(login: str | None, verified: bool = True, committer: str = GITHUB_COMMITTER) -> dict[str, Any]:
     """A pull request commit as the API returns it, with only the fields the exemption reads."""
     return {
         "author": {"login": login} if login else None,
+        "committer": {"login": committer},
         "commit": {"verification": {"verified": verified}},
     }
 
@@ -556,6 +571,18 @@ AUTHOR_CASES = [
         "an unverified commit brings CodeRabbit back",
     ),
     (DEPENDABOT, [], REQUIRED_REVIEWERS, "no commits read means no exemption"),
+    (
+        DEPENDABOT,
+        [commit("dependabot[bot]", committer="JoeOCT91")],
+        REQUIRED_REVIEWERS,
+        "a commit someone rewrote keeps Dependabot as author but not as GitHub's own, so no exemption",
+    ),
+    (
+        DEPENDABOT,
+        BY_DEPENDABOT * COMMIT_LIST_LIMIT,
+        REQUIRED_REVIEWERS,
+        "a list at GitHub's commit cap may hide a commit, so it means no exemption",
+    ),
     (
         {"login": "dependabot[bot]", "type": "User"},
         BY_DEPENDABOT,
