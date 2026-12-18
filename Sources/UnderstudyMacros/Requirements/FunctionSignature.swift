@@ -51,6 +51,10 @@ extension FunctionRequirement {
             if typedError != nil {
                 try Self.refuseSwiftParameter(in: signature.parameterClause.parameters, subject: subject)
             }
+            if isRethrows {
+                let parameters = signature.parameterClause.parameters
+                try Self.refuseHiddenRethrownClosure(in: parameters, named: name, subject: subject)
+            }
         }
 
         /// Reads the effects of a subscript's `get`: its `async` and `throws`. swift-syntax never
@@ -136,6 +140,26 @@ extension FunctionRequirement {
                 throw UnderstudyError(
                     "\(subject) has a generic parameter named 'Swift', a module its spy uses; rename it",
                     at: thrown
+                )
+            }
+        }
+
+        /// Refuses a `rethrows` function whose throwing closure the macros can't see, because its
+        /// type is a name, such as `_ body: Body` with `typealias Body = () throws -> Void`. Swift
+        /// needs a throwing closure parameter for `rethrows`, so when none is written out, one is
+        /// behind a name, and the spy would try to keep that closure, which doesn't escape.
+        private static func refuseHiddenRethrownClosure(
+            in parameters: FunctionParameterListSyntax,
+            named name: TokenSyntax,
+            subject: String
+        ) throws {
+            let isWrittenOut = parameters.contains { parameter in
+                FunctionRequirement.isThrowingFunction(parameter.type)
+            }
+            if !isWrittenOut {
+                throw UnderstudyError(
+                    "\(subject) rethrows a closure whose type is a name; write the type out or write it by hand",
+                    at: name
                 )
             }
         }

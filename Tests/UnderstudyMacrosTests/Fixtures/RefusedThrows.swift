@@ -13,6 +13,12 @@ extension ExpansionTests {
     /// points to.
     static let refusedThrows: [Refused] = [
         refusedRequirement(
+            "a rethrows function whose throwing closure's type is a name",
+            "func run(_ body: Body) rethrows",
+            "'run' rethrows a closure whose type is a name; write the type out or write it by hand",
+            column: 17
+        ),
+        refusedRequirement(
             "a typed throws of a type that holds a generic parameter",
             "func load<Failure: Error>(_ failure: Failure.Type) throws(Wrapped<Failure>)",
             "'load' throws its generic parameter 'Failure' inside another type; write its double by hand",

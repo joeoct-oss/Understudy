@@ -107,7 +107,7 @@ final class RunningDatabase: Database {
 }
 ```
 
-A `rethrows` `init` is still refused.
+A `rethrows` `init` is still refused, and so is a `rethrows` function whose throwing closure has a type alias for its type, such as `_ body: Body`: the macros read the closure type as written, so write it out, `_ body: () throws -> Void`.
 
 ### Actors
 
