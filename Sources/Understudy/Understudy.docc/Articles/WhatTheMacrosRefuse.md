@@ -9,8 +9,8 @@ Each of these is a compile error at the line it's about, saying what to do inste
 | Requirement | Why |
 |---|---|
 | A `static` member whose answer has no obvious first value | No initializer takes its first answer; make it optional. |
-| A generic parameter inside a closure, a tuple or another generic type (`Result<Value, Failure>`), a constraint that names another generic parameter (`Failure: Wrapped<Value>`), a `where` clause, a parameter pack | A spy records one input type, and only these containers can be recorded and cast back. |
-| `rethrows`, or a function that throws a type holding its own generic parameter (`throws(Wrapped<Failure>)`) | The spy can't tell when the function may throw, or which type it throws. A function that throws the generic parameter itself, `throws(Failure)`, is fine; see <doc:DoubleGenericFunctionsAndActors>. |
+| A generic parameter inside a closure, a tuple or another generic type (`Result<Value, Failure>`), a `where` clause, a parameter pack | A spy records one input type, and only these containers can be recorded and cast back. |
+| `rethrows`, a function that throws a type holding its own generic parameter (`throws(Wrapped<Failure>)`), or one whose thrown generic parameter's constraint names another (`Failure: Wrapped<Value>`) | The spy can't tell when the function may throw, or which type it throws. A function that throws the generic parameter itself, `throws(Failure)`, is fine; see <doc:DoubleGenericFunctionsAndActors>. |
 | `inout` or `@autoclosure` parameters, opaque (`some`) return types | A spy can't keep or hand back these safely. |
 | `mutating` functions | The macro writes classes and actors. |
 | A parameter named `_` with no internal name | The body has no name to pass to the spy; name it. |

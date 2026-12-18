@@ -153,6 +153,28 @@
             #expect(haltError == .locked)
             #expect(resetError == .locked)
         }
+
+        @Test("A function that returns one generic parameter and throws another gives both as the caller's types")
+        func returnedAndThrownGenericsAreTheCallersTypes() {
+            let protocolCodec = CodecSpy(decode: 7)
+            let classCodec = SpyCodec(decode: 9)
+
+            let protocolNumber: Int? = try? protocolCodec.decode("count", as: StoreError.self)
+            let classNumber: Int? = try? classCodec.decode("count", as: StoreError.self)
+            protocolCodec.decodeSpy.willThrow(StoreError.locked)
+            classCodec.decodeSpy.willThrow(StoreError.locked)
+            let protocolError = Self.lockReason { () throws(StoreError) in
+                let _: Int = try protocolCodec.decode("count", as: StoreError.self)
+            }
+            let classError = Self.lockReason { () throws(StoreError) in
+                let _: Int = try classCodec.decode("count", as: StoreError.self)
+            }
+
+            #expect(protocolNumber == 7)
+            #expect(classNumber == 9)
+            #expect(protocolError == .locked)
+            #expect(classError == .locked)
+        }
     }
 
     /// Why a store couldn't answer.
@@ -162,6 +184,21 @@
     /// - `Equatable`, so a test can check which error came out.
     private enum StoreError: Error, Equatable {
         case locked
+    }
+
+    /// Decodes values by key as the type the caller asks for, throwing the error type it asks for.
+    @GenerateSpies
+    private protocol Codec {
+        func decode<Value, Failure: Error>(_ key: String, as failure: Failure.Type) throws(Failure) -> Value
+    }
+
+    /// A codec whose answers and errors the test scripts.
+    ///
+    /// Conformances:
+    /// - `Codec`, so a test can pass it where a codec is expected.
+    @GenerateSpies
+    private final class SpyCodec: Codec {
+        @Spied func decode<Value, Failure: Error>(_ key: String, as failure: Failure.Type) throws(Failure) -> Value
     }
 
     /// Loads values by key, throwing whichever error type the caller asks for.

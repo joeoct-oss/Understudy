@@ -144,6 +144,9 @@ struct FunctionRequirement: SpiedMember {
         throwsError = effects.throwsError
         typedError = effects.typedError
         thrownGeneric = effects.thrownGeneric
+        if let thrownGeneric {
+            try Self.refuseThrownConstraint(thrownGeneric, of: declaration, generics: generics, in: subject)
+        }
         isAsync = effects.isAsync
         let parameterList = declaration.signature.parameterClause.parameters
         labels = parameterList.map(\.firstName.text)

@@ -36,22 +36,33 @@ extension FunctionRequirement {
             generics[parameter.name.text] =
                 parameter.inheritedType.map { inherited in "any " + inherited.trimmedDescription } ?? "Any"
         }
-        // A constraint that names another generic parameter can't be kept: the spy records `any`
-        // of it, and a forwarder keeps only the parameters it returns or throws.
-        for parameter in clause.parameters {
-            if let inherited = parameter.inheritedType,
-                let named = inherited.tokens(viewMode: .sourceAccurate).first(where: { token in
-                    // `Swift.Error` names the standard library's type, not a parameter `Error`.
-                    token.parent?.is(IdentifierTypeSyntax.self) == true && generics[token.text] != nil
-                })
-            {
-                let message =
-                    "\(subject) constrains '\(parameter.name.text)' with its generic parameter "
-                    + "'\(named.text)'; write its double by hand"
-                throw UnderstudyError(message, at: named)
-            }
-        }
         return generics
+    }
+
+    /// Refuses a thrown generic parameter whose constraint names another generic parameter, such
+    /// as `Failure: Wrapped<Value>`: a forwarder keeps only the parameters it returns or throws,
+    /// and Swift refuses a generic parameter used only in another one's constraint.
+    static func refuseThrownConstraint(
+        _ thrown: String,
+        of declaration: FunctionDeclSyntax,
+        generics: [String: String],
+        in subject: String
+    ) throws {
+        let parameter = declaration.genericParameterClause?.parameters.first { parameter in
+            parameter.name.text == thrown
+        }
+        guard let inherited = parameter?.inheritedType,
+            let named = inherited.tokens(viewMode: .sourceAccurate).first(where: { token in
+                // `Swift.Error` names the standard library's type, not a parameter `Error`.
+                token.parent?.is(IdentifierTypeSyntax.self) == true && generics[token.text] != nil
+            })
+        else {
+            return
+        }
+        let message =
+            "\(subject) constrains '\(thrown)' with its generic parameter '\(named.text)'; "
+            + "write its double by hand"
+        throw UnderstudyError(message, at: named)
     }
 
     /// The type a spy records for a type that is a generic parameter, or an array, an optional, a

@@ -152,6 +152,7 @@ extension ExpansionTests {
                     @Spied func inspect<Model: Record>(_ type: Model.Type)
                     @Spied func halt<Never: Swift.Error>(as failure: Never.Type) throws(Never)
                     @Spied func reset<Error: Swift.Error>(as failure: Error.Type) throws(Error)
+                    @Spied func decode<Value, Failure: Error>(as type: Failure.Type) throws(Failure) -> Value
                 }
 
                 @GenerateSpies
@@ -162,6 +163,7 @@ extension ExpansionTests {
                 @GenerateSpies
                 protocol Store {
                     func load<Failure: Error>(_ key: String, as failure: Failure.Type) throws(Failure) -> String
+                    func decode<Value, Failure: Error>(as type: Failure.Type) throws(Failure) -> Value
                 }
 
                 @GenerateSpies
