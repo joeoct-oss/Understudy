@@ -154,6 +154,20 @@
             #expect(resetError == .locked)
         }
 
+        @Test("A generic error type written in backticks is still the caller's error type")
+        func backtickedGenericErrorTypeIsTheCallersType() throws {
+            let classStore = SpyStore(load: "unused")
+            classStore.peekSpy.willThrow(StoreError.locked)
+
+            let peekError = Self.lockReason { () throws(StoreError) in
+                try classStore.peek(as: StoreError.self)
+            }
+
+            let call = try #require(classStore.peekSpy.calls.first)
+            #expect(peekError == .locked)
+            #expect(ObjectIdentifier(call) == ObjectIdentifier(StoreError.self))
+        }
+
         @Test("A function that returns one generic parameter and throws another gives both as the caller's types")
         func returnedAndThrownGenericsAreTheCallersTypes() {
             let protocolCodec = CodecSpy(decode: 7)
@@ -240,6 +254,7 @@
         func inspect<Model: Record>(_ type: Model.Type)
         func halt<Never: Swift.Error>(as failure: Never.Type) throws(Never)
         func reset<Error: Swift.Error>(as failure: Error.Type) throws(Error)
+        func peek<Failure: Error>(as failure: Failure.Type) throws(`Failure`)
     }
 
     /// A store whose answers and errors the test scripts.
@@ -254,6 +269,7 @@
         @Spied func inspect<Model: Record>(_ type: Model.Type)
         @Spied func halt<Never: Swift.Error>(as failure: Never.Type) throws(Never)
         @Spied func reset<Error: Swift.Error>(as failure: Error.Type) throws(Error)
+        @Spied func peek<Failure: Error>(as failure: Failure.Type) throws(`Failure`)
     }
 
     /// A record a store keeps, a class that a generic parameter can be constrained to.

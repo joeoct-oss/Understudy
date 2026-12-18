@@ -8,7 +8,7 @@ The macros write the same spies for these as for any other function, with a few 
 
 ### Generic functions
 
-A generic function can be ``Spied()`` when each generic parameter is a whole type (`Value`), or sits inside an array, an optional, a dictionary's value or a set (`[Value]`, `Value?`, `[String: Value]`, `Set<Value>`). The spy records the parameter as `any` of its constraints, or `Any`, in the same container, and casts the answer back to the type the caller asks for:
+A generic function can be ``Spied()`` when each generic parameter is a whole type (`Value`), or sits inside an array, an optional, a dictionary's value or a set (`[Value]`, `Value?`, `[String: Value]`, `Set<Value>`). The spy records the parameter as `any` of its constraints, or `Any`, in the same container, and casts the answer back to the type the caller asks for. A constraint that names another generic parameter, such as `Item: Wrapped<Value>`, is refused; <doc:WhatTheMacrosRefuse> lists every shape the macros refuse:
 
 ```swift
 @GenerateSpies

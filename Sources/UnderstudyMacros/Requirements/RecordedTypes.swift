@@ -18,7 +18,8 @@ extension FunctionRequirement {
     }
 
     /// Each generic parameter's name, and the type its spy records it as: `any` of its constraints,
-    /// or `Any` when it has none. Refuses what a spy can't record: a `where` clause or a pack.
+    /// or `Any` when it has none. Refuses what a spy can't record: a `where` clause, a pack, or a
+    /// constraint that names another generic parameter (`Item: Wrapped<Value>`).
     static func erasedGenerics(of declaration: FunctionDeclSyntax, in subject: String) throws -> [String: String] {
         guard let clause = declaration.genericParameterClause else {
             return [:]

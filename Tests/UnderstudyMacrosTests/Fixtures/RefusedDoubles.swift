@@ -9,7 +9,7 @@
 /// Every shape of double the macros must refuse, with the message and the place it points to.
 extension ExpansionTests {
     /// Each refused double, with the message the macros give and the line and column it points to.
-    static let refused: [Refused] = refusedMembers + refusedShapes + refusedInitializers
+    static let refused: [Refused] = refusedMembers + refusedThrows + refusedShapes + refusedInitializers
 
     /// The members the macros can't write, each refused at that member.
     private static let refusedMembers: [Refused] = [
@@ -63,34 +63,10 @@ extension ExpansionTests {
             column: 26
         ),
         refusedRequirement(
-            "a typed throws of a type that holds a generic parameter",
-            "func load<Failure: Error>(_ failure: Failure.Type) throws(Wrapped<Failure>)",
-            "'load' throws its generic parameter 'Failure' inside another type; write its double by hand",
-            column: 70
-        ),
-        refusedRequirement(
             "a constraint on a recorded generic that names another generic parameter",
             "func keep<Value, Item: Wrapped<Value>>(_ value: Value, _ item: Item)",
             "'keep' constrains 'Item' with its generic parameter 'Value'; write its double by hand",
             column: 43
-        ),
-        refusedRequirement(
-            "a parameter named like the generic error type it throws",
-            "func load<Failure: Error>(_ Failure: Int, as kind: Failure.Type) throws(Failure)",
-            "'load' has a parameter named 'Failure', like the error type it throws; rename it",
-            column: 40
-        ),
-        refusedRequirement(
-            "a backticked parameter named like the generic error type it throws",
-            "func load<Failure: Error>(_ `Failure`: Int, as kind: Failure.Type) throws(Failure)",
-            "'load' has a parameter named 'Failure', like the error type it throws; rename it",
-            column: 40
-        ),
-        refusedRequirement(
-            "a thrown generic whose constraint names another generic parameter",
-            "func load<Value, Failure: Wrapped<Value>>(_ failure: Failure.Type) throws(Failure)",
-            "'load' constrains 'Failure' with its generic parameter 'Value'; write its double by hand",
-            column: 46
         ),
         refusedRequirement(
             "rethrows",
@@ -394,7 +370,7 @@ extension ExpansionTests {
     }
 
     /// A double whose one requirement, on line 3, the macros can't write.
-    private static func refusedRequirement(
+    static func refusedRequirement(
         _ name: String,
         _ requirement: String,
         _ message: String,
