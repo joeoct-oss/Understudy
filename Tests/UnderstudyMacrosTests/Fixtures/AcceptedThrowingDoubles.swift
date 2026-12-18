@@ -46,7 +46,7 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
-            name: "rethrows, with plain, generic, async, escaping and optional closures",
+            name: "rethrows: plain, generic, async, escaping, optional, typed and two closures, class and actor",
             source: """
                 @GenerateSpies
                 final class SpyBatch: DetailedBatch {
@@ -58,6 +58,17 @@ extension ExpansionTests {
                         _ progress: @escaping @Sendable (Int) async throws -> Void
                     ) async rethrows -> Int
                     @Spied func finish(then cleanup: (() throws -> Void)?) rethrows
+                    @Spied func retry(
+                        times: Int,
+                        _ attempt: () throws -> Void,
+                        recover: (any Error) throws -> Void
+                    ) rethrows
+                    @Spied func guarded(_ step: () throws(BatchError) -> Void) rethrows
+                }
+
+                @GenerateSpies
+                actor SpyDiary: Diary {
+                    @Spied func append(_ entry: String, then body: @Sendable () throws -> Void) rethrows -> Int
                 }
 
                 @GenerateSpies

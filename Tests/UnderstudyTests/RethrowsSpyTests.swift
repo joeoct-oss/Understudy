@@ -79,6 +79,47 @@ struct RethrowsSpyTests {
         let expectedEntries = ["opened"]
         #expect(chronicle.writeSpy.calls == expectedEntries)
     }
+
+    @Test("An actor's @Spied rethrows function records the other arguments and gives the scripted answer")
+    func rethrowsInAnActorDouble() async throws {
+        let diary = SpyDiary(append: 5)
+
+        let position = try await diary.append("closed") {
+            Issue.record("the spy called the closure")
+            throw BatchError.aborted
+        }
+
+        let expectedEntries = ["closed"]
+        #expect(position == 5)
+        #expect(diary.appendSpy.calls == expectedEntries)
+    }
+
+    @Test("A rethrows spy with two throwing closures records only the other arguments and calls neither")
+    func rethrowsSpyWithTwoClosures() throws {
+        let classBatch = SpyBatch(withTransaction: 0)
+
+        try classBatch.retry(times: 3) {
+            Issue.record("the spy called the attempt")
+            throw BatchError.aborted
+        } recover: { _ in
+            Issue.record("the spy called the recovery")
+        }
+
+        let expectedTimes = [3]
+        #expect(classBatch.retrySpy.calls == expectedTimes)
+    }
+
+    @Test("A rethrows spy drops a closure with a typed throw and never calls it")
+    func rethrowsSpyWithATypedClosure() throws {
+        let classBatch = SpyBatch(withTransaction: 0)
+
+        try classBatch.guarded { () throws(BatchError) in
+            Issue.record("the spy called the step")
+            throw .aborted
+        }
+
+        #expect(classBatch.guardedSpy.callCount == 1)
+    }
 }
 
 /// Why a batch stopped.
@@ -102,6 +143,8 @@ private protocol DetailedBatch {
     func map<Element>(_ transform: (String) throws -> Element) rethrows -> [Element]
     func flush(limit: Int, _ progress: @escaping @Sendable (Int) async throws -> Void) async rethrows -> Int
     func finish(then cleanup: (() throws -> Void)?) rethrows
+    func retry(times: Int, _ attempt: () throws -> Void, recover: (any Error) throws -> Void) rethrows
+    func guarded(_ step: () throws(BatchError) -> Void) rethrows
 }
 
 /// A batch whose answers the test scripts.
@@ -115,6 +158,25 @@ private final class SpyBatch: DetailedBatch {
     @Spied func map<Element>(_ transform: (String) throws -> Element) rethrows -> [Element]
     @Spied func flush(limit: Int, _ progress: @escaping @Sendable (Int) async throws -> Void) async rethrows -> Int
     @Spied func finish(then cleanup: (() throws -> Void)?) rethrows
+    @Spied func retry(times: Int, _ attempt: () throws -> Void, recover: (any Error) throws -> Void) rethrows
+    @Spied func guarded(_ step: () throws(BatchError) -> Void) rethrows
+}
+
+/// A diary whose answers the test scripts, an actor like the real one.
+///
+/// Conformances:
+/// - `Diary`, so a test can pass it where a diary is expected.
+@GenerateSpies
+private actor SpyDiary: Diary {
+    @Spied func append(_ entry: String, then body: @Sendable () throws -> Void) rethrows -> Int
+}
+
+/// Appends entries on its own actor, then runs the work given, throwing only what it throws.
+///
+/// Requirements:
+/// - `Actor`, so entries are appended one at a time.
+private protocol Diary: Actor {
+    func append(_ entry: String, then body: @Sendable () throws -> Void) rethrows -> Int
 }
 
 /// Writes entries on its own actor, then runs the work given, throwing only what it throws.
