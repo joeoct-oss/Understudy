@@ -10,7 +10,7 @@ Each of these is a compile error at the line it's about, saying what to do inste
 |---|---|
 | A `static` member whose answer has no obvious first value | No initializer takes its first answer; make it optional. |
 | A generic parameter inside a closure, a tuple or another generic type (`Result<Value, Failure>`), a `where` clause, a parameter pack | A spy records one input type, and only these containers can be recorded and cast back. |
-| A generic parameter whose constraint names another generic parameter (`Item: Wrapped<Value>`), when the function records it, returns it or throws it | The spy records it as `any` of its constraint, where the other generic parameter doesn't exist. A protocol may return a set of it; a class or an actor can't. |
+| A generic parameter whose constraint names another generic parameter (`Item: Wrapped<Value>`), when the function takes it, returns it or throws it as itself | The spy records it as `any` of its constraint, where the other generic parameter doesn't exist. A set of it is fine as a parameter, `items: Set<Item>`, which the spy records as `Set<AnyHashable>`, and as a protocol's answer; a class or an actor can't return one. |
 | A function that throws a type holding its own generic parameter, `throws(Wrapped<Failure>)` | The spy can't tell which type it throws. A function that throws the generic parameter itself, `throws(Failure)`, and a `rethrows` function are fine; see <doc:DoubleGenericFunctionsAndActors>. |
 | A parameter named like the generic error type the function throws, `_ Failure: Int` next to `throws(Failure)` | The parameter would hide the type the spy throws. |
 | A generic parameter named `Swift` in a function that throws a generic parameter | It would hide the module the spy calls. |

@@ -146,8 +146,12 @@ extension FunctionRequirement {
     /// after a dot, as in `Codes.Value`, not part of an attribute, as in `@Sendable () -> Void` or
     /// `@convention(c) () -> Void`, and not a tuple label or a function type's parameter name,
     /// right after `(`, `,` or `_` and right before `:`, as in `(Value: Int)` or
-    /// `(_ Value: Int)`. A dictionary key, `[Value: Int]`, starts a lookup.
+    /// `(_ Value: Int)`. A dictionary key, `[Value: Int]`, starts a lookup. A keyword, such as
+    /// the `some` of `some Equatable`, never does, even next to a generic named `` `some` ``.
     static func startsTypeLookup(_ token: TokenSyntax) -> Bool {
+        guard case .identifier = token.tokenKind else {
+            return false
+        }
         let before = token.previousToken(viewMode: .sourceAccurate)?.tokenKind
         if before == .period || before == .atSign {
             return false
