@@ -117,15 +117,19 @@ extension GenerateSpiesMacro {
         guard !answers.isEmpty || !parents.isEmpty else {
             return nil
         }
+        let selfAnswer = selfAnswerName(
+            avoiding: parents.map(\.label) + answers.map { answer in label(of: answer.name) }
+        )
         let parameters =
             parents.map { parent in "\(parent.label): \(parent.spyType)" }
             + answers.map { answer in
-                "\(label(of: answer.name)): \(answer.output)" + (answer.obvious.map { value in " = \(value)" } ?? "")
+                "\(parameter(for: answer.name, selfAnswer: selfAnswer)): \(answer.output)"
+                    + (answer.obvious.map { value in " = \(value)" } ?? "")
             }
         let assignments =
             parents.map { parent in "self.\(parent.property) = \(parent.label)" }
             + answers.map { answer in
-                "self.\(answer.name) = .init(returning: \(valueReference(to: label(of: answer.name))))"
+                "self.\(answer.name) = .init(returning: \(answerValue(for: answer.name, selfAnswer: selfAnswer)))"
             }
         let what =
             parents.isEmpty
@@ -203,5 +207,30 @@ extension GenerateSpiesMacro {
     /// The initializer's label for a spy's answer: the spy's name without its suffix.
     static func label(of spy: String) -> String {
         String(spy.dropLast(spySuffix.count))
+    }
+
+    /// The initializer's parameter for `spy`'s answer: its label alone, or `self` with the name
+    /// `selfAnswer`, since a parameter named `self` would hide the double.
+    private static func parameter(for spy: String, selfAnswer: String) -> String {
+        let label = label(of: spy)
+        return label == "self" ? "self \(selfAnswer)" : label
+    }
+
+    /// The value the initializer reads `spy`'s answer from, the name ``parameter(for:selfAnswer:)``
+    /// gives it.
+    private static func answerValue(for spy: String, selfAnswer: String) -> String {
+        let label = label(of: spy)
+        return label == "self" ? selfAnswer : valueReference(to: label)
+    }
+
+    /// The name the answer of a requirement named `self` takes inside the initializer: the
+    /// generated name, with a number after it when another parameter already has that name, as
+    /// the answer of a requirement named `understudySelfAnswer` would.
+    private static func selfAnswerName(avoiding labels: [String]) -> String {
+        let taken = Set(labels)
+        let numbered = (2...).lazy.map { number in GeneratedName.selfAnswer + String(number) }
+        return taken.contains(GeneratedName.selfAnswer)
+            ? numbered.first { name in !taken.contains(name) } ?? GeneratedName.selfAnswer
+            : GeneratedName.selfAnswer
     }
 }
