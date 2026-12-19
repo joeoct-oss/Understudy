@@ -226,22 +226,24 @@ struct RethrowsSpyTests {
         }
     }
 
-    @Test("A rethrows spy records closures that throw Never in backticks, and calls none")
+    @Test("A rethrows spy records closures that throw Never in backticks or parentheses, and calls none")
     func rethrowsSpyRecordsBacktickedNeverClosures() async throws {
         let classBatch = SpyBatch(withTransaction: 0)
 
         // Each follow-up runs once: when the test calls the recorded closure, never from the spy.
-        try await confirmation("the recorded follow-ups run", expectedCount: 2) { followUpRan in
+        try await confirmation("the recorded follow-ups run", expectedCount: 3) { followUpRan in
             classBatch.settle(
                 { Issue.record("the spy called the work") },
                 after: { followUpRan() },
-                finally: { followUpRan() }
+                finally: { followUpRan() },
+                then: { followUpRan() }
             )
 
             #expect(classBatch.settleSpy.callCount == 1)
             let recorded = try #require(classBatch.settleSpy.calls.first)
             recorded.done()
             recorded.last()
+            recorded.next()
         }
     }
 
@@ -400,7 +402,8 @@ private final class SpyBatch: DetailedBatch {
     @Spied func settle(
         _ work: () throws -> Void,
         after done: @escaping @Sendable () throws(`Never`) -> Void,
-        finally last: @escaping @Sendable () throws(Swift.`Never`) -> Void
+        finally last: @escaping @Sendable () throws(Swift.`Never`) -> Void,
+        then next: @escaping @Sendable () throws((Never)) -> Void
     ) rethrows
     // A generic named like Swift's Never is this test's subject: the closure still throws.
     @Spied func wait<Never: Error>(_ step: () throws(Never) -> Void) rethrows

@@ -32,15 +32,17 @@ extension FunctionRequirement {
     /// `@escaping (Int) async throws -> Void`, `(() throws -> Void)`, `(() throws -> Void)?`,
     /// `(() throws -> Void)!` or `Optional<() throws -> Void>`. A closure that throws `Never` or
     /// `Swift.Never`, with or without backticks, throws nothing, so it isn't one, unless `Never`
-    /// is one of `generics`, the requirement's generic parameters.
+    /// is one of `generics`, the requirement's generic parameters; so does `(Never)`. An `inout`
+    /// closure isn't one either: the spy refuses it as an `inout` parameter.
     static func isThrowingFunction(_ type: TypeSyntax, generics: [String: String]) -> Bool {
         if let function = type.as(FunctionTypeSyntax.self) {
             guard let throwsClause = function.effectSpecifiers?.throwsClause else {
                 return false
             }
-            guard let thrown = throwsClause.type?.trimmedDescription else {
+            guard let thrownType = throwsClause.type else {
                 return true
             }
+            let thrown = withoutParentheses(thrownType).trimmedDescription
             return generic(named: thrown, in: generics) != nil
                 || !Effects.neverErrors.contains(unescaped(thrown))
         }
@@ -48,7 +50,7 @@ extension FunctionRequirement {
             return isThrowingFunction(wrapped, generics: generics)
         }
         if let attributed = type.as(AttributedTypeSyntax.self) {
-            return isThrowingFunction(attributed.baseType, generics: generics)
+            return !isInout(type) && isThrowingFunction(attributed.baseType, generics: generics)
         }
         if let optional = type.as(OptionalTypeSyntax.self) {
             return isThrowingFunction(optional.wrappedType, generics: generics)
@@ -62,6 +64,16 @@ extension FunctionRequirement {
             return isThrowingFunction(only.type, generics: generics)
         }
         return false
+    }
+
+    /// The type inside any parentheses around one unlabeled type: `Never` for `((Never))`.
+    static func withoutParentheses(_ type: TypeSyntax) -> TypeSyntax {
+        if let tuple = type.as(TupleTypeSyntax.self), tuple.elements.count == 1,
+            let only = tuple.elements.first, only.firstName == nil
+        {
+            return withoutParentheses(only.type)
+        }
+        return type
     }
 
     /// Whether a type is a closure, such as `() -> Void`, `@Sendable () -> Void` or `(() -> Void)`.
@@ -101,9 +113,10 @@ extension FunctionRequirement {
                 at: name
             )
         }
-        // A closure that doesn't throw is recorded, so it must escape for the spy to keep it.
+        // A closure that doesn't throw is recorded, so it must escape for the spy to keep it; an
+        // `inout` one is refused where it's recorded, since it can't escape.
         let kept = parameters.first { parameter in
-            isFunction(parameter.type)
+            isFunction(parameter.type) && !isInout(parameter.type)
                 && !isThrowingFunction(parameter.type, generics: generics)
                 && !isEscaping(parameter.type)
         }
@@ -136,6 +149,13 @@ extension FunctionRequirement {
             return nil
         }
         return Syntax(wrapped.argument).as(TypeSyntax.self)
+    }
+
+    /// Whether a type is marked `inout`, such as `inout () throws -> Void`.
+    private static func isInout(_ type: TypeSyntax) -> Bool {
+        type.as(AttributedTypeSyntax.self)?.specifiers.contains { specifier in
+            specifier.trimmedDescription.hasPrefix("inout")
+        } ?? false
     }
 
     /// Whether a type is marked `@escaping`, such as `@escaping () -> Void`.

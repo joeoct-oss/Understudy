@@ -90,7 +90,8 @@ extension ExpansionTests {
                     @Spied func settle(
                         _ work: () throws -> Void,
                         after done: @escaping @Sendable () throws(`Never`) -> Void,
-                        finally last: @escaping @Sendable () throws(Swift.`Never`) -> Void
+                        finally last: @escaping @Sendable () throws(Swift.`Never`) -> Void,
+                        then next: @escaping @Sendable () throws((Never)) -> Void
                     ) rethrows
                 }
 
