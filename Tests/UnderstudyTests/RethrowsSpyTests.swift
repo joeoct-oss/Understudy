@@ -175,14 +175,18 @@ struct RethrowsSpyTests {
         #expect(classBatch.paceTimesFirstLimitSpy.callCount == 1)
     }
 
-    @Test("A rethrows spy drops closures written as Optional or Swift.Optional and calls neither")
+    @Test("A rethrows spy drops closures written as Optional or Swift.Optional, in backticks too, and calls none")
     func rethrowsSpyWithLongOptionalSpellings() {
         let classBatch = SpyBatch(withTransaction: 0)
 
         let sizes = [1, 2]
-        classBatch.close({ Issue.record("the spy called the body") }, sizes: sizes, code: 7) {
-            Issue.record("the spy called the follow-up")
-        }
+        classBatch.close(
+            { Issue.record("the spy called the body") },
+            sizes: sizes,
+            code: 7,
+            after: { Issue.record("the spy called the follow-up") },
+            finally: { Issue.record("the spy called the last step") }
+        )
 
         #expect(classBatch.closeSpy.callCount == 1)
         #expect(classBatch.closeSpy.calls.first?.sizes == sizes)
@@ -246,7 +250,8 @@ private protocol DetailedBatch {
         _ body: Optional<() throws -> Void>,
         sizes: [Int],
         code: Swift.Int,
-        after: Swift.Optional<() throws -> Void>
+        after: Swift.Optional<() throws -> Void>,
+        finally: `Swift`.`Optional`<() throws -> Void>
     ) rethrows
     // swiftlint:enable syntactic_sugar
 }
@@ -283,7 +288,8 @@ private final class SpyBatch: DetailedBatch {
         _ body: Optional<() throws -> Void>,
         sizes: [Int],
         code: Swift.Int,
-        after: Swift.Optional<() throws -> Void>
+        after: Swift.Optional<() throws -> Void>,
+        finally: `Swift`.`Optional`<() throws -> Void>
     ) rethrows
     // swiftlint:enable syntactic_sugar
 }

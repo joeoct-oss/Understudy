@@ -103,19 +103,21 @@ extension FunctionRequirement {
         }
     }
 
-    /// The type an optional written as `Optional<Wrapped>` or `Swift.Optional<Wrapped>` wraps;
-    /// `nil` for any other type.
+    /// The type an optional written as `Optional<Wrapped>` or `Swift.Optional<Wrapped>` wraps,
+    /// with either name in backticks or not; `nil` for any other type.
     private static func optionalWrapped(_ type: TypeSyntax) -> TypeSyntax? {
         let name: TokenSyntax
         let clause: GenericArgumentClauseSyntax?
         if let identifier = type.as(IdentifierTypeSyntax.self) {
             (name, clause) = (identifier.name, identifier.genericArgumentClause)
-        } else if let member = type.as(MemberTypeSyntax.self), member.baseType.trimmedDescription == "Swift" {
+        } else if let member = type.as(MemberTypeSyntax.self),
+            unescaped(member.baseType.trimmedDescription) == "Swift"
+        {
             (name, clause) = (member.name, member.genericArgumentClause)
         } else {
             return nil
         }
-        guard name.text == "Optional", let arguments = clause?.arguments, arguments.count == 1,
+        guard unescaped(name.text) == "Optional", let arguments = clause?.arguments, arguments.count == 1,
             let wrapped = arguments.first
         else {
             return nil

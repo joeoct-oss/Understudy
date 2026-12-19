@@ -77,7 +77,8 @@ extension ExpansionTests {
                         _ body: Optional<() throws -> Void>,
                         sizes: [Int],
                         code: Swift.Int,
-                        after: Swift.Optional<() throws -> Void>
+                        after: Swift.Optional<() throws -> Void>,
+                        finally: `Swift`.`Optional`<() throws -> Void>
                     ) rethrows
                 }
 
