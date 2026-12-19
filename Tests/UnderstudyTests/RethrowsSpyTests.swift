@@ -265,6 +265,23 @@ struct RethrowsSpyTests {
         #expect(classLabel == "class")
     }
 
+    @Test("A rethrows spy records closures passed variadically, which escape, and calls none")
+    func rethrowsSpyRecordsVariadicClosures() async throws {
+        let protocolBatch = BatchSpy(withTransaction: 0)
+
+        // Each step runs once: when the test calls the recorded closures, never from the spy.
+        try await confirmation("the recorded steps run", expectedCount: 2) { stepRan in
+            protocolBatch.chain({ Issue.record("the spy called the work") }, then: { stepRan() }, { stepRan() })
+
+            #expect(protocolBatch.chainSpy.callCount == 1)
+            let recorded = try #require(protocolBatch.chainSpy.calls.first)
+            #expect(recorded.count == 2)
+            for step in recorded {
+                step()
+            }
+        }
+    }
+
     @Test("A rethrows spy drops a closure that throws a generic named Never and never calls it")
     func rethrowsSpyWithAGenericNamedNever() throws {
         let classBatch = SpyBatch(withTransaction: 0)
@@ -334,6 +351,7 @@ private protocol Batch {
         then step: @escaping () throws(Never) -> Void,
         _ work: () throws -> Void
     ) rethrows
+    func chain(_ work: () throws -> Void, then steps: () -> Void...) rethrows
 }
 
 /// A batch with more shapes of `rethrows`, whose answers the test scripts.

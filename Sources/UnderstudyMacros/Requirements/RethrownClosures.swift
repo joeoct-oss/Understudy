@@ -116,10 +116,11 @@ extension FunctionRequirement {
         }
         // A closure that doesn't throw is recorded, so it must escape for the spy to keep it; an
         // `inout` or `@autoclosure` one is refused where it's recorded, as any such parameter is.
+        // Variadic closures, `steps: () -> Void...`, arrive as an array, which always escapes.
         let kept = parameters.first { parameter in
             isFunction(parameter.type) && !isRefusedWhenRecorded(parameter.type)
                 && !isThrowingFunction(parameter.type, generics: generics)
-                && !isEscaping(parameter.type)
+                && !isEscaping(parameter.type) && parameter.ellipsis == nil
         }
         if let kept {
             let keptName = (kept.secondName ?? kept.firstName).text

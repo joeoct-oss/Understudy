@@ -112,6 +112,7 @@ extension ExpansionTests {
                         then step: @escaping () throws(Never) -> Void,
                         _ work: () throws -> Void
                     ) rethrows
+                    func chain(_ work: () throws -> Void, then steps: () -> Void...) rethrows
                 }
 
                 @GenerateSpies
