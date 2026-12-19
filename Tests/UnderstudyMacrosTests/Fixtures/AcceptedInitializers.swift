@@ -1,0 +1,67 @@
+//
+//  AcceptedInitializers.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+/// Every shape of failable `init` the macros must accept: `init?` and `init!`, throwing, typed
+/// throws and async, on a plain protocol, an actor protocol and one under a global actor, and
+/// `nonisolated` with and without a global actor. `FailableInitRequirementTests` builds each one.
+extension ExpansionTests {
+    static let initializerAccepted: [Accepted] = [
+        Accepted(
+            name: "failable inits: init? and init!, throwing, typed throws and async",
+            source: """
+                @GenerateSpies
+                protocol Document {
+                    init?(contents: String)
+                    func title() -> String
+                }
+
+                @GenerateSpies
+                protocol Archive: Sendable {
+                    init?(path: String) throws
+                    init?(index: Int) throws(ArchiveError)
+                    init?(remote: String) async
+                    func size() -> Int
+                }
+
+                @GenerateSpies
+                protocol Ticket {
+                    init!(code: String)
+                }
+                """
+        ),
+        Accepted(
+            name: "failable inits on an actor, under a global actor, and nonisolated",
+            source: """
+                @GenerateSpies
+                protocol Vault: Actor {
+                    init?(owner: String)
+                    func total() -> Int
+                }
+
+                @MainActor
+                @GenerateSpies
+                protocol Poster {
+                    init?(text: String)
+                    func isShown() -> Bool
+                }
+
+                @GenerateSpies
+                protocol Receipt {
+                    nonisolated init?(amount: Int)
+                    func total() -> Int
+                }
+
+                @GenerateSpies
+                protocol Register: Actor {
+                    nonisolated(nonsending) init?(owner: String) async
+                    func balance() -> Int
+                }
+                """
+        ),
+    ]
+}
