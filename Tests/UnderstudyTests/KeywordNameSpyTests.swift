@@ -48,22 +48,39 @@ struct KeywordNameSpyTests {
         classLedger.move(return: 3)
         protocolLedger.run(return: 4) { Issue.record("the protocol spy called the work") }
         classLedger.run(return: 5) { Issue.record("the class spy called the work") }
-        _ = protocolLedger[6]
-        _ = classLedger[7]
 
         let expectedProtocolMoves = [2]
         let expectedClassMoves = [3]
         let expectedProtocolRuns = [4]
         let expectedClassRuns = [5]
-        let expectedIndices = [6]
-        let expectedClassIndices = [7]
         #expect(protocolLedger.moveSpy.calls == expectedProtocolMoves)
         #expect(classLedger.moveSpy.calls == expectedClassMoves)
         #expect(protocolLedger.runSpy.calls == expectedProtocolRuns)
         #expect(classLedger.runSpy.calls == expectedClassRuns)
-        #expect(protocolLedger.subscriptSpy.calls == expectedIndices)
-        #expect(classLedger.subscriptSpy.calls == expectedClassIndices)
     }
+
+    @Test("A protocol spy reads a subscript index named like a keyword in backticks")
+    func keywordIndexIsRecorded() {
+        let shelf = ShelfSpy()
+
+        _ = shelf[6]
+
+        let expectedIndices = [6]
+        #expect(shelf.subscriptSpy.calls == expectedIndices)
+    }
+
+    // Swift 6.4 is the first to expand a body macro on a subscript's `get`.
+    #if compiler(>=6.4)
+        @Test("A class spy reads a subscript index named like a keyword in backticks")
+        func classKeywordIndexIsRecorded() {
+            let shelf = SpyShelf()
+
+            _ = shelf[7]
+
+            let expectedIndices = [7]
+            #expect(shelf.subscriptSpy.calls == expectedIndices)
+        }
+    #endif
 
     @Test("A name in backticks and the same name without them are overloads, each with its own spy")
     func backtickedNameOverloadsTheSameName() {
@@ -94,8 +111,6 @@ private protocol Ledger {
     func post(first entry: String)
     // A name in backticks that needs none is this test's subject.
     func `post`(second entry: String)
-
-    subscript(return: Int) -> Int { get }
 }
 
 /// A ledger whose answers the test scripts.
@@ -108,11 +123,25 @@ private final class SpyLedger: Ledger {
     @Spied func `return`() -> Int
     @Spied func move(return: Int)
     @Spied func run(return: Int, _ body: () throws -> Void) rethrows
-
-    subscript(return: Int) -> Int {
-        @Spied get { }
-    }
-
     @Spied func post(first entry: String)
     @Spied func `post`(second entry: String)
 }
+
+/// A shelf read by a position named like a keyword.
+@GenerateSpies
+private protocol Shelf {
+    subscript(return: Int) -> Int { get }
+}
+
+#if compiler(>=6.4)
+    /// A shelf whose answers the test scripts.
+    ///
+    /// Conformances:
+    /// - `Shelf`, so a test can pass it where a shelf is expected.
+    @GenerateSpies
+    private final class SpyShelf: Shelf {
+        subscript(return: Int) -> Int {
+            @Spied get { }
+        }
+    }
+#endif
