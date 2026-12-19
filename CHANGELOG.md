@@ -4,6 +4,10 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ## Unreleased
 
+## 1.6.0 - 2026-12-19
+
+Fewer shapes the macros refuse. `@GenerateSpies` now writes spies for protocols that inherit `Identifiable`, `Equatable` or `Hashable`, subscripts whose `get` is `async` or throws, functions that throw their own generic error type or are `rethrows`, and failable `init?` and `init!` requirements, and it writes or refuses with a clear message several shapes whose spy failed to build before. `UnderstudyHTTP` gains routes that answer by the request's body, with `jsonField(_:)` and `hasJSONBody(containing:)`, and redirects the session follows with `StubResponse.redirect(to:status:)`; and downloads now give a file and progress on Linux too, where 1.5.0 failed them with `URLError(.cannotCreateFile)`. Two narrow breaks, each named in its entry below, touch only a spy of a requirement written `throws(Swift.Never)`, and a typed `throws` of a type that names `understudyCaughtError`. Every other test that compiled with 1.5.0 still compiles.
+
 ### Added
 
 - `UnderstudyHTTP`: a `when:` condition reads one field of a JSON body without declaring a `Decodable` type for it. `RecordedRequest.jsonField(_:)` gives the value at a dot path, such as `"user.name"` or `"items.0.id"`, with an array's elements read by index, and `jsonField(_:_:)` takes one key per argument, two or more, for a key below the top that holds a dot, such as `jsonField("headers", "x.trace")` (a single argument is always read as a dot path, so a top-level key with a dot is read with `decodedBody(as:)`); each is `nil` when the body isn't JSON or nothing is at that path. The value is a `RecordedRequest.JSONValue`, which a test compares with a string, number, boolean, array or dictionary literal, or with `.null`. A number keeps the text it had in the body, so an id above 2^53 keeps every digit, and numbers compare by value, so `10`, `10.0` and `1e1` are equal ([`JSONValue.swift`](Sources/UnderstudyHTTP/Requests/JSONValue.swift), [`JSONReader.swift`](Sources/UnderstudyHTTP/Requests/JSONReader.swift), [`DecimalText.swift`](Sources/UnderstudyHTTP/Requests/DecimalText.swift)).
