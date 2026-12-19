@@ -19,10 +19,11 @@ extension FunctionRequirement {
     /// `run(first:value:)` and `run(value:first:)` get different names though their forwarders
     /// both take only `value`. The lengths keep the parts apart, so `run(a_b:c:)` and
     /// `run(a:b_c:)` get different names, and no name of a function starts with a digit, so none
-    /// of these is the forwarder of a function that drops nothing.
+    /// of these is the forwarder of a function that drops nothing. Either way the base name loses
+    /// its backticks: ``func `repeat`()`` gets `__understudy_repeat`.
     var forwarderName: String {
         guard !rethrownLabels.isEmpty else {
-            return "__understudy_" + baseName
+            return "__understudy_" + Self.unescaped(baseName)
         }
         let parts = ([baseName] + labels).map(Self.unescaped)
         return "__understudy_" + parts.map { part in "\(part.count)\(part)" }.joined()

@@ -7,7 +7,8 @@
 //
 
 /// Every shape of function that throws its generic parameter or rethrows the macros must accept,
-/// on protocols, actor protocols and classes.
+/// on protocols, actor protocols and classes, and the keyword names and implicitly unwrapped
+/// values those shapes brought to light in functions that don't throw.
 extension ExpansionTests {
     static let throwingAccepted: [Accepted] = [
         Accepted(
@@ -116,6 +117,24 @@ extension ExpansionTests {
                 @GenerateSpies
                 protocol Chronicle: Actor {
                     func write(_ entry: String, then body: @Sendable () throws -> Void) rethrows
+                }
+                """
+        ),
+        Accepted(
+            name: "a keyword name in backticks and implicitly unwrapped values, without rethrows",
+            source: """
+                @GenerateSpies
+                final class SpyLedger: Ledger {
+                    @Spied func `repeat`(_ count: Int)
+                    @Spied func label() -> String!
+                    @Spied func greet(_ name: String!)
+                }
+
+                @GenerateSpies
+                protocol Ledger {
+                    func `repeat`(_ count: Int)
+                    func label() -> String!
+                    func greet(_ name: String!)
                 }
                 """
         ),

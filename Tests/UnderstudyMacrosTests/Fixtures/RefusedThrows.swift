@@ -43,6 +43,12 @@ extension ExpansionTests {
             column: 30
         ),
         refusedRequirement(
+            "a value parameter named like the Swift module in a function that returns a generic parameter",
+            "func make<Value>(_ Swift: Int) -> Value",
+            "'make' has a parameter named 'Swift', a module its spy uses; rename it",
+            column: 31
+        ),
+        refusedRequirement(
             "a returned generic parameter named like the Swift module",
             "func make<Swift>() -> Swift",
             "'make' has a generic parameter named 'Swift', a module its spy uses; rename it",
