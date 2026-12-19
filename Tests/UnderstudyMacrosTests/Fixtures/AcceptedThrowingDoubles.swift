@@ -148,9 +148,13 @@ extension ExpansionTests {
             source: """
                 @GenerateSpies
                 protocol Courier {
-                    func deliver(_ work: () throws -> Void, then done: @escaping () throws(Nothing) -> Void) rethrows
+                    func deliver(
+                        _ parcel: String,
+                        _ work: () throws -> Void,
+                        then done: @escaping () throws(Nothing) -> Void
+                    ) rethrows
                     func hold(_ work: () throws -> Void, then done: @escaping () throws(Never) -> Void) rethrows
-                    func pass(_ work: () throws -> Void, next: Optional<() throws -> Void>) rethrows
+                    func pass(_ parcel: String, _ work: () throws -> Void, next: Optional<() throws -> Void>) rethrows
                 }
                 """
         ),

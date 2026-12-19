@@ -20,9 +20,15 @@ struct NeverByNameTests {
         let courier = ByName.CourierSpy()
 
         // No `try`: Swift knows `Nothing` is `Never`, so neither closure throws.
-        courier.deliver({ Issue.record("the spy called the work") }, then: { Issue.record("the spy called done") })
+        courier.deliver(
+            "parcel",
+            { Issue.record("the spy called the work") },
+            then: { Issue.record("the spy called done") }
+        )
 
-        #expect(courier.deliverSpy.callCount == 1)
+        // Only the parcel is recorded: a recorded `done` would make each call a tuple.
+        let onlyTheParcel = ["parcel"]
+        #expect(courier.deliverSpy.calls == onlyTheParcel)
     }
 
     @Test("A closure that throws a type of its own named Never is recorded, as one that throws nothing")
@@ -43,9 +49,11 @@ struct NeverByNameTests {
     func ownTypeNamedOptionalIsDropped() {
         let courier = ByName.CourierSpy()
 
-        courier.pass({ Issue.record("the spy called the work") }, next: ByName.Optional { })
+        courier.pass("parcel", { Issue.record("the spy called the work") }, next: ByName.Optional { })
 
-        #expect(courier.passSpy.callCount == 1)
+        // Only the parcel is recorded: a recorded `next` would make each call a tuple.
+        let onlyTheParcel = ["parcel"]
+        #expect(courier.passSpy.calls == onlyTheParcel)
     }
 }
 
@@ -70,12 +78,16 @@ private enum ByName {
     /// Delivers work, then tells whoever asked, throwing only what the work throws.
     @GenerateSpies
     protocol Courier {
-        func deliver(_ work: () throws -> Void, then done: @escaping () throws(Nothing) -> Void) rethrows
+        func deliver(
+            _ parcel: String,
+            _ work: () throws -> Void,
+            then done: @escaping () throws(Nothing) -> Void
+        ) rethrows
         func hold(_ work: () throws -> Void, then done: @escaping () throws(Never) -> Void) rethrows
         // `Optional` here is the box above, not Swift's, so the shorthand would change the type.
         // swiftlint:disable syntactic_sugar
         // swift-format-ignore: UseShorthandTypeNames
-        func pass(_ work: () throws -> Void, next: Optional<() throws -> Void>) rethrows
+        func pass(_ parcel: String, _ work: () throws -> Void, next: Optional<() throws -> Void>) rethrows
         // swiftlint:enable syntactic_sugar
     }
 }
