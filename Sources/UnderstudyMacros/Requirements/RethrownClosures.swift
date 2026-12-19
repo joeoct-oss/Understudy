@@ -30,27 +30,35 @@ extension FunctionRequirement {
 
     /// Whether a type is a closure that throws, such as `() throws -> Void`,
     /// `@escaping (Int) async throws -> Void`, `(() throws -> Void)`, `(() throws -> Void)?`,
-    /// `(() throws -> Void)!` or `Optional<() throws -> Void>`.
-    static func isThrowingFunction(_ type: TypeSyntax) -> Bool {
+    /// `(() throws -> Void)!` or `Optional<() throws -> Void>`. A closure that throws `Never` or
+    /// `Swift.Never` throws nothing, so it isn't one, unless `Never` is one of `generics`, the
+    /// requirement's generic parameters.
+    static func isThrowingFunction(_ type: TypeSyntax, generics: [String: String]) -> Bool {
         if let function = type.as(FunctionTypeSyntax.self) {
-            return function.effectSpecifiers?.throwsClause != nil
+            guard let throwsClause = function.effectSpecifiers?.throwsClause else {
+                return false
+            }
+            guard let thrown = throwsClause.type?.trimmedDescription else {
+                return true
+            }
+            return generic(named: thrown, in: generics) != nil || !Effects.neverErrors.contains(thrown)
         }
         if let wrapped = optionalWrapped(type) {
-            return isThrowingFunction(wrapped)
+            return isThrowingFunction(wrapped, generics: generics)
         }
         if let attributed = type.as(AttributedTypeSyntax.self) {
-            return isThrowingFunction(attributed.baseType)
+            return isThrowingFunction(attributed.baseType, generics: generics)
         }
         if let optional = type.as(OptionalTypeSyntax.self) {
-            return isThrowingFunction(optional.wrappedType)
+            return isThrowingFunction(optional.wrappedType, generics: generics)
         }
         if let unwrapped = type.as(ImplicitlyUnwrappedOptionalTypeSyntax.self) {
-            return isThrowingFunction(unwrapped.wrappedType)
+            return isThrowingFunction(unwrapped.wrappedType, generics: generics)
         }
         if let tuple = type.as(TupleTypeSyntax.self), tuple.elements.count == 1,
             let only = tuple.elements.first, only.firstName == nil
         {
-            return isThrowingFunction(only.type)
+            return isThrowingFunction(only.type, generics: generics)
         }
         return false
     }
@@ -80,10 +88,11 @@ extension FunctionRequirement {
     static func refuseHiddenRethrownClosure(
         in parameters: FunctionParameterListSyntax,
         named name: TokenSyntax,
+        generics: [String: String],
         subject: String
     ) throws {
         let isWrittenOut = parameters.contains { parameter in
-            isThrowingFunction(parameter.type)
+            isThrowingFunction(parameter.type, generics: generics)
         }
         if !isWrittenOut {
             throw UnderstudyError(
@@ -94,7 +103,7 @@ extension FunctionRequirement {
         // A closure that doesn't throw is recorded, so it must escape for the spy to keep it.
         let kept = parameters.first { parameter in
             isFunction(parameter.type)
-                && !isThrowingFunction(parameter.type)
+                && !isThrowingFunction(parameter.type, generics: generics)
                 && !isEscaping(parameter.type)
         }
         if let kept {

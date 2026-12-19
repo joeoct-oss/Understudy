@@ -81,6 +81,12 @@ extension ExpansionTests {
                         finally: `Swift`.`Optional`<() throws -> Void>
                     ) rethrows
                     @Spied func notify(_ body: (() throws -> Void)!, done: FollowUp?) rethrows
+                    @Spied func signal(
+                        _ work: () throws -> Void,
+                        after done: @escaping @Sendable () throws(Swift.Never) -> Void,
+                        note: String!
+                    ) rethrows
+                    @Spied func wait<Never: Error>(_ step: () throws(Never) -> Void) rethrows
                 }
 
                 @GenerateSpies
@@ -94,6 +100,11 @@ extension ExpansionTests {
                     func undo(first step: () throws -> Void, times: Int) rethrows
                     func undo(second step: () throws -> Void, times: Int) rethrows
                     func notify(_ body: (() throws -> Void)!, done: FollowUp?) rethrows
+                    func greet(
+                        _ name: String!,
+                        then step: @escaping () throws(Never) -> Void,
+                        _ work: () throws -> Void
+                    ) rethrows
                 }
 
                 @GenerateSpies

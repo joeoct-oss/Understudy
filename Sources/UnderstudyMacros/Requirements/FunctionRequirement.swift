@@ -165,7 +165,7 @@ struct FunctionRequirement: SpiedMember {
         // can't keep a closure that doesn't escape, and doesn't know how to call it.
         let written = Array(parameterList)
         let isRethrown = { (parameter: FunctionParameterSyntax) in
-            effects.isRethrows && Self.isThrowingFunction(parameter.type)
+            effects.isRethrows && Self.isThrowingFunction(parameter.type, generics: generics)
         }
         let rethrown = written.filter(isRethrown)
         let recorded = written.filter { parameter in !isRethrown(parameter) }

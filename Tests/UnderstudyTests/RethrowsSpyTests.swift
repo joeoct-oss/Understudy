@@ -207,6 +207,21 @@ struct RethrowsSpyTests {
         #expect(recorded != nil)
     }
 
+    @Test("A rethrows spy records a closure that throws Never and a value written with !, and calls neither closure")
+    func rethrowsSpyRecordsANeverThrowingClosure() throws {
+        let classBatch = SpyBatch(withTransaction: 0)
+
+        classBatch.signal(
+            { Issue.record("the spy called the work") },
+            after: { Issue.record("the spy called the follow-up") },
+            note: "done"
+        )
+
+        #expect(classBatch.signalSpy.callCount == 1)
+        let recorded = try #require(classBatch.signalSpy.calls.first)
+        #expect(recorded.note == "done")
+    }
+
     @Test("A rethrows spy drops a closure with a typed throw and never calls it")
     func rethrowsSpyWithATypedClosure() throws {
         let classBatch = SpyBatch(withTransaction: 0)
@@ -272,6 +287,11 @@ private protocol DetailedBatch {
     ) rethrows
     // swiftlint:enable syntactic_sugar
     func notify(_ body: (() throws -> Void)!, done: FollowUp?) rethrows
+    func signal(
+        _ work: () throws -> Void,
+        after done: @escaping @Sendable () throws(Swift.Never) -> Void,
+        note: String!
+    ) rethrows
 }
 
 /// A batch whose answers the test scripts.
@@ -311,6 +331,11 @@ private final class SpyBatch: DetailedBatch {
     ) rethrows
     // swiftlint:enable syntactic_sugar
     @Spied func notify(_ body: (() throws -> Void)!, done: FollowUp?) rethrows
+    @Spied func signal(
+        _ work: () throws -> Void,
+        after done: @escaping @Sendable () throws(Swift.Never) -> Void,
+        note: String!
+    ) rethrows
 }
 
 /// A diary whose answers the test scripts, an actor like the real one.

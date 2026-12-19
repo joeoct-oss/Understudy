@@ -16,7 +16,7 @@ extension FunctionRequirement {
         /// The ways to write a typed `throws` that is a plain `throws`.
         private static let untypedErrors = ["any Error", "Error", "any Swift.Error", "Swift.Error"]
         /// The ways to write a typed `throws` that throws nothing.
-        private static let neverErrors = ["Never", "Swift.Never"]
+        static let neverErrors = ["Never", "Swift.Never"]
 
         /// Whether it throws.
         let throwsError: Bool
@@ -53,7 +53,12 @@ extension FunctionRequirement {
             }
             if isRethrows {
                 let parameters = signature.parameterClause.parameters
-                try FunctionRequirement.refuseHiddenRethrownClosure(in: parameters, named: name, subject: subject)
+                try FunctionRequirement.refuseHiddenRethrownClosure(
+                    in: parameters,
+                    named: name,
+                    generics: generics,
+                    subject: subject
+                )
             }
         }
 
