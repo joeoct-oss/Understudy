@@ -134,6 +134,7 @@ extension ExpansionTests {
                     @Spied func `post`(second entry: String)
                     @Spied func label() -> String!
                     @Spied func greet(_ name: String!)
+                    @Spied func value<Value>() -> Value!
                 }
 
                 @GenerateSpies
@@ -147,6 +148,7 @@ extension ExpansionTests {
                     func `post`(second entry: String)
                     func label() -> String!
                     func greet(_ name: String!)
+                    func value<Value>() -> Value!
                 }
                 """
         ),

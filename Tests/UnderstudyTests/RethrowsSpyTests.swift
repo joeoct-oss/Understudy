@@ -247,22 +247,30 @@ struct RethrowsSpyTests {
         }
     }
 
-    @Test("A rethrows spy of a keyword name in backticks, or of a ! answer, records calls and answers")
+    @Test("A rethrows spy of a keyword name in backticks, or of a ! answer, generic too, records calls and answers")
     func rethrowsSpyWithAKeywordNameAndAnUnwrappedAnswer() {
         let protocolBatch = BatchSpy(withTransaction: 0)
         let classBatch = SpyBatch(withTransaction: 0)
         protocolBatch.labelSpy.willReturn("protocol")
         classBatch.labelSpy.willReturn("class")
+        protocolBatch.pickSpy.willReturn(3)
+        classBatch.pickSpy.willReturn(4)
 
         protocolBatch.repeat { Issue.record("the protocol spy called the work") }
         classBatch.repeat { Issue.record("the class spy called the work") }
         let protocolLabel: String? = protocolBatch.label { Issue.record("the protocol spy called the work") }
         let classLabel: String? = classBatch.label { Issue.record("the class spy called the work") }
+        let protocolPick: Int? = protocolBatch.pick { Issue.record("the protocol spy called the work") }
+        let classPick: Int? = classBatch.pick { Issue.record("the class spy called the work") }
+        let protocolMissing: String? = protocolBatch.pick { Issue.record("the protocol spy called the work") }
 
         #expect(protocolBatch.repeatSpy.callCount == 1)
         #expect(classBatch.repeatSpy.callCount == 1)
         #expect(protocolLabel == "protocol")
         #expect(classLabel == "class")
+        #expect(protocolPick == 3)
+        #expect(classPick == 4)
+        #expect(protocolMissing == nil)
     }
 
     @Test("A rethrows spy records closures passed variadically, which escape, and calls none")
@@ -346,6 +354,7 @@ private protocol Batch {
     func undo(second step: () throws -> Void, times: Int) rethrows
     func `repeat`(_ work: () throws -> Void) rethrows
     func label(_ work: () throws -> Void) rethrows -> String!
+    func pick<Value>(_ work: () throws -> Void) rethrows -> Value!
     func greet(
         _ name: String!,
         then step: @escaping () throws(Never) -> Void,
@@ -438,6 +447,7 @@ private final class SpyBatch: DetailedBatch {
     ) rethrows
     @Spied func `repeat`(_ work: () throws -> Void) rethrows
     @Spied func label(_ work: () throws -> Void) rethrows -> String!
+    @Spied func pick<Value>(_ work: () throws -> Void) rethrows -> Value!
     // `Never` in backticks is this test's subject.
     @Spied func settle(
         _ work: () throws -> Void,
