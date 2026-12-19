@@ -105,8 +105,11 @@ extension FunctionRequirement {
         generics: [String: String],
         subject: String
     ) throws {
+        // An `inout` or `@autoclosure` closure is written out too; it's refused where it's
+        // recorded, with a message that names it.
         let isWrittenOut = parameters.contains { parameter in
             isThrowingFunction(parameter.type, generics: generics)
+                || (isFunction(parameter.type) && isRefusedWhenRecorded(parameter.type))
         }
         if !isWrittenOut {
             throw UnderstudyError(
