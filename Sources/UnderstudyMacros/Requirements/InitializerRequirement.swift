@@ -54,18 +54,13 @@ struct InitializerRequirement: Requirement {
     let isStatic = true
 
     /// Its spy starts answering `()`, or `true`, which builds the double, when it is failable.
-    var defaultAnswer: String {
-        isFailable ? "true" : "()"
-    }
+    let defaultAnswer: String
+    /// Its first answer, the same as `defaultAnswer`.
+    let obviousAnswer: String?
 
     /// It answers `Void`, or `Bool` when it is failable.
     var answerType: String {
         isFailable ? GeneratedName.bool : GeneratedName.void
-    }
-
-    /// Its first answer, `()` or `true`.
-    var obviousAnswer: String? {
-        defaultAnswer
     }
 
     /// How errors name it, such as `'init(user:)'`.
@@ -98,6 +93,8 @@ struct InitializerRequirement: Requirement {
         // A generic `init` is refused below, so there are no generic parameters to erase.
         let noGenerics: [String: String] = [:]
         isFailable = declaration.optionalMark != nil
+        defaultAnswer = isFailable ? "true" : "()"
+        obviousAnswer = defaultAnswer
         if declaration.genericParameterClause != nil || declaration.genericWhereClause != nil {
             throw UnderstudyError("\(subject) is generic; write its double by hand", at: declaration.initKeyword)
         }
