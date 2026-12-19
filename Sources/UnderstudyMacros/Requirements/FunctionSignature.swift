@@ -271,8 +271,16 @@ extension FunctionRequirement {
     }
 
     /// Whether `declaration` is `static` or `class`. Refuses a `mutating` one, which only a
-    /// value type can have.
+    /// value type can have, and an operator, whose name can't name its spy.
     static func isStatic(_ declaration: FunctionDeclSyntax, in subject: String) throws -> Bool {
+        switch declaration.name.tokenKind {
+        case .binaryOperator, .prefixOperator, .postfixOperator:
+            // The spy and its forwarder are named after the requirement; an operator's name
+            // can't name them.
+            throw UnderstudyError("\(subject) is an operator; write its double by hand", at: declaration.name)
+        default:
+            break
+        }
         let modifiers = declaration.modifiers.map(\.name.text)
         if modifiers.contains("mutating") {
             throw UnderstudyError(

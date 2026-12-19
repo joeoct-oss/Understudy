@@ -37,6 +37,18 @@ extension ExpansionTests {
             column: 48
         ),
         refusedRequirement(
+            "a rethrows operator",
+            "static func <~ (_ lhs: Int, _ rhs: () throws -> Void) rethrows",
+            "'<~' is an operator; write its double by hand",
+            column: 24
+        ),
+        refusedRequirement(
+            "an operator that doesn't throw",
+            "static func <~ (_ lhs: Int, _ rhs: Int) -> Int",
+            "'<~' is an operator; write its double by hand",
+            column: 24
+        ),
+        refusedRequirement(
             "a rethrows function whose only throwing closure is inout",
             "func run(_ body: inout () throws -> Void) rethrows",
             "'run' takes an inout parameter; write its double by hand",

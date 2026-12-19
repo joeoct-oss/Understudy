@@ -77,6 +77,18 @@ extension ExpansionTests {
             column: 19
         ),
         Refused(
+            name: "a @Spied operator in a class",
+            source: """
+                @GenerateSpies
+                final class SpyRunner: Runner {
+                    @Spied static func <~ (_ lhs: SpyRunner, _ rhs: () throws -> Void) rethrows
+                }
+                """,
+            message: "'<~' is an operator; write its double by hand",
+            line: 3,
+            column: 24
+        ),
+        Refused(
             name: "a struct",
             source: """
                 @GenerateSpies

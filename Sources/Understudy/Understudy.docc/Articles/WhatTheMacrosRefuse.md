@@ -20,6 +20,7 @@ Each of these is a compile error at the line it's about, saying what to do inste
 | A typed throw of a type that starts a lookup with `understudyCaughtError` | The spy catches a wrong error under that name. A member or a label of that name, `Errors.understudyCaughtError` or `(understudyCaughtError: Int)`, is fine. |
 | `inout` or `@autoclosure` parameters, opaque (`some`) return types | A spy can't keep or hand back these safely. |
 | `mutating` functions | The macro writes classes and actors. |
+| Operators, `static func <~ (_ lhs: Int, _ rhs: Int) -> Int` | A spy is named after its function, which an operator's name can't be. |
 | A parameter named `_` with no internal name | The body has no name to pass to the spy; name it. |
 | Two requirements that would share a spy name | Rename one, or give the overloads different labels. |
 | A failable, generic or `rethrows` protocol `init`, or one next to a requirement with no obvious first answer, a `nonisolated` one under a global actor next to a requirement that needs a first answer, or one whose labels and types the spy's own initializer also takes, in order (its defaults would let a call to it reach the `init`); a generic or `static` subscript | The macro can't write them; use the class form or write it by hand. |
