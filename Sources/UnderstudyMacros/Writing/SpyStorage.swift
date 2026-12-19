@@ -120,12 +120,13 @@ extension GenerateSpiesMacro {
         let parameters =
             parents.map { parent in "\(parent.label): \(parent.spyType)" }
             + answers.map { answer in
-                "\(label(of: answer.name)): \(answer.output)" + (answer.obvious.map { value in " = \(value)" } ?? "")
+                "\(parameter(for: answer.name)): \(answer.output)"
+                    + (answer.obvious.map { value in " = \(value)" } ?? "")
             }
         let assignments =
             parents.map { parent in "self.\(parent.property) = \(parent.label)" }
             + answers.map { answer in
-                "self.\(answer.name) = .init(returning: \(valueReference(to: label(of: answer.name))))"
+                "self.\(answer.name) = .init(returning: \(answerValue(for: answer.name)))"
             }
         let what =
             parents.isEmpty
@@ -203,5 +204,18 @@ extension GenerateSpiesMacro {
     /// The initializer's label for a spy's answer: the spy's name without its suffix.
     static func label(of spy: String) -> String {
         String(spy.dropLast(spySuffix.count))
+    }
+
+    /// The initializer's parameter for `spy`'s answer: its label alone, or `self` with
+    /// another name, since a parameter named `self` would hide the double.
+    private static func parameter(for spy: String) -> String {
+        let label = label(of: spy)
+        return label == "self" ? "self \(GeneratedName.selfAnswer)" : label
+    }
+
+    /// The value the initializer reads `spy`'s answer from, the name ``parameter(for:)`` gives it.
+    private static func answerValue(for spy: String) -> String {
+        let label = label(of: spy)
+        return label == "self" ? GeneratedName.selfAnswer : valueReference(to: label)
     }
 }

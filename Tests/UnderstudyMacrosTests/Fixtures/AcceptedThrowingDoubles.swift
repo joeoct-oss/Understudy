@@ -128,6 +128,7 @@ extension ExpansionTests {
                 final class SpyLedger: Ledger {
                     @Spied func `repeat`(_ count: Int)
                     @Spied func `return`() -> Int
+                    @Spied func `self`() -> Int
                     @Spied func move(return: Int)
                     @Spied func run(return: Int, _ body: () throws -> Void) rethrows
                     @Spied func post(first entry: String)
@@ -141,6 +142,7 @@ extension ExpansionTests {
                 protocol Ledger {
                     func `repeat`(_ count: Int)
                     func `return`() -> Int
+                    func `self`() -> Int
                     func move(return: Int)
                     func run(return: Int, _ body: () throws -> Void) rethrows
                     subscript(return: Int) -> Int { get }
