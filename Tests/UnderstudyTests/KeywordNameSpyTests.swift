@@ -43,6 +43,17 @@ struct KeywordNameSpyTests {
         #expect(classLedger.selfSpy.callCount == 1)
     }
 
+    @Test("A spy of self takes its answer apart from a requirement named like the name it uses inside")
+    func selfAnswerStaysApartFromItsInsideName() {
+        let protocolLedger = LedgerSpy(self: 5, understudySelfAnswer: 6)
+        let classLedger = SpyLedger(self: 8, understudySelfAnswer: 9)
+
+        #expect(protocolLedger.`self`() == 5)
+        #expect(protocolLedger.understudySelfAnswer() == 6)
+        #expect(classLedger.`self`() == 8)
+        #expect(classLedger.understudySelfAnswer() == 9)
+    }
+
     @Test("A spy reads a parameter named like a keyword in backticks, and records its value")
     func keywordParameterIsRecorded() {
         let protocolLedger = LedgerSpy()
@@ -111,6 +122,7 @@ private protocol Ledger {
     func `repeat`(_ count: Int)
     func `return`() -> Int
     func `self`() -> Int
+    func understudySelfAnswer() -> Int
     func move(return: Int)
     func run(return: Int, _ body: () throws -> Void) rethrows
     func post(first entry: String)
@@ -127,6 +139,7 @@ private final class SpyLedger: Ledger {
     @Spied func `repeat`(_ count: Int)
     @Spied func `return`() -> Int
     @Spied func `self`() -> Int
+    @Spied func understudySelfAnswer() -> Int
     @Spied func move(return: Int)
     @Spied func run(return: Int, _ body: () throws -> Void) rethrows
     @Spied func post(first entry: String)
