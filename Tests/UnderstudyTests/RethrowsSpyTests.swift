@@ -208,18 +208,22 @@ struct RethrowsSpyTests {
     }
 
     @Test("A rethrows spy records a closure that throws Never and a value written with !, and calls neither closure")
-    func rethrowsSpyRecordsANeverThrowingClosure() throws {
+    func rethrowsSpyRecordsANeverThrowingClosure() async throws {
         let classBatch = SpyBatch(withTransaction: 0)
 
-        classBatch.signal(
-            { Issue.record("the spy called the work") },
-            after: { Issue.record("the spy called the follow-up") },
-            note: "done"
-        )
+        // The follow-up runs once: when the test calls the recorded closure, never from the spy.
+        try await confirmation("the recorded follow-up runs", expectedCount: 1) { followUpRan in
+            classBatch.signal(
+                { Issue.record("the spy called the work") },
+                after: { followUpRan() },
+                note: "done"
+            )
 
-        #expect(classBatch.signalSpy.callCount == 1)
-        let recorded = try #require(classBatch.signalSpy.calls.first)
-        #expect(recorded.note == "done")
+            #expect(classBatch.signalSpy.callCount == 1)
+            let recorded = try #require(classBatch.signalSpy.calls.first)
+            #expect(recorded.note == "done")
+            recorded.done()
+        }
     }
 
     @Test("A rethrows spy drops a closure with a typed throw and never calls it")
