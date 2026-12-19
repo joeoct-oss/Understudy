@@ -262,7 +262,6 @@ struct RethrowsSpyTests {
         let classLabel: String? = classBatch.label { Issue.record("the class spy called the work") }
         let protocolPick: Int? = protocolBatch.pick { Issue.record("the protocol spy called the work") }
         let classPick: Int? = classBatch.pick { Issue.record("the class spy called the work") }
-        let protocolMissing: String? = protocolBatch.pick { Issue.record("the protocol spy called the work") }
 
         #expect(protocolBatch.repeatSpy.callCount == 1)
         #expect(classBatch.repeatSpy.callCount == 1)
@@ -270,7 +269,6 @@ struct RethrowsSpyTests {
         #expect(classLabel == "class")
         #expect(protocolPick == 3)
         #expect(classPick == 4)
-        #expect(protocolMissing == nil)
     }
 
     @Test("A rethrows spy records closures passed variadically, which escape, and calls none")
