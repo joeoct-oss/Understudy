@@ -28,15 +28,30 @@ struct KeywordNameSpyTests {
         #expect(classLedger.repeatSpy.calls == expectedClassCounts)
     }
 
-    @Test("A spy of a keyword name in backticks takes its answer under that name")
+    @Test("A spy of a keyword name in backticks, self too, takes its answer under that name")
     func keywordNameSpyTakesItsAnswer() {
-        let protocolLedger = LedgerSpy(return: 4)
-        let classLedger = SpyLedger(return: 7)
+        let protocolLedger = LedgerSpy(return: 4, self: 5)
+        let classLedger = SpyLedger(return: 7, self: 8)
 
         #expect(protocolLedger.return() == 4)
         #expect(classLedger.return() == 7)
+        #expect(protocolLedger.`self`() == 5)
+        #expect(classLedger.`self`() == 8)
         #expect(protocolLedger.returnSpy.callCount == 1)
         #expect(classLedger.returnSpy.callCount == 1)
+        #expect(protocolLedger.selfSpy.callCount == 1)
+        #expect(classLedger.selfSpy.callCount == 1)
+    }
+
+    @Test("A spy of self takes its answer apart from a requirement named like the name it uses inside")
+    func selfAnswerStaysApartFromItsInsideName() {
+        let protocolLedger = LedgerSpy(self: 5, understudySelfAnswer: 6)
+        let classLedger = SpyLedger(self: 8, understudySelfAnswer: 9)
+
+        #expect(protocolLedger.`self`() == 5)
+        #expect(protocolLedger.understudySelfAnswer() == 6)
+        #expect(classLedger.`self`() == 8)
+        #expect(classLedger.understudySelfAnswer() == 9)
     }
 
     @Test("A spy reads a parameter named like a keyword in backticks, and records its value")
@@ -106,6 +121,8 @@ struct KeywordNameSpyTests {
 private protocol Ledger {
     func `repeat`(_ count: Int)
     func `return`() -> Int
+    func `self`() -> Int
+    func understudySelfAnswer() -> Int
     func move(return: Int)
     func run(return: Int, _ body: () throws -> Void) rethrows
     func post(first entry: String)
@@ -121,6 +138,8 @@ private protocol Ledger {
 private final class SpyLedger: Ledger {
     @Spied func `repeat`(_ count: Int)
     @Spied func `return`() -> Int
+    @Spied func `self`() -> Int
+    @Spied func understudySelfAnswer() -> Int
     @Spied func move(return: Int)
     @Spied func run(return: Int, _ body: () throws -> Void) rethrows
     @Spied func post(first entry: String)

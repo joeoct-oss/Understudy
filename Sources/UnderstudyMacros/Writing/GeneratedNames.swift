@@ -23,6 +23,9 @@ enum GeneratedName {
     /// The name a wrong-typed error is caught as, which no generic parameter is likely to have:
     /// a bare `catch` names it `error`, which would hide a generic parameter named `error`.
     static let caughtError = "understudyCaughtError"
+    /// The name the initializer gives the answer of a requirement named `self`, whose label
+    /// `self` would hide the double itself as a parameter's name.
+    static let selfAnswer = "understudySelfAnswer"
 }
 
 /// The name of the spy that keeps a subscript's sets, from the name of the one that keeps its
