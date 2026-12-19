@@ -193,6 +193,20 @@ struct RethrowsSpyTests {
         #expect(classBatch.closeSpy.calls.first?.code == 7)
     }
 
+    @Test("A rethrows spy drops a closure written with !, records an optional one behind an alias, calls neither")
+    func rethrowsSpyKeepsANamedOptionalClosure() throws {
+        let classBatch = SpyBatch(withTransaction: 0)
+
+        classBatch.notify(
+            { Issue.record("the spy called the body") },
+            done: { Issue.record("the spy called the follow-up") }
+        )
+
+        #expect(classBatch.notifySpy.callCount == 1)
+        let recorded = try #require(classBatch.notifySpy.calls.first)
+        #expect(recorded != nil)
+    }
+
     @Test("A rethrows spy drops a closure with a typed throw and never calls it")
     func rethrowsSpyWithATypedClosure() throws {
         let classBatch = SpyBatch(withTransaction: 0)
@@ -213,6 +227,9 @@ struct RethrowsSpyTests {
 private enum BatchError: Error {
     case aborted
 }
+
+/// A follow-up a batch is given by name, so the macros can't see that it is a closure that throws.
+private typealias FollowUp = @Sendable () throws -> Void
 
 /// Runs work in a named transaction, throwing only what that work throws.
 @GenerateSpies
@@ -254,6 +271,7 @@ private protocol DetailedBatch {
         finally: `Swift`.`Optional`<() throws -> Void>
     ) rethrows
     // swiftlint:enable syntactic_sugar
+    func notify(_ body: (() throws -> Void)!, done: FollowUp?) rethrows
 }
 
 /// A batch whose answers the test scripts.
@@ -292,6 +310,7 @@ private final class SpyBatch: DetailedBatch {
         finally: `Swift`.`Optional`<() throws -> Void>
     ) rethrows
     // swiftlint:enable syntactic_sugar
+    @Spied func notify(_ body: (() throws -> Void)!, done: FollowUp?) rethrows
 }
 
 /// A diary whose answers the test scripts, an actor like the real one.

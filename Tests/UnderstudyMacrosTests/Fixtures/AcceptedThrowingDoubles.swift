@@ -80,6 +80,7 @@ extension ExpansionTests {
                         after: Swift.Optional<() throws -> Void>,
                         finally: `Swift`.`Optional`<() throws -> Void>
                     ) rethrows
+                    @Spied func notify(_ body: (() throws -> Void)!, done: FollowUp?) rethrows
                 }
 
                 @GenerateSpies
@@ -92,6 +93,7 @@ extension ExpansionTests {
                     func withTransaction(named name: String, _ body: () throws -> Void) rethrows -> Int
                     func undo(first step: () throws -> Void, times: Int) rethrows
                     func undo(second step: () throws -> Void, times: Int) rethrows
+                    func notify(_ body: (() throws -> Void)!, done: FollowUp?) rethrows
                 }
 
                 @GenerateSpies

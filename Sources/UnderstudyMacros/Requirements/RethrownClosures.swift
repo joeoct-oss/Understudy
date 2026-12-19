@@ -29,8 +29,8 @@ extension FunctionRequirement {
     }
 
     /// Whether a type is a closure that throws, such as `() throws -> Void`,
-    /// `@escaping (Int) async throws -> Void`, `(() throws -> Void)`, `(() throws -> Void)?` or
-    /// `Optional<() throws -> Void>`.
+    /// `@escaping (Int) async throws -> Void`, `(() throws -> Void)`, `(() throws -> Void)?`,
+    /// `(() throws -> Void)!` or `Optional<() throws -> Void>`.
     static func isThrowingFunction(_ type: TypeSyntax) -> Bool {
         if let function = type.as(FunctionTypeSyntax.self) {
             return function.effectSpecifiers?.throwsClause != nil
@@ -43,6 +43,9 @@ extension FunctionRequirement {
         }
         if let optional = type.as(OptionalTypeSyntax.self) {
             return isThrowingFunction(optional.wrappedType)
+        }
+        if let unwrapped = type.as(ImplicitlyUnwrappedOptionalTypeSyntax.self) {
+            return isThrowingFunction(unwrapped.wrappedType)
         }
         if let tuple = type.as(TupleTypeSyntax.self), tuple.elements.count == 1,
             let only = tuple.elements.first, only.firstName == nil

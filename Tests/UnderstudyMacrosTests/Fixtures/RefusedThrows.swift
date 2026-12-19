@@ -25,6 +25,18 @@ extension ExpansionTests {
             column: 54
         ),
         refusedRequirement(
+            "a rethrows closure named like the Swift module in a function that returns a generic parameter",
+            "func map<Value>(_ Swift: () throws -> Value) rethrows -> Value",
+            "'map' has a parameter named 'Swift', a module its spy uses; rename it",
+            column: 30
+        ),
+        refusedRequirement(
+            "a returned generic parameter named like the Swift module",
+            "func make<Swift>() -> Swift",
+            "'make' has a generic parameter named 'Swift', a module its spy uses; rename it",
+            column: 34
+        ),
+        refusedRequirement(
             "a typed throws of a type that holds a generic parameter",
             "func load<Failure: Error>(_ failure: Failure.Type) throws(Wrapped<Failure>)",
             "'load' throws its generic parameter 'Failure' inside another type; write its double by hand",

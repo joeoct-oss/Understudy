@@ -180,6 +180,7 @@ struct FunctionRequirement: SpiedMember {
         let returned = try Returned(returnType, generics: generics, in: subject, at: declaration.name)
         output = returned.output
         returnedGeneric = returned.generic
+        try Self.refuseSwiftNames(returning: returned.generic, of: declaration, generics: generics, in: subject)
         returnedParameter = returned.parameter
         returnsNothing = returned.isNothing
         returnsOptional = returned.isOptional
@@ -208,6 +209,29 @@ struct FunctionRequirement: SpiedMember {
             let message =
                 "\(subject) has a parameter named '\(thrownGeneric)', like the error type it throws; rename it"
             throw UnderstudyError(message, at: name)
+        }
+    }
+
+    /// Refuses a requirement that returns a generic parameter while a parameter or a generic
+    /// parameter is named `Swift`: its body casts the answer back and stops the test with
+    /// `Swift.type(of:)` and `Swift.fatalError` where both are in scope, so that one would hide the
+    /// module. This covers a `rethrows` requirement's closures too, which the spy keeps in its
+    /// declaration though it neither records nor calls them.
+    private static func refuseSwiftNames(
+        returning returnedGeneric: String?,
+        of declaration: FunctionDeclSyntax,
+        generics: [String: String],
+        in subject: String
+    ) throws {
+        guard returnedGeneric != nil else {
+            return
+        }
+        try Effects.refuseSwiftParameter(in: declaration.signature.parameterClause.parameters, subject: subject)
+        if generics.keys.contains(where: { key in unescaped(key) == "Swift" }) {
+            throw UnderstudyError(
+                "\(subject) has a generic parameter named 'Swift', a module its spy uses; rename it",
+                at: declaration.signature.returnClause?.type
+            )
         }
     }
 
