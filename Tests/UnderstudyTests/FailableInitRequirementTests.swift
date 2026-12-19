@@ -103,6 +103,56 @@ struct FailableInitRequirementTests {
         }
     }
 
+    @Test("An async throwing init? can be held and failed, and throws or builds as scripted")
+    func asyncThrowingFailableInitFailsThrowsOrBuilds() async throws {
+        try await ArchiveSpy.withFreshSpies {
+            let held = ArchiveSpy.initMirrorSpy.holdNextCall()
+            let task = Task { try await ArchiveSpy(mirror: "held") }
+
+            await held.arrived()
+            held.resume(returning: false)
+            let missing = try await task.value
+
+            ArchiveSpy.initMirrorSpy.willThrow(ArchiveError.locked)
+            await #expect(throws: ArchiveError.locked) {
+                try await ArchiveSpy(mirror: "locked")
+            }
+
+            ArchiveSpy.initMirrorSpy.willReturn(true)
+            let found = try await ArchiveSpy(mirror: "found")
+
+            #expect(missing == nil)
+            #expect(found != nil)
+            let expectedMirrors = ["held", "locked", "found"]
+            #expect(ArchiveSpy.initMirrorSpy.calls == expectedMirrors)
+        }
+    }
+
+    @Test("An async typed throws init? can be held and failed, and rethrows its type or builds")
+    func asyncTypedThrowsFailableInitFailsThrowsOrBuilds() async throws {
+        try await ArchiveSpy.withFreshSpies {
+            let held = ArchiveSpy.initShardSpy.holdNextCall()
+            let task = Task { try await ArchiveSpy(shard: 1) }
+
+            await held.arrived()
+            held.resume(returning: false)
+            let missing = try await task.value
+
+            ArchiveSpy.initShardSpy.willThrow(ArchiveError.locked)
+            await #expect(throws: ArchiveError.locked) {
+                try await ArchiveSpy(shard: 2)
+            }
+
+            ArchiveSpy.initShardSpy.willReturn(true)
+            let found = try await ArchiveSpy(shard: 3)
+
+            #expect(missing == nil)
+            #expect(found != nil)
+            let expectedShards = [1, 2, 3]
+            #expect(ArchiveSpy.initShardSpy.calls == expectedShards)
+        }
+    }
+
     @Test("init! is spied the same way as init?")
     func implicitlyUnwrappedInitIsFailable() async throws {
         try await TicketSpy.withFreshSpies {
@@ -186,7 +236,8 @@ private enum ArchiveError: Error {
     case locked
 }
 
-/// An archive opened by a throwing, a typed throws or an async failable init.
+/// An archive opened by a throwing, a typed throws, an async, an async throwing or an async
+/// typed throws failable init.
 ///
 /// Requirements:
 /// - `Sendable`, so its async init's spy can be held.
@@ -195,6 +246,8 @@ private protocol Archive: Sendable {
     init?(path: String) throws
     init?(index: Int) throws(ArchiveError)
     init?(remote: String) async
+    init?(mirror: String) async throws
+    init?(shard: Int) async throws(ArchiveError)
 
     func size() -> Int
 }

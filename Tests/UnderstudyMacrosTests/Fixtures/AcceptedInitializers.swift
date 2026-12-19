@@ -7,13 +7,14 @@
 //
 
 /// Every shape of failable `init` the macros must accept: `init?` and `init!`, throwing, typed
-/// throws and async, on a plain protocol, an actor protocol and one under a global actor, and
-/// `nonisolated` with and without a global actor. `FailableInitRequirementTests` builds each one,
-/// and `NonsendingMemberTests` the `nonisolated(nonsending)` one.
+/// throws, async and async throwing (typed and untyped), on a plain protocol, an actor protocol
+/// and one under a global actor, and `nonisolated` with and without a global actor.
+/// `FailableInitRequirementTests` builds each one, and `NonsendingMemberTests` the
+/// `nonisolated(nonsending)` one.
 extension ExpansionTests {
     static let initializerAccepted: [Accepted] = [
         Accepted(
-            name: "failable inits: init? and init!, throwing, typed throws and async",
+            name: "failable inits: init? and init!, throwing, typed throws, async and async throwing",
             source: """
                 @GenerateSpies
                 protocol Document {
@@ -26,6 +27,8 @@ extension ExpansionTests {
                     init?(path: String) throws
                     init?(index: Int) throws(ArchiveError)
                     init?(remote: String) async
+                    init?(mirror: String) async throws
+                    init?(shard: Int) async throws(ArchiveError)
                     func size() -> Int
                 }
 
