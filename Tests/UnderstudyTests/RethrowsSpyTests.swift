@@ -226,6 +226,38 @@ struct RethrowsSpyTests {
         }
     }
 
+    @Test("A rethrows spy drops a closure that throws a generic named Never and never calls it")
+    func rethrowsSpyWithAGenericNamedNever() throws {
+        let classBatch = SpyBatch(withTransaction: 0)
+
+        try classBatch.wait { () throws(BatchError) in
+            Issue.record("the spy called the step")
+            throw .aborted
+        }
+
+        #expect(classBatch.waitSpy.callCount == 1)
+    }
+
+    @Test("A protocol's rethrows spy records a value written with ! and a Never closure, and calls neither closure")
+    func protocolRethrowsSpyRecordsANeverThrowingClosure() async throws {
+        let protocolBatch = BatchSpy(withTransaction: 0)
+
+        // The step runs once: when the test calls the recorded closure, never from the spy.
+        try await confirmation("the recorded step runs", expectedCount: 1) { stepRan in
+            protocolBatch.greet(
+                "Ada",
+                then: { stepRan() },
+                { Issue.record("the spy called the work") }
+            )
+
+            #expect(protocolBatch.greetSpy.callCount == 1)
+            let recorded = try #require(protocolBatch.greetSpy.calls.first)
+            let recordedName: String? = recorded.name
+            #expect(recordedName == "Ada")
+            recorded.step()
+        }
+    }
+
     @Test("A rethrows spy drops a closure with a typed throw and never calls it")
     func rethrowsSpyWithATypedClosure() throws {
         let classBatch = SpyBatch(withTransaction: 0)
@@ -256,6 +288,11 @@ private protocol Batch {
     func withTransaction(named name: String, _ body: () throws -> Void) rethrows -> Int
     func undo(first step: () throws -> Void, times: Int) rethrows
     func undo(second step: () throws -> Void, times: Int) rethrows
+    func greet(
+        _ name: String!,
+        then step: @escaping () throws(Never) -> Void,
+        _ work: () throws -> Void
+    ) rethrows
 }
 
 /// A batch with more shapes of `rethrows`, whose answers the test scripts.
@@ -340,6 +377,8 @@ private final class SpyBatch: DetailedBatch {
         after done: @escaping @Sendable () throws(Swift.Never) -> Void,
         note: String!
     ) rethrows
+    // A generic named like Swift's Never is this test's subject: the closure still throws.
+    @Spied func wait<Never: Error>(_ step: () throws(Never) -> Void) rethrows
 }
 
 /// A diary whose answers the test scripts, an actor like the real one.
