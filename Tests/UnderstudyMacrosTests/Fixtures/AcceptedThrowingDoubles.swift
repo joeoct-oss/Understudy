@@ -142,5 +142,16 @@ extension ExpansionTests {
                 }
                 """
         ),
+        Accepted(
+            name: "rethrows closures read by name: Never under another name, and types named Never or Optional",
+            source: """
+                @GenerateSpies
+                protocol Courier {
+                    func deliver(_ work: () throws -> Void, then done: @escaping () throws(Nothing) -> Void) rethrows
+                    func hold(_ work: () throws -> Void, then done: @escaping () throws(Never) -> Void) rethrows
+                    func pass(_ work: () throws -> Void, next: Optional<() throws -> Void>) rethrows
+                }
+                """
+        ),
     ]
 }
