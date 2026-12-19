@@ -12,6 +12,8 @@ import SwiftSyntaxBuilder
 /// An `init` a protocol declares. Its spy is static, since the code under test calls it before
 /// any double exists, and keeps the arguments each call was given; the spy class's initializer
 /// with the protocol's signature builds the double with its first answers, then calls the spy.
+/// A failable `init`'s spy answers whether the call builds the double: `true`, its first answer,
+/// builds it, and `false` makes the `init` give `nil`.
 ///
 /// - `Requirement`: the macros write its spy and the spy class's initializer like any other
 ///   requirement's. It isn't a `SpiedMember`, since only a protocol's spy writes it.
@@ -37,6 +39,8 @@ struct InitializerRequirement: Requirement {
     let typedError: String?
     /// Whether it is async, so the body goes through `respond(to:)`.
     let isAsync: Bool
+    /// Whether it is failable, `init?` or `init!`, so its spy answers whether it builds.
+    let isFailable: Bool
     /// Its `nonisolated` modifier as written, such as `nonisolated(nonsending)`, as a protocol
     /// under a global actor may declare it, so the spy's `init` keeps it, and the spy's own
     /// initializer it delegates to is `nonisolated` too.
@@ -44,16 +48,20 @@ struct InitializerRequirement: Requirement {
     /// How it builds the double; the protocol's spy reads the `init` again with it once it knows
     /// the double's own initializer.
     let delegation: Delegation
-    /// It answers nothing, so the double's initializer never asks for an answer.
+    /// Its spy is static, so the double's initializer never asks for an answer.
     let needsAnswer = false
-    /// Its spy starts answering `()`.
-    let defaultAnswer = "()"
-    /// It answers `Void`.
-    let answerType = GeneratedName.void
-    /// `()`, the one answer of `Void`.
-    let obviousAnswer: String? = "()"
     /// Static: the code under test calls it before any double exists.
     let isStatic = true
+
+    /// Its spy starts answering `()`, or `true`, which builds the double, when it is failable.
+    let defaultAnswer: String
+    /// Its first answer, the same as `defaultAnswer`.
+    let obviousAnswer: String?
+
+    /// It answers `Void`, or `Bool` when it is failable.
+    var answerType: String {
+        isFailable ? GeneratedName.bool : GeneratedName.void
+    }
 
     /// How errors name it, such as `'init(user:)'`.
     var subject: String {
@@ -65,14 +73,15 @@ struct InitializerRequirement: Requirement {
         declaration.initKeyword
     }
 
-    /// `Spy<Input, Void>`, or `ThrowingSpy<Input, Void>` for an `init` that throws.
+    /// `Spy<Input, Void>`, or `ThrowingSpy<Input, Void>` for an `init` that throws; `Bool` in place
+    /// of `Void` for a failable one.
     var spyType: String {
         let kind = throwsError ? GeneratedName.throwingSpy : GeneratedName.spy
-        return "\(kind)<\(parameters.recordedType), \(GeneratedName.void)>"
+        return "\(kind)<\(parameters.recordedType), \(answerType)>"
     }
 
     /// Reads an `init` that builds the double as `delegation` says, or explains why it can't be
-    /// written: failable, generic, `rethrows`, or with a parameter that has no name.
+    /// written: generic, `rethrows`, or with a parameter that has no name.
     init(_ declaration: InitializerDeclSyntax, delegation: Delegation = .designated) throws {
         self.declaration = declaration
         self.delegation = delegation
@@ -83,12 +92,9 @@ struct InitializerRequirement: Requirement {
         let subject = Self.subject(labels: labels)
         // A generic `init` is refused below, so there are no generic parameters to erase.
         let noGenerics: [String: String] = [:]
-        if declaration.optionalMark != nil {
-            throw UnderstudyError(
-                "\(subject) is failable, and its spy has no answer that means fail; write its double by hand",
-                at: declaration.initKeyword
-            )
-        }
+        isFailable = declaration.optionalMark != nil
+        defaultAnswer = isFailable ? "true" : "()"
+        obviousAnswer = defaultAnswer
         if declaration.genericParameterClause != nil || declaration.genericWhereClause != nil {
             throw UnderstudyError("\(subject) is generic; write its double by hand", at: declaration.initKeyword)
         }
@@ -118,7 +124,8 @@ struct InitializerRequirement: Requirement {
     func implementation(spy: String, access: String) -> DeclSyntax {
         let prefix =
             (access.isEmpty ? "" : access + " ") + (nonisolatedModifier.map { modifier in modifier + " " } ?? "")
-        let signature = declaration.signature.trimmedDescription
+        // `init?` or `init!` as written, which the signature leaves out.
+        let signature = (declaration.optionalMark?.text ?? "") + declaration.signature.trimmedDescription
         guard case .delegating(let call, let keyword) = delegation else {
             return """
                 /// The protocol's `init`: records the call on `\(raw: spy)`.
@@ -138,14 +145,16 @@ struct InitializerRequirement: Requirement {
     }
 
     /// The statement that records the call on the static spy, through `respond(to:)` when the
-    /// `init` is async, with the spy's error rethrown as the typed `throws` names.
+    /// `init` is async, with the spy's error rethrown as the typed `throws` names. A failable
+    /// `init` gives `nil` when the spy answers `false`.
     private func body(on spy: String) -> String {
         let attempt = throwsError ? "try " : ""
         let argument = parameters.recordedArgument
-        let call =
+        let answer =
             isAsync
             ? "\(attempt)await Self.\(spy).respond(to: \(parameters.isEmpty ? "()" : argument))"
             : "\(attempt)Self.\(spy)(\(argument))"
+        let call = isFailable ? "guard \(answer) else {\nreturn nil\n}" : answer
         guard let typedError else {
             return call
         }

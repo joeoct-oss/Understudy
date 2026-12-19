@@ -146,6 +146,7 @@ struct ExpansionTests {
     @Test(
         "GenerateSpies accepts every requirement it can write",
         arguments: accepted + identifiableAccepted + equatableAccepted + throwingAccepted
+            + initializerAccepted
     )
     func acceptsEveryRequirementItCanWrite(_ double: Accepted) {
         let (expanded, diagnostics) = expand(double.source)

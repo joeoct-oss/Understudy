@@ -75,6 +75,24 @@ struct InitRequirementExpansionTests {
         #expect(diagnostics.isEmpty)
     }
 
+    @Test("A failable init keeps its ? or ! where the spy writes it, with no diagnostic")
+    func failableInitKeepsItsMark() {
+        let (expanded, diagnostics) = expand(
+            """
+            @GenerateSpies
+            public protocol Document {
+                init?(contents: String) throws
+                init!(name: String)
+                func title() -> String
+            }
+            """
+        )
+
+        #expect(diagnostics.isEmpty)
+        #expect(expanded.description.contains("public convenience init?(contents: String) throws {"))
+        #expect(expanded.description.contains("public convenience init!(name: String) {"))
+    }
+
     /// An error of another type than an init's typed `throws` names stops the process, so the
     /// test checks the double says which spy threw it, and both types.
     @Test("A typed throws init's error of another type gets a stop message naming the spy and both types")
