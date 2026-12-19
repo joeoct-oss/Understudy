@@ -31,8 +31,8 @@ extension FunctionRequirement {
     /// Whether a type is a closure that throws, such as `() throws -> Void`,
     /// `@escaping (Int) async throws -> Void`, `(() throws -> Void)`, `(() throws -> Void)?`,
     /// `(() throws -> Void)!` or `Optional<() throws -> Void>`. A closure that throws `Never` or
-    /// `Swift.Never` throws nothing, so it isn't one, unless `Never` is one of `generics`, the
-    /// requirement's generic parameters.
+    /// `Swift.Never`, with or without backticks, throws nothing, so it isn't one, unless `Never`
+    /// is one of `generics`, the requirement's generic parameters.
     static func isThrowingFunction(_ type: TypeSyntax, generics: [String: String]) -> Bool {
         if let function = type.as(FunctionTypeSyntax.self) {
             guard let throwsClause = function.effectSpecifiers?.throwsClause else {
@@ -41,7 +41,8 @@ extension FunctionRequirement {
             guard let thrown = throwsClause.type?.trimmedDescription else {
                 return true
             }
-            return generic(named: thrown, in: generics) != nil || !Effects.neverErrors.contains(thrown)
+            return generic(named: thrown, in: generics) != nil
+                || !Effects.neverErrors.contains(unescaped(thrown))
         }
         if let wrapped = optionalWrapped(type) {
             return isThrowingFunction(wrapped, generics: generics)

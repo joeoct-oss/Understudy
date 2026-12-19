@@ -87,6 +87,11 @@ extension ExpansionTests {
                         note: String!
                     ) rethrows
                     @Spied func wait<Never: Error>(_ step: () throws(Never) -> Void) rethrows
+                    @Spied func settle(
+                        _ work: () throws -> Void,
+                        after done: @escaping @Sendable () throws(`Never`) -> Void,
+                        finally last: @escaping @Sendable () throws(Swift.`Never`) -> Void
+                    ) rethrows
                 }
 
                 @GenerateSpies
