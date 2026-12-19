@@ -247,6 +247,24 @@ struct RethrowsSpyTests {
         }
     }
 
+    @Test("A rethrows spy of a keyword name in backticks, or of a ! answer, records calls and answers")
+    func rethrowsSpyWithAKeywordNameAndAnUnwrappedAnswer() {
+        let protocolBatch = BatchSpy(withTransaction: 0)
+        let classBatch = SpyBatch(withTransaction: 0)
+        protocolBatch.labelSpy.willReturn("protocol")
+        classBatch.labelSpy.willReturn("class")
+
+        protocolBatch.repeat { Issue.record("the protocol spy called the work") }
+        classBatch.repeat { Issue.record("the class spy called the work") }
+        let protocolLabel: String? = protocolBatch.label { Issue.record("the protocol spy called the work") }
+        let classLabel: String? = classBatch.label { Issue.record("the class spy called the work") }
+
+        #expect(protocolBatch.repeatSpy.callCount == 1)
+        #expect(classBatch.repeatSpy.callCount == 1)
+        #expect(protocolLabel == "protocol")
+        #expect(classLabel == "class")
+    }
+
     @Test("A rethrows spy drops a closure that throws a generic named Never and never calls it")
     func rethrowsSpyWithAGenericNamedNever() throws {
         let classBatch = SpyBatch(withTransaction: 0)
@@ -309,6 +327,8 @@ private protocol Batch {
     func withTransaction(named name: String, _ body: () throws -> Void) rethrows -> Int
     func undo(first step: () throws -> Void, times: Int) rethrows
     func undo(second step: () throws -> Void, times: Int) rethrows
+    func `repeat`(_ work: () throws -> Void) rethrows
+    func label(_ work: () throws -> Void) rethrows -> String!
     func greet(
         _ name: String!,
         then step: @escaping () throws(Never) -> Void,
@@ -398,6 +418,8 @@ private final class SpyBatch: DetailedBatch {
         after done: @escaping @Sendable () throws(Swift.Never) -> Void,
         note: String!
     ) rethrows
+    @Spied func `repeat`(_ work: () throws -> Void) rethrows
+    @Spied func label(_ work: () throws -> Void) rethrows -> String!
     // `Never` in backticks is this test's subject.
     @Spied func settle(
         _ work: () throws -> Void,

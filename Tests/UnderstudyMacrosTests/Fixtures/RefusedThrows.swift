@@ -31,6 +31,12 @@ extension ExpansionTests {
             column: 48
         ),
         refusedRequirement(
+            "a rethrows function that takes a throwing autoclosure",
+            "func run(_ work: () throws -> Void, _ value: @autoclosure () throws -> Int) rethrows",
+            "'run' takes an autoclosure; write its double by hand",
+            column: 48
+        ),
+        refusedRequirement(
             "a rethrows closure named like the Swift module in a function that returns a generic parameter",
             "func map<Value>(_ Swift: () throws -> Value) rethrows -> Value",
             "'map' has a parameter named 'Swift', a module its spy uses; rename it",

@@ -35,11 +35,13 @@ func setSpyName(for spy: String) -> String {
 func spyNames(for requirements: [any Requirement]) throws -> [String] {
     let counts = Dictionary(grouping: requirements, by: \.baseName).mapValues(\.count)
     let names = requirements.map { requirement in
+        // A name in backticks, `` `repeat` ``, is a keyword; its spy's name, `repeatSpy`, isn't.
+        let baseName = FunctionRequirement.unescaped(requirement.baseName)
         guard counts[requirement.baseName, default: 0] > 1 else {
-            return requirement.baseName + spySuffix
+            return baseName + spySuffix
         }
         let labels = requirement.labels.filter { label in label != "_" }.map(FunctionRequirement.unescaped)
-        return requirement.baseName + labels.map(capitalized).joined() + spySuffix
+        return baseName + labels.map(capitalized).joined() + spySuffix
     }
     // `var` because each name is inserted as it is given, to find a repeat.
     var seen = Set<String>()

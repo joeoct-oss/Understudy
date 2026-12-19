@@ -236,7 +236,11 @@ extension FunctionRequirement {
                 return
             }
             try FunctionRequirement.refuseNested(returnType, generics: generics, in: subject)
-            let text = returnType.trimmedDescription
+            // A spy can't store `T!`, a spelling only a declaration takes, so it answers `T?`.
+            let text =
+                returnType.as(ImplicitlyUnwrappedOptionalTypeSyntax.self).map { unwrapped in
+                    "\(unwrapped.wrappedType.trimmedDescription)?"
+                } ?? returnType.trimmedDescription
             if returnType.is(SomeOrAnyTypeSyntax.self), text.hasPrefix("some ") {
                 throw UnderstudyError("\(subject) returns an opaque type; write its double by hand", at: name)
             }

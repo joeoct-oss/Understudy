@@ -33,7 +33,7 @@ extension FunctionRequirement {
     /// `(() throws -> Void)!` or `Optional<() throws -> Void>`. A closure that throws `Never` or
     /// `Swift.Never`, with or without backticks, throws nothing, so it isn't one, unless `Never`
     /// is one of `generics`, the requirement's generic parameters; so does `(Never)`. An `inout`
-    /// closure isn't one either: the spy refuses it as an `inout` parameter.
+    /// or `@autoclosure` closure isn't one either: the spy refuses it as such a parameter.
     static func isThrowingFunction(_ type: TypeSyntax, generics: [String: String]) -> Bool {
         if let function = type.as(FunctionTypeSyntax.self) {
             guard let throwsClause = function.effectSpecifiers?.throwsClause else {
@@ -50,7 +50,7 @@ extension FunctionRequirement {
             return isThrowingFunction(wrapped, generics: generics)
         }
         if let attributed = type.as(AttributedTypeSyntax.self) {
-            return !isInout(type) && isThrowingFunction(attributed.baseType, generics: generics)
+            return !isRefusedWhenRecorded(type) && isThrowingFunction(attributed.baseType, generics: generics)
         }
         if let optional = type.as(OptionalTypeSyntax.self) {
             return isThrowingFunction(optional.wrappedType, generics: generics)
@@ -114,9 +114,9 @@ extension FunctionRequirement {
             )
         }
         // A closure that doesn't throw is recorded, so it must escape for the spy to keep it; an
-        // `inout` one is refused where it's recorded, since it can't escape.
+        // `inout` or `@autoclosure` one is refused where it's recorded, as any such parameter is.
         let kept = parameters.first { parameter in
-            isFunction(parameter.type) && !isInout(parameter.type)
+            isFunction(parameter.type) && !isRefusedWhenRecorded(parameter.type)
                 && !isThrowingFunction(parameter.type, generics: generics)
                 && !isEscaping(parameter.type)
         }
@@ -151,11 +151,19 @@ extension FunctionRequirement {
         return Syntax(wrapped.argument).as(TypeSyntax.self)
     }
 
-    /// Whether a type is marked `inout`, such as `inout () throws -> Void`.
-    private static func isInout(_ type: TypeSyntax) -> Bool {
-        type.as(AttributedTypeSyntax.self)?.specifiers.contains { specifier in
+    /// Whether a type is marked `inout` or `@autoclosure`, such as `inout () throws -> Void`, which
+    /// the spy refuses when it records the parameter.
+    private static func isRefusedWhenRecorded(_ type: TypeSyntax) -> Bool {
+        guard let attributed = type.as(AttributedTypeSyntax.self) else {
+            return false
+        }
+        let isInout = attributed.specifiers.contains { specifier in
             specifier.trimmedDescription.hasPrefix("inout")
-        } ?? false
+        }
+        let isAutoclosure = attributed.attributes.contains { attribute in
+            attribute.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "autoclosure"
+        }
+        return isInout || isAutoclosure
     }
 
     /// Whether a type is marked `@escaping`, such as `@escaping () -> Void`.
