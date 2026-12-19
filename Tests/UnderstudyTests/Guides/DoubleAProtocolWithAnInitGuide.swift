@@ -30,6 +30,17 @@
         case locked
     }
 
+    @GenerateSpies
+    private protocol Document {
+        init?(contents: String)
+
+        func title() -> String
+    }
+
+    private func openDocument<Opened: Document>(_ type: Opened.Type, contents: String) -> Opened? {
+        Opened(contents: contents)
+    }
+
     /// What draws a page with a title.
     private protocol Renderer {
         init(title: String)
@@ -70,6 +81,17 @@
                 }
 
                 #expect(SessionSpy.initSpy.callCount == 2)
+            }
+        }
+
+        @Test("A failable init gives nil for the argument the test scripted, and builds for others")
+        func failableInitFailsForTheScriptedArgument() async throws {
+            try await DocumentSpy.withFreshSpies {
+                DocumentSpy.initSpy.willReturn(false, for: "")
+
+                #expect(openDocument(DocumentSpy.self, contents: "") == nil)
+                #expect(openDocument(DocumentSpy.self, contents: "notes") != nil)
+                #expect(DocumentSpy.initSpy.callCount == 2)
             }
         }
 

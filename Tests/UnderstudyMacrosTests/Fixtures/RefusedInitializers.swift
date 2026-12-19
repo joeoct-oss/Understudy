@@ -11,17 +11,17 @@
 extension ExpansionTests {
     /// Each refused `init`, with the message the macros give and the line and column it points to.
     static let refusedInitializers: [Refused] = [
-        refusedInit(
-            "a failable init",
-            "init?(user: String)",
-            "'init(user:)' is failable, and its spy has no answer that means fail; write its double by hand"
-        ),
-        refusedInit(
-            "an implicitly unwrapped failable init",
-            "init!(user: String)",
-            "'init(user:)' is failable, and its spy has no answer that means fail; write its double by hand"
-        ),
         refusedInit("a generic init", "init<User>(user: User)", "'init(user:)' is generic; write its double by hand"),
+        refusedInit(
+            "a generic failable init",
+            "init?<User>(user: User)",
+            "'init(user:)' is generic; write its double by hand"
+        ),
+        refusedInit(
+            "a failable init that rethrows",
+            "init?(make: () throws -> String) rethrows",
+            "'init(make:)' rethrows; write its double by hand"
+        ),
         refusedInit(
             "an init with a where clause",
             "init(user: String) where Self: Equatable",
