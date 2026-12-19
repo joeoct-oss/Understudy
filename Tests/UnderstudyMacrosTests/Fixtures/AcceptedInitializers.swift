@@ -8,7 +8,8 @@
 
 /// Every shape of failable `init` the macros must accept: `init?` and `init!`, throwing, typed
 /// throws and async, on a plain protocol, an actor protocol and one under a global actor, and
-/// `nonisolated` with and without a global actor. `FailableInitRequirementTests` builds each one.
+/// `nonisolated` with and without a global actor. `FailableInitRequirementTests` builds each one,
+/// and `NonsendingMemberTests` the `nonisolated(nonsending)` one.
 extension ExpansionTests {
     static let initializerAccepted: [Accepted] = [
         Accepted(
@@ -57,7 +58,7 @@ extension ExpansionTests {
                 }
 
                 @GenerateSpies
-                protocol Register: Actor {
+                protocol Till: Actor {
                     nonisolated(nonsending) init?(owner: String) async
                     func balance() -> Int
                 }

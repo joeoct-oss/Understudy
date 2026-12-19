@@ -150,21 +150,6 @@ struct FailableInitRequirementTests {
         }
     }
 
-    @Test("An actor's nonisolated(nonsending) async init? fails when scripted and records the call")
-    func actorNonisolatedNonsendingAsyncFailableInit() async throws {
-        try await RegisterSpy.withFreshSpies {
-            RegisterSpy.initSpy.willReturnNext(false, then: true)
-
-            let refused = await RegisterSpy(owner: "ana")
-            let opened = await RegisterSpy(owner: "bo")
-
-            let expectedOwners = ["ana", "bo"]
-            #expect(refused == nil)
-            #expect(await opened?.balance() == 0)
-            #expect(RegisterSpy.initSpy.calls == expectedOwners)
-        }
-    }
-
     @Test("Parallel tests each see only their own init? script and calls", arguments: 0..<8)
     func failableInitKeptPerTest(_ number: Int) async throws {
         try await DocumentSpy.withFreshSpies {
@@ -247,15 +232,4 @@ private protocol Receipt {
     nonisolated init?(amount: Int)
 
     func total() -> Int
-}
-
-/// A register kept by an actor, opened with a `nonisolated(nonsending)` async failable init.
-///
-/// Requirements:
-/// - `Actor`, so the tests check an actor spy's async failable init made off the actor.
-@GenerateSpies
-private protocol Register: Actor {
-    nonisolated(nonsending) init?(owner: String) async
-
-    func balance() -> Int
 }
