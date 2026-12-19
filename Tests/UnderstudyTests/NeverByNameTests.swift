@@ -31,16 +31,19 @@ struct NeverByNameTests {
         #expect(courier.deliverSpy.calls == onlyTheParcel)
     }
 
+    // Recording a closure that throws a typed error needs the runtime support for typed throws
+    // function types that Apple's platforms gained in their 2024 releases.
+    @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
     @Test("A closure that throws a type of its own named Never is recorded, as one that throws nothing")
     func ownTypeNamedNeverIsRecorded() async throws {
-        let courier = ByName.CourierSpy()
+        let keeper = ByNameKeeping.KeeperSpy()
 
         try await confirmation("the recorded closure runs", expectedCount: 1) { doneRan in
             // `try`: this `Never` is an error of the test's own, so the closure can throw.
-            try courier.hold({ }, then: { () throws(ByName.Never) in doneRan() })
+            try keeper.hold({ }, then: { () throws(ByName.Never) in doneRan() })
 
-            #expect(courier.holdSpy.callCount == 1)
-            let recorded = try #require(courier.holdSpy.calls.first)
+            #expect(keeper.holdSpy.callCount == 1)
+            let recorded = try #require(keeper.holdSpy.calls.first)
             try recorded()
         }
     }
@@ -83,11 +86,26 @@ private enum ByName {
             _ work: () throws -> Void,
             then done: @escaping () throws(Nothing) -> Void
         ) rethrows
-        func hold(_ work: () throws -> Void, then done: @escaping () throws(Never) -> Void) rethrows
         // `Optional` here is the box above, not Swift's, so the shorthand would change the type.
         // swiftlint:disable syntactic_sugar
         // swift-format-ignore: UseShorthandTypeNames
         func pass(_ parcel: String, _ work: () throws -> Void, next: Optional<() throws -> Void>) rethrows
         // swiftlint:enable syntactic_sugar
+    }
+}
+
+/// A protocol whose spy records a closure that throws the error named like Swift's `Never`.
+///
+/// It lives apart from ``ByName`` so that only it needs the newer platforms: its spy stores a
+/// closure that throws a typed error, which older Apple runtimes can't describe.
+@available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
+private enum ByNameKeeping {
+    /// The error named like Swift's `Never`, so the requirement below can write it as `Never`.
+    typealias Never = ByName.Never
+
+    /// Keeps work to run later, throwing only what the work throws.
+    @GenerateSpies
+    protocol Keeper {
+        func hold(_ work: () throws -> Void, then done: @escaping () throws(Never) -> Void) rethrows
     }
 }
