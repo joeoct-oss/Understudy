@@ -55,6 +55,20 @@ struct GenericDoubleTests {
         #expect(classQueue.runSpy.lastCall?.value as? Int == 3)
     }
 
+    @Test("A generic parameter named like the some keyword leaves an opaque parameter alone")
+    func genericNamedLikeSomeLeavesAnOpaqueParameter() {
+        let protocolQueue = QueueSpy()
+        let classQueue = SpyQueue()
+
+        protocolQueue.pair("left", thing: 1)
+        classQueue.pair(2, thing: "right")
+
+        #expect(protocolQueue.pairSpy.lastCall?.value as? String == "left")
+        #expect(protocolQueue.pairSpy.lastCall?.thing as? Int == 1)
+        #expect(classQueue.pairSpy.lastCall?.value as? Int == 2)
+        #expect(classQueue.pairSpy.lastCall?.thing as? String == "right")
+    }
+
     @Test("A protocol's returned set of a generic whose constraint names another generic is answered")
     func returnedSetOfGenericConstrainedByAnotherIsAnswered() {
         let collector = CollectorSpy()
@@ -240,8 +254,8 @@ private protocol Collector {
 
 /// Queues values with an action to run, under a generic parameter named like the `@Sendable`
 /// attribute or the `@convention(swift)` argument its action carries, gathers sets of
-/// sequences of values, and holds jobs under a constraint whose `@Sendable` attribute
-/// shares that parameter's name.
+/// sequences of values, holds jobs under a constraint whose `@Sendable` attribute shares that
+/// parameter's name, and pairs a value of a generic named `` `some` `` with a `some` thing.
 @GenerateSpies
 private protocol Queue {
     func keep<Sendable>(_ value: Sendable, action: @escaping @Sendable () -> Void)
@@ -249,6 +263,8 @@ private protocol Queue {
     func run<swift>(_ value: swift, action: @escaping @convention(swift) () -> Void)
     func gather<Value, Items: Sequence<Value> & Hashable>(_ value: Value, items: Set<Items>)
     func hold<Sendable, Jobs: Sequence<@Sendable () -> Void>>(_ value: Sendable, jobs: Jobs)
+    // swiftlint:disable:next generic_type_name - the lowercase name is the spelling under test
+    func pair<`some`>(_ value: `some`, thing: some Equatable)
 }
 
 /// A queue whose calls the test reads.
@@ -262,4 +278,6 @@ private final class SpyQueue: Queue {
     @Spied func run<swift>(_ value: swift, action: @escaping @convention(swift) () -> Void)
     @Spied func gather<Value, Items: Sequence<Value> & Hashable>(_ value: Value, items: Set<Items>)
     @Spied func hold<Sendable, Jobs: Sequence<@Sendable () -> Void>>(_ value: Sendable, jobs: Jobs)
+    // swiftlint:disable:next generic_type_name - the lowercase name is the spelling under test
+    @Spied func pair<`some`>(_ value: `some`, thing: some Equatable)
 }

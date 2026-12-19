@@ -7,6 +7,7 @@
 //
 
 import SwiftSyntax
+import SwiftSyntaxBuilder
 
 /// The names generated code uses for the types it reaches outside the double, each written with
 /// its module, so a type of the same name in the test's own module can't take its place.
@@ -30,16 +31,35 @@ func setSpyName(for spy: String) -> String {
     spy.dropLast(spySuffix.count) + "Set" + spySuffix
 }
 
+/// `name` read as a value: as it is, or in backticks when Swift reads it as a keyword. A
+/// keyword, `subscript` or `return`, is a label or a parameter's name as it is, but a value only
+/// in backticks.
+func valueReference(to name: String) -> String {
+    let parsed = ExprSyntax("\(raw: name)")
+    guard let reference = parsed.as(DeclReferenceExprSyntax.self), !parsed.hasError,
+        case .identifier = reference.baseName.tokenKind
+    else {
+        return "`\(name)`"
+    }
+    return name
+}
+
 /// Names each requirement's spy: its base name, with its argument labels added when another
 /// requirement shares the base name.
 func spyNames(for requirements: [any Requirement]) throws -> [String] {
-    let counts = Dictionary(grouping: requirements, by: \.baseName).mapValues(\.count)
+    // A name in backticks, `` `repeat` ``, is a keyword; its spy's name, `repeatSpy`, isn't. And
+    // `` `run` `` is the same name as `run`, so the two are overloads of each other.
+    let counts = Dictionary(grouping: requirements) { requirement in
+        FunctionRequirement.unescaped(requirement.baseName)
+    }
+    .mapValues(\.count)
     let names = requirements.map { requirement in
-        guard counts[requirement.baseName, default: 0] > 1 else {
-            return requirement.baseName + spySuffix
+        let baseName = FunctionRequirement.unescaped(requirement.baseName)
+        guard counts[baseName, default: 0] > 1 else {
+            return baseName + spySuffix
         }
-        let labels = requirement.labels.filter { label in label != "_" }
-        return requirement.baseName + labels.map(capitalized).joined() + spySuffix
+        let labels = requirement.labels.filter { label in label != "_" }.map(FunctionRequirement.unescaped)
+        return baseName + labels.map(capitalized).joined() + spySuffix
     }
     // `var` because each name is inserted as it is given, to find a repeat.
     var seen = Set<String>()

@@ -146,8 +146,12 @@ extension FunctionRequirement {
     /// after a dot, as in `Codes.Value`, not part of an attribute, as in `@Sendable () -> Void` or
     /// `@convention(c) () -> Void`, and not a tuple label or a function type's parameter name,
     /// right after `(`, `,` or `_` and right before `:`, as in `(Value: Int)` or
-    /// `(_ Value: Int)`. A dictionary key, `[Value: Int]`, starts a lookup.
+    /// `(_ Value: Int)`. A dictionary key, `[Value: Int]`, starts a lookup. A keyword, such as
+    /// the `some` of `some Equatable`, never does, even next to a generic named `` `some` ``.
     static func startsTypeLookup(_ token: TokenSyntax) -> Bool {
+        guard case .identifier = token.tokenKind else {
+            return false
+        }
         let before = token.previousToken(viewMode: .sourceAccurate)?.tokenKind
         if before == .period || before == .atSign {
             return false
@@ -196,6 +200,31 @@ extension FunctionRequirement {
         generics: [String: String],
         in subject: String
     ) throws -> String {
+        let type = try storableType(of: parameter, in: subject)
+        // `var` because a generic, a `some` or a variadic parameter replaces it below.
+        var text = type.trimmedDescription
+        if let erased = erased(type, generics: generics) {
+            if erased.type != setOfAnyHashable {
+                try refuseConstraintNamingGeneric(erased.parameter, near: parameter, generics: generics, in: subject)
+            }
+            text = erased.type
+        } else if let metatype = erasedMetatype(type, generics: generics) {
+            text = metatype
+        } else {
+            try refuseNested(type, generics: generics, in: subject)
+        }
+        if let someOrAny = type.as(SomeOrAnyTypeSyntax.self), someOrAny.someOrAnySpecifier.text == "some" {
+            text = "any " + someOrAny.constraint.trimmedDescription
+        }
+        if parameter.ellipsis != nil {
+            text = "[\(text)]"
+        }
+        return text
+    }
+
+    /// The type a spy can store for `parameter` as written: without `@escaping`, and `T?` for
+    /// `T!`, a spelling only a declaration takes. Refuses an `inout` parameter or an autoclosure.
+    private static func storableType(of parameter: FunctionParameterSyntax, in subject: String) throws -> TypeSyntax {
         // `var` because an `@escaping` attribute is taken off below.
         var type = parameter.type
         if let attributed = type.as(AttributedTypeSyntax.self) {
@@ -217,24 +246,10 @@ extension FunctionRequirement {
             }
             type = TypeSyntax(attributed.with(\.attributes, kept))
         }
-        // `var` because a generic, a `some` or a variadic parameter replaces it below.
-        var text = type.trimmedDescription
-        if let erased = erased(type, generics: generics) {
-            if erased.type != setOfAnyHashable {
-                try refuseConstraintNamingGeneric(erased.parameter, near: parameter, generics: generics, in: subject)
-            }
-            text = erased.type
-        } else if let metatype = erasedMetatype(type, generics: generics) {
-            text = metatype
-        } else {
-            try refuseNested(type, generics: generics, in: subject)
+        // A spy can't store `T!`, a spelling only a declaration takes, so it stores `T?`.
+        if let unwrapped = type.as(ImplicitlyUnwrappedOptionalTypeSyntax.self) {
+            type = TypeSyntax(OptionalTypeSyntax(wrappedType: unwrapped.wrappedType))
         }
-        if let someOrAny = type.as(SomeOrAnyTypeSyntax.self), someOrAny.someOrAnySpecifier.text == "some" {
-            text = "any " + someOrAny.constraint.trimmedDescription
-        }
-        if parameter.ellipsis != nil {
-            text = "[\(text)]"
-        }
-        return text
+        return type
     }
 }

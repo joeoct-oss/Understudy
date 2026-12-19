@@ -22,14 +22,22 @@ struct FunctionRequirement: SpiedMember {
         let type: String
         /// Whether the requirement takes it `@escaping`; the forwarder must too, to pass it on.
         let escapes: Bool
+
+        /// The name as the body reads its value, in backticks when it is a keyword:
+        /// `func run(return: Int)` passes `` `return` ``.
+        var reference: String {
+            valueReference(to: name)
+        }
     }
 
     /// The requirement as written.
     let declaration: FunctionDeclSyntax
     /// Whether it is `static` or `class`.
     let isStatic: Bool
-    /// The argument labels, `_` for none.
+    /// The argument labels, `_` for none, which tell overloads' spies apart.
     let labels: [String]
+    /// The labels of the arguments the spy records, which its forwarder takes.
+    let recordedLabels: [String]
     /// Its parameters, as the spy records them.
     let parameters: [Parameter]
     /// Whether it throws, so its spy is a `ThrowingSpy`.
@@ -42,6 +50,11 @@ struct FunctionRequirement: SpiedMember {
     let thrownGeneric: String?
     /// Whether it is async, so the body goes through `respond(to:)`.
     let isAsync: Bool
+    /// The names of the throwing closures a `rethrows` requirement takes, which its spy neither
+    /// records nor calls; empty for any other requirement.
+    let rethrownClosures: [String]
+    /// The argument labels of those closures, which tell the forwarders of overloads apart.
+    let rethrownLabels: [String]
     /// The type the spy answers with.
     let output: String
     /// The return type as written, which ``obviousAnswer`` reads; `nil` when it returns nothing.
@@ -95,17 +108,11 @@ struct FunctionRequirement: SpiedMember {
         returnType.flatMap(obviousDefault(of:))
     }
 
-    /// The name of the private function `@GenerateSpies` writes for this requirement on a class.
-    /// The requirement's body calls it with its own labels, so overloads reach their own spy.
-    var forwarderName: String {
-        "__understudy_" + baseName
-    }
-
     /// The parameters of the forwarder, with the requirement's labels and the spy's types. When
     /// it throws a generic parameter, a last one takes that parameter's type, so the forwarder
     /// throws the type the caller chose.
     var forwarderParameters: String {
-        let written = zip(labels, parameters).map { label, parameter in
+        let written = zip(recordedLabels, parameters).map { label, parameter in
             let names = label == parameter.name ? label : "\(label) \(parameter.name)"
             let escaping = parameter.escapes ? "@escaping " : ""
             return "\(names): \(escaping)\(parameter.type)"
@@ -117,11 +124,24 @@ struct FunctionRequirement: SpiedMember {
     /// The arguments the requirement's body passes to its forwarder, with the type it throws last
     /// when that is a generic parameter.
     var forwarderArguments: String {
-        let written = zip(labels, parameters).map { label, parameter in
-            label == "_" ? parameter.name : "\(label): \(parameter.name)"
+        let written = zip(recordedLabels, parameters).map { label, parameter in
+            label == "_" ? parameter.reference : "\(label): \(parameter.reference)"
         }
         let thrown = thrownGeneric.map { generic in "\(generic).self" }
         return (written + [thrown].compactMap(\.self)).joined(separator: ", ")
+    }
+
+    /// The lines of the comment on a `rethrows` requirement's generated code, which say what its
+    /// spy doesn't do; none for any other requirement.
+    var rethrowsNote: [String] {
+        guard !rethrownClosures.isEmpty else {
+            return []
+        }
+        let closures = rethrownClosures.map { name in "`\(name)`" }.joined(separator: " or ")
+        return [
+            "Written by `@GenerateSpies`: records the other arguments and gives the scripted answer,",
+            "but never calls \(closures), so it never throws.",
+        ]
     }
 
     /// The argument the body passes to the spy.
@@ -146,17 +166,27 @@ struct FunctionRequirement: SpiedMember {
         thrownGeneric = effects.thrownGeneric
         isAsync = effects.isAsync
         let parameterList = declaration.signature.parameterClause.parameters
-        if let thrownGeneric {
-            try Self.refuseThrownGenericClashes(thrownGeneric, of: declaration, generics: generics, in: subject)
+        try Self.refuseThrownGenericClashes(thrownGeneric, of: declaration, generics: generics, in: subject)
+        // A `rethrows` requirement's throwing closures are neither recorded nor called: a spy
+        // can't keep a closure that doesn't escape, and doesn't know how to call it.
+        let written = Array(parameterList)
+        let isRethrown = { (parameter: FunctionParameterSyntax) in
+            effects.isRethrows && Self.isThrowingFunction(parameter.type, generics: generics)
         }
-        labels = parameterList.map(\.firstName.text)
-        parameters = try parameterList.map { parameter in
+        let rethrown = written.filter(isRethrown)
+        let recorded = written.filter { parameter in !isRethrown(parameter) }
+        rethrownClosures = rethrown.map { parameter in (parameter.secondName ?? parameter.firstName).text }
+        rethrownLabels = rethrown.map(\.firstName.text)
+        labels = written.map(\.firstName.text)
+        recordedLabels = recorded.map(\.firstName.text)
+        parameters = try recorded.map { parameter in
             try Self.parameter(parameter, generics: generics, in: subject)
         }
         returnType = declaration.signature.returnClause?.type
         let returned = try Returned(returnType, generics: generics, in: subject, at: declaration.name)
         output = returned.output
         returnedGeneric = returned.generic
+        try Self.refuseSwiftNames(returning: returned.generic, of: declaration, generics: generics, in: subject)
         returnedParameter = returned.parameter
         returnsNothing = returned.isNothing
         returnsOptional = returned.isOptional
@@ -168,11 +198,14 @@ struct FunctionRequirement: SpiedMember {
     /// passes `Failure.self` to its forwarder, which a parameter named `Failure` would hide,
     /// backticks or not.
     private static func refuseThrownGenericClashes(
-        _ thrownGeneric: String,
+        _ thrownGeneric: String?,
         of declaration: FunctionDeclSyntax,
         generics: [String: String],
         in subject: String
     ) throws {
+        guard let thrownGeneric else {
+            return
+        }
         try refuseConstraintNamingGeneric(thrownGeneric, near: declaration.name, generics: generics, in: subject)
         let parameterList = declaration.signature.parameterClause.parameters
         if let shadowing = parameterList.first(where: { parameter in
@@ -185,27 +218,34 @@ struct FunctionRequirement: SpiedMember {
         }
     }
 
+    /// Refuses a requirement that returns a generic parameter while a parameter or a generic
+    /// parameter is named `Swift`: its body casts the answer back and stops the test with
+    /// `Swift.type(of:)` and `Swift.fatalError` where both are in scope, so that one would hide the
+    /// module. This covers a `rethrows` requirement's closures too, which the spy keeps in its
+    /// declaration though it neither records nor calls them.
+    private static func refuseSwiftNames(
+        returning returnedGeneric: String?,
+        of declaration: FunctionDeclSyntax,
+        generics: [String: String],
+        in subject: String
+    ) throws {
+        guard returnedGeneric != nil else {
+            return
+        }
+        try Effects.refuseSwiftParameter(in: declaration.signature.parameterClause.parameters, subject: subject)
+        if generics.keys.contains(where: { key in unescaped(key) == "Swift" }) {
+            throw UnderstudyError(
+                "\(subject) has a generic parameter named 'Swift', a module its spy uses; rename it",
+                at: declaration.signature.returnClause?.type
+            )
+        }
+    }
+
     /// Whether a type is optional: `T?`, `T!` or `Optional<T>`, so `nil` is a fine first answer.
     static func isOptional(_ type: TypeSyntax) -> Bool {
         type.is(OptionalTypeSyntax.self)
             || type.is(ImplicitlyUnwrappedOptionalTypeSyntax.self)
             || type.trimmedDescription.hasPrefix("Optional<")
-    }
-
-    /// Whether a type is a closure, such as `() -> Void`, `@Sendable () -> Void` or `(() -> Void)`.
-    static func isFunction(_ type: TypeSyntax) -> Bool {
-        if type.is(FunctionTypeSyntax.self) {
-            return true
-        }
-        if let attributed = type.as(AttributedTypeSyntax.self) {
-            return isFunction(attributed.baseType)
-        }
-        if let tuple = type.as(TupleTypeSyntax.self), tuple.elements.count == 1,
-            let only = tuple.elements.first, only.firstName == nil
-        {
-            return isFunction(only.type)
-        }
-        return false
     }
 
     /// `statements`, which call `spy`, with the spy's error rethrown as `typedError`, the type a
@@ -304,9 +344,9 @@ extension [FunctionRequirement.Parameter] {
         case 0:
             return ""
         case 1:
-            return self[0].name
+            return self[0].reference
         default:
-            return "(" + map { parameter in "\(parameter.name): \(parameter.name)" }.joined(separator: ", ") + ")"
+            return "(" + map { parameter in "\(parameter.name): \(parameter.reference)" }.joined(separator: ", ") + ")"
         }
     }
 }

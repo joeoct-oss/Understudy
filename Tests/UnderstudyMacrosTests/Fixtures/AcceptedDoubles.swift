@@ -158,6 +158,7 @@ extension ExpansionTests {
                     @Spied func run<swift>(_ value: swift, action: @escaping @convention(swift) () -> Void)
                     @Spied func gather<Value, Items: Sequence<Value> & Hashable>(_ value: Value, items: Set<Items>)
                     @Spied func hold<Sendable, Jobs: Sequence<@Sendable () -> Void>>(_ value: Sendable, jobs: Jobs)
+                    @Spied func pair<`some`>(_ value: `some`, thing: some Equatable)
                 }
 
                 @GenerateSpies
@@ -166,6 +167,7 @@ extension ExpansionTests {
                     func run<swift>(_ value: swift, action: @escaping @convention(swift) () -> Void)
                     func gather<Value, Items: Sequence<Value> & Hashable>(_ value: Value, items: Set<Items>)
                     func hold<Sendable, Jobs: Sequence<@Sendable () -> Void>>(_ value: Sendable, jobs: Jobs)
+                    func pair<`some`>(_ value: `some`, thing: some Equatable)
                     func collect<Value, Items: Sequence<Value> & Hashable>(_ value: Value) -> Set<Items>
                 }
                 """

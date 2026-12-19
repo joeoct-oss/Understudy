@@ -92,6 +92,9 @@ struct InitializerRequirement: Requirement {
         if declaration.genericParameterClause != nil || declaration.genericWhereClause != nil {
             throw UnderstudyError("\(subject) is generic; write its double by hand", at: declaration.initKeyword)
         }
+        if declaration.signature.effectSpecifiers?.throwsClause?.throwsSpecifier.tokenKind == .keyword(.rethrows) {
+            throw UnderstudyError("\(subject) rethrows; write its double by hand", at: declaration.initKeyword)
+        }
         let effects = try FunctionRequirement.Effects(
             of: declaration.signature,
             named: declaration.initKeyword,
