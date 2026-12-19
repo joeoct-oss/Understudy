@@ -127,6 +127,7 @@ extension ExpansionTests {
                 @GenerateSpies
                 final class SpyLedger: Ledger {
                     @Spied func `repeat`(_ count: Int)
+                    @Spied func `return`() -> Int
                     @Spied func post(first entry: String)
                     @Spied func `post`(second entry: String)
                     @Spied func label() -> String!
@@ -136,6 +137,7 @@ extension ExpansionTests {
                 @GenerateSpies
                 protocol Ledger {
                     func `repeat`(_ count: Int)
+                    func `return`() -> Int
                     func post(first entry: String)
                     func `post`(second entry: String)
                     func label() -> String!

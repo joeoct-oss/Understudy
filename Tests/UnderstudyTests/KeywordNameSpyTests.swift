@@ -28,6 +28,17 @@ struct KeywordNameSpyTests {
         #expect(classLedger.repeatSpy.calls == expectedClassCounts)
     }
 
+    @Test("A spy of a keyword name in backticks takes its answer under that name")
+    func keywordNameSpyTakesItsAnswer() {
+        let protocolLedger = LedgerSpy(return: 4)
+        let classLedger = SpyLedger(return: 7)
+
+        #expect(protocolLedger.return() == 4)
+        #expect(classLedger.return() == 7)
+        #expect(protocolLedger.returnSpy.callCount == 1)
+        #expect(classLedger.returnSpy.callCount == 1)
+    }
+
     @Test("A name in backticks and the same name without them are overloads, each with its own spy")
     func backtickedNameOverloadsTheSameName() {
         let protocolLedger = LedgerSpy()
@@ -51,6 +62,7 @@ struct KeywordNameSpyTests {
 @GenerateSpies
 private protocol Ledger {
     func `repeat`(_ count: Int)
+    func `return`() -> Int
     func post(first entry: String)
     // A name in backticks that needs none is this test's subject.
     func `post`(second entry: String)
@@ -63,6 +75,7 @@ private protocol Ledger {
 @GenerateSpies
 private final class SpyLedger: Ledger {
     @Spied func `repeat`(_ count: Int)
+    @Spied func `return`() -> Int
     @Spied func post(first entry: String)
     @Spied func `post`(second entry: String)
 }
