@@ -164,6 +164,17 @@ struct RethrowsSpyTests {
         #expect(classBatch.rerunAgainTimesSpy.callCount == 0)
     }
 
+    @Test("Rethrows overloads whose labels differ only in order each get their own spy")
+    func rethrowsOverloadsByLabelOrder() {
+        let classBatch = SpyBatch(withTransaction: 0)
+
+        classBatch.pace(first: { }, times: 1, limit: 2)
+        classBatch.pace(times: 3, first: { }, limit: 4)
+
+        #expect(classBatch.paceFirstTimesLimitSpy.callCount == 1)
+        #expect(classBatch.paceTimesFirstLimitSpy.callCount == 1)
+    }
+
     @Test("A rethrows spy drops closures written as Optional or Swift.Optional and calls neither")
     func rethrowsSpyWithLongOptionalSpellings() {
         let classBatch = SpyBatch(withTransaction: 0)
@@ -226,6 +237,8 @@ private protocol DetailedBatch {
     func relay(first step: () throws -> Void, second_third next: () throws -> Void, times: Int) rethrows
     func rerun(`default` step: () throws -> Void, times: Int) rethrows
     func rerun(again step: () throws -> Void, times: Int) rethrows
+    func pace(first step: () throws -> Void, times: Int, limit: Int) rethrows
+    func pace(times: Int, first step: () throws -> Void, limit: Int) rethrows
     // The long spellings of optional are this test's subject.
     // swiftlint:disable syntactic_sugar
     // swift-format-ignore: UseShorthandTypeNames
@@ -261,6 +274,8 @@ private final class SpyBatch: DetailedBatch {
     @Spied func relay(first step: () throws -> Void, second_third next: () throws -> Void, times: Int) rethrows
     @Spied func rerun(`default` step: () throws -> Void, times: Int) rethrows
     @Spied func rerun(again step: () throws -> Void, times: Int) rethrows
+    @Spied func pace(first step: () throws -> Void, times: Int, limit: Int) rethrows
+    @Spied func pace(times: Int, first step: () throws -> Void, limit: Int) rethrows
     // The long spellings of optional are this test's subject.
     // swiftlint:disable syntactic_sugar
     // swift-format-ignore: UseShorthandTypeNames

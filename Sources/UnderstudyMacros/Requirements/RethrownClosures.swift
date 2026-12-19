@@ -14,15 +14,17 @@ extension FunctionRequirement {
     /// The name of the private function `@GenerateSpies` writes for this requirement on a class.
     /// The requirement's body calls it with its own labels, so overloads reach their own spy. A
     /// `rethrows` requirement's forwarder doesn't take its throwing closures, so its name spells
-    /// the base name and their labels, each after its length: `run(first:)` and `run(second:)`
-    /// get `__understudy_3run5first` and `__understudy_3run6second`. The lengths keep the parts
-    /// apart, so `run(a_b:c:)` and `run(a:b_c:)` get different names, and no name of a function
-    /// starts with a digit, so none of these is the forwarder of a function that drops nothing.
+    /// the base name and all its labels in order, each after its length: `run(first:)` and
+    /// `run(second:)` get `__understudy_3run5first` and `__understudy_3run6second`, and
+    /// `run(first:value:)` and `run(value:first:)` get different names though their forwarders
+    /// both take only `value`. The lengths keep the parts apart, so `run(a_b:c:)` and
+    /// `run(a:b_c:)` get different names, and no name of a function starts with a digit, so none
+    /// of these is the forwarder of a function that drops nothing.
     var forwarderName: String {
         guard !rethrownLabels.isEmpty else {
             return "__understudy_" + baseName
         }
-        let parts = ([baseName] + rethrownLabels).map(Self.unescaped)
+        let parts = ([baseName] + labels).map(Self.unescaped)
         return "__understudy_" + parts.map { part in "\(part.count)\(part)" }.joined()
     }
 

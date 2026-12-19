@@ -72,6 +72,17 @@ struct DoubleGenericFunctionsAndActorsGuide {
         #expect(database.transactionSpy.lastCall == "import")
     }
 
+    @Test("A hand-written rethrows function records the call even when the closure throws")
+    func handWrittenRethrowsRecordsAThrowingRun() {
+        let database = RunningDatabase()
+
+        #expect(throws: ImportFailure.self) {
+            try database.transaction(named: "import") { throw ImportFailure() }
+        }
+
+        #expect(database.transactionSpy.lastCall == "import")
+    }
+
     @Test("An actor double's spies are read without await")
     func actorSpiesAreReadWithoutAwait() async throws {
         let store = SpyStore()
@@ -159,6 +170,12 @@ private protocol Database {
     ) rethrows -> Int
 }
 
+/// Why an import stopped, which a transaction's work throws.
+///
+/// Conformances:
+/// - `Error`, so the work can throw it.
+private struct ImportFailure: Error { }
+
 /// A database whose transactions run the work they are given, written by hand.
 ///
 /// Conformances:
@@ -170,8 +187,9 @@ private final class RunningDatabase: Database {
         named name: String,
         _ work: () throws -> Void
     ) rethrows -> Int {
+        let answer = transactionSpy(name)
         try work()
-        return transactionSpy(name)
+        return answer
     }
 }
 

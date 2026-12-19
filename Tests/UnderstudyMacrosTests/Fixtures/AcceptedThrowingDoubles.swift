@@ -71,6 +71,8 @@ extension ExpansionTests {
                     @Spied func relay(first step: () throws -> Void, second_third next: () throws -> Void) rethrows
                     @Spied func rerun(`default` step: () throws -> Void, times: Int) rethrows
                     @Spied func rerun(again step: () throws -> Void, times: Int) rethrows
+                    @Spied func pace(first step: () throws -> Void, times: Int, limit: Int) rethrows
+                    @Spied func pace(times: Int, first step: () throws -> Void, limit: Int) rethrows
                     @Spied func close(
                         _ body: Optional<() throws -> Void>,
                         sizes: [Int],

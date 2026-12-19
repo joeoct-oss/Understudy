@@ -101,8 +101,9 @@ final class RunningDatabase: Database {
         named name: String,
         _ work: () throws -> Void
     ) rethrows -> Int {
+        let answer = transactionSpy(name)
         try work()
-        return transactionSpy(name)
+        return answer
     }
 }
 ```
