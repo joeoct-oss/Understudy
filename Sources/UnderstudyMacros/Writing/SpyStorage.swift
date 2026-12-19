@@ -125,7 +125,7 @@ extension GenerateSpiesMacro {
         let assignments =
             parents.map { parent in "self.\(parent.property) = \(parent.label)" }
             + answers.map { answer in
-                "self.\(answer.name) = .init(returning: \(reference(to: label(of: answer.name))))"
+                "self.\(answer.name) = .init(returning: \(valueReference(to: label(of: answer.name))))"
             }
         let what =
             parents.isEmpty
@@ -137,18 +137,6 @@ extension GenerateSpiesMacro {
             \(raw: assignments.joined(separator: "\n"))
             }
             """
-    }
-
-    /// `name` read as a value: as it is, or in backticks when Swift reads it as a keyword. A
-    /// keyword, `subscript` or `` `repeat` ``, is a label as it is but a value only in backticks.
-    private static func reference(to name: String) -> String {
-        let parsed = ExprSyntax("\(raw: name)")
-        guard let reference = parsed.as(DeclReferenceExprSyntax.self), !parsed.hasError,
-            case .identifier = reference.baseName.tokenKind
-        else {
-            return "`\(name)`"
-        }
-        return name
     }
 
     /// The box of static spies, held in a task local so each test can have its own, and a static

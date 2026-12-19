@@ -7,6 +7,7 @@
 //
 
 import SwiftSyntax
+import SwiftSyntaxBuilder
 
 /// The names generated code uses for the types it reaches outside the double, each written with
 /// its module, so a type of the same name in the test's own module can't take its place.
@@ -28,6 +29,19 @@ enum GeneratedName {
 /// gets: `subscriptSetSpy` for `subscriptSpy`.
 func setSpyName(for spy: String) -> String {
     spy.dropLast(spySuffix.count) + "Set" + spySuffix
+}
+
+/// `name` read as a value: as it is, or in backticks when Swift reads it as a keyword. A
+/// keyword, `subscript` or `return`, is a label or a parameter's name as it is, but a value only
+/// in backticks.
+func valueReference(to name: String) -> String {
+    let parsed = ExprSyntax("\(raw: name)")
+    guard let reference = parsed.as(DeclReferenceExprSyntax.self), !parsed.hasError,
+        case .identifier = reference.baseName.tokenKind
+    else {
+        return "`\(name)`"
+    }
+    return name
 }
 
 /// Names each requirement's spy: its base name, with its argument labels added when another

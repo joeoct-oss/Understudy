@@ -101,14 +101,14 @@ struct SubscriptRequirement: SpiedMember {
 
     /// The argument the set spy records.
     private var setArgument: String {
-        let fields = parameters.map { parameter in "\(parameter.name): \(parameter.name)" } + ["newValue: newValue"]
-        return "(" + fields.joined(separator: ", ") + ")"
+        let indices = parameters.map { parameter in "\(parameter.name): \(parameter.reference)" }
+        return "(" + (indices + ["newValue: newValue"]).joined(separator: ", ") + ")"
     }
 
     /// The private subscript `@GenerateSpies` wrote, called with this subscript's indices.
     var forwarderTarget: String {
         let arguments = parameters.enumerated().map { index, parameter in
-            "\(index == 0 ? Self.forwarderLabel : parameter.name): \(parameter.name)"
+            "\(index == 0 ? Self.forwarderLabel : parameter.name): \(parameter.reference)"
         }.joined(separator: ", ")
         return "self[\(arguments)]"
     }

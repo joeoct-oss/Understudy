@@ -22,6 +22,12 @@ struct FunctionRequirement: SpiedMember {
         let type: String
         /// Whether the requirement takes it `@escaping`; the forwarder must too, to pass it on.
         let escapes: Bool
+
+        /// The name as the body reads its value, in backticks when it is a keyword:
+        /// `func run(return: Int)` passes `` `return` ``.
+        var reference: String {
+            valueReference(to: name)
+        }
     }
 
     /// The requirement as written.
@@ -119,7 +125,7 @@ struct FunctionRequirement: SpiedMember {
     /// when that is a generic parameter.
     var forwarderArguments: String {
         let written = zip(recordedLabels, parameters).map { label, parameter in
-            label == "_" ? parameter.name : "\(label): \(parameter.name)"
+            label == "_" ? parameter.reference : "\(label): \(parameter.reference)"
         }
         let thrown = thrownGeneric.map { generic in "\(generic).self" }
         return (written + [thrown].compactMap(\.self)).joined(separator: ", ")
@@ -338,9 +344,9 @@ extension [FunctionRequirement.Parameter] {
         case 0:
             return ""
         case 1:
-            return self[0].name
+            return self[0].reference
         default:
-            return "(" + map { parameter in "\(parameter.name): \(parameter.name)" }.joined(separator: ", ") + ")"
+            return "(" + map { parameter in "\(parameter.name): \(parameter.reference)" }.joined(separator: ", ") + ")"
         }
     }
 }

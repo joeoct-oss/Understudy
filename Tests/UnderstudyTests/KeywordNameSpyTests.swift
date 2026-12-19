@@ -39,6 +39,32 @@ struct KeywordNameSpyTests {
         #expect(classLedger.returnSpy.callCount == 1)
     }
 
+    @Test("A spy reads a parameter named like a keyword in backticks, and records its value")
+    func keywordParameterIsRecorded() {
+        let protocolLedger = LedgerSpy()
+        let classLedger = SpyLedger()
+
+        protocolLedger.move(return: 2)
+        classLedger.move(return: 3)
+        protocolLedger.run(return: 4) { Issue.record("the protocol spy called the work") }
+        classLedger.run(return: 5) { Issue.record("the class spy called the work") }
+        _ = protocolLedger[6]
+        _ = classLedger[7]
+
+        let expectedProtocolMoves = [2]
+        let expectedClassMoves = [3]
+        let expectedProtocolRuns = [4]
+        let expectedClassRuns = [5]
+        let expectedIndices = [6]
+        let expectedClassIndices = [7]
+        #expect(protocolLedger.moveSpy.calls == expectedProtocolMoves)
+        #expect(classLedger.moveSpy.calls == expectedClassMoves)
+        #expect(protocolLedger.runSpy.calls == expectedProtocolRuns)
+        #expect(classLedger.runSpy.calls == expectedClassRuns)
+        #expect(protocolLedger.subscriptSpy.calls == expectedIndices)
+        #expect(classLedger.subscriptSpy.calls == expectedClassIndices)
+    }
+
     @Test("A name in backticks and the same name without them are overloads, each with its own spy")
     func backtickedNameOverloadsTheSameName() {
         let protocolLedger = LedgerSpy()
@@ -63,9 +89,13 @@ struct KeywordNameSpyTests {
 private protocol Ledger {
     func `repeat`(_ count: Int)
     func `return`() -> Int
+    func move(return: Int)
+    func run(return: Int, _ body: () throws -> Void) rethrows
     func post(first entry: String)
     // A name in backticks that needs none is this test's subject.
     func `post`(second entry: String)
+
+    subscript(return: Int) -> Int { get }
 }
 
 /// A ledger whose answers the test scripts.
@@ -76,6 +106,13 @@ private protocol Ledger {
 private final class SpyLedger: Ledger {
     @Spied func `repeat`(_ count: Int)
     @Spied func `return`() -> Int
+    @Spied func move(return: Int)
+    @Spied func run(return: Int, _ body: () throws -> Void) rethrows
+
+    subscript(return: Int) -> Int {
+        @Spied get { }
+    }
+
     @Spied func post(first entry: String)
     @Spied func `post`(second entry: String)
 }
