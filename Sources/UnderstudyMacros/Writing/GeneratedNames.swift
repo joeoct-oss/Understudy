@@ -33,11 +33,15 @@ func setSpyName(for spy: String) -> String {
 /// Names each requirement's spy: its base name, with its argument labels added when another
 /// requirement shares the base name.
 func spyNames(for requirements: [any Requirement]) throws -> [String] {
-    let counts = Dictionary(grouping: requirements, by: \.baseName).mapValues(\.count)
+    // A name in backticks, `` `repeat` ``, is a keyword; its spy's name, `repeatSpy`, isn't. And
+    // `` `run` `` is the same name as `run`, so the two are overloads of each other.
+    let counts = Dictionary(grouping: requirements) { requirement in
+        FunctionRequirement.unescaped(requirement.baseName)
+    }
+    .mapValues(\.count)
     let names = requirements.map { requirement in
-        // A name in backticks, `` `repeat` ``, is a keyword; its spy's name, `repeatSpy`, isn't.
         let baseName = FunctionRequirement.unescaped(requirement.baseName)
-        guard counts[requirement.baseName, default: 0] > 1 else {
+        guard counts[baseName, default: 0] > 1 else {
             return baseName + spySuffix
         }
         let labels = requirement.labels.filter { label in label != "_" }.map(FunctionRequirement.unescaped)

@@ -121,11 +121,13 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
-            name: "a keyword name in backticks and implicitly unwrapped values, without rethrows",
+            name: "names in backticks, an overload of one, and implicitly unwrapped values, without rethrows",
             source: """
                 @GenerateSpies
                 final class SpyLedger: Ledger {
                     @Spied func `repeat`(_ count: Int)
+                    @Spied func post(first entry: String)
+                    @Spied func `post`(second entry: String)
                     @Spied func label() -> String!
                     @Spied func greet(_ name: String!)
                 }
@@ -133,6 +135,8 @@ extension ExpansionTests {
                 @GenerateSpies
                 protocol Ledger {
                     func `repeat`(_ count: Int)
+                    func post(first entry: String)
+                    func `post`(second entry: String)
                     func label() -> String!
                     func greet(_ name: String!)
                 }
