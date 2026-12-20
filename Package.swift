@@ -22,13 +22,25 @@ let package = Package(
         .package(url: "https://github.com/swiftlang/swift-syntax", "602.0.0"..<"700.0.0")
     ],
     targets: [
-        // Writes test doubles from the requirements they are given.
-        .macro(
-            name: "UnderstudyMacros",
+        // Writes test doubles from the requirements they are given: the code behind the spy
+        // macros. Not a product, so it stays out of the public API.
+        .target(
+            name: "UnderstudySpyWriting",
             dependencies: [
                 .product(name: "SwiftDiagnostics", package: "swift-syntax"),
                 .product(name: "SwiftSyntax", package: "swift-syntax"),
                 .product(name: "SwiftSyntaxBuilder", package: "swift-syntax"),
+                .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
+            ],
+            swiftSettings: compilerChecks
+        ),
+        // The spy macros as the compiler finds them, by module and type name. Each hands its
+        // expansion to `UnderstudySpyWriting`.
+        .macro(
+            name: "UnderstudyMacros",
+            dependencies: [
+                "UnderstudySpyWriting",
+                .product(name: "SwiftSyntax", package: "swift-syntax"),
                 .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
                 .product(name: "SwiftCompilerPlugin", package: "swift-syntax"),
             ],

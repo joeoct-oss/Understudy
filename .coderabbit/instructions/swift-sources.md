@@ -32,10 +32,13 @@ Understudy's own rules, each an inline should-fix finding (major severity):
     (held calls and their delivery); `Checking/` (call order and verification); `Traits/`
     (`.freshSpies` and `.verifiesMocks`); `Clock/` (`TestClock`); `Fixtures/` (`Fixture`, which
     reads JSON files from a test bundle, and its errors).
-  - `Sources/UnderstudyMacros/`: `Macros/` (the macros and the compiler plugin); `Requirements/`
-    (reading a requirement and the types it records); `Protocols/` (the spy written next to a
-    protocol); `Writing/` (the code the macros write: storage, forwarding, generated names and
-    global actors); `Diagnostics/` (errors and fix-its).
+  - `Sources/UnderstudyMacros/`, with no folders: the compiler plugin (`Plugin.swift`) and the
+    thin `GenerateSpiesMacro`, `SpiedMacro` and `SpiedPropertyMacro` the compiler finds by module
+    and type name, each handing its expansion to `UnderstudySpyWriting`.
+  - `Sources/UnderstudySpyWriting/` (the spy writer, not a product): `Macros/` (each spy macro's
+    expansion); `Requirements/` (reading a requirement and the types it records); `Protocols/`
+    (the spy written next to a protocol); `Writing/` (the code the macros write: storage,
+    forwarding, generated names and global actors); `Diagnostics/` (errors and fix-its).
   - `Sources/UnderstudySamples/` and `Sources/UnderstudySamplesMacros/`: `@Sample` and its macro,
     one file per type, with no folders while they stay this small.
   - `Sources/UnderstudyHTTP/`: `Server/` (`StubServer`, its protocol class, its slots, its

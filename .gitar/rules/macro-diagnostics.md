@@ -2,7 +2,7 @@
 title: "Macros refuse with a diagnostic, never a crash"
 description: "Every macro path the user's syntax can reach ends in code or a diagnostic"
 type: check
-when: "PRs that change Swift files under Sources/UnderstudyMacros/ or Sources/UnderstudySamplesMacros/, or the macro declarations in Sources/Understudy/Macros.swift or Sources/UnderstudySamples/Sample.swift"
+when: "PRs that change Swift files under Sources/UnderstudyMacros/, Sources/UnderstudySpyWriting/ or Sources/UnderstudySamplesMacros/, or the macro declarations in Sources/Understudy/Macros.swift or Sources/UnderstudySamples/Sample.swift"
 actions: "Mark the check unmet and name each file and line that breaks it"
 ---
 
@@ -15,7 +15,7 @@ The check is met when every changed macro file keeps all of these:
 
 - No `fatalError`, `preconditionFailure`, `try!`, `as!` or force-unwrap on syntax that came
   from the user. A shape the macro can't write throws or emits that module's diagnostic
-  (`Sources/UnderstudyMacros/Diagnostics/` for the spy macros, `SampleError` in
+  (`Sources/UnderstudySpyWriting/Diagnostics/` for the spy macros, `SampleError` in
   `Sources/UnderstudySamplesMacros/` for `@Sample`) whose message says what to write instead,
   pointing at the requirement rather than the attribute whenever there is one. A fix-it is added
   when the correction is mechanical.

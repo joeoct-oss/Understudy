@@ -4,6 +4,10 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ## Unreleased
 
+### Changed
+
+- For contributors: the code that writes spies moved out of the `UnderstudyMacros` macro target into a library target of its own, `UnderstudySpyWriting` ([`Sources/UnderstudySpyWriting`](Sources/UnderstudySpyWriting)), so a build plugin can write the same spies as `@GenerateSpies` (planning #290). `UnderstudyMacros` keeps `GenerateSpiesMacro`, `SpiedMacro` and `SpiedPropertyMacro`, which hand each expansion to it, because the compiler finds a macro by its module and type name. The new target is not a product. `scripts/compare-expansions.sh` shows no change in what the macros write, and nothing in the package changes for its users.
+
 ## 1.6.0 - 2026-12-19
 
 Fewer shapes the macros refuse. `@GenerateSpies` now writes spies for protocols that inherit `Identifiable`, `Equatable` or `Hashable`, subscripts whose `get` is `async` or throws, functions that throw their own generic error type or are `rethrows`, and failable `init?` and `init!` requirements, and it writes or refuses with a clear message several shapes whose spy failed to build before. `UnderstudyHTTP` gains routes that answer by the request's body, with `jsonField(_:)` and `hasJSONBody(containing:)`, and redirects the session follows with `StubResponse.redirect(to:status:)`; and downloads now give a file and progress on Linux too, where 1.5.0 failed them with `URLError(.cannotCreateFile)`. Two narrow breaks, each named in its entry below, touch only a spy of a requirement written `throws(Swift.Never)`, and a typed `throws` of a type that names `understudyCaughtError`. Every other test that compiled with 1.5.0 still compiles.

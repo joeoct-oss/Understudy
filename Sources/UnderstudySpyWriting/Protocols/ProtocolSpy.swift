@@ -169,7 +169,7 @@ struct ProtocolSpy {
             Self.restatesIdentityMember(member.decl, isEquatable: isEquatable, isHashable: isHashable)
                 ? nil : try Self.requirement(member.decl, in: declaration)
         }
-        let names = try UnderstudyMacros.spyNames(for: declared)
+        let names = try UnderstudySpyWriting.spyNames(for: declared)
         requirements = try Self.settingInitializers(
             of: declared,
             named: names,

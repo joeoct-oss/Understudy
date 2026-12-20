@@ -49,6 +49,14 @@ record() {
     rm -rf -- "${tool:?}/Sources"
     cp -R "$root/Tools/ExpansionRecord/." "$tool/"
     cp -R "$sources/Sources/UnderstudyMacros" "$sources/Sources/UnderstudySamplesMacros" "$tool/Sources/"
+    # The spy macros hand their work to the spy writer's library. A commit from before that library
+    # keeps the writer in UnderstudyMacros, so the library gets one empty file instead.
+    if [[ -d "$sources/Sources/UnderstudySpyWriting" ]]; then
+        cp -R "$sources/Sources/UnderstudySpyWriting" "$tool/Sources/"
+    else
+        mkdir -p "$tool/Sources/UnderstudySpyWriting"
+        echo "// This commit keeps the spy writer in UnderstudyMacros." > "$tool/Sources/UnderstudySpyWriting/Empty.swift"
+    fi
     # The plugins' entry points start a compiler plugin, which a tool can't link.
     find "$tool/Sources" -name Plugin.swift -delete
     # The tool pins swift-syntax in its own Package.resolved; the package's pin replaces it here,
