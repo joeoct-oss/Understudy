@@ -1,0 +1,102 @@
+//
+//  SpyListCheckTests.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import Testing
+import UnderstudySpyWriting
+
+/// What a test author sees when the modules a test target tests are checked together: what no
+/// single module can see, at the protocol's own line, before the spies compile into a less clear
+/// error.
+@Suite("The check across modules stops a name clash and a parent with no spy, at the protocol's line")
+struct SpyListCheckTests {
+    @Test("Two modules marking protocols of the same name is an error at both protocols")
+    func sameNameInTwoModulesIsAnError() {
+        let domain = list("Domain", marking: ["TokenCache", "UserStorage"])
+        let remote = list("Remote", marking: ["TokenCache"])
+
+        let problems = check(domain, remote)
+
+        let expected = [
+            "Domain/TokenCache.swift:2:10: error: 'TokenCache' is marked in Domain and in Remote, and both spies "
+                + "would be named 'TokenCacheSpy'; rename one of the protocols, or remove `// understudy:spy` "
+                + "from one and write its spy in the test target as a @GenerateSpies class or actor",
+            "Remote/TokenCache.swift:2:10: error: 'TokenCache' is marked in Remote and in Domain, and both spies "
+                + "would be named 'TokenCacheSpy'; rename one of the protocols, or remove `// understudy:spy` "
+                + "from one and write its spy in the test target as a @GenerateSpies class or actor",
+        ]
+        #expect(problems.map(\.description) == expected)
+    }
+
+    @Test("A marked child whose parent has no spy is an error at the child, naming the parent to mark")
+    func unmarkedParentIsAnErrorAtTheChild() {
+        let domain = list("Domain", marking: ["UserStorage"], parents: [("Store", "UserStorage")])
+
+        let problems = check(domain)
+
+        let expected = [
+            "Domain/UserStorage.swift:2:24: error: 'UserStorage' inherits 'Store', which has no spy for its spy to "
+                + "forward to; mark 'Store' with `// understudy:spy` too, in a module the test target depends on"
+        ]
+        #expect(problems.map(\.description) == expected)
+    }
+
+    @Test("A parent marked in another tested module, or given @GenerateSpies in its own, is fine")
+    func parentWithASpyAnywhereIsFine() {
+        let domain = list(
+            "Domain",
+            marking: ["UserStorage", "Account"],
+            parents: [("Store", "UserStorage"), ("Clock", "Account")]
+        )
+        let storage = list("Storage", marking: ["Store"])
+        let macroSpied = ["Clock"]
+        let clocks = ModuleSpyList(module: "Clocks", marked: [], parents: [], macroSpied: macroSpied)
+
+        #expect(check(domain, storage, clocks).isEmpty)
+    }
+
+    @Test("A parent written with its module's name is an error that says to write it without")
+    func parentWrittenWithItsModuleIsAnError() {
+        let domain = list("Domain", marking: ["UserStorage"], parents: [("Storage.Store", "UserStorage")])
+        let storage = list("Storage", marking: ["Store"])
+
+        let problems = check(domain, storage)
+
+        let expected = [
+            "'UserStorage' inherits 'Storage.Store' with its module's name, which its spy can't forward to; "
+                + "write it 'Store'"
+        ]
+        #expect(problems.map(\.message) == expected)
+    }
+
+    /// The problems the check finds across `lists`.
+    private func check(_ lists: ModuleSpyList...) -> [SpyProblem] {
+        SpyListCheck.problems(in: lists)
+    }
+
+    /// The list of `module`, marking `names`, each in its own file at line 2, with `parents` as
+    /// (parent, child) pairs written at column 24 of the child's line.
+    private func list(_ module: String, marking names: [String], parents: [(String, String)] = []) -> ModuleSpyList {
+        ModuleSpyList(
+            module: module,
+            marked: names.map { name in
+                ModuleSpyList.Marked(
+                    name: name,
+                    place: SourcePlace(path: "\(module)/\(name).swift", line: 2, column: 10)
+                )
+            },
+            parents: parents.map { parent, child in
+                ModuleSpyList.Parent(
+                    name: parent,
+                    child: child,
+                    place: SourcePlace(path: "\(module)/\(child).swift", line: 2, column: 24)
+                )
+            },
+            macroSpied: []
+        )
+    }
+}

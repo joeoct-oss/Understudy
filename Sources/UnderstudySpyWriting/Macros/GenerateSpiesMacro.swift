@@ -153,7 +153,7 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
 
     /// The spy class written next to a protocol, and the protocol that lets the spy of a
     /// protocol inheriting this one forward to it.
-    private static func peers(of declaration: some DeclSyntaxProtocol, isNested: Bool) throws -> [DeclSyntax] {
+    static func peers(of declaration: some DeclSyntaxProtocol, isNested: Bool) throws -> [DeclSyntax] {
         guard let proto = declaration.as(ProtocolDeclSyntax.self) else {
             return []
         }

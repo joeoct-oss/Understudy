@@ -6,6 +6,8 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ### Changed
 
+- For contributors: `UnderstudySpyWriting` can now write spies outside the compiler, for the spy plugin to come. Its scanner finds the protocols a module marks with a `// understudy:spy` comment line and writes, for each, the spy `@GenerateSpies` writes, with a warning at a misspelled marker and an error at the protocol's line for one it can't write; a new tool, `understudy-spies`, runs it with three commands: `write` (one module's public and internal spies and its list), `test-names` (the types a test target declares, so a spy kept by hand isn't written twice) and `check` (name clashes and unmarked parents across modules) ([`Sources/UnderstudySpyWriting/Scanning`](Sources/UnderstudySpyWriting/Scanning), [`Sources/understudy-spies`](Sources/understudy-spies)). Neither is a product yet, so nothing changes for users.
+
 - For contributors: the code that writes spies moved out of the `UnderstudyMacros` macro target into a library target of its own, `UnderstudySpyWriting` ([`Sources/UnderstudySpyWriting`](Sources/UnderstudySpyWriting)), so a build plugin can write the same spies as `@GenerateSpies`. `UnderstudyMacros` keeps `GenerateSpiesMacro`, `SpiedMacro` and `SpiedPropertyMacro`, which hand each expansion to it, because the compiler finds a macro by its module and type name. The new target is not a product. `scripts/compare-expansions.sh` shows no change in what the macros write, and nothing in the package changes for its users.
 
 ## 1.6.0 - 2026-12-19

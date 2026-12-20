@@ -28,6 +28,7 @@ let package = Package(
             name: "UnderstudySpyWriting",
             dependencies: [
                 .product(name: "SwiftDiagnostics", package: "swift-syntax"),
+                .product(name: "SwiftParser", package: "swift-syntax"),
                 .product(name: "SwiftSyntax", package: "swift-syntax"),
                 .product(name: "SwiftSyntaxBuilder", package: "swift-syntax"),
                 .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
@@ -43,6 +44,26 @@ let package = Package(
                 .product(name: "SwiftSyntax", package: "swift-syntax"),
                 .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
                 .product(name: "SwiftCompilerPlugin", package: "swift-syntax"),
+            ],
+            swiftSettings: compilerChecks
+        ),
+        // Writes, in a test target's build, the spies of protocols marked `// understudy:spy` in
+        // the modules it tests. A thin entry point over `UnderstudySpyWriting`.
+        .executableTarget(
+            name: "understudy-spies",
+            dependencies: ["UnderstudySpyWriting"],
+            swiftSettings: compilerChecks
+        ),
+        .testTarget(
+            name: "UnderstudySpyWritingTests",
+            dependencies: [
+                "UnderstudySpyWriting",
+                "UnderstudyMacros",
+                "understudy-spies",
+                .product(name: "SwiftParser", package: "swift-syntax"),
+                .product(name: "SwiftSyntax", package: "swift-syntax"),
+                .product(name: "SwiftSyntaxMacroExpansion", package: "swift-syntax"),
+                .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
             ],
             swiftSettings: compilerChecks
         ),

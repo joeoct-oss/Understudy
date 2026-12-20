@@ -1,0 +1,311 @@
+//
+//  ModuleScan.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import SwiftParser
+import SwiftSyntax
+
+/// How one module is scanned: each file on its own, then the files together into the generated
+/// files, the list and the problems.
+struct ModuleScan {
+    /// The module scanned.
+    let module: String
+    /// The type names the test target declares itself.
+    let declaredNames: Set<String>
+    /// Whether spy classes are written `nonisolated`.
+    let nonisolated: Bool
+
+    /// The generated files, the list and the problems for `sources`. Only files that may hold
+    /// the marker are parsed.
+    func spies(in sources: [SpySource]) -> ModuleSpies {
+        let files = sources.filter { source in SpyMarker.mayBeIn(source.text) }.map(scan)
+        let written = files.flatMap(\.written)
+        return ModuleSpies(
+            publicSpies: text(of: written.filter(\.isPublic), importing: "import \(module)", kind: "public"),
+            internalSpies: text(
+                of: written.filter { spy in !spy.isPublic },
+                importing: "@testable import \(module)",
+                kind: "internal"
+            ),
+            list: ModuleSpyList(
+                module: module,
+                marked: files.flatMap(\.marked),
+                parents: files.flatMap(\.parents),
+                macroSpied: files.flatMap(\.macroSpied)
+            ),
+            problems: files.flatMap(\.problems)
+        )
+    }
+
+    /// What one file gives: each marked protocol's spy or the reason it has none, and each comment
+    /// that looks like the marker but marks nothing. Its problems come in the order of their lines.
+    private func scan(_ source: SpySource) -> FileScan {
+        let tree = Parser.parse(source: source.text)
+        let converter = SourceLocationConverter(fileName: source.path, tree: tree)
+        let finder = MarkedProtocolFinder()
+        finder.walk(tree)
+        let stray = Self.strayMarkers(in: tree, skipping: Set(finder.found.map(\.marker)), converter: converter)
+        let protocols = finder.found.map { found in scan(found, imports: finder.imports, converter: converter) }
+        let problems = (stray + protocols.flatMap(\.problems)).sorted { first, second in
+            (first.place.line, first.place.column) < (second.place.line, second.place.column)
+        }
+        return FileScan(
+            written: protocols.compactMap(\.written),
+            marked: protocols.compactMap(\.marked),
+            parents: protocols.flatMap(\.parents),
+            macroSpied: finder.macroSpied,
+            problems: problems
+        )
+    }
+
+    /// One marked protocol's spy, or why it has none.
+    private func scan(
+        _ found: MarkedProtocolFinder.Found,
+        imports: [MarkedProtocolFinder.Import],
+        converter: SourceLocationConverter
+    ) -> ProtocolScan {
+        let declaration = found.declaration
+        let name = declaration.name.text
+        let place = Self.place(of: declaration.name, converter: converter)
+        if declaration.attributes.contains(where: MarkedProtocolFinder.isGenerateSpies) {
+            let message =
+                "'\(name)' has @GenerateSpies, which already writes its spy, so `\(SpyMarker.text)` writes none; "
+                + "remove one of the two"
+            return .problem(SpyProblem(.remark, at: place, message))
+        }
+        if let why = Self.whyNoSpy(for: found) {
+            return .problem(SpyProblem(.error, at: place, Self.pluginAdvice("'\(name)' \(why)", for: name)))
+        }
+        let marked = ModuleSpyList.Marked(name: name, place: place)
+        let spy: ProtocolSpy
+        let declarations: [DeclSyntax]
+        do {
+            spy = try ProtocolSpy(declaration, isNested: false)
+            declarations = try GenerateSpiesMacro.peers(of: declaration, isNested: false)
+        } catch {
+            return .problem(Self.refusal(error, of: declaration, converter: converter), marked: marked)
+        }
+        let parents = Self.parents(of: spy, in: declaration, converter: converter)
+        guard !declaredNames.contains(spy.spyName) else {
+            let message =
+                "the test target already declares '\(spy.spyName)', so no spy is written for '\(name)'; remove that "
+                + "one to use the written spy"
+            return .problem(SpyProblem(.remark, at: place, message), marked: marked, parents: parents)
+        }
+        let written = WrittenSpy(
+            isPublic: ["public", "open"].contains(Self.accessWord(of: declaration)),
+            code: found.conditions.wrapping(code(of: spy, declarations: declarations)),
+            imports: imports
+        )
+        return ProtocolScan(written: written, marked: marked, parents: parents, problems: [SpyProblem]())
+    }
+
+    /// The spy's code: what `@GenerateSpies` writes next to the protocol, with the spy class
+    /// `nonisolated` when asked and the protocol has no global actor, then the forwarding
+    /// extension.
+    private func code(of spy: ProtocolSpy, declarations: [DeclSyntax]) -> String {
+        let peers = declarations.enumerated().map { index, declaration in
+            index == 0 && nonisolated && spy.actors.isEmpty
+                ? Self.nonisolated(declaration) : declaration.trimmedDescription
+        }
+        let extensions = [spy.forwardingExtension()?.trimmedDescription].compactMap(\.self)
+        return (peers + extensions).joined(separator: "\n\n")
+    }
+
+    /// The text of one generated file: a note on where it comes from, then, when it holds any spy,
+    /// its imports and its spies.
+    private func text(of spies: [WrittenSpy], importing moduleImport: String, kind: String) -> String {
+        let note =
+            "// The spies of \(module)'s \(kind) protocols marked `\(SpyMarker.text)`, written by "
+            + "understudy-spies.\n// The build writes this file again whenever \(module) changes, so don't edit it.\n"
+        guard !spies.isEmpty else {
+            return note
+        }
+        // Plain imports first, then the ones under `#if`, each sorted and written once.
+        let imports = Set(spies.flatMap(\.imports).filter { found in ![module, "Understudy"].contains(found.module) })
+            .sorted { first, second in
+                (first.conditions.clauses.count, first.statement, first.conditions.clauses.joined())
+                    < (second.conditions.clauses.count, second.statement, second.conditions.clauses.joined())
+            }
+            .map { found in found.conditions.wrapping(found.statement) }
+        let header = [moduleImport, "import Understudy"] + imports
+        let body = spies.map(\.code).joined(separator: "\n\n")
+        return note + "\n" + header.joined(separator: "\n") + "\n\n" + body + "\n"
+    }
+}
+
+extension ModuleScan {
+    /// The refusal `error` from the writer as the plugin gives it: at the code it is about when
+    /// that code is in the file, else at the protocol's name, with the plugin's way out.
+    private static func refusal(
+        _ error: any Error,
+        of declaration: ProtocolDeclSyntax,
+        converter: SourceLocationConverter
+    ) -> SpyProblem {
+        let refusal = error as? UnderstudyError
+        let node = refusal?.node.flatMap { node in node.root == Syntax(declaration).root ? node : nil }
+        let place = place(of: node ?? Syntax(declaration.name), converter: converter)
+        let reason = refusal.map { refusal in String(refusal.description.dropFirst("@GenerateSpies: ".count)) }
+        return SpyProblem(.error, at: place, pluginAdvice(reason ?? "\(error)", for: declaration.name.text))
+    }
+
+    /// The parents `spy` forwards to, each at the place `declaration` writes it.
+    private static func parents(
+        of spy: ProtocolSpy,
+        in declaration: ProtocolDeclSyntax,
+        converter: SourceLocationConverter
+    ) -> [ModuleSpyList.Parent] {
+        let inherited = declaration.inheritanceClause?.inheritedTypes.map(\.type) ?? []
+        return spy.parents.map { parent in
+            let written = inherited.first { type in type.trimmedDescription == parent.type }
+            return ModuleSpyList.Parent(
+                name: parent.type,
+                child: spy.name,
+                place: place(of: written.map(Syntax.init) ?? Syntax(declaration.name), converter: converter)
+            )
+        }
+    }
+
+    /// A warning at each comment that looks like the marker but marks no protocol: a near miss
+    /// anywhere, or the marker itself away from a protocol.
+    private static func strayMarkers(
+        in tree: SourceFileSyntax,
+        skipping markers: Set<AbsolutePosition>,
+        converter: SourceLocationConverter
+    ) -> [SpyProblem] {
+        tree.tokens(viewMode: .sourceAccurate)
+            .flatMap { token in
+                comments(in: token.leadingTrivia, from: token.position)
+                    + comments(in: token.trailingTrivia, from: token.endPositionBeforeTrailingTrivia)
+            }
+            .compactMap { comment, position -> SpyProblem? in
+                let place = place(of: position, converter: converter)
+                if SpyMarker.isNearMiss(comment) {
+                    let message =
+                        "'\(comment)' looks like the spy marker, which is written exactly `\(SpyMarker.text)`, so no "
+                        + "spy is written for it"
+                    return SpyProblem(.warning, at: place, message)
+                }
+                guard SpyMarker.isMarker(comment), !markers.contains(position) else {
+                    return nil
+                }
+                let message =
+                    "`\(SpyMarker.text)` marks the protocol on the line right below it, and there is none here, so "
+                    + "no spy is written for it"
+                return SpyProblem(.warning, at: place, message)
+            }
+    }
+
+    /// The line comments in `trivia`, which starts at `start`, each with where it starts.
+    private static func comments(in trivia: Trivia, from start: AbsolutePosition) -> [(String, AbsolutePosition)] {
+        let pieces = Array(trivia)
+        return pieces.indices.compactMap { index in
+            let offset = pieces[..<index].reduce(0) { total, piece in total + piece.sourceLength.utf8Length }
+            switch pieces[index] {
+            case .lineComment(let comment), .docLineComment(let comment):
+                return (comment, start.advanced(by: offset))
+            default:
+                return nil
+            }
+        }
+    }
+
+    /// Why the plugin writes no spy for a marked protocol the macro could write; `nil` when it can.
+    private static func whyNoSpy(for found: MarkedProtocolFinder.Found) -> String? {
+        let access = accessWord(of: found.declaration)
+        if found.isNested {
+            return "is declared inside another type, and the spy plugin writes spies only for protocols at the "
+                + "top level of a file"
+        }
+        if ["private", "fileprivate"].contains(access) {
+            return "is \(access), so a spy in the test target can't see it; make it internal or public"
+        }
+        return nil
+    }
+
+    /// The access modifier written on `declaration`, such as `public`; empty when there is none.
+    private static func accessWord(of declaration: ProtocolDeclSyntax) -> String {
+        let levels = ["open", "public", "package", "internal", "fileprivate", "private"]
+        return declaration.modifiers.first { modifier in levels.contains(modifier.name.text) }?.name.text ?? ""
+    }
+
+    /// `reason` with the way out the plugin gives: write the spy by hand in the test target.
+    private static func pluginAdvice(_ reason: String, for name: String) -> String {
+        "\(reason). The spy plugin can't write this spy either: remove `\(SpyMarker.text)` and write a "
+            + "@GenerateSpies class or actor that conforms to '\(name)' in the test target"
+    }
+
+    /// The spy class `declaration`, written `nonisolated`, so a test target's default isolation
+    /// doesn't make it `MainActor`. An actor's spy stays as it is.
+    private static func nonisolated(_ declaration: DeclSyntax) -> String {
+        // A spy class is always `final`, so it has a first modifier to write `nonisolated` before.
+        guard var spyClass = declaration.as(ClassDeclSyntax.self), let first = spyClass.modifiers.first else {
+            return declaration.trimmedDescription
+        }
+        let modifier = DeclModifierSyntax(name: .keyword(.nonisolated), trailingTrivia: .space)
+        spyClass.modifiers =
+            [modifier.with(\.leadingTrivia, first.leadingTrivia)] + spyClass.modifiers.with(\.leadingTrivia, Trivia())
+        return spyClass.trimmedDescription
+    }
+
+    /// Where `node` starts.
+    private static func place(of node: some SyntaxProtocol, converter: SourceLocationConverter) -> SourcePlace {
+        place(of: node.positionAfterSkippingLeadingTrivia, converter: converter)
+    }
+
+    /// Where `position` is.
+    private static func place(of position: AbsolutePosition, converter: SourceLocationConverter) -> SourcePlace {
+        let location = converter.location(for: position)
+        return SourcePlace(path: location.file, line: location.line, column: location.column)
+    }
+}
+
+/// A spy written for one marked protocol, and what its file needs.
+private struct WrittenSpy {
+    /// Whether the protocol is public, so its spy goes in the file with a plain import.
+    let isPublic: Bool
+    /// The spy's code, under the protocol's conditions.
+    let code: String
+    /// The imports of the protocol's file.
+    let imports: [MarkedProtocolFinder.Import]
+}
+
+/// What one file of the module gives.
+private struct FileScan {
+    /// The spies written.
+    let written: [WrittenSpy]
+    /// The protocols marked.
+    let marked: [ModuleSpyList.Marked]
+    /// The parents their spies forward to.
+    let parents: [ModuleSpyList.Parent]
+    /// The protocols with `@GenerateSpies`.
+    let macroSpied: [String]
+    /// The problems, in the order of their lines.
+    let problems: [SpyProblem]
+}
+
+/// What one marked protocol gives: its spy, or why it has none.
+private struct ProtocolScan {
+    /// Its spy, when one is written.
+    let written: WrittenSpy?
+    /// The protocol, when it counts as marked across modules.
+    let marked: ModuleSpyList.Marked?
+    /// The parents its spy forwards to.
+    let parents: [ModuleSpyList.Parent]
+    /// Why no spy, or a note on it.
+    let problems: [SpyProblem]
+
+    /// No spy, for the reason `problem` gives.
+    static func problem(
+        _ problem: SpyProblem,
+        marked: ModuleSpyList.Marked? = nil,
+        parents: [ModuleSpyList.Parent] = []
+    ) -> Self {
+        let problems = [problem]
+        return Self(written: nil, marked: marked, parents: parents, problems: problems)
+    }
+}
