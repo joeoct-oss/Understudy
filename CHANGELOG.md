@@ -6,7 +6,7 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ### Changed
 
-- For contributors: the code that writes spies moved out of the `UnderstudyMacros` macro target into a library target of its own, `UnderstudySpyWriting` ([`Sources/UnderstudySpyWriting`](Sources/UnderstudySpyWriting)), so a build plugin can write the same spies as `@GenerateSpies` (planning #290). `UnderstudyMacros` keeps `GenerateSpiesMacro`, `SpiedMacro` and `SpiedPropertyMacro`, which hand each expansion to it, because the compiler finds a macro by its module and type name. The new target is not a product. `scripts/compare-expansions.sh` shows no change in what the macros write, and nothing in the package changes for its users.
+- For contributors: the code that writes spies moved out of the `UnderstudyMacros` macro target into a library target of its own, `UnderstudySpyWriting` ([`Sources/UnderstudySpyWriting`](Sources/UnderstudySpyWriting)), so a build plugin can write the same spies as `@GenerateSpies`. `UnderstudyMacros` keeps `GenerateSpiesMacro`, `SpiedMacro` and `SpiedPropertyMacro`, which hand each expansion to it, because the compiler finds a macro by its module and type name. The new target is not a product. `scripts/compare-expansions.sh` shows no change in what the macros write, and nothing in the package changes for its users.
 
 ## 1.6.0 - 2026-12-19
 

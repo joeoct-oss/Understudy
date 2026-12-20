@@ -20,8 +20,9 @@ Swift 6 concurrency check covers Apple-only code. Don't repeat either.
 Understudy's own rules, each an inline should-fix finding (major severity):
 
 - Imports: `Understudy` imports Foundation and Swift Testing; `UnderstudyHTTP` adds
-  `Understudy` and, on Linux, FoundationNetworking; the macro targets import only swift-syntax's
-  modules, the package's one dependency. Flag any other import, except in the DocC catalogs'
+  `Understudy` and, on Linux, FoundationNetworking; the macro targets and
+  `UnderstudySpyWriting` import only swift-syntax's modules, the package's one dependency, except
+  that `UnderstudyMacros` also imports `UnderstudySpyWriting`, which writes its expansions. Flag any other import, except in the DocC catalogs'
   example files, and except `@_spi(Reflection) import Swift` on Linux in
   `Sources/UnderstudyHTTP/Server/TemporaryFileRecord.swift` alone: it finds the internal
   property where Linux's Foundation looks for a finished download's file (plan 274).
