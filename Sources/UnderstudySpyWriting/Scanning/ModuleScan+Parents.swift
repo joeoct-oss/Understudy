@@ -12,7 +12,8 @@ import SwiftSyntax
 extension ModuleScan {
     /// The parents `spy` forwards to, each at the place `declaration` writes it, with the modules
     /// its file's `imports` bring it from: a module imported whole, or one whose scoped import,
-    /// such as `import protocol Clocks.Store`, names it, written `Store` or `Clocks.Store`.
+    /// such as `import protocol Clocks.Store`, names it, written `Store` or with that module's
+    /// name, `Clocks.Store`.
     static func parents(
         of spy: ProtocolSpy,
         in declaration: ProtocolDeclSyntax,
@@ -22,8 +23,14 @@ extension ModuleScan {
         let inherited = declaration.inheritanceClause?.inheritedTypes.map(\.type) ?? []
         return spy.parents.map { parent in
             let written = inherited.first { type in type.trimmedDescription == parent.type }
-            let unqualified = parent.type.split(separator: ".").last.map(String.init) ?? parent.type
-            let modules = imports.filter { found in found.declaration.map { name in name == unqualified } ?? true }
+            let parts = parent.type.split(separator: ".").map(String.init)
+            let unqualified = parts.last ?? parent.type
+            let qualifier = parts.dropLast().joined(separator: ".")
+            let modules = imports.filter { found in
+                found.declaration.map { name in
+                    name == unqualified && (qualifier.isEmpty || qualifier == found.module)
+                } ?? true
+            }
             return ModuleSpyList.Parent(
                 name: parent.type,
                 child: spy.name,

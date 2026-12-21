@@ -26,15 +26,16 @@ struct ParentLookupTests {
         #expect(imports == expected)
     }
 
-    @Test("A scoped import also brings in its name when the child writes it with the module's name")
+    @Test("A scoped import also brings in its name written with its own module's name, never another module's")
     func scopedImportBringsItsQualifiedName() {
-        let child = "import protocol Clocks.Clock\n\n// understudy:spy\nprotocol Child: Clocks.Clock {}"
+        let child =
+            "import protocol Clocks.Clock\n\n// understudy:spy\nprotocol Child: Clocks.Clock, Timers.Clock {}"
         let files = ["Domain/Child.swift": child]
 
         let parents = scan(files).list.parents
 
         let imports = parents.map { parent in "\(parent.name) \(parent.imports)" }
-        let expected = ["Clocks.Clock [\"Clocks\"]"]
+        let expected = ["Clocks.Clock [\"Clocks\"]", "Timers.Clock []"]
         #expect(imports == expected)
     }
 
