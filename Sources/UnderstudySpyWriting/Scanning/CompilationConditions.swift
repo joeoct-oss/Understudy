@@ -58,10 +58,22 @@ struct CompilationConditions: Hashable, Sendable {
         // A part such as `(A || B)` or `!A` stays whole; one pair of parentheses around it all is
         // removed, so `(A && (B || C))` gives `A` and `(B || C)`.
         let inner = whole.dropFirst().dropLast()
-        guard whole.hasPrefix("("), whole.hasSuffix(")"), isBalanced(inner) else {
+        guard whole.hasPrefix("("), whole.hasSuffix(")"), isBalanced(inner), !joinsAlternatives(inner) else {
             return [whole]
         }
         return conjuncts(of: String(inner))
+    }
+
+    /// Whether `text` has a `||` outside parentheses, which binds looser than `&&`, so
+    /// `A || B && C` is one condition and none of its `&&` parts is required on its own.
+    private static func joinsAlternatives(_ text: Substring) -> Bool {
+        let depths = text.reduce(into: [Int]()) { depths, character in
+            let previous = depths.last ?? 0
+            depths.append(previous + (character == "(" ? 1 : character == ")" ? -1 : 0))
+        }
+        return zip(text.indices, depths).contains { index, depth in
+            depth == 0 && text[index...].hasPrefix("||")
+        }
     }
 
     /// Whether every `)` in `text` closes a `(` before it, so parentheses around `text` pair

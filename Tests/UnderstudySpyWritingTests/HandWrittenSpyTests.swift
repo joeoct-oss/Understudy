@@ -31,6 +31,22 @@ struct HandWrittenSpyTests {
         #expect(spies.problems.map(\.description) == expected)
     }
 
+    @Test("A protocol whose spy the test target writes by hand isn't refused for what the macro can't write")
+    func handWrittenSpyReplacesARefusedProtocol() {
+        let spies = scan(
+            "// understudy:spy\nprotocol Counter {\n    mutating func increment()\n}",
+            declaring: ["CounterSpy"]
+        )
+
+        let expected = [
+            "Domain/Storage.swift:2:10: remark: the test target already declares 'CounterSpy', so no spy is "
+                + "written for 'Counter'; remove that one to use the written spy"
+        ]
+        #expect(spies.problems.map(\.description) == expected)
+        let expectedNames = ["Counter"]
+        #expect(spies.list.replaced.map(\.name) == expectedNames)
+    }
+
     @Test("A skipped spy lists no parents: the test target's own spy answers them")
     func skippedSpyListsNoParents() {
         let spies = scan(
@@ -62,7 +78,8 @@ struct HandWrittenSpyTests {
         #expect(spies.internalSpies.contains("final class CachedStoreSpy"))
         let expectedNames = ["CachedStore"]
         #expect(spies.list.marked.map(\.name) == expectedNames)
-        #expect(spies.list.replaced.map(\.name) == expectedNames)
+        // Written somewhere, so a child may forward to it: the compiler judges where the two meet.
+        #expect(spies.list.replaced.isEmpty)
         let expectedParents = ["Store"]
         #expect(spies.list.parents.map(\.name) == expectedParents)
         let expected = [

@@ -31,6 +31,7 @@ struct DeclaredTypeNamesTests {
                         protocol Probe {}
                         typealias Answer = Int
                         private struct HiddenSpy {}
+                        struct `EscapedSpy` {}
                         #if os(macOS)
                         struct DockSpy {}
                         #elseif os(iOS)
@@ -52,7 +53,8 @@ struct DeclaredTypeNamesTests {
 
         let expected = DeclaredTypeNames(
             everywhere: [
-                "Another", "Answer", "HiddenSpy", "LedgerDouble", "Probe", "Samples", "StoreTests", "TokenCacheSpy",
+                "Another", "Answer", "EscapedSpy", "HiddenSpy", "LedgerDouble", "Probe", "Samples", "StoreTests",
+                "TokenCacheSpy",
             ],
             conditional: ["DockSpy": ["!(os(macOS)) && os(iOS)", "os(macOS)"]]
         )

@@ -148,7 +148,9 @@ final class TopLevelTypeFinder: SyntaxVisitor {
         let isFileScoped = modifiers.contains { modifier in
             [.keyword(.private), .keyword(.fileprivate)].contains(modifier.name.tokenKind)
         }
-        found.append(Found(name: name.text, clauses: conditions.clauses, isFileScoped: isFileScoped))
+        // An escaped name such as `` `StoreSpy` `` declares `StoreSpy`.
+        let unescaped = name.text.filter { character in character != "`" }
+        found.append(Found(name: unescaped, clauses: conditions.clauses, isFileScoped: isFileScoped))
         return .skipChildren
     }
 }

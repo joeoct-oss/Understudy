@@ -77,8 +77,9 @@ public struct ModuleSpyList: Codable, Equatable, Sendable {
     /// Its protocols that carry `@GenerateSpies`, whose spies the macro writes in the module
     /// itself.
     public let macroSpied: [String]
-    /// Its marked protocols whose spy the test target declares by hand, somewhere, which a
-    /// written spy can't forward to.
+    /// Its marked protocols whose spy the test target declares by hand wherever the protocol is
+    /// compiled, so none is written and a written spy can't forward to it. One the test target
+    /// declares only under some `#if` is still written elsewhere, and isn't listed here.
     public let replaced: [Marked]
 
     /// The list of `module`.

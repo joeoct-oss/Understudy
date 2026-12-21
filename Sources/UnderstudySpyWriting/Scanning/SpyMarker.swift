@@ -25,9 +25,10 @@ enum SpyMarker {
         return words.lowercased() == "understudy:spy" && !isMarker(comment)
     }
 
-    /// Whether `text` may hold the marker or a near miss, so a file without one is never parsed.
+    /// Whether `text` may hold the marker or a near miss, so a file without one is never parsed:
+    /// spaces set aside, as `isNearMiss` sets them aside, so `// under study:spy` is read too.
     static func mayBeIn(_ text: String) -> Bool {
-        text.lowercased().contains("understudy")
+        text.lowercased().filter { character in !character.isWhitespace }.contains("understudy")
     }
 
     /// `comment` without the spaces and tabs at its end.

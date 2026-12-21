@@ -24,14 +24,25 @@ struct TestNamesCommand {
 
     /// Writes the names, one a line in a comment, only when they differ from the file's, so an
     /// edit to a test that declares no new type leaves the file's time alone and no `write` runs
-    /// again.
+    /// again. When it can't read the test target's files it writes no names, so the build still
+    /// finds the file, and throws.
     func run() throws -> [SpyProblem] {
-        let names = DeclaredTypeNames.names(in: try ResponseFile.sources(listedIn: sources))
-        let data = CommentFile.data(holding: Data(names.lines.map { line in line + "\n" }.joined().utf8))
+        let names: DeclaredTypeNames
+        do {
+            names = DeclaredTypeNames.names(in: try ResponseFile.sources(listedIn: sources))
+        } catch {
+            try writeIfChanged(CommentFile.data(holding: Data()))
+            throw error
+        }
+        try writeIfChanged(CommentFile.data(holding: Data(names.lines.map { line in line + "\n" }.joined().utf8)))
+        return []
+    }
+
+    /// Writes `data` to the output unless the file already holds it.
+    private func writeIfChanged(_ data: Data) throws {
         let file = URL(fileURLWithPath: output)
         if (try? Data(contentsOf: file)) != data {
             try data.write(to: file, options: .atomic)
         }
-        return []
     }
 }

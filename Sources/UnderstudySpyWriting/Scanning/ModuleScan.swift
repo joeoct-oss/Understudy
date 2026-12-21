@@ -80,6 +80,15 @@ struct ModuleScan {
             return .problem(problem)
         }
         let marked = ModuleSpyList.Marked(name: name, place: place, conditions: found.conditions.clauses)
+        let spyName = name + spySuffix
+        // A spy the test target declares wherever the protocol is compiled replaces it whole, so
+        // the protocol isn't written at all, nor refused for what the macro can't write.
+        guard !isReplacedWhole(spyName, compiledUnder: found.conditions.clauses) else {
+            let message =
+                "the test target already declares '\(spyName)', so no spy is written for '\(name)'; remove that "
+                + "one to use the written spy"
+            return .problem(SpyProblem(.remark, at: place, message), replaced: marked)
+        }
         let spy: ProtocolSpy
         let declarations: [DeclSyntax]
         do {
@@ -90,12 +99,6 @@ struct ModuleScan {
         }
         let parents = Self.parents(of: spy, in: declaration, importing: imports, converter: converter)
         let handWritten = declaredNames.conditional[spy.spyName] ?? []
-        guard !isReplacedWhole(spy.spyName, compiledUnder: found.conditions.clauses) else {
-            let message =
-                "the test target already declares '\(spy.spyName)', so no spy is written for '\(name)'; remove that "
-                + "one to use the written spy"
-            return .problem(SpyProblem(.remark, at: place, message), replaced: marked)
-        }
         let conditions = CompilationConditions(
             clauses: found.conditions.clauses + handWritten.map { condition in "!(\(condition))" }
         )
@@ -108,7 +111,7 @@ struct ModuleScan {
         return ProtocolScan(
             written: written,
             marked: marked,
-            replaced: remark == nil ? nil : marked,
+            replaced: nil,
             parents: parents,
             problems: [remark].compactMap(\.self)
         )

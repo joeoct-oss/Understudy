@@ -114,6 +114,18 @@ final class UnderstudySpiesToolTests {
         #expect(date == past)
     }
 
+    @Test("test-names still writes its file, with no names, when it can't read the test target's files")
+    func testNamesNamesItsOutputOnAReadError() throws {
+        let missing = path("Missing.txt").path
+        let output = path("Names.swift").path
+
+        let (status, printed) = run("test-names", "--sources", missing, "--output", output)
+
+        #expect(status == 1)
+        #expect(printed.count == 1)
+        #expect(try listed("Names.swift").isEmpty)
+    }
+
     @Test("check writes its empty file, and exits with 1 on a clash across modules")
     func checkReportsAcrossModules() throws {
         let domain = try spyList("Domain.swift", module: "Domain", marking: "TokenCache")

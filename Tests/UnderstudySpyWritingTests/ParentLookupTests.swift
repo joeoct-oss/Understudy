@@ -71,6 +71,20 @@ struct ParentLookupTests {
         #expect(hidden == expected)
     }
 
+    @Test("A child under a condition joined with || needs none of its && parts alone")
+    func alternativesRequireNoSinglePart() {
+        let child =
+            "import Clocks\n\n#if os(Linux) || os(macOS) && DEBUG\n// understudy:spy\nprotocol Child: Store {}\n#endif"
+        let others = "#if DEBUG\nprotocol Store {}\n#endif"
+        let files = ["Domain/Child.swift": child, "Domain/Others.swift": others]
+
+        let parents = scan(files).list.parents
+
+        let hidden = parents.map { parent in "\(parent.name) \(parent.isDeclaredInModule)" }
+        let expected = ["Store false"]
+        #expect(hidden == expected)
+    }
+
     @Test("Another file's private type, or one under a #if the child isn't under, hides no imported parent")
     func unseenLocalTypesHideNothing() {
         let child = "import Clocks\n\n#if os(Linux)\n// understudy:spy\nprotocol Child: Store, Clock, Timer {}\n#endif"
