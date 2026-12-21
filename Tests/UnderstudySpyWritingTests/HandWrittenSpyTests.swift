@@ -1,0 +1,85 @@
+//
+//  HandWrittenSpyTests.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import Testing
+import UnderstudySpyWriting
+
+/// A spy the test target already declares by hand, such as one kept while moving to the plugin:
+/// the scanner steps aside wherever that one is compiled, and says so.
+@Suite("A spy the test target writes by hand replaces the written one where it is compiled")
+struct HandWrittenSpyTests {
+    @Test("A spy whose name the test target already declares is skipped, with a remark")
+    func existingSpyNameIsSkipped() {
+        let spies = scan(
+            "// understudy:spy\nprotocol TokenCache {\n    func token() -> String\n}",
+            declaring: ["TokenCacheSpy"]
+        )
+
+        #expect(!spies.internalSpies.contains("TokenCacheSpy"))
+        #expect(spies.list.marked.isEmpty)
+        let expectedNames = ["TokenCache"]
+        #expect(spies.list.replaced.map(\.name) == expectedNames)
+        let expected = [
+            "Domain/Storage.swift:2:10: remark: the test target already declares 'TokenCacheSpy', so no spy is "
+                + "written for 'TokenCache'; remove that one to use the written spy"
+        ]
+        #expect(spies.problems.map(\.description) == expected)
+    }
+
+    @Test("A skipped spy lists no parents: the test target's own spy answers them")
+    func skippedSpyListsNoParents() {
+        let spies = scan(
+            "// understudy:spy\nprotocol CachedStore: Store {\n    func clear()\n}",
+            declaring: ["CachedStoreSpy"]
+        )
+
+        #expect(spies.list.parents.isEmpty)
+    }
+
+    @Test("A spy the test target declares under #if is written everywhere else, and still lists its parents")
+    func conditionalHandWrittenSpyStepsAsideThere() {
+        let conditional = ["CachedStoreSpy": ["os(macOS)"]]
+        let names = DeclaredTypeNames(everywhere: Set<String>(), conditional: conditional)
+
+        let spies = scan(
+            """
+            #if canImport(Darwin) || os(Linux)
+            // understudy:spy
+            protocol CachedStore: Store {
+                func clear()
+            }
+            #endif
+            """,
+            declaring: names
+        )
+
+        #expect(spies.internalSpies.contains("#if (canImport(Darwin) || os(Linux)) && !(os(macOS))\n"))
+        #expect(spies.internalSpies.contains("final class CachedStoreSpy"))
+        let expectedNames = ["CachedStore"]
+        #expect(spies.list.marked.map(\.name) == expectedNames)
+        #expect(spies.list.replaced.map(\.name) == expectedNames)
+        let expectedParents = ["Store"]
+        #expect(spies.list.parents.map(\.name) == expectedParents)
+        let expected = [
+            "Domain/Storage.swift:3:10: remark: the test target declares 'CachedStoreSpy' under `#if os(macOS)`, so "
+                + "the spy for 'CachedStore' is written only where that one isn't"
+        ]
+        #expect(spies.problems.map(\.description) == expected)
+    }
+
+    /// The scan of one file of the module `Domain` holding `source`, for a test target that
+    /// declares `names`.
+    private func scan(_ source: String, declaring names: DeclaredTypeNames) -> ModuleSpies {
+        SpyScanner.spies(
+            of: "Domain",
+            in: [SpySource(path: "Domain/Storage.swift", text: source)],
+            skipping: names,
+            nonisolated: true
+        )
+    }
+}

@@ -26,14 +26,14 @@ public enum SpyScanner {
     }
 
     /// The spies of `module`'s marked protocols in `sources`, leaving out a spy whose name the test
-    /// target already declares, one of `declaredNames`.
+    /// target already declares, one of `declaredNames`, wherever it declares it.
     ///
     /// - Parameter nonisolated: whether a spy class is written `nonisolated`; by default,
     ///   ``writesNonisolatedSpies``.
     public static func spies(
         of module: String,
         in sources: [SpySource],
-        skipping declaredNames: Set<String> = [],
+        skipping declaredNames: DeclaredTypeNames = [],
         nonisolated: Bool = writesNonisolatedSpies
     ) -> ModuleSpies {
         ModuleScan(module: module, declaredNames: declaredNames, nonisolated: nonisolated).spies(in: sources)

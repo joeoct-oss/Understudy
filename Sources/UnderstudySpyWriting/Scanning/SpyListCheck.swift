@@ -16,21 +16,27 @@ public enum SpyListCheck {
         clashes(in: lists) + missingParents(in: lists)
     }
 
-    /// An error at each protocol whose name another module marks too.
+    /// An error at each protocol whose name another module marks too, where both can be compiled
+    /// together: when either is compiled everywhere, or both under the same conditions. Spies under
+    /// different conditions may never meet, and the compiler still stops any pair that does.
     private static func clashes(in lists: [ModuleSpyList]) -> [SpyProblem] {
-        let markings = lists.flatMap { list in list.marked.map { marked in (name: marked.name, module: list.module) } }
-        let modulesByName = Dictionary(grouping: markings, by: \.name).mapValues { group in group.map(\.module) }
+        let markings = lists.flatMap { list in
+            list.marked.map { marked in (marked: marked, module: list.module) }
+        }
+        let byName = Dictionary(grouping: markings) { marking in marking.marked.name }
         return lists.flatMap { list in
             list.marked.compactMap { marked -> SpyProblem? in
-                let modules = modulesByName[marked.name] ?? []
-                guard Set(modules).count > 1 else {
+                let others = (byName[marked.name] ?? [])
+                    .filter { other in other.module != list.module && meet(marked, other.marked) }
+                    .map(\.module)
+                guard !others.isEmpty else {
                     return nil
                 }
-                let others = modules.filter { module in module != list.module }
+                let modules = Set(others).sorted().joined(separator: " and ")
                 return SpyProblem(
                     .error,
                     at: marked.place,
-                    "'\(marked.name)' is marked in \(list.module) and in \(others.joined(separator: " and ")), "
+                    "'\(marked.name)' is marked in \(list.module) and in \(modules), "
                         + "and both spies would be named '\(marked.name)Spy'; rename one of the protocols, or "
                         + "remove `\(SpyMarker.text)` from one and write its spy in the test target as a "
                         + "@GenerateSpies class or actor"
@@ -39,31 +45,75 @@ public enum SpyListCheck {
         }
     }
 
-    /// An error at each marked protocol that inherits a protocol with no spy: one neither marked
-    /// in a tested module nor given `@GenerateSpies` in its own.
+    /// Whether `first` and `second` can be compiled in the same build, as far as their written
+    /// conditions tell.
+    private static func meet(_ first: ModuleSpyList.Marked, _ second: ModuleSpyList.Marked) -> Bool {
+        first.conditions.isEmpty || second.conditions.isEmpty || first.conditions == second.conditions
+    }
+
+    /// An error at each marked protocol that inherits a protocol with no spy it can forward to:
+    /// one neither marked nor given `@GenerateSpies` in its own module or a module its file
+    /// imports, or one whose spy the test target writes by hand.
     private static func missingParents(in lists: [ModuleSpyList]) -> [SpyProblem] {
-        let modules = Set(lists.map(\.module))
-        let spied = Set(lists.flatMap { list in list.marked.map(\.name) + list.macroSpied })
-        return lists.flatMap(\.parents).compactMap { parent -> SpyProblem? in
-            let parts = parent.name.split(separator: ".").map(String.init)
-            if parts.count == 2, modules.contains(parts[0]), spied.contains(parts[1]) {
-                return SpyProblem(
-                    .error,
-                    at: parent.place,
-                    "'\(parent.child)' inherits '\(parent.name)' with its module's name, which its spy can't "
-                        + "forward to; write it '\(parts[1])'"
+        let spiedByModule = Dictionary(
+            lists.map { list in (list.module, Set(list.marked.map(\.name) + list.macroSpied)) },
+            uniquingKeysWith: { first, second in first.union(second) }
+        )
+        let replacedByModule = Dictionary(
+            lists.map { list in (list.module, Set(list.replaced.map(\.name))) },
+            uniquingKeysWith: { first, second in first.union(second) }
+        )
+        return lists.flatMap { list in
+            list.parents.compactMap { parent in
+                let visible = [list.module] + parent.imports
+                let isIn = { (names: [String: Set<String>], name: String) in
+                    visible.contains { module in names[module]?.contains(name) == true }
+                }
+                return problem(
+                    for: parent,
+                    spied: { name in isIn(spiedByModule, name) },
+                    replaced: { name in isIn(replacedByModule, name) },
+                    spiedIn: { module, name in spiedByModule[module]?.contains(name) == true }
                 )
             }
-            guard !spied.contains(parent.name) else {
-                return nil
-            }
-            let protocolName = parts.last ?? parent.name
+        }
+    }
+
+    /// The error for `parent`, if any, given where a protocol of each name has a spy.
+    private static func problem(
+        for parent: ModuleSpyList.Parent,
+        spied: (String) -> Bool,
+        replaced: (String) -> Bool,
+        spiedIn: (String, String) -> Bool
+    ) -> SpyProblem? {
+        let parts = parent.name.split(separator: ".").map(String.init)
+        if parts.count == 2, spiedIn(parts[0], parts[1]) {
             return SpyProblem(
                 .error,
                 at: parent.place,
-                "'\(parent.child)' inherits '\(parent.name)', which has no spy for its spy to forward to; "
-                    + "mark '\(protocolName)' with `\(SpyMarker.text)` too, in a module the test target depends on"
+                "'\(parent.child)' inherits '\(parent.name)' with its module's name, which its spy can't "
+                    + "forward to; write it '\(parts[1])'"
             )
         }
+        if replaced(parent.name) {
+            return SpyProblem(
+                .error,
+                at: parent.place,
+                "'\(parent.child)' inherits '\(parent.name)', whose spy the test target writes by hand, which the "
+                    + "written spy can't forward to; remove the test target's '\(parent.name)Spy', or write "
+                    + "'\(parent.child)Spy' by hand too"
+            )
+        }
+        guard !spied(parent.name) else {
+            return nil
+        }
+        let protocolName = parts.last ?? parent.name
+        return SpyProblem(
+            .error,
+            at: parent.place,
+            "'\(parent.child)' inherits '\(parent.name)', which has no spy for its spy to forward to; "
+                + "mark '\(protocolName)' with `\(SpyMarker.text)` too, in a module the test target depends on "
+                + "and this file imports"
+        )
     }
 }

@@ -7,15 +7,15 @@
 //
 
 import Foundation
+import SwiftParser
+import SwiftSyntax
 import Testing
+import UnderstudySpiesTool
 import UnderstudySpyWriting
 
-@testable import understudy_spies
-
 /// What the build sees from `understudy-spies`: the files each command names, always written, its
-/// problems printed one a line, and the exit status that stops the build on an error. The tool is
-/// an executable, so its entry point is reached through `@testable import`. A class, so each test
-/// removes its folder when it ends.
+/// problems printed one a line, and the exit status that stops the build on an error. A class, so
+/// each test removes its folder when it ends.
 @Suite("The understudy-spies tool writes the files it names and stops the build on an error")
 final class UnderstudySpiesToolTests {
     /// A folder of its own for each test's files.
@@ -96,13 +96,14 @@ final class UnderstudySpiesToolTests {
         let tests = try file(
             "StoreTests.swift",
             "struct StoreTests {}\nfinal class TokenCacheSpy {}\nextension String {}\n"
+                + "#if os(macOS)\nstruct DockSpy {}\n#endif\n"
         )
         let sources = try responseFile(listing: tests)
         let output = path("Names.swift").path
         let arguments = ["test-names", "--sources", sources, "--output", output]
 
         #expect(run(arguments).status == 0)
-        #expect(try listed("Names.swift") == "StoreTests\nTokenCacheSpy\n")
+        #expect(try listed("Names.swift") == "StoreTests\nTokenCacheSpy\nDockSpy\tos(macOS)\n")
         #expect(try text("Names.swift").hasPrefix(CommentFile.note))
         let past = Date(timeIntervalSince1970: 1_000_000)
         let attributes: [FileAttributeKey: Any] = [.modificationDate: past]
@@ -158,7 +159,7 @@ final class UnderstudySpiesToolTests {
         let (status, printed) = run(arguments)
 
         #expect(status == 2)
-        let expected = [message + "\n" + SpiesCommand.usage]
+        let expected = [message + "\n" + SpiesTool.usage]
         #expect(printed == expected)
     }
 
@@ -179,7 +180,7 @@ final class UnderstudySpiesToolTests {
 
     @Test(
         "A list that isn't a comment the tool wrote is an error, and exits with 1",
-        arguments: ["{}\n", "*/\n/*\n"]
+        arguments: ["{}\n", CommentFile.note + "{}\n"]
     )
     func foreignListIsAnError(content: String) throws {
         let foreign = try file("Foreign.swift", content)
@@ -191,6 +192,18 @@ final class UnderstudySpiesToolTests {
         let expected = ["error: \(foreign) isn't a list understudy-spies wrote"]
         #expect(printed == expected)
         #expect(try text("Check.swift").hasPrefix("// Checked by understudy-spies"))
+    }
+
+    @Test("A list holding a `/*`, such as in a path, stays a Swift file of comments and reads back whole")
+    func listWithACommentOpenerStaysComments() throws {
+        let content = "{\"path\" : \"\\/tmp\\/*\\/Store.swift\"}\n\n*/\n"
+        let list = try listFile("Odd.swift", holding: content)
+
+        let tree = Parser.parse(source: try text("Odd.swift"))
+
+        #expect(!tree.hasError)
+        #expect(tree.statements.isEmpty)
+        #expect(try CommentFile.content(of: list) == content)
     }
 
     @Test("Standard output takes a line without failing")
@@ -207,7 +220,7 @@ final class UnderstudySpiesToolTests {
     private func run(_ arguments: [String]) -> (status: Int32, printed: [String]) {
         // `var` because the tool prints into it, a line at a time.
         var printed: [String] = []
-        let status = UnderstudySpies.run(arguments) { line in printed.append(line) }
+        let status = SpiesTool.run(arguments) { line in printed.append(line) }
         return (status, printed)
     }
 

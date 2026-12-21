@@ -11,26 +11,92 @@ import SwiftSyntax
 
 /// The type names a test target declares at the top level of its files, so a spy it already
 /// declares by hand, such as a `TokenCacheSpy` kept while moving to the plugin, isn't written
-/// twice. `understudy-spies test-names` runs it.
-public enum DeclaredTypeNames {
-    /// Every top-level class, struct, enum, actor, protocol and type alias name in `sources`,
-    /// sorted, each once. Names under `#if` count too.
-    public static func names(in sources: [SpySource]) -> [String] {
+/// twice. A name declared only under `#if` keeps its conditions, so the written spy steps aside
+/// only where the hand-written one is compiled. `understudy-spies test-names` finds them, and
+/// passes them to `write` as lines.
+///
+/// - `ExpressibleByArrayLiteral`: names declared everywhere, as a test writes them.
+/// - `Equatable`, `Sendable`: tests compare them, and they can cross to any task.
+public struct DeclaredTypeNames: ExpressibleByArrayLiteral, Equatable, Sendable {
+    /// The names declared outside any `#if`.
+    public let everywhere: Set<String>
+    /// The names declared only under `#if`, each with the condition of every place that declares
+    /// it, such as `os(macOS)`.
+    public let conditional: [String: [String]]
+
+    /// One line per name declared everywhere, then one per conditional place, as the name, a tab
+    /// and the condition, sorted.
+    public var lines: [String] {
+        let conditionalLines = conditional.flatMap { name, conditions in
+            conditions.map { condition in name + "\t" + condition }
+        }
+        return (everywhere.sorted() + conditionalLines.sorted())
+    }
+
+    /// The names `everywhere` declares everywhere and `conditional` only under `#if`. A name in
+    /// both counts as declared everywhere.
+    public init(everywhere: Set<String>, conditional: [String: [String]] = [:]) {
+        self.everywhere = everywhere
+        self.conditional = conditional.filter { name, _ in !everywhere.contains(name) }
+            .mapValues { conditions in Set(conditions).sorted() }
+    }
+
+    /// The names `elements`, each declared everywhere.
+    public init(arrayLiteral elements: String...) {
+        self.init(everywhere: Set(elements))
+    }
+
+    /// The names the lines `lines` hold, as ``lines`` writes them.
+    public init(lines: [String]) {
+        let parts = lines.map { line in line.split(separator: "\t", maxSplits: 1).map(String.init) }
+        let everywhere = Set(parts.filter { part in part.count == 1 }.map { part in part[0] })
+        let conditional = Dictionary(grouping: parts.filter { part in part.count == 2 }) { part in part[0] }
+            .mapValues { group in group.map { part in part[1] } }
+        self.init(everywhere: everywhere, conditional: conditional)
+    }
+
+    /// Every top-level class, struct, enum, actor, protocol and type alias name in `sources`.
+    /// A `private` or `fileprivate` one counts too: it would clash with a spy of the same name.
+    public static func names(in sources: [SpySource]) -> Self {
         let finder = TopLevelTypeFinder()
         for source in sources {
             finder.walk(Parser.parse(source: source.text))
         }
-        return finder.names.sorted()
+        let conditional = Dictionary(grouping: finder.found.filter { found in !found.condition.isEmpty }, by: \.name)
+            .mapValues { group in group.map(\.condition) }
+        let everywhere = Set(finder.found.filter { found in found.condition.isEmpty }.map(\.name))
+        return Self(everywhere: everywhere, conditional: conditional)
     }
 }
 
-/// Collects the names of the types declared outside any other type.
+/// Collects the names of the types declared outside any other type, each with the `#if`
+/// conditions it sits under.
 private final class TopLevelTypeFinder: SyntaxVisitor {
+    /// A name found, with its conditions joined by `&&`; empty outside any `#if`.
+    struct Found {
+        /// The type's name.
+        let name: String
+        /// The condition it is compiled under.
+        let condition: String
+    }
+
     /// The names found. `var` because the walk adds each one as it finds it.
-    private(set) var names: Set<String> = []
+    private(set) var found: [Found] = []
+    /// The `#if` clauses the walk is inside. `var` because it changes as the walk enters and leaves
+    /// each clause.
+    private var conditions = CompilationConditions.none
 
     init() {
         super.init(viewMode: .sourceAccurate)
+    }
+
+    override func visit(_ node: IfConfigClauseSyntax) -> SyntaxVisitorContinueKind {
+        conditions = conditions.adding(node)
+        return .visitChildren
+    }
+
+    override func visitPost(_: IfConfigClauseSyntax) {
+        conditions = conditions.leavingClause()
     }
 
     override func visit(_ node: ClassDeclSyntax) -> SyntaxVisitorContinueKind {
@@ -69,9 +135,9 @@ private final class TopLevelTypeFinder: SyntaxVisitor {
         .skipChildren
     }
 
-    /// Keeps `name`, and skips what the type declares inside it.
+    /// Keeps `name` with the conditions it sits under, and skips what the type declares inside it.
     private func record(_ name: TokenSyntax) -> SyntaxVisitorContinueKind {
-        names.insert(name.text)
+        found.append(Found(name: name.text, condition: conditions.clauses.joined(separator: " && ")))
         return .skipChildren
     }
 }

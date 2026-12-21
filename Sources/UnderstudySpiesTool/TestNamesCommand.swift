@@ -27,7 +27,7 @@ struct TestNamesCommand {
     /// again.
     func run() throws -> [SpyProblem] {
         let names = DeclaredTypeNames.names(in: try ResponseFile.sources(listedIn: sources))
-        let data = CommentFile.data(holding: Data(names.map { name in name + "\n" }.joined().utf8))
+        let data = CommentFile.data(holding: Data(names.lines.map { line in line + "\n" }.joined().utf8))
         let file = URL(fileURLWithPath: output)
         if (try? Data(contentsOf: file)) != data {
             try data.write(to: file, options: .atomic)

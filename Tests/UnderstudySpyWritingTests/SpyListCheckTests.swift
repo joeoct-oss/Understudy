@@ -40,7 +40,8 @@ struct SpyListCheckTests {
 
         let expected = [
             "Domain/UserStorage.swift:2:24: error: 'UserStorage' inherits 'Store', which has no spy for its spy to "
-                + "forward to; mark 'Store' with `// understudy:spy` too, in a module the test target depends on"
+                + "forward to; mark 'Store' with `// understudy:spy` too, in a module the test target depends on "
+                + "and this file imports"
         ]
         #expect(problems.map(\.description) == expected)
     }
@@ -54,7 +55,7 @@ struct SpyListCheckTests {
         let expected = [
             "Domain/UserStorage.swift:2:24: error: 'UserStorage' inherits 'Storage.Store', which has no spy for its "
                 + "spy to forward to; mark 'Store' with `// understudy:spy` too, in a module the test target "
-                + "depends on"
+                + "depends on and this file imports"
         ]
         #expect(problems.map(\.description) == expected)
     }
@@ -64,13 +65,61 @@ struct SpyListCheckTests {
         let domain = list(
             "Domain",
             marking: ["UserStorage", "Account"],
-            parents: [("Store", "UserStorage"), ("Clock", "Account")]
+            parents: [("Store", "UserStorage"), ("Clock", "Account")],
+            importing: ["Storage", "Clocks"]
         )
         let storage = list("Storage", marking: ["Store"])
         let macroSpied = ["Clock"]
         let clocks = ModuleSpyList(module: "Clocks", marked: [], parents: [], macroSpied: macroSpied)
 
         #expect(check(domain, storage, clocks).isEmpty)
+    }
+
+    @Test("A parent marked only in a module the child's file doesn't import is a protocol of another name")
+    func parentMarkedOutOfSightIsMissing() {
+        let domain = list("Domain", marking: ["UserStorage"], parents: [("Store", "UserStorage")], importing: ["Vault"])
+        let storage = list("Storage", marking: ["Store"])
+
+        let problems = check(domain, storage)
+
+        let expected = [
+            "'UserStorage' inherits 'Store', which has no spy for its spy to forward to; mark 'Store' with "
+                + "`// understudy:spy` too, in a module the test target depends on and this file imports"
+        ]
+        #expect(problems.map(\.message) == expected)
+    }
+
+    @Test("A parent whose spy the test target writes by hand is an error: the written spy can't forward to it")
+    func parentWrittenByHandIsAnError() {
+        let domain = list("Domain", marking: ["UserStorage"], parents: [("Store", "UserStorage")])
+        let place = SourcePlace(path: "Domain/Store.swift", line: 2, column: 10)
+        let replaced = [ModuleSpyList.Marked(name: "Store", place: place)]
+        let storage = ModuleSpyList(module: "Domain", marked: [], parents: [], macroSpied: [], replaced: replaced)
+
+        let problems = check(domain, storage)
+
+        let expected = [
+            "'UserStorage' inherits 'Store', whose spy the test target writes by hand, which the written spy can't "
+                + "forward to; remove the test target's 'StoreSpy', or write 'UserStorageSpy' by hand too"
+        ]
+        #expect(problems.map(\.message) == expected)
+    }
+
+    @Test(
+        "Two modules marking one name clash unless both sit under #if conditions that differ",
+        arguments: [
+            ([String](), ["os(macOS)"], true),
+            (["os(macOS)"], ["os(macOS)"], true),
+            (["os(macOS)"], ["os(Linux)"], false),
+        ]
+    )
+    func clashDependsOnConditions(domainConditions: [String], remoteConditions: [String], clashes: Bool) {
+        let domain = list("Domain", marking: ["TokenCache"], conditions: domainConditions)
+        let remote = list("Remote", marking: ["TokenCache"], conditions: remoteConditions)
+
+        let problems = check(domain, remote)
+
+        #expect(problems.count == (clashes ? 2 : 0))
     }
 
     @Test("A parent written with its module's name is an error that says to write it without")
@@ -92,22 +141,31 @@ struct SpyListCheckTests {
         SpyListCheck.problems(in: lists)
     }
 
-    /// The list of `module`, marking `names`, each in its own file at line 2, with `parents` as
-    /// (parent, child) pairs written at column 24 of the child's line.
-    private func list(_ module: String, marking names: [String], parents: [(String, String)] = []) -> ModuleSpyList {
+    /// The list of `module`, marking `names` under `conditions`, each in its own file at line 2,
+    /// with `parents` as (parent, child) pairs written at column 24 of the child's line, in a file
+    /// that imports `imports`.
+    private func list(
+        _ module: String,
+        marking names: [String],
+        parents: [(String, String)] = [],
+        importing imports: [String] = [],
+        conditions: [String] = []
+    ) -> ModuleSpyList {
         ModuleSpyList(
             module: module,
             marked: names.map { name in
                 ModuleSpyList.Marked(
                     name: name,
-                    place: SourcePlace(path: "\(module)/\(name).swift", line: 2, column: 10)
+                    place: SourcePlace(path: "\(module)/\(name).swift", line: 2, column: 10),
+                    conditions: conditions
                 )
             },
             parents: parents.map { parent, child in
                 ModuleSpyList.Parent(
                     name: parent,
                     child: child,
-                    place: SourcePlace(path: "\(module)/\(child).swift", line: 2, column: 24)
+                    place: SourcePlace(path: "\(module)/\(child).swift", line: 2, column: 24),
+                    imports: imports
                 )
             },
             macroSpied: []

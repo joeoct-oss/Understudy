@@ -40,7 +40,8 @@ struct WriteCommand {
     func run() throws -> [SpyProblem] {
         let spies: ModuleSpies
         do {
-            let names = Set(try CommentFile.content(of: testNames).split(whereSeparator: \.isNewline).map(String.init))
+            let lines = try CommentFile.content(of: testNames).split(whereSeparator: \.isNewline).map(String.init)
+            let names = DeclaredTypeNames(lines: lines)
             spies = SpyScanner.spies(of: module, in: try ResponseFile.sources(listedIn: sources), skipping: names)
         } catch {
             let noSources = [SpySource]()

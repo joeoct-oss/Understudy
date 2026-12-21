@@ -22,8 +22,9 @@ Understudy's own rules, each an inline should-fix finding (major severity):
 - Imports: `Understudy` imports Foundation and Swift Testing; `UnderstudyHTTP` adds `Understudy`
   and, on Linux, FoundationNetworking; the macro targets and `UnderstudySpyWriting` import only
   swift-syntax's modules, the package's one dependency, except that `UnderstudyMacros` also
-  imports `UnderstudySpyWriting`, which writes its expansions; the `understudy-spies` tool imports
-  Foundation and `UnderstudySpyWriting`. Flag any other import, except in the DocC catalogs'
+  imports `UnderstudySpyWriting`, which writes its expansions; `UnderstudySpiesTool`, the spy
+  tool's commands, imports Foundation and `UnderstudySpyWriting`, and the `understudy-spies` tool
+  Foundation and `UnderstudySpiesTool`. Flag any other import, except in the DocC catalogs'
   example files, and except `@_spi(Reflection) import Swift` on Linux in
   `Sources/UnderstudyHTTP/Server/TemporaryFileRecord.swift` alone: it finds the internal property
   where Linux's Foundation looks for a finished download's file (plan 274).
@@ -43,8 +44,10 @@ Understudy's own rules, each an inline should-fix finding (major severity):
     forwarding, generated names and global actors); `Diagnostics/` (errors and fix-its);
     `Scanning/` (finding protocols marked `// understudy:spy` in a module's files, writing their
     spies, and the check across modules).
-  - `Sources/understudy-spies/`: the tool a build plugin runs, a thin entry point over
-    `UnderstudySpyWriting`: `Main.swift` (only the system starts it), its run and its commands.
+  - `Sources/UnderstudySpiesTool/` (not a product): the spy tool's run, its commands and the
+    files they read and write, which tests reach as a library.
+  - `Sources/understudy-spies/`: the tool a build plugin runs, only `Main.swift`, a thin entry
+    point over `UnderstudySpiesTool` that only the system starts.
   - `Sources/UnderstudySamples/` and `Sources/UnderstudySamplesMacros/`: `@Sample` and its macro,
     one file per type, with no folders while they stay this small.
   - `Sources/UnderstudyHTTP/`: `Server/` (`StubServer`, its protocol class, its slots, its

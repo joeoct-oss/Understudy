@@ -10,9 +10,10 @@
 # Runs the tests with code coverage and fails on any line of the package's sources that no test ran.
 # The spies are measured in the runtime's tests, each set of macros in its own macro tests, which
 # run them in process, the spy writer the spy macros hand their work to in the spy macros' tests and
-# its own, which also run the spy tool, and the network stubs in their own tests. `UnderstudySamples` holds only macro declarations, so it
-# has no lines to measure. `Plugin.swift` is left out: it is the compiler plugin's entry point,
-# which only the compiler starts. Extra arguments go to `swift test`.
+# its own, which also run the spy tool's commands, and the network stubs in their own tests.
+# `UnderstudySamples` holds only macro declarations, so it has no lines to measure. The entry points
+# only the system starts, the compiler plugins' `Plugin.swift` and the spy tool's `Main.swift`, are
+# left out, as `ignored` below says. Extra arguments go to `swift test`.
 # With COVERAGE_LCOV set to a path, it also writes the measured lines there as one LCOV file, each
 # set of sources from its own tests, for a coverage report such as Codecov's.
 #
@@ -109,10 +110,11 @@ bundle_for() {
 }
 
 # Each set of sources with the tests that measure it, joined with `+` when more than one does: the
-# spy writer runs in the spy macros' tests, and its scanner in its own tests with the spy tool.
+# spy writer runs in the spy macros' tests, and its scanner in its own tests with the spy tool's
+# commands.
 for pair in "UnderstudyTests Sources/Understudy/" "UnderstudyMacrosTests Sources/UnderstudyMacros/" \
     "UnderstudyMacrosTests+UnderstudySpyWritingTests Sources/UnderstudySpyWriting/" \
-    "UnderstudySpyWritingTests Sources/understudy-spies/" \
+    "UnderstudySpyWritingTests Sources/UnderstudySpiesTool/" \
     "UnderstudySamplesMacrosTests Sources/UnderstudySamplesMacros/" "UnderstudyHTTPTests Sources/UnderstudyHTTP/"; do
     read -r name sources <<< "$pair"
     bundles=""

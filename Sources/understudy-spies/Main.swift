@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import UnderstudySpiesTool
 
 /// `understudy-spies`, the tool `GenerateSpiesPlugin` runs in a test target's build. It writes the
 /// spies of the protocols marked `// understudy:spy` in the modules the test target tests, with
@@ -15,8 +16,8 @@ import Foundation
 @main
 enum UnderstudySpies {
     /// Runs the command the arguments name and exits with its status. Only the system starts it,
-    /// so the coverage check leaves this file out; ``run(_:printing:)`` holds the work.
+    /// so the coverage check leaves this file out; `SpiesTool.run(_:printing:)` holds the work.
     static func main() {
-        exit(run(Array(CommandLine.arguments.dropFirst()), printing: StandardOutput().print))
+        exit(SpiesTool.run(Array(CommandLine.arguments.dropFirst()), printing: StandardOutput().print))
     }
 }

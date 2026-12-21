@@ -1,5 +1,5 @@
 //
-//  UnderstudySpies+Run.swift
+//  SpiesTool.swift
 //  Understudy
 //
 //  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
@@ -9,10 +9,17 @@
 import Foundation
 import UnderstudySpyWriting
 
-extension UnderstudySpies {
+/// What `understudy-spies` does, behind its thin entry point: it runs one command, prints the
+/// problems it finds, and gives the exit status that stops the build on an error.
+public enum SpiesTool {
+    /// How to call the tool.
+    public static var usage: String {
+        SpiesCommand.usage
+    }
+
     /// Runs the command `arguments` name, printing problems and errors with `print`, and gives the
     /// exit status: 0 when nothing went wrong, 1 when the build must stop, 2 for a wrong call.
-    static func run(_ arguments: [String], printing print: (String) -> Void) -> Int32 {
+    public static func run(_ arguments: [String], printing print: (String) -> Void) -> Int32 {
         do {
             let command = try SpiesCommand(arguments)
             let problems = try command.run()
@@ -30,10 +37,13 @@ extension UnderstudySpies {
     }
 }
 
-/// Prints to standard output, a line at a time, so the build log keeps each line whole.
-struct StandardOutput {
+/// Prints the tool's lines to standard output, where the build reads them.
+public struct StandardOutput {
+    /// An output to the process's standard output.
+    public init() { }
+
     /// Prints `line`.
-    func print(_ line: String) {
+    public func print(_ line: String) {
         FileHandle.standardOutput.write(Data((line + "\n").utf8))
     }
 }

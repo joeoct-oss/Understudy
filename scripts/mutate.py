@@ -101,7 +101,7 @@ FEATURE_TESTS = [
     ("Sources/UnderstudyMacros/", ["--filter", "UnderstudyMacrosTests"]),
     ("Sources/UnderstudySpyWriting/Scanning/", ["--filter", "UnderstudySpyWritingTests"]),
     ("Sources/UnderstudySpyWriting/", ["--filter", "UnderstudyMacrosTests"]),
-    ("Sources/understudy-spies/", ["--filter", "UnderstudySpyWritingTests"]),
+    ("Sources/UnderstudySpiesTool/", ["--filter", "UnderstudySpyWritingTests"]),
     ("Sources/UnderstudySamplesMacros/", ["--filter", "UnderstudySamplesMacrosTests"]),
     ("Sources/UnderstudySamples/", ["--filter", "UnderstudySamplesTests"]),
     ("Sources/UnderstudyHTTP/", ["--filter", "UnderstudyHTTPTests"]),

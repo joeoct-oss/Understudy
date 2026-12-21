@@ -25,7 +25,7 @@ final class MarkedProtocolFinder: SyntaxVisitor {
 
     /// An import of the file, as the generated file writes it, with its conditions.
     struct Import: Hashable {
-        /// `import Foundation`, or `@preconcurrency import Foundation`.
+        /// `import Foundation`, `@preconcurrency import Foundation` or `import struct Shared.Item`.
         let statement: String
         /// The module it imports.
         let module: String
@@ -100,12 +100,13 @@ final class MarkedProtocolFinder: SyntaxVisitor {
     }
 
     override func visit(_ node: ImportDeclSyntax) -> SyntaxVisitorContinueKind {
-        // An import is always at the top level of a file, and always names a module first.
+        // An import is always at the top level of a file, and always names a module first. It is
+        // written as the file writes it, attributes, kind and whole path included, so the spy
+        // sees what the protocol sees; only an access level, such as `public`, is left out.
         let module = node.path.first?.name.text ?? node.path.trimmedDescription
-        let isPreconcurrency = node.attributes.contains { attribute in
-            attribute.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "preconcurrency"
-        }
-        let statement = (isPreconcurrency ? "@preconcurrency " : "") + "import " + module
+        let attributes = node.attributes.map { attribute in attribute.trimmedDescription + " " }.joined()
+        let kind = node.importKindSpecifier.map { kind in kind.text + " " } ?? ""
+        let statement = attributes + "import " + kind + node.path.trimmedDescription
         imports.append(Import(statement: statement, module: module, conditions: conditions))
         return .skipChildren
     }

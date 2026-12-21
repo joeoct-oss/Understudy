@@ -19,9 +19,6 @@ import UnderstudySpyWriting
 /// problem at its own line.
 @Suite("The spy scanner writes the macro's spy for each marked protocol, and says why at the line when it can't")
 struct SpyScannerTests {
-    /// The spy the test target already declares by hand.
-    static let handWrittenSpies: Set = ["TokenCacheSpy"]
-
     /// The marker where it marks no protocol, each on line 1.
     static let strayMarkers = [
         "// understudy:spy\nstruct Session {}",
@@ -255,12 +252,13 @@ struct SpyScannerTests {
         #expect(spies.internalSpies.ranges(of: "#endif").count == 3)
     }
 
-    @Test("Imports are copied by module, keeping @preconcurrency and their #if")
-    func importsAreCopiedByModule() {
+    @Test("Imports are copied as written, attributes, kind, path and #if kept, but not an access level")
+    func importsAreCopiedAsWritten() {
         let spies = scan(
             """
             import struct Foundation.URL
             public import Dispatch
+            @_spi(Streaming) import Media
             import Domain
             import Understudy
             #if canImport(FoundationNetworking)
@@ -269,7 +267,7 @@ struct SpyScannerTests {
 
             // understudy:spy
             public protocol Downloader {
-                func download(_ address: URL) async throws -> Data
+                func download(_ address: URL) async throws -> URL
             }
             """
         )
@@ -279,8 +277,9 @@ struct SpyScannerTests {
             header == """
                 import Domain
                 import Understudy
+                @_spi(Streaming) import Media
                 import Dispatch
-                import Foundation
+                import struct Foundation.URL
                 #if canImport(FoundationNetworking)
                 @preconcurrency import FoundationNetworking
                 #endif
@@ -327,23 +326,6 @@ struct SpyScannerTests {
         #expect(spies.list == ModuleSpyList(module: "Domain", marked: [], parents: [], macroSpied: []))
     }
 
-    @Test("A spy whose name the test target already declares is skipped, with a remark")
-    func existingSpyNameIsSkipped() {
-        let spies = scan(
-            "// understudy:spy\nprotocol TokenCache {\n    func token() -> String\n}",
-            declaring: Self.handWrittenSpies
-        )
-
-        #expect(!spies.internalSpies.contains("TokenCacheSpy"))
-        let expectedNames = ["TokenCache"]
-        #expect(spies.list.marked.map(\.name) == expectedNames)
-        let expected = [
-            "Domain/Storage.swift:2:10: remark: the test target already declares 'TokenCacheSpy', so no spy is "
-                + "written for 'TokenCache'; remove that one to use the written spy"
-        ]
-        #expect(spies.problems.map(\.description) == expected)
-    }
-
     @Test("A marked child of a marked parent gets the forwarding spy, and lists the parent it needs")
     func childOfMarkedParentForwards() {
         let spies = scan(
@@ -367,7 +349,8 @@ struct SpyScannerTests {
             ModuleSpyList.Parent(
                 name: "Store",
                 child: "CachedStore",
-                place: SourcePlace(path: "Domain/Storage.swift", line: 7, column: 33)
+                place: SourcePlace(path: "Domain/Storage.swift", line: 7, column: 33),
+                imports: [String]()
             )
         ]
         #expect(spies.list.parents == expected)
@@ -388,12 +371,22 @@ struct SpyScannerTests {
         #expect(spies.list.marked.map(\.name) == expected)
     }
 
+    @Test("A file that names @GenerateSpies without naming Understudy, through a re-export, is still read")
+    func macroSpiedThroughReExportIsListed() {
+        let spies = SpyScanner.spies(
+            of: "Domain",
+            in: [SpySource(path: "Domain/Clock.swift", text: "import TestKit\n\n@GenerateSpies\nprotocol Clock {}")]
+        )
+
+        let expected = ["Clock"]
+        #expect(spies.list.macroSpied == expected)
+    }
+
     /// The scan of one file of the module `Domain` holding `source`.
-    private func scan(_ source: String, declaring names: Set<String> = [], nonisolated: Bool = true) -> ModuleSpies {
+    private func scan(_ source: String, nonisolated: Bool = true) -> ModuleSpies {
         SpyScanner.spies(
             of: "Domain",
             in: [SpySource(path: "Domain/Storage.swift", text: source)],
-            skipping: names,
             nonisolated: nonisolated
         )
     }

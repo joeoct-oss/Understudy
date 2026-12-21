@@ -13,7 +13,7 @@ import UnderstudySpyWriting
 /// written a second time.
 @Suite("The test target's names are its top-level types")
 struct DeclaredTypeNamesTests {
-    @Test("Every kind of top-level type counts, under #if too; members, functions and extensions don't")
+    @Test("Every kind of top-level type counts, private ones too; members, functions and extensions don't")
     func declaredNamesAreTopLevelTypes() {
         let names = DeclaredTypeNames.names(
             in: [
@@ -30,8 +30,12 @@ struct DeclaredTypeNamesTests {
                         actor LedgerDouble {}
                         protocol Probe {}
                         typealias Answer = Int
+                        private struct HiddenSpy {}
                         #if os(macOS)
                         struct DockSpy {}
+                        #elseif os(iOS)
+                        struct DockSpy {}
+                        struct StoreTests {}
                         #endif
                         extension String {
                             struct Hidden {}
@@ -46,9 +50,26 @@ struct DeclaredTypeNamesTests {
             ]
         )
 
-        let expected = [
-            "Another", "Answer", "DockSpy", "LedgerDouble", "Probe", "Samples", "StoreTests", "TokenCacheSpy",
-        ]
+        let expected = DeclaredTypeNames(
+            everywhere: [
+                "Another", "Answer", "HiddenSpy", "LedgerDouble", "Probe", "Samples", "StoreTests", "TokenCacheSpy",
+            ],
+            conditional: ["DockSpy": ["!(os(macOS)) && os(iOS)", "os(macOS)"]]
+        )
         #expect(names == expected)
+    }
+
+    @Test("The names read back from the lines test-names writes, each conditional place on its own line")
+    func namesReadBackFromLines() {
+        let names = DeclaredTypeNames(
+            everywhere: ["StoreSpy", "CacheSpy"],
+            conditional: ["DockSpy": ["os(macOS)", "os(iOS)"], "CacheSpy": ["os(Linux)"]]
+        )
+
+        let lines = names.lines
+
+        let expected = ["CacheSpy", "StoreSpy", "DockSpy\tos(iOS)", "DockSpy\tos(macOS)"]
+        #expect(lines == expected)
+        #expect(DeclaredTypeNames(lines: lines) == names)
     }
 }
