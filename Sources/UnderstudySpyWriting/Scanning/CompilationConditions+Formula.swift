@@ -58,7 +58,8 @@ extension CompilationConditions {
     }
 
     /// Whether code under `clauses` can never be compiled, such as under `FEATURE && !FEATURE`:
-    /// no build makes every clause hold. Past `conditionLimit` names it says it can.
+    /// no build makes every clause hold. Past `conditionLimit` names it gives up and says they can
+    /// hold, the lenient answer.
     static func neverHold(_ clauses: [String]) -> Bool {
         let none: [Set<String>] = []
         return !clauses.isEmpty && alternatives(none, cover: conjuncts(of: clauses))
