@@ -184,7 +184,7 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
         return [
             """
             /// A spy for `\(raw: spy.name)`, written by `@GenerateSpies`.
-            \(raw: spy.actors)\(raw: header) {
+            \(raw: spy.availability)\(raw: spy.actors)\(raw: header) {
             \(raw: body)
             }
             """,

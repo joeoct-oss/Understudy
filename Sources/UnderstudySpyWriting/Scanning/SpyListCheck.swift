@@ -64,11 +64,19 @@ public enum SpyListCheck {
             lists.map { list in (list.module, Set(list.replaced.map(\.name))) },
             uniquingKeysWith: { first, second in first.union(second) }
         )
+        let markedByModule = Dictionary(
+            lists.map { list in (list.module, Set(list.marked.map(\.name))) },
+            uniquingKeysWith: { first, second in first.union(second) }
+        )
         return lists.flatMap { list in
             list.parents.compactMap { parent in
                 let visible = parent.isDeclaredInModule ? [list.module] : [list.module] + parent.imports
                 let isIn = { (names: [String: Set<String>], name: String) in
                     visible.contains { module in names[module]?.contains(name) == true }
+                }
+                let providers = visible.filter { module in spiedByModule[module]?.contains(parent.name) == true }
+                if let unseen = unseenSpy(of: parent, in: providers, markedByModule: markedByModule) {
+                    return unseen
                 }
                 return problem(
                     for: parent,
@@ -78,6 +86,29 @@ public enum SpyListCheck {
                 )
             }
         }
+    }
+
+    /// The error at `parent` when every module of `providers`, those that spy it, does so only
+    /// with `@GenerateSpies` and is imported only through a scoped import, which leaves the
+    /// macro's spy out of the written child's sight; a written spy is in the test target itself.
+    private static func unseenSpy(
+        of parent: ModuleSpyList.Parent,
+        in providers: [String],
+        markedByModule: [String: Set<String>]
+    ) -> SpyProblem? {
+        let isUnseen = { (module: String) in
+            parent.scopedImports.contains(module) && markedByModule[module]?.contains(parent.name) != true
+        }
+        guard !providers.isEmpty, providers.allSatisfy(isUnseen) else {
+            return nil
+        }
+        return SpyProblem(
+            .error,
+            at: parent.place,
+            "'\(parent.child)' inherits '\(parent.name)' through a scoped import of "
+                + "\(providers.joined(separator: " and ")), which doesn't bring in the '\(parent.name)Spy' "
+                + "@GenerateSpies writes there; import \(providers.joined(separator: " or ")) whole in this file"
+        )
     }
 
     /// The error for `parent`, if any, given where a protocol of each name has a spy.

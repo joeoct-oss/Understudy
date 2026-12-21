@@ -75,6 +75,41 @@ struct SpyListCheckTests {
         #expect(check(domain, storage, clocks).isEmpty)
     }
 
+    @Test("A parent the macro spies in a module the file imports only through a scoped import is an error")
+    func macroSpiedParentThroughAScopedImportIsAnError() {
+        let domain = list(
+            "Domain",
+            marking: ["Account"],
+            parents: [("Clock", "Account")],
+            importing: ["Clocks"],
+            scopedImports: ["Clocks"]
+        )
+        let macroSpied = ["Clock"]
+        let clocks = ModuleSpyList(module: "Clocks", marked: [], parents: [], macroSpied: macroSpied)
+
+        let problems = check(domain, clocks)
+
+        let expected = [
+            "Domain/Account.swift:2:24: error: 'Account' inherits 'Clock' through a scoped import of Clocks, which "
+                + "doesn't bring in the 'ClockSpy' @GenerateSpies writes there; import Clocks whole in this file"
+        ]
+        #expect(problems.map(\.description) == expected)
+    }
+
+    @Test("A parent marked in a module the file imports only through a scoped import is fine")
+    func markedParentThroughAScopedImportIsFine() {
+        let domain = list(
+            "Domain",
+            marking: ["Account"],
+            parents: [("Clock", "Account")],
+            importing: ["Clocks"],
+            scopedImports: ["Clocks"]
+        )
+        let clocks = list("Clocks", marking: ["Clock"])
+
+        #expect(check(domain, clocks).isEmpty)
+    }
+
     @Test("A parent marked only in a module the child's file doesn't import is a protocol of another name")
     func parentMarkedOutOfSightIsMissing() {
         let domain = list("Domain", marking: ["UserStorage"], parents: [("Store", "UserStorage")], importing: ["Vault"])
@@ -163,12 +198,14 @@ struct SpyListCheckTests {
 
     /// The list of `module`, marking `names` under `conditions`, each in its own file at line 2,
     /// with `parents` as (parent, child) pairs written at column 24 of the child's line, in a file
-    /// that imports `imports`, each parent declared in `module` when `declaringParents`.
+    /// that imports `imports`, `scopedImports` of them only through a scoped import, each parent
+    /// declared in `module` when `declaringParents`.
     private func list(
         _ module: String,
         marking names: [String],
         parents: [(String, String)] = [],
         importing imports: [String] = [],
+        scopedImports: [String] = [],
         conditions: [String] = [],
         declaringParents: Bool = false
     ) -> ModuleSpyList {
@@ -187,6 +224,7 @@ struct SpyListCheckTests {
                     child: child,
                     place: SourcePlace(path: "\(module)/\(child).swift", line: 2, column: 24),
                     imports: imports,
+                    scopedImports: scopedImports,
                     isDeclaredInModule: declaringParents
                 )
             },

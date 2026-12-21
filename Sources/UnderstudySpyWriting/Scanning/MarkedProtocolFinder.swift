@@ -79,6 +79,21 @@ final class MarkedProtocolFinder: SyntaxVisitor {
         return name == "GenerateSpies" || name == "Understudy.GenerateSpies"
     }
 
+    /// The conditions under which `attributes` hold `@GenerateSpies` inside an `#if`, one for
+    /// each clause that holds it, nested clauses joined with `&&`; empty when none does.
+    static func generateSpiesConditions(in attributes: AttributeListSyntax) -> [String] {
+        attributes.compactMap { element in element.as(IfConfigDeclSyntax.self) }
+            .flatMap(\.clauses)
+            .flatMap { clause -> [String] in
+                let none: [AttributeListSyntax.Element] = []
+                let inner = clause.elements?.as(AttributeListSyntax.self) ?? AttributeListSyntax(none)
+                let condition = CompilationConditions.condition(of: clause)
+                let direct = inner.contains(where: isGenerateSpies) ? [condition] : []
+                let nested = generateSpiesConditions(in: inner).map { deeper in "\(condition) && \(deeper)" }
+                return direct + nested
+            }
+    }
+
     /// Where the marker starts, when it is one of the comment lines right above `declaration`,
     /// with no blank line between them; `nil` otherwise.
     private static func attachedMarker(of declaration: ProtocolDeclSyntax) -> AbsolutePosition? {
@@ -116,7 +131,10 @@ final class MarkedProtocolFinder: SyntaxVisitor {
         // sees what the protocol sees; only an access level, such as `public`, is left out. The
         // module and declaration it names are kept without backticks, the way names are matched.
         let module = FunctionRequirement.unescaped(node.path.first?.name.text ?? node.path.trimmedDescription)
-        let attributes = node.attributes.map { attribute in attribute.trimmedDescription + " " }.joined()
+        // An attribute under `#if` ends with `#endif`, which must end its line.
+        let attributes = node.attributes.map { attribute in
+            attribute.trimmedDescription + (attribute.is(IfConfigDeclSyntax.self) ? "\n" : " ")
+        }.joined()
         let kind = node.importKindSpecifier.map { kind in kind.text + " " } ?? ""
         let statement = attributes + "import " + kind + node.path.trimmedDescription
         let isBare = node.attributes.isEmpty && node.importKindSpecifier == nil && node.path.count == 1
@@ -137,7 +155,10 @@ final class MarkedProtocolFinder: SyntaxVisitor {
     override func visit(_ node: ProtocolDeclSyntax) -> SyntaxVisitorContinueKind {
         // A nested protocol's spy is `Outer.NameSpy`, which no top-level parent named `Name`
         // can forward to.
-        if node.attributes.contains(where: Self.isGenerateSpies), scopeDepth == 0 {
+        let isSpied =
+            node.attributes.contains(where: Self.isGenerateSpies)
+            || !Self.generateSpiesConditions(in: node.attributes).isEmpty
+        if isSpied, scopeDepth == 0 {
             macroSpied.append(FunctionRequirement.unescaped(node.name.text))
         }
         if let marker = Self.attachedMarker(of: node) {

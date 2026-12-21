@@ -26,6 +26,20 @@ struct ParentLookupTests {
         #expect(imports == expected)
     }
 
+    @Test("A module the file imports only through a scoped import is listed as scoped, one imported whole isn't")
+    func scopedOnlyModulesAreListed() {
+        let child =
+            "import protocol Clocks.Clock\nimport protocol Storage.Store\nimport Storage\n\n// understudy:spy\n"
+            + "protocol Child: Store, Clock {}"
+        let files = ["Domain/Child.swift": child]
+
+        let parents = scan(files).list.parents
+
+        let scoped = parents.map { parent in "\(parent.name) \(parent.scopedImports)" }
+        let expected = ["Store []", "Clock [\"Clocks\"]"]
+        #expect(scoped == expected)
+    }
+
     @Test("A scoped import also brings in its name written with its own module's name, never another module's")
     func scopedImportBringsItsQualifiedName() {
         let child =

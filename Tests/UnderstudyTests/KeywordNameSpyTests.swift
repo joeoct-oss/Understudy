@@ -128,6 +128,16 @@ struct KeywordNameSpyTests {
         #expect(dock.moorSpy.calls == expectedBoats)
         #expect(pier.tieSpy.calls == expectedRopes)
     }
+
+    @Test("A child of a parent whose spy's label is a keyword takes it and forwards to it")
+    func keywordLabelledParentForwards() {
+        let seminar = SeminarSpy(class: ClassSpy())
+
+        seminar.enrol(student: "Mona")
+
+        let expectedStudents = ["Mona"]
+        #expect(seminar.classSpy.enrolSpy.calls == expectedStudents)
+    }
 }
 
 /// Keeps a ledger whose entries a test checks.
@@ -190,3 +200,13 @@ private protocol `Dock` {
 private protocol `Pier`: `Dock` {
     func tie(rope: String)
 }
+
+/// A class of students, whose spy's label in a child's spy is the keyword `class`.
+@GenerateSpies
+private protocol Class {
+    func enrol(student: String)
+}
+
+/// A seminar that is a class, so its spy takes `class:`.
+@GenerateSpies
+private protocol Seminar: Class { }

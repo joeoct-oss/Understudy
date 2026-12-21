@@ -23,7 +23,7 @@ struct CompilationConditions: Hashable, Sendable {
 
     /// The condition under which `clause`'s code is compiled: its own condition, after every
     /// earlier clause of its `#if` failed.
-    private static func condition(of clause: IfConfigClauseSyntax) -> String {
+    static func condition(of clause: IfConfigClauseSyntax) -> String {
         let siblings = clause.parent?.as(IfConfigClauseListSyntax.self).map(Array.init) ?? [clause]
         let earlier = siblings.prefix { sibling in sibling.id != clause.id }
             .compactMap(\.condition)

@@ -34,11 +34,13 @@ extension ModuleScan {
                     name == unqualified && (qualifier.isEmpty || qualifier == found.module)
                 } ?? true
             }
+            let whole = Set(modules.filter { found in found.declaration == nil }.map(\.module))
             return ModuleSpyList.Parent(
                 name: name,
                 child: FunctionRequirement.unescaped(spy.name),
                 place: place(of: written.map(Syntax.init) ?? Syntax(declaration.name), converter: converter),
-                imports: Set(modules.map(\.module)).sorted()
+                imports: Set(modules.map(\.module)).sorted(),
+                scopedImports: Set(modules.map(\.module)).subtracting(whole).sorted()
             )
         }
     }
@@ -78,6 +80,7 @@ extension ModuleScan {
                 child: parent.child,
                 place: parent.place,
                 imports: parent.imports,
+                scopedImports: parent.scopedImports,
                 isDeclaredInModule: hides
             )
         }

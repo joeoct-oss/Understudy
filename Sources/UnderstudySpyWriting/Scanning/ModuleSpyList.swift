@@ -50,20 +50,27 @@ public struct ModuleSpyList: Codable, Equatable, Sendable {
         /// Whether the child's own module declares a type of the parent's name, which Swift then
         /// picks over any imported one, so only that module's spy counts.
         public let isDeclaredInModule: Bool
+        /// The modules among `imports` that the child's file imports only through a scoped
+        /// import, such as `import protocol Clocks.Clock`, which brings in the parent but not the
+        /// spy `@GenerateSpies` writes beside it.
+        public let scopedImports: [String]
 
         /// The parent `name` that `child` inherits, written at `place` in a file that imports
-        /// `imports`, declared in the child's own module or not.
+        /// `imports`, `scopedImports` of them only through a scoped import, declared in the
+        /// child's own module or not.
         public init(
             name: String,
             child: String,
             place: SourcePlace,
             imports: [String] = [],
+            scopedImports: [String] = [],
             isDeclaredInModule: Bool = false
         ) {
             self.name = name
             self.child = child
             self.place = place
             self.imports = imports
+            self.scopedImports = scopedImports
             self.isDeclaredInModule = isDeclaredInModule
         }
     }

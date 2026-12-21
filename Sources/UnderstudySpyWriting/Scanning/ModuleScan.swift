@@ -99,23 +99,13 @@ struct ModuleScan {
             return .problem(Self.refusal(error, of: declaration, converter: converter), marked: marked)
         }
         let parents = Self.parents(of: spy, in: declaration, importing: imports, converter: converter)
-        let handWritten = declaredNames.conditional[spyName] ?? []
-        let conditions = CompilationConditions(
-            clauses: found.conditions.clauses + handWritten.map { condition in "!(\(condition))" }
-        )
+        let (conditions, remarks) = stepsAside(spy, compiledUnder: found.conditions, at: place)
         let written = WrittenSpy(
             isPublic: ["public", "open"].contains(Self.accessWord(of: declaration)),
             code: conditions.wrapping(code(of: spy, declarations: declarations)),
             imports: imports
         )
-        let remark = Self.handWrittenRemark(for: spy, at: place, compiledUnder: handWritten)
-        return ProtocolScan(
-            written: written,
-            marked: marked,
-            replaced: nil,
-            parents: parents,
-            problems: [remark].compactMap(\.self)
-        )
+        return ProtocolScan(written: written, marked: marked, replaced: nil, parents: parents, problems: remarks)
     }
 
     /// Whether the test target declares `spyName` everywhere a protocol under `clauses` is
@@ -243,22 +233,6 @@ extension ModuleScan {
             return nil
         }
         return SpyProblem(.error, at: place, pluginAdvice("'\(name)' \(why)", for: name))
-    }
-
-    /// The remark at `place` that the test target declares `spy`'s class by hand under the
-    /// conditions `handWritten`, so the written one steps aside there; `nil` when it doesn't.
-    private static func handWrittenRemark(
-        for spy: ProtocolSpy,
-        at place: SourcePlace,
-        compiledUnder handWritten: [String]
-    ) -> SpyProblem? {
-        guard !handWritten.isEmpty else {
-            return nil
-        }
-        let message =
-            "the test target declares '\(spy.spyName)' under `#if \(handWritten.joined(separator: "` or `#if "))`, "
-            + "so the spy for '\(spy.name)' is written only where that one isn't"
-        return SpyProblem(.remark, at: place, message)
     }
 
     /// Why the plugin writes no spy for a marked protocol the macro could write; `nil` when it can.
