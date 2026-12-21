@@ -13,6 +13,8 @@ enum SpiesPluginError: Error, CustomStringConvertible {
     case missingUnderstudy(target: String)
     /// The target the plugin runs on isn't a Swift target.
     case notSwift(target: String)
+    /// A source file's path holds a line break, which the plugin's lists of paths can't hold.
+    case lineBreakInPath(String)
 
     var description: String {
         switch self {
@@ -20,7 +22,15 @@ enum SpiesPluginError: Error, CustomStringConvertible {
             Self.missingUnderstudyMessage(target: target)
         case .notSwift(let target):
             "GenerateSpiesPlugin: '\(target)' isn't a Swift target, so it can't hold spies."
+        case .lineBreakInPath(let path):
+            Self.lineBreakMessage(path: path)
         }
+    }
+
+    /// What to rename when `path` holds a line break.
+    private static func lineBreakMessage(path: String) -> String {
+        "GenerateSpiesPlugin: the path \(path.debugDescription) has a line break, which the plugin's lists "
+            + "of files can't hold. Rename the file or folder."
     }
 
     /// What to add when `target` doesn't depend on Understudy.

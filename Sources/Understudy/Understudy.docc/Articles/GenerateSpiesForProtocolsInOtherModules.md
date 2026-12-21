@@ -85,7 +85,7 @@ Each protocol gets the spy ``GenerateSpies()`` writes for it, so every rule unde
 - **Types.** The spy's file imports the protocol's module and every module the protocol's file imports. When two of them declare a type of the same name, the name is ambiguous in the spy even if it isn't in the protocol's file: write it with its module in the protocol, such as `Red.Token`.
 - **Availability.** The protocol's `@available` attributes, those inside `#if` included, go on its spy. A spy for a protocol marked unavailable builds only with Swift 6.2 or later, as with ``GenerateSpies()``.
 - **Isolation.** Built with Swift 6.2 or later, the spies are `nonisolated`, so they conform to your nonisolated protocols even in a test target whose code is isolated to the main actor by default. A protocol with a global actor, such as `@MainActor`, keeps it on its spy instead. A global actor inside `#if` isn't copied, as with ``GenerateSpies()``; the `nonisolated` spy conforms in every build.
-- **Parents.** A marked protocol that inherits another marked one gets the forwarding spy ``GenerateSpies()`` writes, from any module the test target reads. A parent that isn't marked is an error at the child's line that names the parent to mark. Parents in other modules follow the rules below.
+- **Parents.** A marked protocol that inherits another marked one gets the forwarding spy ``GenerateSpies()`` writes, from any module the test target reads. A parent that needs a forwarding spy but has none is an error at the child's line that names the parent to mark. A parent with ``GenerateSpies()`` already has its spy, and a standard parent such as `Sendable` needs none. Parents in other modules follow the rules below.
 - **A spy you already have.** When the test target already declares a type with the spy's name, such as a `UserStorageSpy` written by hand, the plugin writes none and says so in a remark. Delete yours to use the written one. A spy you wrote inside `#if` replaces the written one only in those builds, and the plugin writes its spy for the rest. Yours in each branch of an `#if` and its `#else`, or of a whole `#elseif` chain, replace it in every build; the plugin works that out while the conditions name few enough flags (the limit is `conditionLimit` in [CompilationConditions.swift](https://github.com/joeoct-oss/Understudy/blob/main/Sources/UnderstudySpyWriting/Scanning/CompilationConditions.swift)). Past it, the plugin writes its spy and steps it aside wherever yours is compiled.
 
 ### Parents in other modules
@@ -106,8 +106,9 @@ Each error points at the protocol's own line, so Xcode and `swift build` show it
 
 - Whatever ``GenerateSpies()`` refuses on a protocol, the plugin refuses with the same message (see <doc:WhatTheMacrosRefuse>). The way out is a class in your test target: see <doc:WriteASpyByHand>.
 - A protocol declared inside another type, or one that is `private` or `fileprivate`, can't be seen from the test target, so it gets no spy.
+- A source file whose path holds a line break stops the build, since the plugin hands paths to its tool one a line. Rename the file or folder.
 - A protocol with `@_spi`, even inside `#if`, is an error: a plain import of its module can't see it, so a spy in the test target can't either. Write its spy by hand there.
-- Two modules the test target reads that mark protocols of the same name would both get a spy of the same name. That is an error at both protocols' lines: rename one, or remove the marker from one and write its spy in the test target.
+- Two modules the test target reads that mark protocols of the same name would both get a spy of the same name. That is an error at both protocols' lines: rename one, or remove the marker from one and write its spy in the test target under another name, such as `LedgerStoreSpy`. A spy you write named `StoreSpy` would stop the plugin writing the other module's `StoreSpy` too.
 
 ### What a passing check promises
 

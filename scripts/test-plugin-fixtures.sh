@@ -166,6 +166,15 @@ regeneration() {
     if grep -q "OutboxSpy" <<< "$spies_text"; then
         fail "the removed file's spy is still written."
     fi
+
+    local broken=$folder/Sources/Domain/Line$'\n'Break.swift
+    printf 'public struct LineBreak {}\n' > "$broken"
+    if swift_in build "$folder" --build-tests; then
+        fail "Regeneration built with a line break in a source file's path."
+    fi
+    grep -q "GenerateSpiesPlugin: the path .* has a line break" "$log" ||
+        fail "a line break in a source file's path failed without the plugin's message."
+    rm "$broken"
     swift_in test "$folder" || fail "Regeneration's tests failed after the edits."
 }
 

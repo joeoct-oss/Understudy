@@ -26,7 +26,8 @@
 #   Only on a manual run, or from the release workflow for a push to main that skipped the merge
 #   queue (older-swift input), never on a pull request or in the merge queue: the lowest and the
 #   newest version, with the Swift 5 mode, cover the ones in between, so running them there only
-#   repeats those (Yousef, 2026-12-04).
+#   repeats those (Yousef, 2026-12-04). The spy plugin fixtures below are the exception: they run
+#   on 6.2 on every pull request and in the queue.
 # - Lowest versions: Swift 6.0, the tools version in Package.swift, with the lowest swift-syntax
 #   Package.swift allows (read from Package.swift, its one home).
 # - Swift 5 language mode: the package's tests built as a Swift 5 mode project builds them
