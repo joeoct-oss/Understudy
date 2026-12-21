@@ -27,9 +27,24 @@ struct CompilationConditions: Hashable, Sendable {
         let siblings = clause.parent?.as(IfConfigClauseListSyntax.self).map(Array.init) ?? [clause]
         let earlier = siblings.prefix { sibling in sibling.id != clause.id }
             .compactMap(\.condition)
-            .map { condition in "!(\(condition.trimmedDescription))" }
-        let own = clause.condition.map { condition in grouped(condition.trimmedDescription) }
+            .map { condition in "!(\(text(of: condition)))" }
+        let own = clause.condition.map { condition in grouped(text(of: condition)) }
         return (earlier + [own].compactMap(\.self)).joined(separator: " && ")
+    }
+
+    /// `condition` as written, with each comment, line break or run of spaces between its tokens
+    /// read as one space, so `A /* && B */ && C` is `A && C` and a commented-out `B` is never
+    /// taken for a condition.
+    private static func text(of condition: ExprSyntax) -> String {
+        condition.tokens(viewMode: .sourceAccurate)
+            .map { token in
+                let before = token.leadingTrivia.isEmpty ? "" : " "
+                let after = token.trailingTrivia.isEmpty ? "" : " "
+                return before + token.text + after
+            }
+            .joined()
+            .split(separator: " ")
+            .joined(separator: " ")
     }
 
     /// `condition` in parentheses when it joins others with `&&` or `||`, so joining it with `&&`

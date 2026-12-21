@@ -39,6 +39,36 @@ struct ParentLookupTests {
         #expect(imports == expected)
     }
 
+    @Test("Import, parent and child names written in backticks are matched without them")
+    func escapedNamesAreMatchedBare() {
+        let child =
+            "import protocol Shared.`Store`\nimport `Clocks`\n\n// understudy:spy\nprotocol `Child`: `Store`, Clock {}"
+        let files = ["Domain/Child.swift": child]
+
+        let parents = scan(files).list.parents
+
+        let imports = parents.map { parent in "\(parent.child) \(parent.name) \(parent.imports)" }
+        let expected = ["Child Store [\"Clocks\", \"Shared\"]", "Child Clock [\"Clocks\"]"]
+        #expect(imports == expected)
+    }
+
+    @Test("A comment inside a #if condition is no condition, so it neither hides a parent nor reaches the list")
+    func commentInAConditionIsIgnored() {
+        let child =
+            "import Clocks\n\n#if os(Linux) /* && DEBUG && */ && TESTING\n// understudy:spy\n"
+            + "protocol Child: Store, Clock {}\n#endif"
+        let others = "#if DEBUG\nprotocol Store {}\n#endif\n#if TESTING\nprotocol Clock {}\n#endif"
+        let files = ["Domain/Child.swift": child, "Domain/Others.swift": others]
+
+        let spies = scan(files)
+
+        let hidden = spies.list.parents.map { parent in "\(parent.name) \(parent.isDeclaredInModule)" }
+        let expectedHidden = ["Store false", "Clock true"]
+        #expect(hidden == expectedHidden)
+        let expectedConditions = [["(os(Linux) && TESTING)"]]
+        #expect(spies.list.marked.map(\.conditions) == expectedConditions)
+    }
+
     @Test("Each #if branch's child is matched to its own parents, which a local type hides only in its branch")
     func eachBranchChildKeepsItsOwnConditions() {
         let child =

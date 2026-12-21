@@ -114,6 +114,20 @@ struct KeywordNameSpyTests {
         #expect(classLedger.postFirstSpy.calls == expectedClassFirst)
         #expect(classLedger.postSecondSpy.callCount == 0)
     }
+
+    @Test("A protocol named in backticks, and its child, get spies named without them")
+    func escapedProtocolSpyIsNamedWithoutBackticks() {
+        let dock = DockSpy()
+        let pier = PierSpy(dock: dock)
+
+        pier.moor(boat: "ferry")
+        pier.tie(rope: "bow line")
+
+        let expectedBoats = ["ferry"]
+        let expectedRopes = ["bow line"]
+        #expect(dock.moorSpy.calls == expectedBoats)
+        #expect(pier.tieSpy.calls == expectedRopes)
+    }
 }
 
 /// Keeps a ledger whose entries a test checks.
@@ -164,3 +178,15 @@ private protocol Shelf {
         }
     }
 #endif
+
+/// A dock whose name is written in backticks, though it needs none: this test's subject.
+@GenerateSpies
+private protocol `Dock` {
+    func moor(boat: String)
+}
+
+/// A pier that is a dock written in backticks, so its spy forwards to the escaped parent's spy.
+@GenerateSpies
+private protocol `Pier`: `Dock` {
+    func tie(rope: String)
+}

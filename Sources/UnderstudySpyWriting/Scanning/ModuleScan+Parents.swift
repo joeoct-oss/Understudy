@@ -23,8 +23,11 @@ extension ModuleScan {
         let inherited = declaration.inheritanceClause?.inheritedTypes.map(\.type) ?? []
         return spy.parents.map { parent in
             let written = inherited.first { type in type.trimmedDescription == parent.type }
-            let parts = parent.type.split(separator: ".").map(String.init)
-            let unqualified = parts.last ?? parent.type
+            // Names are matched without backticks, as the marked and macro-spied names are, so
+            // `` `Store` `` is `Store`.
+            let name = FunctionRequirement.unescaped(parent.type)
+            let parts = name.split(separator: ".").map(String.init)
+            let unqualified = parts.last ?? name
             let qualifier = parts.dropLast().joined(separator: ".")
             let modules = imports.filter { found in
                 found.declaration.map { name in
@@ -32,8 +35,8 @@ extension ModuleScan {
                 } ?? true
             }
             return ModuleSpyList.Parent(
-                name: parent.type,
-                child: spy.name,
+                name: name,
+                child: FunctionRequirement.unescaped(spy.name),
                 place: place(of: written.map(Syntax.init) ?? Syntax(declaration.name), converter: converter),
                 imports: Set(modules.map(\.module)).sorted()
             )

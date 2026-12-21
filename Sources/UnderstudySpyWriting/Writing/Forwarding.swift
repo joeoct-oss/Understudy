@@ -85,7 +85,7 @@ extension ProtocolSpy {
 }
 
 /// The name of the protocol that forwards `protocolName`'s requirements to its spy, such as
-/// `BaseSpyForwarding` for `Base`.
+/// `BaseSpyForwarding` for `Base` or `` `Base` ``.
 func forwardingName(of protocolName: String) -> String {
-    protocolName + spySuffix + "Forwarding"
+    FunctionRequirement.unescaped(protocolName) + spySuffix + "Forwarding"
 }

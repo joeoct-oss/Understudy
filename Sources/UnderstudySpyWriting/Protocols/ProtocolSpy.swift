@@ -23,9 +23,10 @@ struct ProtocolSpy {
         /// The child spy's initializer label for the parent's spy, such as `base`.
         let label: String
 
-        /// The parent's spy class.
+        /// The parent's spy class, without the backticks of an escaped name, since `` `Store`Spy ``
+        /// is not one name.
         var spyType: String {
-            type + spySuffix
+            FunctionRequirement.unescaped(type) + spySuffix
         }
 
         /// The protocol that lets a child's spy forward to the parent's spy.
@@ -90,9 +91,10 @@ struct ProtocolSpy {
         declaration.name.text
     }
 
-    /// The spy class's name.
+    /// The spy class's name, without the backticks of an escaped protocol name, so
+    /// `` protocol `Dock` `` gets `DockSpy`.
     var spyName: String {
-        name + spySuffix
+        FunctionRequirement.unescaped(name) + spySuffix
     }
 
     /// The access level the generated code is written with, followed by a space when there is one.
@@ -242,7 +244,7 @@ struct ProtocolSpy {
     /// leading capitals in lower case, as Swift names a value of a type, such as `base` for
     /// `Base`, `urlLoader` for `URLLoader` and `accountBase` for `Account.Base`.
     private static func initializerLabel(for parent: String) -> String {
-        let name = parent.split(separator: ".").map(String.init).joined()
+        let name = FunctionRequirement.unescaped(parent).split(separator: ".").map(String.init).joined()
         let capitals = name.prefix { character in character.isUppercase }
         let lowered = capitals.count > 1 && capitals.count < name.count ? capitals.dropLast() : capitals
         return lowered.lowercased() + name.dropFirst(lowered.count)

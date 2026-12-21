@@ -113,13 +113,15 @@ final class MarkedProtocolFinder: SyntaxVisitor {
     override func visit(_ node: ImportDeclSyntax) -> SyntaxVisitorContinueKind {
         // An import is always at the top level of a file, and always names a module first. It is
         // written as the file writes it, attributes, kind and whole path included, so the spy
-        // sees what the protocol sees; only an access level, such as `public`, is left out.
-        let module = node.path.first?.name.text ?? node.path.trimmedDescription
+        // sees what the protocol sees; only an access level, such as `public`, is left out. The
+        // module and declaration it names are kept without backticks, the way names are matched.
+        let module = FunctionRequirement.unescaped(node.path.first?.name.text ?? node.path.trimmedDescription)
         let attributes = node.attributes.map { attribute in attribute.trimmedDescription + " " }.joined()
         let kind = node.importKindSpecifier.map { kind in kind.text + " " } ?? ""
         let statement = attributes + "import " + kind + node.path.trimmedDescription
         let isBare = node.attributes.isEmpty && node.importKindSpecifier == nil && node.path.count == 1
-        let declaration = node.importKindSpecifier == nil ? nil : node.path.last?.name.text
+        let named = node.path.last.map { component in FunctionRequirement.unescaped(component.name.text) }
+        let declaration = node.importKindSpecifier == nil ? nil : named
         imports.append(
             Import(
                 statement: statement,
