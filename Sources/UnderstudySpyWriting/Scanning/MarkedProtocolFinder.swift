@@ -131,9 +131,14 @@ final class MarkedProtocolFinder: SyntaxVisitor {
         // sees what the protocol sees; only an access level, such as `public`, is left out. The
         // module and declaration it names are kept without backticks, the way names are matched.
         let module = FunctionRequirement.unescaped(node.path.first?.name.text ?? node.path.trimmedDescription)
-        // An attribute under `#if` ends with `#endif`, which must end its line.
-        let attributes = node.attributes.map { attribute in
-            attribute.trimmedDescription + (attribute.is(IfConfigDeclSyntax.self) ? "\n" : " ")
+        // An attribute under `#if` starts and ends with a directive, which must have its line
+        // to itself, so a line break comes after it and before it.
+        let written = Array(node.attributes)
+        let isConditional = { (index: Int) in
+            written.indices.contains(index) && written[index].is(IfConfigDeclSyntax.self)
+        }
+        let attributes = written.indices.map { index in
+            written[index].trimmedDescription + (isConditional(index) || isConditional(index + 1) ? "\n" : " ")
         }.joined()
         let kind = node.importKindSpecifier.map { kind in kind.text + " " } ?? ""
         let statement = attributes + "import " + kind + node.path.trimmedDescription
