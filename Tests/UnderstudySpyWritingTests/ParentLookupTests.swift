@@ -91,6 +91,20 @@ struct ParentLookupTests {
         #expect(scoped == expected)
     }
 
+    @Test("Whole imports under an #if and its #else together bring a module in wherever the child is")
+    func wholeImportsInEveryBranchCountTogether() {
+        let child =
+            "import protocol Clocks.Clock\n#if FEATURE\nimport Clocks\n#else\n@preconcurrency import Clocks\n#endif\n\n"
+            + "// understudy:spy\npublic protocol Child: Clock {}"
+        let files = ["Domain/Child.swift": child]
+
+        let parents = scan(files).list.parents
+
+        let scoped = parents.map { parent in "\(parent.child) \(parent.scopedImports)" }
+        let expected = ["Child []"]
+        #expect(scoped == expected)
+    }
+
     @Test("A scoped import also brings in its name written with its own module's name, never another module's")
     func scopedImportBringsItsQualifiedName() {
         let child =
