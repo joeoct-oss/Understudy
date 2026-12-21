@@ -24,9 +24,10 @@ struct ProtocolSpy {
         let label: String
 
         /// The parent's spy class, without the backticks of an escaped name, since `` `Store`Spy ``
-        /// is not one name.
+        /// is not one name. A module written before it keeps its backticks, as in
+        /// `` `repeat`.StoreSpy ``.
         var spyType: String {
-            FunctionRequirement.unescaped(type) + spySuffix
+            unescapingLastName(of: type) + spySuffix
         }
 
         /// The protocol that lets a child's spy forward to the parent's spy.

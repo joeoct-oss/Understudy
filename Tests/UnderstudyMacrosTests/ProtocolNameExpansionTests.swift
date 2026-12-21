@@ -42,6 +42,18 @@ struct ProtocolNameExpansionTests {
         #expect(code.contains("init(dock: Harbour.DockSpy)"))
     }
 
+    @Test("A child of a parent named with a keyword module keeps that module's backticks")
+    func keywordModuleKeepsItsBackticks() throws {
+        let source = try Self.fixture("a child of a parent named with a module whose name is a keyword")
+
+        let (expanded, diagnostics) = Self.expand(source)
+
+        #expect(diagnostics.isEmpty)
+        let code = expanded.description
+        #expect(code.contains("`repeat`.StoreSpyForwarding"))
+        #expect(code.contains("init(store: `repeat`.StoreSpy)"))
+    }
+
     @Test("A child of a protocol nested in a type labels its spy with the protocol's own name")
     func nestedParentGetsItsOwnName() throws {
         let source = try Self.fixture("a child of a protocol nested in a type")

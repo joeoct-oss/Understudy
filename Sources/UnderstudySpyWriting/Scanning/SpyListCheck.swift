@@ -47,10 +47,13 @@ public enum SpyListCheck {
 
     /// Whether `first` and `second` can be compiled in the same build, as far as their written
     /// conditions tell: never when either's conditions can't all hold, such as
-    /// `FEATURE && !FEATURE`.
+    /// `FEATURE && !FEATURE`. Conditions past the limit of names count as never holding, so no
+    /// clash is reported that the check can't prove; the compiler still reports a real one.
     private static func meet(_ first: ModuleSpyList.Marked, _ second: ModuleSpyList.Marked) -> Bool {
-        guard !CompilationConditions.neverHold(first.conditions), !CompilationConditions.neverHold(second.conditions)
-        else {
+        let neverHolds = { (marked: ModuleSpyList.Marked) in
+            CompilationConditions.neverHold(marked.conditions, pastLimit: true)
+        }
+        guard !neverHolds(first), !neverHolds(second) else {
             return false
         }
         return first.conditions.isEmpty || second.conditions.isEmpty || first.conditions == second.conditions

@@ -176,7 +176,7 @@ struct SpyListCheckTests {
     }
 
     @Test(
-        "Two modules marking one name clash unless both sit under #if conditions that differ or one never holds",
+        "Two modules marking one name clash unless their #if conditions differ, never hold or pass the limit",
         arguments: [
             ([String](), ["os(macOS)"], true),
             (["os(macOS)"], ["os(macOS)"], true),
@@ -184,6 +184,7 @@ struct SpyListCheckTests {
             ([String](), ["FEATURE", "!(FEATURE)"], false),
             ([String](), ["false"], false),
             ([String](), ["true"], true),
+            ([String](), [SpyListCheckTests.conditionPastTheLimit], false),
         ]
     )
     func clashDependsOnConditions(domainConditions: [String], remoteConditions: [String], clashes: Bool) {
@@ -260,4 +261,9 @@ struct SpyListCheckTests {
             macroSpied: []
         )
     }
+}
+
+extension SpyListCheckTests {
+    /// A condition of 17 names, one more than the check reads, so it can't tell whether it holds.
+    static let conditionPastTheLimit = (1...17).map { number in "FLAG\(number)" }.joined(separator: " && ")
 }

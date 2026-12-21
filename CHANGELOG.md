@@ -12,7 +12,7 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ### Fixed
 
-- `@GenerateSpies` names the spy of a protocol written in backticks, such as `` protocol `Dock` ``, without them: `DockSpy`. A child of `` `Dock` `` gets a `dock:` parameter and `DockSpyForwarding`. Before, the macro wrote `` `Dock`Spy ``, which didn't build, so the new names break no code that built ([`ProtocolSpy.swift`](Sources/UnderstudySpyWriting/Protocols/ProtocolSpy.swift), [`Forwarding.swift`](Sources/UnderstudySpyWriting/Writing/Forwarding.swift)).
+- `@GenerateSpies` names the spy of a protocol written in backticks, such as `` protocol `Dock` ``, without them: `DockSpy`. A child of `` `Dock` `` gets a `dock:` parameter and `DockSpyForwarding`. Only the last name loses its backticks, so a module named with a keyword keeps them: `` `repeat`.`Store` `` gives `` `repeat`.StoreSpy ``. Before, the macro wrote `` `Dock`Spy ``, which didn't build, so the new names break no code that built ([`ProtocolSpy.swift`](Sources/UnderstudySpyWriting/Protocols/ProtocolSpy.swift), [`Forwarding.swift`](Sources/UnderstudySpyWriting/Writing/Forwarding.swift)).
 
 - A child of a parent named with its module, such as `protocol Quay: Harbour.Dock`, now gets a spy that builds. Its spy takes the parent's spy as `dock:`, the name `DockSpyForwarding` asks for. Before, the macro wrote `harbourDock:`, which didn't build, so the new name breaks no code that built. A child of two parents of the same name, such as `Store` and `Depot.Store`, now gets an error at the second one, since their forwarding protocols ask for different spies by the same name; it didn't build before either ([`ProtocolSpy.swift`](Sources/UnderstudySpyWriting/Protocols/ProtocolSpy.swift)).
 

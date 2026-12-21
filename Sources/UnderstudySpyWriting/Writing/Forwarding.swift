@@ -88,5 +88,15 @@ extension ProtocolSpy {
 /// The name of the protocol that forwards `protocolName`'s requirements to its spy, such as
 /// `BaseSpyForwarding` for `Base` or `` `Base` ``.
 func forwardingName(of protocolName: String) -> String {
-    FunctionRequirement.unescaped(protocolName) + spySuffix + "Forwarding"
+    unescapingLastName(of: protocolName) + spySuffix + "Forwarding"
+}
+
+/// `typeName` with the backticks taken off its last name only, such as `` `repeat`.Store `` for
+/// `` `repeat`.`Store` ``: a module named with a keyword still needs them.
+func unescapingLastName(of typeName: String) -> String {
+    guard let lastDot = typeName.lastIndex(of: ".") else {
+        return FunctionRequirement.unescaped(typeName)
+    }
+    let lastName = typeName[typeName.index(after: lastDot)...]
+    return typeName[...lastDot] + FunctionRequirement.unescaped(String(lastName))
 }

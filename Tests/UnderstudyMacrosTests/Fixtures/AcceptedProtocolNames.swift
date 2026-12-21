@@ -7,12 +7,13 @@
 //
 
 /// Every shape of protocol name and parent the macros must accept: a name in backticks, a child
-/// of one, a child of one named with its module, a child of a protocol nested in a type, a parent
-/// whose spy's label is a keyword, and protocols with each kind of `@available`.
-/// `ProtocolNameExpansionTests` checks the names the macro writes for them and
-/// `AvailabilityExpansionTests` where it puts `@available`; `KeywordNameSpyTests` and
-/// `AvailabilitySpyTests` build and call them, all but the child of a nested protocol, whose
-/// parent's forwarding protocol is an unavailable stand-in the compiler stops it with.
+/// of one, a child of one named with its module, even a module named with a keyword, a child of a
+/// protocol nested in a type, a parent whose spy's label is a keyword, and protocols with each
+/// kind of `@available`. `ProtocolNameExpansionTests` checks the names the macro writes for them
+/// and `AvailabilityExpansionTests` where it puts `@available`; `KeywordNameSpyTests` and
+/// `AvailabilitySpyTests` build and call them, all but two: the child of a nested protocol, whose
+/// parent's forwarding protocol is an unavailable stand-in the compiler stops it with, and the
+/// child of a module named with a keyword, since no test target can import such a module.
 extension ExpansionTests {
     static let protocolNameAccepted: [Accepted] = [
         Accepted(
@@ -35,6 +36,15 @@ extension ExpansionTests {
                 @GenerateSpies
                 protocol Quay: Harbour.`Dock` {
                     func load(crate: String)
+                }
+                """
+        ),
+        Accepted(
+            name: "a child of a parent named with a module whose name is a keyword",
+            source: """
+                @GenerateSpies
+                protocol Chest: `repeat`.`Store` {
+                    func lock(key: String)
                 }
                 """
         ),
