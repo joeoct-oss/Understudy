@@ -119,6 +119,29 @@ struct ParentLookupTests {
         #expect(spies.list.macroSpied == expected)
     }
 
+    @Test(
+        "A protocol @GenerateSpies spies after a type, extension, function, accessor or closure is still top level",
+        arguments: [
+            "struct Shelf {}",
+            "class Shelf {}",
+            "enum Shelf {}",
+            "actor Shelf {}",
+            "extension Int {}",
+            "func shelve() {}",
+            "struct Shelf {\n    init() {}\n}",
+            "var shelf: Int {\n    0\n}",
+            "let shelve = {}",
+        ]
+    )
+    func macroSpiedProtocolAfterAScopeIsListed(scope: String) {
+        let files = ["Domain/Store.swift": "\(scope)\n@GenerateSpies\nprotocol Store {}"]
+
+        let spies = scan(files)
+
+        let expected = ["Store"]
+        #expect(spies.list.macroSpied == expected)
+    }
+
     /// The scan of the module `Domain` made of `files`, by path, in path order.
     private func scan(_ files: [String: String]) -> ModuleSpies {
         let sources = files.sorted { first, second in first.key < second.key }.map { path, text in
