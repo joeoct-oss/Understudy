@@ -107,9 +107,10 @@ missing_understudy() {
         fail "MissingUnderstudy failed without the plugin's message."
 }
 
-# Builds Regeneration after touching the marker, so `written` tells what this build wrote.
+# Builds Regeneration after touching the marker, so `written` tells what this build wrote. The
+# previous build has ended before the touch, and file times are finer than a second on the file
+# systems the script runs on (ext4 and APFS), so no wait is needed between them.
 rebuild() {
-    sleep 1
     touch "$marker"
     swift_in build "$regeneration_copy" --build-tests || fail "Regeneration didn't build: $1"
 }
