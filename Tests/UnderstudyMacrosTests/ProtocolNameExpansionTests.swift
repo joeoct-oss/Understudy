@@ -49,7 +49,7 @@ struct ProtocolNameExpansionTests {
 
     @Test("A protocol's @available is on its spy, its forwarding protocol and its forwarding extension")
     func availabilityIsOnEveryDeclaration() throws {
-        let source = try #require(ExpansionTests.protocolNameAccepted.last).source
+        let source = try #require(ExpansionTests.protocolNameAccepted.dropLast().last).source
 
         let (expanded, diagnostics) = expand(source)
 
@@ -58,6 +58,28 @@ struct ProtocolNameExpansionTests {
         #expect(code.contains("@available(macOS 99, iOS 99, *)\nfinal class BeaconSpy"))
         #expect(code.contains("@available(macOS 99, iOS 99, *)\nprotocol BeaconSpyForwarding"))
         #expect(code.contains("@available(macOS 99, iOS 99, *)\nextension Beacon where Self: BeaconSpyForwarding"))
+    }
+
+    @Test("A protocol's @available under an #if keeps its #if, with only the @available inside")
+    func conditionalAvailabilityKeepsItsCondition() throws {
+        let source = try #require(ExpansionTests.protocolNameAccepted.last).source
+        let condition = """
+            #if os(macOS)
+            @available(macOS 99, *)
+            #elseif os(iOS)
+            #else
+            @available(*, deprecated)
+            #endif
+
+            """
+
+        let (expanded, diagnostics) = expand(source)
+
+        #expect(diagnostics.isEmpty)
+        let code = expanded.description
+        #expect(code.contains(condition + "final class LanternSpy"))
+        #expect(code.contains(condition + "protocol LanternSpyForwarding"))
+        #expect(code.contains(condition + "extension Lantern where Self: LanternSpyForwarding"))
     }
 
     // Expands the macros in `source`, and gives the expanded file and the messages of its

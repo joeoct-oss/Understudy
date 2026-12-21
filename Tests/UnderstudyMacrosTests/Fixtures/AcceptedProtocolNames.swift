@@ -50,5 +50,21 @@ extension ExpansionTests {
                 }
                 """
         ),
+        Accepted(
+            name: "a protocol with @available under #if",
+            source: """
+                #if os(macOS)
+                @available(macOS 99, *)
+                #elseif os(iOS)
+                @preconcurrency
+                #else
+                @available(*, deprecated)
+                #endif
+                @GenerateSpies
+                protocol Lantern {
+                    func glow(level: Int)
+                }
+                """
+        ),
     ]
 }
