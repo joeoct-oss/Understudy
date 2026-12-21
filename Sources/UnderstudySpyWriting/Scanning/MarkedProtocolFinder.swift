@@ -31,11 +31,13 @@ final class MarkedProtocolFinder: SyntaxVisitor {
         let module: String
         /// The `#if` clauses it sits under.
         let conditions: CompilationConditions
+        /// Whether it names the module alone, with no attribute, kind or path inside the module.
+        let isBare: Bool
 
         /// Whether it is `import <module>` with nothing more: no attribute, kind, path or
         /// condition.
         func isPlain(_ module: String) -> Bool {
-            statement == "import \(module)" && conditions.clauses.isEmpty
+            isBare && self.module == module && conditions.clauses.isEmpty
         }
     }
 
@@ -113,7 +115,8 @@ final class MarkedProtocolFinder: SyntaxVisitor {
         let attributes = node.attributes.map { attribute in attribute.trimmedDescription + " " }.joined()
         let kind = node.importKindSpecifier.map { kind in kind.text + " " } ?? ""
         let statement = attributes + "import " + kind + node.path.trimmedDescription
-        imports.append(Import(statement: statement, module: module, conditions: conditions))
+        let isBare = node.attributes.isEmpty && node.importKindSpecifier == nil && node.path.count == 1
+        imports.append(Import(statement: statement, module: module, conditions: conditions, isBare: isBare))
         return .skipChildren
     }
 
