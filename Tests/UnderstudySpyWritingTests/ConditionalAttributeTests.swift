@@ -84,6 +84,51 @@ struct ConditionalAttributeTests {
         #expect(problems.map(\.place.path) == expectedPaths)
     }
 
+    @Test(
+        "A marked protocol with @GenerateSpies under #if in every build gets no spy, so another module's doesn't clash"
+    )
+    func protocolWithTheMacroInEveryBuildGetsNoSpy() {
+        let domain = scan(
+            "// understudy:spy\n#if FEATURE\n@GenerateSpies\n#else\n@GenerateSpies\n#endif\nprotocol Store {}"
+        )
+        let storage = scan("// understudy:spy\nprotocol Store {}", module: "Storage")
+        let lists = [domain.list, storage.list]
+
+        let problems = SpyListCheck.problems(in: lists)
+
+        #expect(!domain.internalSpies.contains("StoreSpy"))
+        #expect(domain.list.marked.isEmpty)
+        let expectedNames = ["Store"]
+        #expect(domain.list.macroSpied == expectedNames)
+        let expected = [
+            "Domain/Storage.swift:7:10: remark: 'Store' has @GenerateSpies under `#if` in every build, so "
+                + "`// understudy:spy` writes no spy for it"
+        ]
+        #expect(domain.problems.map(\.description) == expected)
+        #expect(problems.isEmpty)
+    }
+
+    @Test(
+        "A marked protocol whose @GenerateSpies under #if and hand-written spy under #if cover every build gets no spy"
+    )
+    func protocolWithTheMacroAndAHandWrittenSpyCoveringEveryBuildGetsNoSpy() {
+        let source = "// understudy:spy\n#if FEATURE\n@GenerateSpies\n#endif\nprotocol Store {}"
+        let conditions = ["StoreSpy": ["!FEATURE"]]
+        let everywhere: Set<String> = []
+        let handWritten = DeclaredTypeNames(everywhere: everywhere, conditional: conditions)
+        let sources = [SpySource(path: "Domain/Storage.swift", text: source)]
+
+        let spies = SpyScanner.spies(
+            of: "Domain",
+            in: sources,
+            skipping: handWritten,
+            nonisolated: true
+        )
+
+        #expect(!spies.internalSpies.contains("StoreSpy"))
+        #expect(spies.list.marked.isEmpty)
+    }
+
     /// The scan of one file of `module` holding `source`.
     private func scan(_ source: String, module: String = "Domain") -> ModuleSpies {
         SpyScanner.spies(

@@ -61,4 +61,25 @@ extension ModuleScan {
         ]
         return (conditions, remarks.compactMap(\.self))
     }
+
+    /// Whether `@GenerateSpies` under `#if`, with any spy the test target declares under `#if`,
+    /// gives the protocol `declaration` a spy in every build it is compiled in under `clauses`,
+    /// such as `@GenerateSpies` in both an `#if FEATURE` and its `#else`: the spy written there
+    /// would step aside everywhere, so none is.
+    func isSpiedByMacroEverywhere(
+        _ declaration: ProtocolDeclSyntax,
+        spyName: String,
+        compiledUnder clauses: [String]
+    ) -> Bool {
+        let macroWritten = MarkedProtocolFinder.generateSpiesConditions(in: declaration.attributes)
+        guard !macroWritten.isEmpty else {
+            return false
+        }
+        let handWritten = declaredNames.conditional[spyName] ?? []
+        let alternatives = (macroWritten + handWritten).map { condition in
+            let clause = [condition]
+            return CompilationConditions.conjuncts(of: clause)
+        }
+        return CompilationConditions.alternatives(alternatives, cover: CompilationConditions.conjuncts(of: clauses))
+    }
 }

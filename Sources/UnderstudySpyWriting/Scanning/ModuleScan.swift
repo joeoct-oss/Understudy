@@ -98,6 +98,13 @@ struct ModuleScan {
                 + "one to use the written spy"
             return .problem(SpyProblem(.remark, at: place, message), replaced: marked)
         }
+        // `@GenerateSpies` under `#if` that spies it in every build leaves nothing to write, nor
+        // to list: the check finds the macro's spy for a child that inherits it.
+        guard !isSpiedByMacroEverywhere(declaration, spyName: spyName, compiledUnder: found.conditions.clauses) else {
+            let message =
+                "'\(name)' has @GenerateSpies under `#if` in every build, so `\(SpyMarker.text)` writes no spy for it"
+            return .problem(SpyProblem(.remark, at: place, message))
+        }
         let spy: ProtocolSpy
         let declarations: [DeclSyntax]
         do {
