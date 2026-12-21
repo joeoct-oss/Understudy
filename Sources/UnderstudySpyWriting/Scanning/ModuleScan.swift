@@ -98,13 +98,6 @@ struct ModuleScan {
                 + "one to use the written spy"
             return .problem(SpyProblem(.remark, at: place, message), replaced: marked)
         }
-        // `@GenerateSpies` under `#if` that spies it in every build leaves nothing to write, nor
-        // to list: the check finds the macro's spy for a child that inherits it.
-        guard !isSpiedByMacroEverywhere(declaration, spyName: spyName, compiledUnder: found.conditions.clauses) else {
-            let message =
-                "'\(name)' has @GenerateSpies under `#if` in every build, so `\(SpyMarker.text)` writes no spy for it"
-            return .problem(SpyProblem(.remark, at: place, message))
-        }
         let spy: ProtocolSpy
         let declarations: [DeclSyntax]
         do {
@@ -112,6 +105,14 @@ struct ModuleScan {
             declarations = try GenerateSpiesMacro.peers(of: declaration, isNested: false)
         } catch {
             return .problem(Self.refusal(error, of: declaration, converter: converter), marked: marked)
+        }
+        // `@GenerateSpies` under `#if` that spies it in every build leaves nothing to write, nor
+        // to list: the check finds the macro's spy for a child that inherits it. A refusal comes
+        // first, as the macro refuses it too.
+        guard !isSpiedByMacroEverywhere(declaration, spyName: spyName, compiledUnder: found.conditions.clauses) else {
+            let message =
+                "'\(name)' has @GenerateSpies under `#if` in every build, so `\(SpyMarker.text)` writes no spy for it"
+            return .problem(SpyProblem(.remark, at: place, message))
         }
         let (conditions, remarks) = stepsAside(spy, compiledUnder: found.conditions, at: place)
         let written = WrittenSpy(

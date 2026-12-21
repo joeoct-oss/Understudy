@@ -129,6 +129,18 @@ struct ConditionalAttributeTests {
         #expect(spies.list.marked.isEmpty)
     }
 
+    @Test("A marked protocol the macro refuses is still an error when @GenerateSpies under #if covers every build")
+    func refusedProtocolWithTheMacroInEveryBuildIsStillAnError() {
+        let spies = scan(
+            "// understudy:spy\n#if FEATURE\n@GenerateSpies\n#else\n@GenerateSpies\n#endif\n"
+                + "protocol Counter {\n    mutating func increment()\n}"
+        )
+
+        let severities = spies.problems.map(\.severity.rawValue)
+        let expected = ["error"]
+        #expect(severities == expected)
+    }
+
     /// The scan of one file of `module` holding `source`.
     private func scan(_ source: String, module: String = "Domain") -> ModuleSpies {
         SpyScanner.spies(
