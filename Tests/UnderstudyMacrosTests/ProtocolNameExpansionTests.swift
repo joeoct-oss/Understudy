@@ -75,10 +75,13 @@ struct ProtocolNameExpansionTests {
         #expect(diagnostics.isEmpty)
         let code = expanded.description
         #expect(code.contains("@available(macOS 99, *)\nfinal class \(name)Spy"))
+        let message =
+            "@GenerateSpies: '\(name)' declares an init, so the spy of a protocol that inherits it can't "
+            + "forward to its spy; use @GenerateSpies on a class or an actor that conforms to that protocol"
         let standIn =
-            "@available(macOS 99, *)\n@available(*, unavailable, message: \"@GenerateSpies: '\(name)' declares"
+            "@available(macOS 99, *)\n@available(*, unavailable, message: \"\(message)\")\n"
+            + "protocol \(name)SpyForwarding {"
         #expect(code.contains(standIn))
-        #expect(code.contains("protocol \(name)SpyForwarding {"))
         #expect(!code.contains("where Self: \(name)SpyForwarding"))
     }
 
@@ -115,6 +118,31 @@ struct ProtocolNameExpansionTests {
         #expect(code.contains(condition + "final class LanternSpy"))
         #expect(code.contains(condition + "protocol LanternSpyForwarding"))
         #expect(code.contains(condition + "extension Lantern where Self: LanternSpyForwarding"))
+    }
+
+    @Test("A protocol's @available under nested #if keeps both, and an #if with no @available is left out")
+    func nestedConditionalAvailabilityKeepsEveryCondition() throws {
+        let source = try fixture("a protocol with @available under nested #if, and an #if with no @available")
+        let condition = """
+            #if os(macOS)
+            #if compiler(>=6.0)
+            @available(macOS 99, *)
+            #else
+            #endif
+            #endif
+
+            """
+
+        let (expanded, diagnostics) = expand(source)
+
+        #expect(diagnostics.isEmpty)
+        let code = expanded.description
+        #expect(code.contains(condition + "final class TorchSpy"))
+        #expect(code.contains(condition + "protocol TorchSpyForwarding"))
+        #expect(code.contains(condition + "extension Torch where Self: TorchSpyForwarding"))
+        let written = try #require(code.split(separator: "protocol Torch {").last)
+        #expect(!written.contains("DEBUG"))
+        #expect(!written.contains("@preconcurrency"))
     }
 
     // Expands the macros in `source`, and gives the expanded file and the messages of its

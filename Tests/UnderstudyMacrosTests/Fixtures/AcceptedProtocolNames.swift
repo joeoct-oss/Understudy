@@ -110,5 +110,24 @@ extension ExpansionTests {
                 }
                 """
         ),
+        Accepted(
+            name: "a protocol with @available under nested #if, and an #if with no @available",
+            source: """
+                #if os(macOS)
+                #if compiler(>=6.0)
+                @available(macOS 99, *)
+                #else
+                @preconcurrency
+                #endif
+                #endif
+                #if DEBUG
+                @preconcurrency
+                #endif
+                @GenerateSpies
+                protocol Torch {
+                    func burn(minutes: Int)
+                }
+                """
+        ),
     ]
 }

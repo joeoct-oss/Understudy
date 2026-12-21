@@ -44,6 +44,16 @@ struct AvailabilitySpyTests {
         #expect(lamp.glowSpy.calls == expectedLevels)
     }
 
+    @Test("A spy of a protocol whose @available is under nested #if, beside an #if with none, records calls")
+    func spyUnderNestedConditionsRecordsCalls() {
+        let torch = TorchSpy()
+
+        torch.burn(minutes: 5)
+
+        let expectedMinutes = [5]
+        #expect(torch.burnSpy.calls == expectedMinutes)
+    }
+
     @Test("A spy of a deprecated protocol records calls in code that is deprecated too")
     @available(*, deprecated)
     func deprecatedSpyRecordsCalls() {
@@ -162,6 +172,23 @@ private protocol Harbour: Almanac {
 @GenerateSpies
 private protocol Lamp {
     func glow(level: Int)
+}
+
+/// A torch whose `@available` sits two `#if` deep, beside an `#if` of other attributes: only the
+/// `@available` reaches its spy, under both conditions.
+#if os(macOS)
+    #if compiler(>=6.0)
+        @available(macOS 13, *)
+    #else
+        @preconcurrency
+    #endif
+#endif
+#if DEBUG
+    @preconcurrency
+#endif
+@GenerateSpies
+private protocol Torch {
+    func burn(minutes: Int)
 }
 
 /// A ledger kept the old way: its spy is deprecated with it.
