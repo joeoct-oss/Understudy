@@ -9,8 +9,8 @@
 /// Every shape of protocol name and parent the macros must accept: a name in backticks, a child
 /// of one, a child of one named with its module, a parent whose spy's label is a keyword, and
 /// protocols with each kind of `@available`. `ProtocolNameExpansionTests` checks the names the
-/// macro writes for them, and `KeywordNameSpyTests` builds the escaped, module-named and keyword
-/// ones.
+/// macro writes for them and `AvailabilityExpansionTests` where it puts `@available`;
+/// `KeywordNameSpyTests` and `AvailabilitySpyTests` build and call them.
 extension ExpansionTests {
     static let protocolNameAccepted: [Accepted] = [
         Accepted(
