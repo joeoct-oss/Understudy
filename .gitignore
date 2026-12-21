@@ -29,3 +29,8 @@ __pycache__/
 
 # What a test binary built for coverage writes when run outside scripts/check-coverage.sh.
 /default.profraw
+# The spy plugin's fixture packages, each built on its own by scripts/test-plugin-fixtures.sh.
+/PluginFixtures/*/.build
+/PluginFixtures/*/.swiftpm
+/PluginFixtures/*/Package.resolved
+/PluginFixtures/*/Packages/*/.build

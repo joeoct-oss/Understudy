@@ -78,6 +78,12 @@ legs = ["linux", "docs"]
 pattern = '\.github/api-breakage-allowlist\.txt|Swift5Mode/.*'
 legs = ["linux"]
 
+# The spy plugin's fixture packages and their script: only the Linux checks build them. The
+# plugin itself (Plugins/) matches no rule, so every leg reads it, as the package's sources.
+[[rules]]
+pattern = 'PluginFixtures/.*|scripts/test-plugin-fixtures\.sh'
+legs = ["linux"]
+
 [[rules]]
 pattern = 'scripts/(check-coverage|check-generated-code)\.sh'
 legs = ["linux"]
@@ -196,6 +202,14 @@ legs = ["linux", "docs"]
 [[cases]]
 paths = [".github/api-breakage-allowlist.txt", "Swift5Mode/Package.swift"]
 legs = ["linux"]
+
+[[cases]]
+paths = ["PluginFixtures/Regeneration/Sources/Domain/Inbox.swift", "scripts/test-plugin-fixtures.sh"]
+legs = ["linux"]
+
+[[cases]]
+paths = ["Plugins/GenerateSpiesPlugin/GenerateSpiesPlugin.swift"]
+legs = ["*"]
 
 [[cases]]
 paths = [".github/workflows/codeql.yml", "scripts/sonar-scan.sh"]

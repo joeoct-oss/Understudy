@@ -19,7 +19,7 @@ protocol Clock {
 let clock = ClockSpy(now: 0)
 ```
 
-That protocol's target then depends on Understudy, so prefer the class form, a class in your test target that conforms to the protocol, for protocols in shipped code. A protocol that inherits `Actor` gets an actor spy.
+That protocol's target then depends on Understudy, so for protocols in shipped code prefer the class form, a class in your test target that conforms to the protocol, or the spy plugin: see <doc:GenerateSpiesForProtocolsInOtherModules>. A protocol that inherits `Actor` gets an actor spy.
 
 ### Associated types
 

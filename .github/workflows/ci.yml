@@ -31,6 +31,9 @@
 #   Package.swift allows (read from Package.swift, its one home).
 # - Swift 5 language mode: the package's tests built as a Swift 5 mode project builds them
 #   (Swift5Mode/Package.swift), since the code the macros write compiles in the user's mode.
+# - Spy plugin fixtures: the packages under PluginFixtures/ run GenerateSpiesPlugin from this
+#   checkout (scripts/test-plugin-fixtures.sh) on Swift 6.0 with the lowest swift-syntax, 6.2,
+#   the first with default isolation, and 6.4.
 # - Public API kept: the Understudy library's public API against the latest released version, so
 #   a change that would break a user's code fails here. A deliberate break belongs in a new major
 #   version: list each one, as the job prints it, in .github/api-breakage-allowlist.txt, and
@@ -277,6 +280,48 @@ jobs:
           swift test --package-path Swift5Mode --force-resolved-versions -Xswiftc -warnings-as-errors
 
 
+  plugin:
+    name: Spy plugin fixtures (Swift ${{ matrix.swift }})
+    if: ${{ !inputs.skip-tests }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - swift: "6.0, lowest swift-syntax"
+            image: swift:6.0.3@sha256:e6aab687b7ec16a68abcf485c6bca8afd481e33fb9c8bd9e74e7abffded12bc4
+            lowest: true
+          - swift: "6.2"
+            image: swift:6.2.4@sha256:576698469fd3cf95b2abdeb91a7571d3afcd91806c87283dd01d564803554c0f
+            lowest: false
+          - swift: "6.4"
+            image: swift:6.4.3@sha256:e0f67c4120502628d4ced5058df25d334332e21501ae1a0797fd0c0a96486e79
+            lowest: false
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Each fixture package under PluginFixtures/ runs GenerateSpiesPlugin from this checkout;
+      # MissingUnderstudy must fail with the plugin's own message, and Regeneration edits its
+      # module between builds and puts it back.
+      - name: Build and test the spy plugin's fixture packages
+        env:
+          LOWEST: ${{ matrix.lowest }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          if [[ "$LOWEST" == "true" ]]; then
+            scripts/test-plugin-fixtures.sh --lowest-swift-syntax
+          else
+            scripts/test-plugin-fixtures.sh
+          fi
+
   api:
     name: Public API kept (Swift 6.4)
     if: ${{ !inputs.skip-tests }}
@@ -338,7 +383,7 @@ jobs:
 
   gate:
     name: Linux build and tests
-    needs: [coverage, budget, tsan, swift, lowest, swift5, api, docs]
+    needs: [coverage, budget, tsan, swift, lowest, swift5, plugin, api, docs]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -359,7 +404,7 @@ jobs:
           TEST_RESULTS: >-
             ${{ needs.coverage.result }} ${{ needs.budget.result }} ${{ needs.tsan.result }}
             ${{ needs.lowest.result }}
-            ${{ needs.swift5.result }} ${{ needs.api.result }}
+            ${{ needs.swift5.result }} ${{ needs.plugin.result }} ${{ needs.api.result }}
           DOCS_RESULT: ${{ needs.docs.result }}
         run: |
           RESULTS=""

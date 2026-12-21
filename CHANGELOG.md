@@ -4,6 +4,10 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ## Unreleased
 
+### Added
+
+- `GenerateSpiesPlugin`, a build tool plugin that writes spies for protocols in your own modules, so those modules never depend on Understudy. Mark a protocol with a `// understudy:spy` line and add the plugin to a test target in `Package.swift`; each module the test target depends on directly, from the same package or a local one, gets the spies `@GenerateSpies` would write, in the test target only, written again whenever the module changes. A misspelled marker is a warning, and a protocol the plugin can't write, a parent that isn't marked, or two modules marking the same name is an error at the protocol's own line. See [Generate spies for protocols in other modules](Sources/Understudy/Understudy.docc/Articles/GenerateSpiesForProtocolsInOtherModules.md).
+
 ### Changed
 
 - For contributors: `UnderstudySpyWriting` can now write spies outside the compiler. Its scanner finds the protocols a module marks with a `// understudy:spy` comment line. For each one, it writes the spy `@GenerateSpies` writes. A near miss of the marker, one that differs only in its slashes, spacing or letter case, such as `// Understudy: spy`, gets a warning; any other spelling, such as `// understudy:spyy`, is an ordinary comment. A protocol it can't write gets an error at its line. A new tool, `understudy-spies`, runs the scanner with three commands. `write` writes one module's public and internal spies and its list. `test-names` lists the types a test target declares, so a spy kept by hand isn't written twice, or is written only where that one isn't compiled. `check` finds name clashes and parents with no spy to forward to, across modules ([`Sources/UnderstudySpyWriting/Scanning`](Sources/UnderstudySpyWriting/Scanning), [`Sources/UnderstudySpiesTool`](Sources/UnderstudySpiesTool), [`Sources/understudy-spies`](Sources/understudy-spies)). None of them is a product yet, so nothing changes for users.
