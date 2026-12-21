@@ -75,9 +75,10 @@ struct ProtocolNameExpansionTests {
         #expect(diagnostics.isEmpty)
         let code = expanded.description
         #expect(code.contains("@available(macOS 99, *)\nfinal class \(name)Spy"))
-        #expect(code.contains("@available(macOS 99, *)\n@available(*, unavailable, message:"))
+        let standIn =
+            "@available(macOS 99, *)\n@available(*, unavailable, message: \"@GenerateSpies: '\(name)' declares"
+        #expect(code.contains(standIn))
         #expect(code.contains("protocol \(name)SpyForwarding {"))
-        #expect(code.contains("'\(name)' declares an init"))
         #expect(!code.contains("where Self: \(name)SpyForwarding"))
     }
 
