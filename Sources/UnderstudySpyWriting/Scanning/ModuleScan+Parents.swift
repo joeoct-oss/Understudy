@@ -45,6 +45,21 @@ extension ModuleScan {
         }
     }
 
+    /// `parent` with the modules in `wholeModules` no longer counted as imported only in part,
+    /// since its child's generated file imports them whole.
+    static func parent(
+        _ parent: ModuleSpyList.Parent,
+        importedWholeIn wholeModules: Set<String>
+    ) -> ModuleSpyList.Parent {
+        ModuleSpyList.Parent(
+            name: parent.name,
+            child: parent.child,
+            place: parent.place,
+            imports: parent.imports,
+            scopedImports: parent.scopedImports.filter { module in !wholeModules.contains(module) }
+        )
+    }
+
     /// `parents`, each told whether a type of its name in its own module hides any imported one
     /// from the child in `marked`: one the child's file can see, compiled wherever the child is.
     /// Only files that name a parent are parsed.

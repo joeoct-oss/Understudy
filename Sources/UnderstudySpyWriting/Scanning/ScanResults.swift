@@ -14,6 +14,8 @@ struct WrittenSpy {
     let code: String
     /// The imports of the protocol's file.
     let imports: [MarkedProtocolFinder.Import]
+    /// The parents the spy forwards to.
+    let parents: [ModuleSpyList.Parent]
 }
 
 /// What one file of the module gives.
@@ -24,8 +26,6 @@ struct FileScan {
     let marked: [ModuleSpyList.Marked]
     /// The marked protocols whose spy the test target declares by hand, somewhere.
     let replaced: [ModuleSpyList.Marked]
-    /// The parents their spies forward to.
-    let parents: [ModuleSpyList.Parent]
     /// The protocols with `@GenerateSpies`.
     let macroSpied: [String]
     /// The problems, in the order of their lines.
@@ -40,20 +40,16 @@ struct ProtocolScan {
     let marked: ModuleSpyList.Marked?
     /// The protocol, when the test target declares its spy by hand, somewhere.
     let replaced: ModuleSpyList.Marked?
-    /// The parents its spy forwards to.
-    let parents: [ModuleSpyList.Parent]
     /// Why no spy, or a note on it.
     let problems: [SpyProblem]
 
-    /// No spy, for the reason `problem` gives. A spy the test target writes by hand has no
-    /// parents to forward to: its own code answers them.
+    /// No spy, for the reason `problem` gives.
     static func problem(
         _ problem: SpyProblem,
         marked: ModuleSpyList.Marked? = nil,
         replaced: ModuleSpyList.Marked? = nil
     ) -> Self {
         let problems = [problem]
-        let parents = [ModuleSpyList.Parent]()
-        return Self(written: nil, marked: marked, replaced: replaced, parents: parents, problems: problems)
+        return Self(written: nil, marked: marked, replaced: replaced, problems: problems)
     }
 }

@@ -27,6 +27,14 @@ struct ModuleScan {
             SpyMarker.mayBeIn(source.text) || source.text.contains("GenerateSpies")
         }.map(scan)
         let written = files.flatMap(\.written)
+        // A generated file holds every import of its spies' files, so a child sees, through
+        // the file's whole imports, a module its own file imports only in part.
+        let wholeImports = Dictionary(grouping: written, by: \.isPublic).mapValues { group in
+            Set(group.flatMap(\.imports).filter { found in found.declaration == nil }.map(\.module))
+        }
+        let parents = written.flatMap { spy in
+            spy.parents.map { parent in Self.parent(parent, importedWholeIn: wholeImports[spy.isPublic] ?? []) }
+        }
         return ModuleSpies(
             publicSpies: text(of: written.filter(\.isPublic), importing: "import \(module)", kind: "public"),
             internalSpies: text(
@@ -37,7 +45,7 @@ struct ModuleScan {
             list: ModuleSpyList(
                 module: module,
                 marked: files.flatMap(\.marked),
-                parents: Self.marking(files.flatMap(\.parents), of: files.flatMap(\.marked), declaredIn: sources),
+                parents: Self.marking(parents, of: files.flatMap(\.marked), declaredIn: sources),
                 macroSpied: files.flatMap(\.macroSpied),
                 replaced: files.flatMap(\.replaced)
             ),
@@ -61,7 +69,6 @@ struct ModuleScan {
             written: protocols.compactMap(\.written),
             marked: protocols.compactMap(\.marked),
             replaced: protocols.compactMap(\.replaced),
-            parents: protocols.flatMap(\.parents),
             macroSpied: finder.macroSpied,
             problems: problems
         )
@@ -98,14 +105,17 @@ struct ModuleScan {
         } catch {
             return .problem(Self.refusal(error, of: declaration, converter: converter), marked: marked)
         }
-        let parents = Self.parents(of: spy, in: declaration, importing: imports, converter: converter)
         let (conditions, remarks) = stepsAside(spy, compiledUnder: found.conditions, at: place)
         let written = WrittenSpy(
             isPublic: ["public", "open"].contains(Self.accessWord(of: declaration)),
             code: conditions.wrapping(code(of: spy, declarations: declarations)),
-            imports: imports
+            imports: imports,
+            parents: Self.parents(of: spy, in: declaration, importing: imports, converter: converter)
         )
-        return ProtocolScan(written: written, marked: marked, replaced: nil, parents: parents, problems: remarks)
+        // The list keeps the conditions the spy is written under, so two modules whose spies step
+        // aside for each other's @GenerateSpies never clash.
+        let writtenMarking = ModuleSpyList.Marked(name: name, place: place, conditions: conditions.clauses)
+        return ProtocolScan(written: written, marked: writtenMarking, replaced: nil, problems: remarks)
     }
 
     /// Whether the test target declares `spyName` everywhere a protocol under `clauses` is

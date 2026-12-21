@@ -40,6 +40,24 @@ struct ParentLookupTests {
         #expect(scoped == expected)
     }
 
+    @Test("A module another spy's file imports whole is seen whole by spies in the same generated file only")
+    func wholeImportInTheSameGeneratedFileCounts() {
+        let child = "import protocol Clocks.Clock\n\n// understudy:spy\npublic protocol Child: Clock {}"
+        let sibling = "import Clocks\n\n// understudy:spy\npublic protocol Sibling {}"
+        let internalChild = "import protocol Clocks.Clock\n\n// understudy:spy\nprotocol Cousin: Clock {}"
+        let files = [
+            "Domain/Child.swift": child,
+            "Domain/Cousin.swift": internalChild,
+            "Domain/Sibling.swift": sibling,
+        ]
+
+        let parents = scan(files).list.parents
+
+        let scoped = parents.map { parent in "\(parent.child) \(parent.scopedImports)" }
+        let expected = ["Child []", "Cousin [\"Clocks\"]"]
+        #expect(scoped == expected)
+    }
+
     @Test("A scoped import also brings in its name written with its own module's name, never another module's")
     func scopedImportBringsItsQualifiedName() {
         let child =

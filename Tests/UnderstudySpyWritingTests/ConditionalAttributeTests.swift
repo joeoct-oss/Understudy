@@ -51,8 +51,45 @@ struct ConditionalAttributeTests {
         #expect(spies.internalSpies.contains(media))
     }
 
-    /// The scan of one file of the module `Domain` holding `source`.
-    private func scan(_ source: String) -> ModuleSpies {
-        SpyScanner.spies(of: "Domain", in: [SpySource(path: "Domain/Storage.swift", text: source)], nonisolated: true)
+    @Test("Two modules whose spies step aside for each other's @GenerateSpies under #if don't clash")
+    func spiesSteppingAsideForEachOtherDontClash() {
+        let domain = scan("// understudy:spy\n#if FEATURE\n@GenerateSpies\n#endif\nprotocol Store {}")
+        let storage = scan(
+            "// understudy:spy\n#if !FEATURE\n@GenerateSpies\n#endif\nprotocol Store {}",
+            module: "Storage"
+        )
+        let lists = [domain.list, storage.list]
+
+        let problems = SpyListCheck.problems(in: lists)
+
+        let domainConditions = [["!(FEATURE)"]]
+        let storageConditions = [["!(!FEATURE)"]]
+        #expect(domain.list.marked.map(\.conditions) == domainConditions)
+        #expect(storage.list.marked.map(\.conditions) == storageConditions)
+        #expect(problems.isEmpty)
+    }
+
+    @Test("A spy with nothing to step aside for still clashes with another module's spy of its name")
+    func spiesWithNothingToStepAsideForStillClash() {
+        let domain = scan("// understudy:spy\nprotocol Store {}")
+        let storage = scan(
+            "// understudy:spy\n#if FEATURE\n@GenerateSpies\n#endif\nprotocol Store {}",
+            module: "Storage"
+        )
+        let lists = [domain.list, storage.list]
+
+        let problems = SpyListCheck.problems(in: lists)
+
+        let expectedPaths = ["Domain/Storage.swift", "Storage/Storage.swift"]
+        #expect(problems.map(\.place.path) == expectedPaths)
+    }
+
+    /// The scan of one file of `module` holding `source`.
+    private func scan(_ source: String, module: String = "Domain") -> ModuleSpies {
+        SpyScanner.spies(
+            of: module,
+            in: [SpySource(path: "\(module)/Storage.swift", text: source)],
+            nonisolated: true
+        )
     }
 }
