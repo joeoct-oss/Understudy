@@ -6,46 +6,63 @@
 //  Copyright © 2026 Yousef Mohamed. MIT License.
 //
 
+import SwiftParser
 import SwiftSyntax
 
 extension ModuleScan {
     /// The parents `spy` forwards to, each at the place `declaration` writes it, with the modules
-    /// its file imports.
+    /// its file's `imports` bring it from: a module imported whole, or one whose scoped import,
+    /// such as `import protocol Clocks.Store`, names it.
     static func parents(
         of spy: ProtocolSpy,
         in declaration: ProtocolDeclSyntax,
-        importing imported: [String],
+        importing imports: [MarkedProtocolFinder.Import],
         converter: SourceLocationConverter
     ) -> [ModuleSpyList.Parent] {
         let inherited = declaration.inheritanceClause?.inheritedTypes.map(\.type) ?? []
         return spy.parents.map { parent in
             let written = inherited.first { type in type.trimmedDescription == parent.type }
+            let modules = imports.filter { found in found.declaration.map { name in name == parent.type } ?? true }
             return ModuleSpyList.Parent(
                 name: parent.type,
                 child: spy.name,
                 place: place(of: written.map(Syntax.init) ?? Syntax(declaration.name), converter: converter),
-                imports: imported
+                imports: Set(modules.map(\.module)).sorted()
             )
         }
     }
 
-    /// `parents`, each told whether the module declares a type of its name itself: only files
-    /// that name it are parsed.
+    /// `parents`, each told whether a type of its name in its own module hides any imported one
+    /// from the child in `marked`: one the child's file can see, compiled wherever the child is.
+    /// Only files that name a parent are parsed.
     static func marking(
         _ parents: [ModuleSpyList.Parent],
+        of marked: [ModuleSpyList.Marked],
         declaredIn sources: [SpySource]
     ) -> [ModuleSpyList.Parent] {
         let unqualified = Set(parents.map(\.name).filter { name in !name.contains(".") })
-        let naming = sources.filter { source in unqualified.contains { name in source.text.contains(name) } }
-        let declared = DeclaredTypeNames.names(in: naming)
+        let declared = sources.filter { source in unqualified.contains { name in source.text.contains(name) } }
+            .flatMap { source in
+                let finder = TopLevelTypeFinder()
+                finder.walk(Parser.parse(source: source.text))
+                return finder.found.map { found in (path: source.path, found: found) }
+            }
         return parents.map { parent in
-            ModuleSpyList.Parent(
+            let child = marked.first { marking in
+                marking.name == parent.child && marking.place.path == parent.place.path
+            }
+            let childClauses = child?.conditions ?? []
+            let hides = declared.contains { path, found in
+                found.name == parent.name
+                    && (!found.isFileScoped || path == parent.place.path)
+                    && childClauses.starts(with: found.clauses)
+            }
+            return ModuleSpyList.Parent(
                 name: parent.name,
                 child: parent.child,
                 place: parent.place,
                 imports: parent.imports,
-                isDeclaredInModule: declared.everywhere.contains(parent.name)
-                    || declared.conditional[parent.name] != nil
+                isDeclaredInModule: hides
             )
         }
     }

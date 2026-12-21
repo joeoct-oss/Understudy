@@ -37,7 +37,7 @@ struct ModuleScan {
             list: ModuleSpyList(
                 module: module,
                 marked: files.flatMap(\.marked),
-                parents: Self.marking(files.flatMap(\.parents), declaredIn: sources),
+                parents: Self.marking(files.flatMap(\.parents), of: files.flatMap(\.marked), declaredIn: sources),
                 macroSpied: files.flatMap(\.macroSpied),
                 replaced: files.flatMap(\.replaced)
             ),
@@ -88,15 +88,14 @@ struct ModuleScan {
         } catch {
             return .problem(Self.refusal(error, of: declaration, converter: converter), marked: marked)
         }
-        let imported = Set(imports.map(\.module)).sorted()
-        let parents = Self.parents(of: spy, in: declaration, importing: imported, converter: converter)
-        guard !declaredNames.everywhere.contains(spy.spyName) else {
+        let parents = Self.parents(of: spy, in: declaration, importing: imports, converter: converter)
+        let handWritten = declaredNames.conditional[spy.spyName] ?? []
+        guard !isReplacedWhole(spy.spyName, compiledUnder: found.conditions.clauses) else {
             let message =
                 "the test target already declares '\(spy.spyName)', so no spy is written for '\(name)'; remove that "
                 + "one to use the written spy"
             return .problem(SpyProblem(.remark, at: place, message), replaced: marked)
         }
-        let handWritten = declaredNames.conditional[spy.spyName] ?? []
         let conditions = CompilationConditions(
             clauses: found.conditions.clauses + handWritten.map { condition in "!(\(condition))" }
         )
@@ -113,6 +112,19 @@ struct ModuleScan {
             parents: parents,
             problems: [remark].compactMap(\.self)
         )
+    }
+
+    /// Whether the test target declares `spyName` everywhere a protocol under `clauses` is
+    /// compiled: with no #if, or under the protocol's own condition or an outer part of it.
+    private func isReplacedWhole(_ spyName: String, compiledUnder clauses: [String]) -> Bool {
+        if declaredNames.everywhere.contains(spyName) {
+            return true
+        }
+        let ownConditions = clauses.indices.map { index in
+            clauses.prefix(through: index).joined(separator: " && ")
+        }
+        let handWritten = declaredNames.conditional[spyName] ?? []
+        return handWritten.contains { condition in ownConditions.contains(condition) }
     }
 
     /// The spy's code: what `@GenerateSpies` writes next to the protocol, with the spy class
@@ -247,8 +259,8 @@ extension ModuleScan {
     private static func whyNoSpy(for found: MarkedProtocolFinder.Found) -> String? {
         let access = accessWord(of: found.declaration)
         if found.isNested {
-            return "is declared inside another type, and the spy plugin writes spies only for protocols at the "
-                + "top level of a file"
+            return "is declared inside another declaration, and the spy plugin writes spies only for protocols at "
+                + "the top level of a file"
         }
         if ["private", "fileprivate"].contains(access) {
             return "is \(access), so a spy in the test target can't see it; make it internal or public"

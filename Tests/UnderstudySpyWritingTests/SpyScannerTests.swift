@@ -31,23 +31,39 @@ struct SpyScannerTests {
     static let unreachable = [
         (
             "enum Accounts {\n    // understudy:spy\n    protocol Store {}\n}", 3, 14,
-            "is declared inside another type"
+            "is declared inside another declaration"
         ),
         (
             "struct Accounts {\n    // understudy:spy\n    protocol Store {}\n}", 3, 14,
-            "is declared inside another type"
+            "is declared inside another declaration"
         ),
         (
             "class Accounts {\n    // understudy:spy\n    protocol Store {}\n}", 3, 14,
-            "is declared inside another type"
+            "is declared inside another declaration"
         ),
         (
             "actor Accounts {\n    // understudy:spy\n    protocol Store {}\n}", 3, 14,
-            "is declared inside another type"
+            "is declared inside another declaration"
         ),
         (
             "extension Accounts {\n    // understudy:spy\n    protocol Store {}\n}", 3, 14,
-            "is declared inside another type"
+            "is declared inside another declaration"
+        ),
+        (
+            "func make() {\n    // understudy:spy\n    protocol Store {}\n}", 3, 14,
+            "is declared inside another declaration"
+        ),
+        (
+            "struct Shop {\n    init() {\n        // understudy:spy\n        protocol Store {}\n    }\n}", 4, 18,
+            "is declared inside another declaration"
+        ),
+        (
+            "var shop: Int {\n    // understudy:spy\n    protocol Store {}\n    return 1\n}", 3, 14,
+            "is declared inside another declaration"
+        ),
+        (
+            "let make = {\n    // understudy:spy\n    protocol Store {}\n}", 3, 14,
+            "is declared inside another declaration"
         ),
         (
             "// understudy:spy\nprivate protocol Store {}", 2, 18,

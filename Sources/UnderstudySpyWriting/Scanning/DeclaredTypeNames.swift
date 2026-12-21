@@ -71,13 +71,20 @@ public struct DeclaredTypeNames: ExpressibleByArrayLiteral, Equatable, Sendable 
 
 /// Collects the names of the types declared outside any other type, each with the `#if`
 /// conditions it sits under.
-private final class TopLevelTypeFinder: SyntaxVisitor {
-    /// A name found, with its conditions joined by `&&`; empty outside any `#if`.
+final class TopLevelTypeFinder: SyntaxVisitor {
+    /// A name found, with the `#if` conditions it sits under.
     struct Found {
         /// The type's name.
         let name: String
-        /// The condition it is compiled under.
-        let condition: String
+        /// The `#if` clauses it sits under, outermost first; empty outside any `#if`.
+        let clauses: [String]
+        /// Whether it is `private` or `fileprivate`, so seen only in its own file.
+        let isFileScoped: Bool
+
+        /// Its conditions joined by `&&`; empty outside any `#if`.
+        var condition: String {
+            clauses.joined(separator: " && ")
+        }
     }
 
     /// The names found. `var` because the walk adds each one as it finds it.
@@ -100,27 +107,27 @@ private final class TopLevelTypeFinder: SyntaxVisitor {
     }
 
     override func visit(_ node: ClassDeclSyntax) -> SyntaxVisitorContinueKind {
-        record(node.name)
+        record(node.name, modifiers: node.modifiers)
     }
 
     override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
-        record(node.name)
+        record(node.name, modifiers: node.modifiers)
     }
 
     override func visit(_ node: EnumDeclSyntax) -> SyntaxVisitorContinueKind {
-        record(node.name)
+        record(node.name, modifiers: node.modifiers)
     }
 
     override func visit(_ node: ActorDeclSyntax) -> SyntaxVisitorContinueKind {
-        record(node.name)
+        record(node.name, modifiers: node.modifiers)
     }
 
     override func visit(_ node: ProtocolDeclSyntax) -> SyntaxVisitorContinueKind {
-        record(node.name)
+        record(node.name, modifiers: node.modifiers)
     }
 
     override func visit(_ node: TypeAliasDeclSyntax) -> SyntaxVisitorContinueKind {
-        record(node.name)
+        record(node.name, modifiers: node.modifiers)
     }
 
     override func visit(_: ExtensionDeclSyntax) -> SyntaxVisitorContinueKind {
@@ -135,9 +142,13 @@ private final class TopLevelTypeFinder: SyntaxVisitor {
         .skipChildren
     }
 
-    /// Keeps `name` with the conditions it sits under, and skips what the type declares inside it.
-    private func record(_ name: TokenSyntax) -> SyntaxVisitorContinueKind {
-        found.append(Found(name: name.text, condition: conditions.clauses.joined(separator: " && ")))
+    /// Keeps `name` with the conditions it sits under and whether `modifiers` keep it in its
+    /// file, and skips what the type declares inside it.
+    private func record(_ name: TokenSyntax, modifiers: DeclModifierListSyntax) -> SyntaxVisitorContinueKind {
+        let isFileScoped = modifiers.contains { modifier in
+            [.keyword(.private), .keyword(.fileprivate)].contains(modifier.name.tokenKind)
+        }
+        found.append(Found(name: name.text, clauses: conditions.clauses, isFileScoped: isFileScoped))
         return .skipChildren
     }
 }

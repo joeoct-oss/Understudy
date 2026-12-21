@@ -72,6 +72,21 @@ struct HandWrittenSpyTests {
         #expect(spies.problems.map(\.description) == expected)
     }
 
+    @Test("A spy the test target declares under the protocol's own #if replaces it whole: no spy, no listing")
+    func handWrittenSpyUnderTheSameConditionReplacesIt() {
+        let handWritten = ["DockSpy": ["os(macOS)"]]
+        let spies = scan(
+            "#if os(macOS)\n// understudy:spy\nprotocol Dock: Store {\n    func open()\n}\n#endif",
+            declaring: DeclaredTypeNames(everywhere: Set(), conditional: handWritten)
+        )
+
+        #expect(!spies.internalSpies.contains("DockSpy"))
+        #expect(spies.list.marked.isEmpty)
+        #expect(spies.list.parents.isEmpty)
+        let expectedNames = ["Dock"]
+        #expect(spies.list.replaced.map(\.name) == expectedNames)
+    }
+
     /// The scan of one file of the module `Domain` holding `source`, for a test target that
     /// declares `names`.
     private func scan(_ source: String, declaring names: DeclaredTypeNames) -> ModuleSpies {

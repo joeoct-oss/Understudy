@@ -33,6 +33,9 @@ final class MarkedProtocolFinder: SyntaxVisitor {
         let conditions: CompilationConditions
         /// Whether it names the module alone, with no attribute, kind or path inside the module.
         let isBare: Bool
+        /// The one declaration it brings in, for `import struct Shared.Item`; `nil` when it brings
+        /// in the whole module.
+        let declaration: String?
 
         /// Whether it is `import <module>` with nothing more: no attribute, kind, path or
         /// condition.
@@ -52,9 +55,9 @@ final class MarkedProtocolFinder: SyntaxVisitor {
     /// The `#if` clauses the walk is inside. `var` because it changes as the walk enters and leaves
     /// each clause.
     private var conditions = CompilationConditions.none
-    /// How many types the walk is inside. `var` because it changes as the walk enters and leaves
-    /// each type.
-    private var typeDepth = 0
+    /// How many types, functions and closures the walk is inside. `var` because it changes as the
+    /// walk enters and leaves each one.
+    private var scopeDepth = 0
 
     init() {
         super.init(viewMode: .sourceAccurate)
@@ -116,63 +119,108 @@ final class MarkedProtocolFinder: SyntaxVisitor {
         let kind = node.importKindSpecifier.map { kind in kind.text + " " } ?? ""
         let statement = attributes + "import " + kind + node.path.trimmedDescription
         let isBare = node.attributes.isEmpty && node.importKindSpecifier == nil && node.path.count == 1
-        imports.append(Import(statement: statement, module: module, conditions: conditions, isBare: isBare))
+        let declaration = node.importKindSpecifier == nil ? nil : node.path.last?.name.text
+        imports.append(
+            Import(
+                statement: statement,
+                module: module,
+                conditions: conditions,
+                isBare: isBare,
+                declaration: declaration
+            )
+        )
         return .skipChildren
     }
 
     override func visit(_ node: ProtocolDeclSyntax) -> SyntaxVisitorContinueKind {
-        if node.attributes.contains(where: Self.isGenerateSpies) {
+        // A nested protocol's spy is `Outer.NameSpy`, which no top-level parent named `Name`
+        // can forward to.
+        if node.attributes.contains(where: Self.isGenerateSpies), scopeDepth == 0 {
             macroSpied.append(node.name.text)
         }
         if let marker = Self.attachedMarker(of: node) {
-            found.append(Found(declaration: node, conditions: conditions, isNested: typeDepth > 0, marker: marker))
+            found.append(Found(declaration: node, conditions: conditions, isNested: scopeDepth > 0, marker: marker))
         }
         return .skipChildren
     }
 
     override func visit(_: StructDeclSyntax) -> SyntaxVisitorContinueKind {
-        enterType()
+        enterScope()
     }
 
     override func visitPost(_: StructDeclSyntax) {
-        typeDepth -= 1
+        scopeDepth -= 1
     }
 
     override func visit(_: ClassDeclSyntax) -> SyntaxVisitorContinueKind {
-        enterType()
+        enterScope()
     }
 
     override func visitPost(_: ClassDeclSyntax) {
-        typeDepth -= 1
+        scopeDepth -= 1
     }
 
     override func visit(_: EnumDeclSyntax) -> SyntaxVisitorContinueKind {
-        enterType()
+        enterScope()
     }
 
     override func visitPost(_: EnumDeclSyntax) {
-        typeDepth -= 1
+        scopeDepth -= 1
     }
 
     override func visit(_: ActorDeclSyntax) -> SyntaxVisitorContinueKind {
-        enterType()
+        enterScope()
     }
 
     override func visitPost(_: ActorDeclSyntax) {
-        typeDepth -= 1
+        scopeDepth -= 1
     }
 
     override func visit(_: ExtensionDeclSyntax) -> SyntaxVisitorContinueKind {
-        enterType()
+        enterScope()
     }
 
     override func visitPost(_: ExtensionDeclSyntax) {
-        typeDepth -= 1
+        scopeDepth -= 1
     }
 
-    /// Counts one more enclosing type and walks into it.
-    private func enterType() -> SyntaxVisitorContinueKind {
-        typeDepth += 1
+    // Swift 6.4 also lets a protocol be declared inside a function or a closure, where no spy at
+    // the top level of a file can see it.
+    override func visit(_: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
+        enterScope()
+    }
+
+    override func visitPost(_: FunctionDeclSyntax) {
+        scopeDepth -= 1
+    }
+
+    override func visit(_: InitializerDeclSyntax) -> SyntaxVisitorContinueKind {
+        enterScope()
+    }
+
+    override func visitPost(_: InitializerDeclSyntax) {
+        scopeDepth -= 1
+    }
+
+    override func visit(_: AccessorBlockSyntax) -> SyntaxVisitorContinueKind {
+        enterScope()
+    }
+
+    override func visitPost(_: AccessorBlockSyntax) {
+        scopeDepth -= 1
+    }
+
+    override func visit(_: ClosureExprSyntax) -> SyntaxVisitorContinueKind {
+        enterScope()
+    }
+
+    override func visitPost(_: ClosureExprSyntax) {
+        scopeDepth -= 1
+    }
+
+    /// Counts one more enclosing type, function or closure and walks into it.
+    private func enterScope() -> SyntaxVisitorContinueKind {
+        scopeDepth += 1
         return .visitChildren
     }
 }

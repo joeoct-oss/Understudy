@@ -1,0 +1,60 @@
+//
+//  ParentLookupTests.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import Testing
+import UnderstudySpyWriting
+
+/// Where the list says a marked protocol's parent can come from: the modules its file brings
+/// that name in from, and whether its own module's type of that name hides them.
+@Suite("The list names where each parent can come from, as Swift would look it up")
+struct ParentLookupTests {
+    @Test("A scoped import brings in only the declaration it names")
+    func scopedImportBringsOnlyItsName() {
+        let child = "import protocol Clocks.Clock\nimport Storage\n\n// understudy:spy\nprotocol Child: Store, Clock {}"
+
+        let files = ["Domain/Child.swift": child]
+
+        let parents = scan(files).list.parents
+
+        let imports = parents.map { parent in "\(parent.name) \(parent.imports)" }
+        let expected = ["Store [\"Storage\"]", "Clock [\"Clocks\", \"Storage\"]"]
+        #expect(imports == expected)
+    }
+
+    @Test("Another file's private type, or one under a #if the child isn't under, hides no imported parent")
+    func unseenLocalTypesHideNothing() {
+        let child = "import Clocks\n\n#if os(Linux)\n// understudy:spy\nprotocol Child: Store, Clock, Timer {}\n#endif"
+        let others =
+            "private protocol Store {}\n#if os(macOS)\nprotocol Clock {}\n#endif\n"
+            + "#if os(Linux)\nprotocol Timer {}\n#endif"
+        let files = ["Domain/Child.swift": child, "Domain/Others.swift": others]
+
+        let parents = scan(files).list.parents
+
+        let hidden = parents.map { parent in "\(parent.name) \(parent.isDeclaredInModule)" }
+        let expected = ["Store false", "Clock false", "Timer true"]
+        #expect(hidden == expected)
+    }
+
+    @Test("A protocol nested in a type that @GenerateSpies spies isn't listed as a top-level name")
+    func nestedMacroSpiedProtocolIsNotListed() {
+        let files = ["Domain/Shop.swift": "enum Shop {\n    @GenerateSpies\n    protocol Store {}\n}"]
+
+        let spies = scan(files)
+
+        #expect(spies.list.macroSpied.isEmpty)
+    }
+
+    /// The scan of the module `Domain` made of `files`, by path, in path order.
+    private func scan(_ files: [String: String]) -> ModuleSpies {
+        let sources = files.sorted { first, second in first.key < second.key }.map { path, text in
+            SpySource(path: path, text: text)
+        }
+        return SpyScanner.spies(of: "Domain", in: sources)
+    }
+}
