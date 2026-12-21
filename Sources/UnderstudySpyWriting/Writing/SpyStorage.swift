@@ -127,7 +127,7 @@ extension GenerateSpiesMacro {
                     + (answer.obvious.map { value in " = \(value)" } ?? "")
             }
         let assignments =
-            parents.map { parent in "self.\(parent.property) = \(parent.label)" }
+            parents.map { parent in "self.\(parent.property) = \(valueReference(to: parent.label))" }
             + answers.map { answer in
                 "self.\(answer.name) = .init(returning: \(answerValue(for: answer.name, selfAnswer: selfAnswer)))"
             }

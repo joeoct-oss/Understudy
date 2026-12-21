@@ -10,7 +10,8 @@ actions: "Mark the check unmet and name each declaration that breaks it"
 
 The package builds in the Swift 6 language mode with strict concurrency, from Swift 6.0 to the
 newest release. This check is the home of Understudy's isolation rule: every isolation is
-written, and the spies carry none.
+written, and the spies carry no isolation of their own: only a global actor their protocol
+declares.
 
 The check is met when the changed code keeps all of these:
 
@@ -20,10 +21,14 @@ The check is met when the changed code keeps all of these:
 - A checked `Sendable` conformance holds only `Sendable` values, and its conformance comment
   says so. An `@unchecked Sendable` type may hold other values only under the lock above.
 - No `@preconcurrency` on a conformance or import, no mutable global or `static var`, and no
-  `MainActor.assumeIsolated` or `unsafeBitCast` to get around an isolation error.
+  `MainActor.assumeIsolated` or `unsafeBitCast` to get around an isolation error. A user's own
+  `@preconcurrency import`, which `understudy-spies` copies from a marked protocol's file into
+  its spies' file, doesn't count: the spy must see that module the way the protocol does.
 - Spies and the code the macros generate carry no actor: no `@MainActor` or other global actor
   on a spy, so main-actor and `Sendable` doubles can both hold one. A generated member's
-  isolation follows the requirement it implements.
+  isolation follows the requirement it implements. The one actor a spy carries is the global
+  actor its protocol declares, such as a `@MainActor` protocol's, which it needs to conform:
+  `@GenerateSpies` and `understudy-spies` write the same spy for it.
 - No unstructured `Task` where `async let` or a task group would do, no semaphore or other
   blocking wait on async work, and no `Task` in `deinit` that captures `self`.
 - No Swift 6.1 or later syntax or library API (such as `@concurrent`,

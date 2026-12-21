@@ -24,19 +24,20 @@ extension ProtocolSpy {
             return """
                 /// Lets the spy of a protocol that inherits `\(raw: name)` answer its requirements
                 /// through a `\(raw: spyName)`, written by `@GenerateSpies`.
-                \(raw: actors)\(raw: prefix)protocol \(raw: forwarding): \(raw: inherited) {
+                \(raw: availability)\(raw: actors)\(raw: prefix)protocol \(raw: forwarding): \(raw: inherited) {
                 /// The spy that keeps the calls to `\(raw: name)`'s requirements.
                 var \(raw: stored): \(raw: spyName) { get }
                 }
                 """
         }
+        let bareName = FunctionRequirement.unescaped(name)
         let message =
-            "@GenerateSpies: '\(name)' \(why), so the spy of a protocol that inherits it can't "
+            "@GenerateSpies: '\(bareName)' \(why), so the spy of a protocol that inherits it can't "
             + "forward to its spy; use @GenerateSpies on a class or an actor that conforms to that protocol"
         return """
             /// Stands in for the forwarding protocol `\(raw: name)` can't have, so the spy of a
             /// protocol that inherits it explains why, written by `@GenerateSpies`.
-            @available(*, unavailable, message: \(literal: message))
+            \(raw: availability)@available(*, unavailable, message: \(literal: message))
             \(raw: prefix)protocol \(raw: forwarding) { }
             """
     }
@@ -59,7 +60,7 @@ extension ProtocolSpy {
         }
         let body = (spies + grandparents + implementations).joined(separator: "\n\n")
         let source = """
-            \(actors)extension \(name) where Self: \(own.forwarding) {
+            \(availability)\(actors)extension \(name) where Self: \(own.forwarding) {
             \(body)
             }
             """
@@ -85,7 +86,17 @@ extension ProtocolSpy {
 }
 
 /// The name of the protocol that forwards `protocolName`'s requirements to its spy, such as
-/// `BaseSpyForwarding` for `Base`.
+/// `BaseSpyForwarding` for `Base` or `` `Base` ``.
 func forwardingName(of protocolName: String) -> String {
-    protocolName + spySuffix + "Forwarding"
+    unescapingLastName(of: protocolName) + spySuffix + "Forwarding"
+}
+
+/// `typeName` with the backticks taken off its last name only, such as `` `repeat`.Store `` for
+/// `` `repeat`.`Store` ``: a module named with a keyword still needs them.
+func unescapingLastName(of typeName: String) -> String {
+    guard let lastDot = typeName.lastIndex(of: ".") else {
+        return FunctionRequirement.unescaped(typeName)
+    }
+    let lastName = typeName[typeName.index(after: lastDot)...]
+    return typeName[...lastDot] + FunctionRequirement.unescaped(String(lastName))
 }

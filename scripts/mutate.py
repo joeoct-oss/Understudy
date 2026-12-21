@@ -99,7 +99,9 @@ FEATURE_TESTS = [
     ("Sources/Understudy/Clock/", ["--filter", "TestClockTests"]),
     ("Sources/Understudy/", ["--filter", "UnderstudyTests", "--skip", "TestClockTests"]),
     ("Sources/UnderstudyMacros/", ["--filter", "UnderstudyMacrosTests"]),
+    ("Sources/UnderstudySpyWriting/Scanning/", ["--filter", "UnderstudySpyWritingTests"]),
     ("Sources/UnderstudySpyWriting/", ["--filter", "UnderstudyMacrosTests"]),
+    ("Sources/UnderstudySpiesTool/", ["--filter", "UnderstudySpyWritingTests"]),
     ("Sources/UnderstudySamplesMacros/", ["--filter", "UnderstudySamplesMacrosTests"]),
     ("Sources/UnderstudySamples/", ["--filter", "UnderstudySamplesTests"]),
     ("Sources/UnderstudyHTTP/", ["--filter", "UnderstudyHTTPTests"]),
@@ -312,8 +314,9 @@ def sources(paths: list[str]) -> list[Path]:
     """Every Swift file to mutate under the paths given, or under Sources/.
 
     Compiler plugin entries are left out, and so are the code files of a DocC catalog (*.docc),
-    which SwiftPM doesn't build. A path outside Sources/ stops the run, so the script never writes
-    anywhere else.
+    which SwiftPM doesn't build, and the entry point of the understudy-spies executable, which only
+    hands its arguments to UnderstudySpiesTool and has no test target to answer to. A path outside
+    Sources/ stops the run, so the script never writes anywhere else.
     """
     allowed = (ROOT / "Sources").resolve()
     roots = [(ROOT / path).resolve() for path in paths] or [allowed]
@@ -328,7 +331,9 @@ def sources(paths: list[str]) -> list[Path]:
     return [
         file
         for file in resolved
-        if file.name != "Plugin.swift" and not any(part.endswith(".docc") for part in file.parts)
+        if file.name != "Plugin.swift"
+        and "understudy-spies" not in file.relative_to(allowed).parts
+        and not any(part.endswith(".docc") for part in file.parts)
     ]
 
 

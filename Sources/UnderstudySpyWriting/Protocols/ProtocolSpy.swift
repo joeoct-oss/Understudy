@@ -23,9 +23,11 @@ struct ProtocolSpy {
         /// The child spy's initializer label for the parent's spy, such as `base`.
         let label: String
 
-        /// The parent's spy class.
+        /// The parent's spy class, without the backticks of an escaped name, since `` `Store`Spy ``
+        /// is not one name. A module written before it keeps its backticks, as in
+        /// `` `repeat`.StoreSpy ``.
         var spyType: String {
-            type + spySuffix
+            unescapingLastName(of: type) + spySuffix
         }
 
         /// The protocol that lets a child's spy forward to the parent's spy.
@@ -90,14 +92,21 @@ struct ProtocolSpy {
         declaration.name.text
     }
 
-    /// The spy class's name.
+    /// The spy class's name, without the backticks of an escaped protocol name, so
+    /// `` protocol `Dock` `` gets `DockSpy`.
     var spyName: String {
-        name + spySuffix
+        FunctionRequirement.unescaped(name) + spySuffix
     }
 
     /// The access level the generated code is written with, followed by a space when there is one.
     var prefix: String {
         access.isEmpty ? "" : access + " "
+    }
+
+    /// The protocol's `@available` attributes, one per line, which every declaration written
+    /// for it repeats, since each one names the protocol. One under an `#if` keeps its `#if`.
+    var availability: String {
+        Self.availability(in: declaration.attributes)
     }
 
     /// The protocol's global actor attributes, such as `@MainActor`, one per line.
@@ -200,7 +209,9 @@ struct ProtocolSpy {
     }
 
     /// The protocols `declaration` inherits that have requirements, each with the label its spy
-    /// takes in the child spy's initializer. Refuses the ones the macro can't forward to.
+    /// takes in the child spy's initializer. Refuses the ones the macro can't forward to, and two
+    /// whose spies share a label, such as `Store` and `Depot.Store`, since their forwarding
+    /// protocols ask for spies of different types under the same name.
     private static func parents(
         of declaration: ProtocolDeclSyntax,
         among inherited: [TypeSyntax],
@@ -212,6 +223,8 @@ struct ProtocolSpy {
             let written = parent.trimmedDescription
             return !markers.contains(written) && !standardParents.contains(written)
         }
+        // `var` because each parent adds its label, so a later one with the same label is caught.
+        var labelled: [String: String] = [:]
         return try forwarded.map { parent in
             let written = parent.trimmedDescription
             if isActor {
@@ -234,15 +247,25 @@ struct ProtocolSpy {
                     at: parent
                 )
             }
-            return Parent(type: written, label: initializerLabel(for: written))
+            let label = initializerLabel(for: written)
+            if let earlier = labelled[label] {
+                throw UnderstudyError(
+                    "'\(name)' inherits '\(earlier)' and '\(written)', whose spies both go by '\(label)Spy', so "
+                        + "its spy can't forward to both; \(classForm)",
+                    at: parent
+                )
+            }
+            labelled[label] = written
+            return Parent(type: written, label: label)
         }
     }
 
-    /// The label a parent's spy takes in the child spy's initializer: the parent's name with its
-    /// leading capitals in lower case, as Swift names a value of a type, such as `base` for
-    /// `Base`, `urlLoader` for `URLLoader` and `accountBase` for `Account.Base`.
+    /// The label a parent's spy takes in the child spy's initializer: the parent's own name with
+    /// its leading capitals in lower case, as Swift names a value of a type, such as `base` for
+    /// `Base`, `urlLoader` for `URLLoader` and `base` for `Account.Base` too, since the parent's
+    /// forwarding protocol asks for its spy by its own name, wherever it is declared.
     private static func initializerLabel(for parent: String) -> String {
-        let name = parent.split(separator: ".").map(String.init).joined()
+        let name = FunctionRequirement.unescaped(parent).split(separator: ".").last.map(String.init) ?? parent
         let capitals = name.prefix { character in character.isUppercase }
         let lowered = capitals.count > 1 && capitals.count < name.count ? capitals.dropLast() : capitals
         return lowered.lowercased() + name.dropFirst(lowered.count)

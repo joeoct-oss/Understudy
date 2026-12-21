@@ -13,7 +13,9 @@
 #   below passed.
 # - Swift 6.4: warnings as errors and every line of Sources/ covered (scripts/check-coverage.sh),
 #   with the thread sanitizer in its own job beside it. The macro sources must be covered by the
-#   macro tests alone, so the gate also proves the macro expansion tests ran. The measured lines
+#   macro tests alone, so the gate also proves the macro expansion tests ran. The spy writer the
+#   spy macros hand their work to is covered by the macro tests and its own tests together, and
+#   the spy tool's commands by the spy writer's tests. The measured lines
 #   are kept as the "coverage" artifact, which the checks workflow uploads to Codecov, so coverage
 #   is measured once per run.
 # - Generated code budget: the size of the code the macros write, in its own job beside the

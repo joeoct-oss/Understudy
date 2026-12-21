@@ -114,6 +114,47 @@ struct KeywordNameSpyTests {
         #expect(classLedger.postFirstSpy.calls == expectedClassFirst)
         #expect(classLedger.postSecondSpy.callCount == 0)
     }
+
+    @Test("A protocol named in backticks, and its child, get spies named without them")
+    func escapedProtocolSpyIsNamedWithoutBackticks() {
+        let dock = DockSpy()
+        let pier = PierSpy(dock: dock)
+
+        pier.moor(boat: "ferry")
+        pier.tie(rope: "bow line")
+
+        let expectedBoats = ["ferry"]
+        let expectedRopes = ["bow line"]
+        #expect(dock.moorSpy.calls == expectedBoats)
+        #expect(pier.tieSpy.calls == expectedRopes)
+    }
+
+    @Test("A child of a parent named with its module, even in backticks, takes its spy and forwards to it")
+    func moduleQualifiedParentForwards() {
+        let quay = QuaySpy(wharf: WharfSpy())
+        let slipway = SlipwaySpy(dock: DockSpy())
+
+        quay.load(crate: "tea")
+        quay.unload(crate: "salt")
+        slipway.moor(boat: "tug")
+
+        let expectedLoads = ["tea"]
+        let expectedUnloads = ["salt"]
+        let expectedBoats = ["tug"]
+        #expect(quay.wharfSpy.loadSpy.calls == expectedLoads)
+        #expect(quay.unloadSpy.calls == expectedUnloads)
+        #expect(slipway.dockSpy.moorSpy.calls == expectedBoats)
+    }
+
+    @Test("A child of a parent whose spy's label is a keyword takes it and forwards to it")
+    func keywordLabelledParentForwards() {
+        let seminar = SeminarSpy(class: ClassSpy())
+
+        seminar.enrol(student: "Mona")
+
+        let expectedStudents = ["Mona"]
+        #expect(seminar.classSpy.enrolSpy.calls == expectedStudents)
+    }
 }
 
 /// Keeps a ledger whose entries a test checks.
@@ -164,3 +205,41 @@ private protocol Shelf {
         }
     }
 #endif
+
+/// A dock whose name is written in backticks, though it needs none: this test's subject.
+@GenerateSpies
+private protocol `Dock` {
+    func moor(boat: String)
+}
+
+/// A pier that is a dock written in backticks, so its spy forwards to the escaped parent's spy.
+@GenerateSpies
+private protocol `Pier`: `Dock` {
+    func tie(rope: String)
+}
+
+/// A wharf that crates are loaded on.
+@GenerateSpies
+private protocol Wharf {
+    func load(crate: String)
+}
+
+/// A quay that is a wharf named with this module, so its spy forwards to `WharfSpy` all the same.
+@GenerateSpies
+private protocol Quay: UnderstudyTests.Wharf {
+    func unload(crate: String)
+}
+
+/// A slipway that is the dock in backticks named with this module.
+@GenerateSpies
+private protocol Slipway: UnderstudyTests.`Dock` { }
+
+/// A class of students, whose spy's label in a child's spy is the keyword `class`.
+@GenerateSpies
+private protocol Class {
+    func enrol(student: String)
+}
+
+/// A seminar that is a class, so its spy takes `class:`.
+@GenerateSpies
+private protocol Seminar: Class { }

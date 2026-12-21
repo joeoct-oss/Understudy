@@ -312,6 +312,14 @@ extension ExpansionTests {
             column: 17
         ),
         refusedProtocol(
+            "a protocol that inherits two parents of the same name",
+            "protocol Shelf: Depot.Store, Store {",
+            "'Shelf' inherits 'Depot.Store' and 'Store', whose spies both go by 'storeSpy', so its spy "
+                + "can't forward to both; \(classForm) 'Shelf' instead",
+            line: 2,
+            column: 30
+        ),
+        refusedProtocol(
             "an actor protocol that inherits another",
             "protocol Store: Actor, Base {",
             "'Store' is an actor protocol that inherits 'Base', which its spy can't forward to across "
