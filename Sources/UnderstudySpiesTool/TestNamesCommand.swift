@@ -31,7 +31,8 @@ struct TestNamesCommand {
         do {
             names = DeclaredTypeNames.names(in: try ResponseFile.sources(listedIn: sources))
         } catch {
-            try writeIfChanged(CommentFile.data(holding: Data()))
+            // Best effort: the read error is the one to report, even if this write fails too.
+            try? writeIfChanged(CommentFile.data(holding: Data()))
             throw error
         }
         try writeIfChanged(CommentFile.data(holding: Data(names.lines.map { line in line + "\n" }.joined().utf8)))

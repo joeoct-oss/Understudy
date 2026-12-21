@@ -47,18 +47,21 @@ struct CompilationConditions: Hashable, Sendable {
     }
 
     /// The parts of `condition` joined with `&&` outside any parentheses, each without parentheses
-    /// that wrap it whole.
+    /// that wrap it whole. A condition with `||` outside parentheses, such as `A || B && C`, is one
+    /// part: `||` binds looser, so none of its `&&` parts is required on its own.
     private static func conjuncts(of condition: String) -> [String] {
-        let parts = topLevelParts(of: condition).map { found in
-            String(found.drop(while: \.isWhitespace).reversed().drop(while: \.isWhitespace).reversed())
+        let whole = String(condition.drop(while: \.isWhitespace).reversed().drop(while: \.isWhitespace).reversed())
+        guard !joinsAlternatives(whole[...]) else {
+            return [whole]
         }
-        guard parts.count == 1, let whole = parts.first else {
+        let parts = topLevelParts(of: whole)
+        guard parts.count == 1 else {
             return parts.flatMap(conjuncts(of:))
         }
-        // A part such as `(A || B)` or `!A` stays whole; one pair of parentheses around it all is
-        // removed, so `(A && (B || C))` gives `A` and `(B || C)`.
+        // One pair of parentheses around it all is removed, so `(A && (B || C))` gives `A` and
+        // `B || C`; a part such as `!A` or `(A) || (B)` stays whole.
         let inner = whole.dropFirst().dropLast()
-        guard whole.hasPrefix("("), whole.hasSuffix(")"), isBalanced(inner), !joinsAlternatives(inner) else {
+        guard whole.hasPrefix("("), whole.hasSuffix(")"), isBalanced(inner) else {
             return [whole]
         }
         return conjuncts(of: String(inner))
