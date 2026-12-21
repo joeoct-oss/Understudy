@@ -79,6 +79,22 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
+            name: "protocols with @available that a child can't forward to, one named in backticks",
+            source: """
+                @available(macOS 99, *)
+                @GenerateSpies
+                protocol Kiln {
+                    init(heat: Int)
+                }
+
+                @available(macOS 99, *)
+                @GenerateSpies
+                protocol `Forge` {
+                    init(coal: Int)
+                }
+                """
+        ),
+        Accepted(
             name: "a protocol with @available under #if",
             source: """
                 #if os(macOS)

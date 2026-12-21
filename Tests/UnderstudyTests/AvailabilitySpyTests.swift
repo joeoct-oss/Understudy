@@ -81,6 +81,22 @@ struct AvailabilitySpyTests {
         }
     #endif
 
+    @Test("A spy of a protocol with @available that a child can't forward to records its init")
+    func unforwardableSpyRecordsItsInit() async throws {
+        try await KilnSpy.withFreshSpies {
+            _ = KilnSpy(heat: 900)
+
+            let expectedHeats = [900]
+            #expect(KilnSpy.initSpy.calls == expectedHeats)
+        }
+        try await ForgeSpy.withFreshSpies {
+            _ = ForgeSpy(coal: 4)
+
+            let expectedCoal = [4]
+            #expect(ForgeSpy.initSpy.calls == expectedCoal)
+        }
+    }
+
     @Test("A child's spy forwards to its parent's spy when both keep an #if @available")
     func childForwardsToParent() {
         let almanac = AlmanacSpy()
@@ -101,6 +117,20 @@ struct AvailabilitySpyTests {
 @GenerateSpies
 private protocol Lighthouse {
     func flash(times: Int)
+}
+
+/// A kiln built at a heat: a protocol with an init, so a child's spy can't forward to its spy.
+@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+@GenerateSpies
+private protocol Kiln {
+    init(heat: Int)
+}
+
+/// A forge named in backticks, built with some coal, that a child's spy can't forward to either.
+@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+@GenerateSpies
+private protocol `Forge` {
+    init(coal: Int)
 }
 
 /// Records the tides a test checks.

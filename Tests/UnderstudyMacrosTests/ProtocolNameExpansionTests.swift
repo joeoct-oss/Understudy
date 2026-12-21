@@ -63,6 +63,24 @@ struct ProtocolNameExpansionTests {
         #expect(code.contains("\(availability)\nextension \(name) where Self: \(name)SpyForwarding"))
     }
 
+    @Test(
+        "A protocol a child can't forward to puts its @available on the protocol standing in for forwarding",
+        arguments: ["Kiln", "Forge"]
+    )
+    func availabilityIsOnTheUnavailableForwardingProtocol(name: String) throws {
+        let source = try fixture("protocols with @available that a child can't forward to, one named in backticks")
+
+        let (expanded, diagnostics) = expand(source)
+
+        #expect(diagnostics.isEmpty)
+        let code = expanded.description
+        #expect(code.contains("@available(macOS 99, *)\nfinal class \(name)Spy"))
+        #expect(code.contains("@available(macOS 99, *)\n@available(*, unavailable, message:"))
+        #expect(code.contains("protocol \(name)SpyForwarding {"))
+        #expect(code.contains("'\(name)' declares an init"))
+        #expect(!code.contains("where Self: \(name)SpyForwarding"))
+    }
+
     @Test("A protocol's @available is on its spy, its forwarding protocol and its forwarding extension")
     func availabilityIsOnEveryDeclaration() throws {
         let source = try fixture("a protocol with @available")
