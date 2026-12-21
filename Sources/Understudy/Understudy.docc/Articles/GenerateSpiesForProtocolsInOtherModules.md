@@ -94,7 +94,9 @@ A parent counts when the child's module can see it, as Swift decides: declared i
 
 - An import of the whole module, such as `import Domain`, counts in the builds where its `#if` holds. Whole imports in an `#if` and its `#else` count together.
 - A scoped import, such as `import protocol Domain.Store`, brings in the spy the plugin writes for `Store`, but not one ``GenerateSpies()`` writes inside `Domain`. A child whose only spy for its parent comes that way is an error: import the whole module instead.
-- A parent written with its module, such as `Domain.Store`, is an error, because the spy can't forward to it. Write the parent's plain name.
+- A parent written with its module, such as `Domain.Store`, is looked up in that module only. When ``GenerateSpies()`` spies it there, the child's spy forwards to `Domain.StoreSpy`. When it is only marked there, it's an error, because the plugin writes that spy in the test target, where `Domain.StoreSpy` doesn't exist: write the parent's plain name.
+- A child can't inherit two parents of the same name from different modules, such as `Depot.Store` and `Store`: both spies would be stored as `storeSpy`. ``GenerateSpies()`` refuses it.
+- The check follows the imports the child's file writes, not re-exports. A parent that a module re-exports, through `@_exported import` or a facade module, is an error at the child even when Swift sees it: import the parent's own module in the child's file.
 - A parent whose spy you wrote by hand in the test target is an error, unless a module the test target reads also gets a spy for it in other builds: the spy the plugin writes forwards only to spies it writes.
 - A parent's ``GenerateSpies()`` inside `#if` isn't checked against the child's conditions; the compiler judges each build.
 
