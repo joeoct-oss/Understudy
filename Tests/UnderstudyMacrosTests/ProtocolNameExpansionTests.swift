@@ -140,7 +140,8 @@ struct ProtocolNameExpansionTests {
         #expect(code.contains(condition + "final class TorchSpy"))
         #expect(code.contains(condition + "protocol TorchSpyForwarding"))
         #expect(code.contains(condition + "extension Torch where Self: TorchSpyForwarding"))
-        let written = try #require(code.split(separator: "protocol Torch {").last)
+        // What the macro writes starts at the spy's doc comment, after the protocol it expands.
+        let written = try #require(code.split(separator: "/// A spy for `Torch`").last)
         #expect(!written.contains("DEBUG"))
         #expect(!written.contains("@preconcurrency"))
     }
