@@ -42,6 +42,20 @@ struct ProtocolNameExpansionTests {
         #expect(code.contains("init(dock: Harbour.DockSpy)"))
     }
 
+    @Test("A child of a protocol nested in a type labels its spy with the protocol's own name")
+    func nestedParentGetsItsOwnName() throws {
+        let source = try Self.fixture("a child of a protocol nested in a type")
+
+        let (expanded, diagnostics) = Self.expand(source)
+
+        // The parent's own expansion makes `Account.BaseSpyForwarding` an unavailable stand-in
+        // (`ExpansionTests.unforwardable`), so the compiler stops this child with that message.
+        #expect(diagnostics.isEmpty)
+        let code = expanded.description
+        #expect(code.contains("Account.BaseSpyForwarding"))
+        #expect(code.contains("init(base: Account.BaseSpy)"))
+    }
+
     @Test("A parent whose name is a keyword gives the child's initializer that keyword as its label")
     func keywordParentGivesAKeywordLabel() throws {
         let source = try Self.fixture("a parent whose spy's label is a keyword")

@@ -7,10 +7,12 @@
 //
 
 /// Every shape of protocol name and parent the macros must accept: a name in backticks, a child
-/// of one, a child of one named with its module, a parent whose spy's label is a keyword, and
-/// protocols with each kind of `@available`. `ProtocolNameExpansionTests` checks the names the
-/// macro writes for them and `AvailabilityExpansionTests` where it puts `@available`;
-/// `KeywordNameSpyTests` and `AvailabilitySpyTests` build and call them.
+/// of one, a child of one named with its module, a child of a protocol nested in a type, a parent
+/// whose spy's label is a keyword, and protocols with each kind of `@available`.
+/// `ProtocolNameExpansionTests` checks the names the macro writes for them and
+/// `AvailabilityExpansionTests` where it puts `@available`; `KeywordNameSpyTests` and
+/// `AvailabilitySpyTests` build and call them, all but the child of a nested protocol, whose
+/// parent's forwarding protocol is an unavailable stand-in the compiler stops it with.
 extension ExpansionTests {
     static let protocolNameAccepted: [Accepted] = [
         Accepted(
@@ -33,6 +35,15 @@ extension ExpansionTests {
                 @GenerateSpies
                 protocol Quay: Harbour.`Dock` {
                     func load(crate: String)
+                }
+                """
+        ),
+        Accepted(
+            name: "a child of a protocol nested in a type",
+            source: """
+                @GenerateSpies
+                protocol Ticket: Account.Base {
+                    func stamp(code: String)
                 }
                 """
         ),
