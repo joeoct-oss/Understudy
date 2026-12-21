@@ -49,7 +49,7 @@ The spy simply exists, named with `Spy` added, with the same API ``GenerateSpies
 }
 ```
 
-The build writes the spies again whenever a module they come from changes, so a spy never goes stale and there is no file to commit. A build with no change runs nothing, and an edit to one module writes only that module's spies again.
+The build writes the spies again whenever a module they come from changes, so a spy never goes stale and there is no file to commit. A build with no change runs nothing, except that SwiftPM 6.2 writes the spies once more on the build right after a fresh one, and an edit to one module writes only that module's spies again.
 
 ### Which modules the plugin reads
 
@@ -86,7 +86,7 @@ Each protocol gets the spy ``GenerateSpies()`` writes for it, so every rule unde
 - **Availability.** The protocol's `@available` attributes, those inside `#if` included, go on its spy. A spy for a protocol marked unavailable builds only with Swift 6.2 or later, as with ``GenerateSpies()``.
 - **Isolation.** Built with Swift 6.2 or later, the spies are `nonisolated`, so they conform to your nonisolated protocols even in a test target whose code is isolated to the main actor by default. A protocol with a global actor, such as `@MainActor`, keeps it on its spy instead. A global actor inside `#if` isn't copied, as with ``GenerateSpies()``; the `nonisolated` spy conforms in every build.
 - **Parents.** A marked protocol that inherits another marked one gets the forwarding spy ``GenerateSpies()`` writes, from any module the test target reads. A parent that isn't marked is an error at the child's line that names the parent to mark. Parents in other modules follow the rules below.
-- **A spy you already have.** When the test target already declares a type with the spy's name, such as a `UserStorageSpy` written by hand, the plugin writes none and says so in a remark. Delete yours to use the written one. A spy you wrote inside `#if` replaces the written one only in those builds, and the plugin writes its spy for the rest. Yours in each branch of an `#if` and its `#else`, or of a whole `#elseif` chain, replace it in every build; the plugin works that out for conditions of up to 16 names.
+- **A spy you already have.** When the test target already declares a type with the spy's name, such as a `UserStorageSpy` written by hand, the plugin writes none and says so in a remark. Delete yours to use the written one. A spy you wrote inside `#if` replaces the written one only in those builds, and the plugin writes its spy for the rest. Yours in each branch of an `#if` and its `#else`, or of a whole `#elseif` chain, replace it in every build; the plugin works that out while the conditions name few enough flags (the limit is `conditionLimit` in [CompilationConditions.swift](https://github.com/joeoct-oss/Understudy/blob/main/Sources/UnderstudySpyWriting/Scanning/CompilationConditions.swift)). Past it, the plugin writes its spy and steps it aside wherever yours is compiled.
 
 ### Parents in other modules
 

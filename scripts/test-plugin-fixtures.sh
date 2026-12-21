@@ -152,6 +152,9 @@ regeneration() {
     spies_text=$(plugin_file "$folder" "$spies")
     grep -q "markAllReadSpy" <<< "$spies_text" || fail "the new requirement got no spy."
 
+    # The copy holds only the fixture's tracked files, so anything already at this path, a link
+    # included, is not the script's to overwrite.
+    [[ ! -e $added && ! -L $added ]] || fail "$added already exists in the copy."
     printf '// understudy:spy\npublic protocol Outbox: Sendable {\n    func send(_ text: String)\n}\n' > "$added"
     rebuild "after adding a file"
     spies_text=$(plugin_file "$folder" "$spies")
