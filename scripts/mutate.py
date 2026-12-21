@@ -332,7 +332,7 @@ def sources(paths: list[str]) -> list[Path]:
         file
         for file in resolved
         if file.name != "Plugin.swift"
-        and "understudy-spies" not in file.parts
+        and file.relative_to(allowed).parts[0] != "understudy-spies"
         and not any(part.endswith(".docc") for part in file.parts)
     ]
 

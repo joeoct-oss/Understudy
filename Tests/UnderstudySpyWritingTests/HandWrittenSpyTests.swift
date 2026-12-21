@@ -104,6 +104,40 @@ struct HandWrittenSpyTests {
         #expect(spies.list.replaced.map(\.name) == expectedNames)
     }
 
+    @Test("A spy declared under the protocol's #if parts in another order, or fewer of them, replaces it whole")
+    func handWrittenSpyUnderReorderedConditionsReplacesIt() {
+        let handWritten = ["DockSpy": ["os(Linux) && DEBUG"], "PierSpy": ["DEBUG"]]
+        let source = """
+            #if DEBUG && os(Linux)
+            // understudy:spy
+            protocol Dock {
+                mutating func open()
+            }
+            // understudy:spy
+            protocol Pier {}
+            #endif
+            """
+        let spies = scan(source, declaring: DeclaredTypeNames(everywhere: Set(), conditional: handWritten))
+
+        #expect(spies.problems.allSatisfy { problem in problem.severity == .remark })
+        let expectedNames = ["Dock", "Pier"]
+        #expect(spies.list.replaced.map(\.name) == expectedNames)
+    }
+
+    @Test("A hand-written spy replaces a protocol whose name is escaped with backticks")
+    func handWrittenSpyReplacesAnEscapedProtocol() {
+        let handWritten: Set = ["DockSpy"]
+        let underNoCondition: [String: [String]] = [:]
+        let spies = scan(
+            "// understudy:spy\nprotocol `Dock` {\n    mutating func open()\n}",
+            declaring: DeclaredTypeNames(everywhere: handWritten, conditional: underNoCondition)
+        )
+
+        #expect(spies.problems.allSatisfy { problem in problem.severity == .remark })
+        let expectedNames = ["Dock"]
+        #expect(spies.list.replaced.map(\.name) == expectedNames)
+    }
+
     /// The scan of one file of the module `Domain` holding `source`, for a test target that
     /// declares `names`.
     private func scan(_ source: String, declaring names: DeclaredTypeNames) -> ModuleSpies {

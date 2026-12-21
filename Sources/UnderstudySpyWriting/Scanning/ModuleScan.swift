@@ -74,7 +74,8 @@ struct ModuleScan {
         converter: SourceLocationConverter
     ) -> ProtocolScan {
         let declaration = found.declaration
-        let name = declaration.name.text
+        // An escaped name such as `` `Store` `` names `Store`, as the test target's names do.
+        let name = FunctionRequirement.unescaped(declaration.name.text)
         let place = Self.place(of: declaration.name, converter: converter)
         if let problem = Self.whyNotScanned(found, at: place) {
             return .problem(problem)
@@ -98,7 +99,7 @@ struct ModuleScan {
             return .problem(Self.refusal(error, of: declaration, converter: converter), marked: marked)
         }
         let parents = Self.parents(of: spy, in: declaration, importing: imports, converter: converter)
-        let handWritten = declaredNames.conditional[spy.spyName] ?? []
+        let handWritten = declaredNames.conditional[spyName] ?? []
         let conditions = CompilationConditions(
             clauses: found.conditions.clauses + handWritten.map { condition in "!(\(condition))" }
         )
@@ -118,16 +119,18 @@ struct ModuleScan {
     }
 
     /// Whether the test target declares `spyName` everywhere a protocol under `clauses` is
-    /// compiled: with no #if, or under the protocol's own condition or an outer part of it.
+    /// compiled: with no #if, or under a condition whose `&&` parts all hold wherever the
+    /// protocol's do, written in any order.
     private func isReplacedWhole(_ spyName: String, compiledUnder clauses: [String]) -> Bool {
         if declaredNames.everywhere.contains(spyName) {
             return true
         }
-        let ownConditions = clauses.indices.map { index in
-            clauses.prefix(through: index).joined(separator: " && ")
-        }
+        let protocolConditions = CompilationConditions.conjuncts(of: clauses)
         let handWritten = declaredNames.conditional[spyName] ?? []
-        return handWritten.contains { condition in ownConditions.contains(condition) }
+        return handWritten.contains { condition in
+            let clause = [condition]
+            return CompilationConditions.conjuncts(of: clause).isSubset(of: protocolConditions)
+        }
     }
 
     /// The spy's code: what `@GenerateSpies` writes next to the protocol, with the spy class

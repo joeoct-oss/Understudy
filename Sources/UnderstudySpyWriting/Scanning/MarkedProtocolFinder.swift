@@ -136,7 +136,7 @@ final class MarkedProtocolFinder: SyntaxVisitor {
         // A nested protocol's spy is `Outer.NameSpy`, which no top-level parent named `Name`
         // can forward to.
         if node.attributes.contains(where: Self.isGenerateSpies), scopeDepth == 0 {
-            macroSpied.append(node.name.text)
+            macroSpied.append(FunctionRequirement.unescaped(node.name.text))
         }
         if let marker = Self.attachedMarker(of: node) {
             found.append(Found(declaration: node, conditions: conditions, isNested: scopeDepth > 0, marker: marker))
