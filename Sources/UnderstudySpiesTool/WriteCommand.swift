@@ -45,7 +45,8 @@ struct WriteCommand {
             spies = SpyScanner.spies(of: module, in: try ResponseFile.sources(listedIn: sources), skipping: names)
         } catch {
             let noSources = [SpySource]()
-            try save(SpyScanner.spies(of: module, in: noSources))
+            // Best effort: the read error is the one to report, even if this write fails too.
+            try? save(SpyScanner.spies(of: module, in: noSources))
             throw error
         }
         try save(spies)
