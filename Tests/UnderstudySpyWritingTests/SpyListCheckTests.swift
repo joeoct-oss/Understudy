@@ -75,12 +75,15 @@ struct SpyListCheckTests {
         #expect(check(domain, storage, clocks).isEmpty)
     }
 
-    @Test("A parent the macro spies in a module the file imports only through a scoped import is an error")
-    func macroSpiedParentThroughAScopedImportIsAnError() {
+    @Test(
+        "A parent the macro spies in a module the file imports only through a scoped import is an error",
+        arguments: ["Clock", "Clocks.Clock"]
+    )
+    func macroSpiedParentThroughAScopedImportIsAnError(parent: String) {
         let domain = list(
             "Domain",
             marking: ["Account"],
-            parents: [("Clock", "Account")],
+            parents: [(parent, "Account")],
             importing: ["Clocks"],
             scopedImports: ["Clocks"]
         )
@@ -90,8 +93,8 @@ struct SpyListCheckTests {
         let problems = check(domain, clocks)
 
         let expected = [
-            "Domain/Account.swift:2:24: error: 'Account' inherits 'Clock' through a scoped import of Clocks, which "
-                + "doesn't bring in the 'ClockSpy' @GenerateSpies writes there; import Clocks whole in this file"
+            "Domain/Account.swift:2:24: error: 'Account' inherits '\(parent)' through a scoped import of Clocks, "
+                + "which doesn't bring in the 'ClockSpy' @GenerateSpies writes there; import Clocks whole in this file"
         ]
         #expect(problems.map(\.description) == expected)
     }
@@ -204,6 +207,17 @@ struct SpyListCheckTests {
                 + "write it 'Store'"
         ]
         #expect(problems.map(\.message) == expected)
+    }
+
+    @Test("A parent written with its module's name, marked there and given @GenerateSpies under an #if, is let through")
+    func parentWrittenWithItsModuleAndAlsoMacroSpiedIsFine() {
+        let domain = list("Domain", marking: ["UserStorage"], parents: [("Storage.Store", "UserStorage")])
+        let place = SourcePlace(path: "Storage/Store.swift", line: 3, column: 10)
+        let marked = [ModuleSpyList.Marked(name: "Store", place: place)]
+        let macroSpied = ["Store"]
+        let storage = ModuleSpyList(module: "Storage", marked: marked, parents: [], macroSpied: macroSpied)
+
+        #expect(check(domain, storage).isEmpty)
     }
 
     /// The problems the check finds across `lists`.

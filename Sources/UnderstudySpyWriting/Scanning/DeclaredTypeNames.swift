@@ -80,6 +80,8 @@ final class TopLevelTypeFinder: SyntaxVisitor {
         let clauses: [String]
         /// Whether it is `private` or `fileprivate`, so seen only in its own file.
         let isFileScoped: Bool
+        /// Whether it is a typealias, which may name a type declared elsewhere.
+        let isAlias: Bool
 
         /// Its conditions joined by `&&`; empty outside any `#if`.
         var condition: String {
@@ -127,7 +129,7 @@ final class TopLevelTypeFinder: SyntaxVisitor {
     }
 
     override func visit(_ node: TypeAliasDeclSyntax) -> SyntaxVisitorContinueKind {
-        record(node.name, modifiers: node.modifiers)
+        record(node.name, modifiers: node.modifiers, isAlias: true)
     }
 
     override func visit(_: ExtensionDeclSyntax) -> SyntaxVisitorContinueKind {
@@ -151,15 +153,19 @@ final class TopLevelTypeFinder: SyntaxVisitor {
         .skipChildren
     }
 
-    /// Keeps `name` with the conditions it sits under and whether `modifiers` keep it in its
-    /// file, and skips what the type declares inside it.
-    private func record(_ name: TokenSyntax, modifiers: DeclModifierListSyntax) -> SyntaxVisitorContinueKind {
+    /// Keeps `name` with the conditions it sits under, whether `modifiers` keep it in its file
+    /// and whether it is a typealias, and skips what the type declares inside it.
+    private func record(
+        _ name: TokenSyntax,
+        modifiers: DeclModifierListSyntax,
+        isAlias: Bool = false
+    ) -> SyntaxVisitorContinueKind {
         let isFileScoped = modifiers.contains { modifier in
             [.keyword(.private), .keyword(.fileprivate)].contains(modifier.name.tokenKind)
         }
         // An escaped name such as `` `StoreSpy` `` declares `StoreSpy`.
         let unescaped = name.text.filter { character in character != "`" }
-        found.append(Found(name: unescaped, clauses: conditions.clauses, isFileScoped: isFileScoped))
+        found.append(Found(name: unescaped, clauses: conditions.clauses, isFileScoped: isFileScoped, isAlias: isAlias))
         return .skipChildren
     }
 }

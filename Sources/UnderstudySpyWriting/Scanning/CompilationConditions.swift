@@ -93,9 +93,14 @@ struct CompilationConditions: Hashable, Sendable {
     /// clause and its `#else`'s `!(FEATURE)`. It tries every way the names the conditions read can
     /// be true or false, reading each condition with `!`, `&&`, `||` and parentheses as Swift does,
     /// so an `#if` / `#elseif` / `#else` ladder counts whole, and so does `#if A && B` with its
-    /// `#else`. Past `conditionLimit` names it gives up. Lenient: a cover it can't see leaves the
-    /// spy written, which the compiler then checks.
-    static func alternatives(_ alternatives: [Set<String>], cover required: Set<String>) -> Bool {
+    /// `#else`. Past `conditionLimit` names it gives up and answers `pastLimit`, which each caller
+    /// picks so the answer is the lenient one: a cover of hand-written spies it can't see leaves
+    /// the spy written, and a cover of whole imports it can't see leaves the compiler to judge.
+    static func alternatives(
+        _ alternatives: [Set<String>],
+        cover required: Set<String>,
+        pastLimit: Bool = false
+    ) -> Bool {
         if alternatives.contains(where: { alternative in alternative.isSubset(of: required) }) {
             return true
         }
@@ -104,7 +109,7 @@ struct CompilationConditions: Hashable, Sendable {
         let everyFormula = requiredFormulas + alternativeFormulas.flatMap(\.self)
         let names = Array(everyFormula.reduce(into: Set<String>()) { names, formula in names.formUnion(formula.names) })
         guard names.count <= conditionLimit else {
-            return false
+            return pastLimit
         }
         let builds = 0..<(1 << names.count)
         return builds.allSatisfy { build in

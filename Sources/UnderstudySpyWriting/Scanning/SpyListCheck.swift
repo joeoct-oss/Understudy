@@ -79,7 +79,12 @@ public enum SpyListCheck {
                 let isIn = { (names: [String: Set<String>], name: String) in
                     visible.contains { module in names[module]?.contains(name) == true }
                 }
-                let providers = visible.filter { module in spiedByModule[module]?.contains(parent.name) == true }
+                // A parent named with its module, such as `Clocks.Clock`, is looked for there
+                // alone.
+                let parts = parent.name.split(separator: ".").map(String.init)
+                let lookedIn = parts.count == 2 ? [parts[0]] : visible
+                let bareName = parts.last ?? parent.name
+                let providers = lookedIn.filter { module in spiedByModule[module]?.contains(bareName) == true }
                 if let unseen = unseenSpy(of: parent, in: providers, markedByModule: markedByModule) {
                     return unseen
                 }
@@ -88,7 +93,12 @@ public enum SpyListCheck {
                     spied: { name in isIn(spiedByModule, name) },
                     replaced: { name in isIn(replacedByModule, name) },
                     spiedIn: { module, name in spiedByModule[module]?.contains(name) == true },
-                    writtenIn: { module, name in markedByModule[module]?.contains(name) == true }
+                    // One `@GenerateSpies` also spies there, even under an `#if`, may be what the
+                    // child's build reaches, so only the compiler can judge it.
+                    writtenIn: { module, name in
+                        markedByModule[module]?.contains(name) == true
+                            && !lists.contains { other in other.module == module && other.macroSpied.contains(name) }
+                    }
                 )
             }
         }
@@ -102,8 +112,9 @@ public enum SpyListCheck {
         in providers: [String],
         markedByModule: [String: Set<String>]
     ) -> SpyProblem? {
+        let bareName = parent.name.split(separator: ".").last.map(String.init) ?? parent.name
         let isUnseen = { (module: String) in
-            parent.scopedImports.contains(module) && markedByModule[module]?.contains(parent.name) != true
+            parent.scopedImports.contains(module) && markedByModule[module]?.contains(bareName) != true
         }
         guard !providers.isEmpty, providers.allSatisfy(isUnseen) else {
             return nil
@@ -112,7 +123,7 @@ public enum SpyListCheck {
             .error,
             at: parent.place,
             "'\(parent.child)' inherits '\(parent.name)' through a scoped import of "
-                + "\(providers.joined(separator: " and ")), which doesn't bring in the '\(parent.name)Spy' "
+                + "\(providers.joined(separator: " and ")), which doesn't bring in the '\(bareName)Spy' "
                 + "@GenerateSpies writes there; import \(providers.joined(separator: " or ")) whole in this file"
         )
     }

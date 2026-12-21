@@ -49,7 +49,9 @@ extension ModuleScan {
 
     /// The modules that `imports`, the whole imports of a generated file, bring in wherever `spy`
     /// is compiled: those whose imports' `#if` conditions together hold wherever the spy's do,
-    /// such as one with no `#if`, or one under `#if FEATURE` and one under its `#else`.
+    /// such as one with no `#if`, or one under `#if FEATURE` and one under its `#else`. Imports
+    /// under conditions too many to try all count, so the check refuses no build the compiler
+    /// would take.
     static func modules(
         importedWholeBy imports: [MarkedProtocolFinder.Import],
         whereverIs spy: WrittenSpy
@@ -60,7 +62,7 @@ extension ModuleScan {
         }
         return Set(
             conditionsByModule.filter { _, alternatives in
-                CompilationConditions.alternatives(alternatives, cover: spyConditions)
+                CompilationConditions.alternatives(alternatives, cover: spyConditions, pastLimit: true)
             }.keys
         )
     }
@@ -103,10 +105,11 @@ extension ModuleScan {
                     && marking.place.line <= parent.place.line
             }
             // A local type hides the imported one when every condition it is compiled under also
-            // holds wherever the child is compiled.
+            // holds wherever the child is compiled. A typealias doesn't: it may name the imported
+            // protocol itself, such as `typealias Store = Clocks.Store`.
             let childConditions = CompilationConditions.conjuncts(of: child?.conditions ?? [])
             let hides = declared.contains { path, found in
-                found.name == parent.name
+                found.name == parent.name && !found.isAlias
                     && (!found.isFileScoped || path == parent.place.path)
                     && CompilationConditions.conjuncts(of: found.clauses).isSubset(of: childConditions)
             }

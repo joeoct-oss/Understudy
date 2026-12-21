@@ -77,6 +77,21 @@ struct ParentLookupTests {
         #expect(scoped == expected)
     }
 
+    @Test("Whole imports under conditions with more names than the check tries count as covering every build")
+    func wholeImportsPastTheConditionLimitCount() {
+        let names = (1...17).map { number in "FLAG\(number)" }.joined(separator: " && ")
+        let sibling =
+            "#if \(names)\nimport Clocks\n#else\nimport Clocks\n#endif\n\n// understudy:spy\nprotocol Sibling {}"
+        let child = "import protocol Clocks.Clock\n\n// understudy:spy\nprotocol Child: Clock {}"
+        let files = ["Domain/Child.swift": child, "Domain/Sibling.swift": sibling]
+
+        let parents = scan(files).list.parents
+
+        let scoped = parents.map { parent in "\(parent.child) \(parent.scopedImports)" }
+        let expected = ["Child []"]
+        #expect(scoped == expected)
+    }
+
     @Test("A whole import under an #if in the child's own file doesn't hide its unconditional scoped import")
     func ownConditionalWholeImportCountsOnlyUnderItsCondition() {
         let child =
@@ -213,18 +228,21 @@ struct ParentLookupTests {
         #expect(hidden == expected)
     }
 
-    @Test("Another file's private type, or one under a #if the child isn't under, hides no imported parent")
+    @Test(
+        "Another file's private type, one under a #if the child isn't under, or a typealias hides no imported parent"
+    )
     func unseenLocalTypesHideNothing() {
-        let child = "import Clocks\n\n#if os(Linux)\n// understudy:spy\nprotocol Child: Store, Clock, Timer {}\n#endif"
+        let child =
+            "import Clocks\n\n#if os(Linux)\n// understudy:spy\nprotocol Child: Store, Clock, Timer, Watch {}\n#endif"
         let others =
             "private protocol Store {}\n#if os(macOS)\nprotocol Clock {}\n#endif\n"
-            + "#if os(Linux)\nprotocol Timer {}\n#endif"
+            + "#if os(Linux)\nprotocol Timer {}\n#endif\ntypealias Watch = Clocks.Watch"
         let files = ["Domain/Child.swift": child, "Domain/Others.swift": others]
 
         let parents = scan(files).list.parents
 
         let hidden = parents.map { parent in "\(parent.name) \(parent.isDeclaredInModule)" }
-        let expected = ["Store false", "Clock false", "Timer true"]
+        let expected = ["Store false", "Clock false", "Timer true", "Watch false"]
         #expect(hidden == expected)
     }
 

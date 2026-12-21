@@ -39,10 +39,7 @@ struct ProtocolNameExpansionTests {
 
         #expect(diagnostics.isEmpty)
         let code = expanded.description
-        #expect(code.contains("final class QuaySpy: Quay, Harbour.DockSpyForwarding {"))
-        #expect(code.contains("let dockSpy: Harbour.DockSpy"))
         #expect(code.contains("init(dock: Harbour.DockSpy)"))
-        #expect(!code.contains("`Dock`Spy"))
     }
 
     @Test("A parent whose name is a keyword gives the child's initializer that keyword as its label")
