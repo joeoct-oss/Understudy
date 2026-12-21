@@ -32,19 +32,21 @@ struct CompilationConditions: Hashable, Sendable {
         return (earlier + [own].compactMap(\.self)).joined(separator: " && ")
     }
 
-    /// `condition` as written, with each comment, line break or run of spaces between its tokens
-    /// read as one space, so `A /* && B */ && C` is `A && C` and a commented-out `B` is never
-    /// taken for a condition.
+    /// `condition` with one spelling for one meaning: its tokens with no space between them
+    /// but after a comma or colon and around `&&` and `||`, so `A&&B`, `A && B` and
+    /// `A /* && B */ && C`'s `A && C` compare as Swift reads them, and a commented-out `B` is
+    /// never taken for a condition.
     private static func text(of condition: ExprSyntax) -> String {
-        condition.tokens(viewMode: .sourceAccurate)
-            .map { token in
-                let before = token.leadingTrivia.isEmpty ? "" : " "
-                let after = token.trailingTrivia.isEmpty ? "" : " "
-                return before + token.text + after
-            }
-            .joined()
-            .split(separator: " ")
-            .joined(separator: " ")
+        condition.tokens(viewMode: .sourceAccurate).map(spaced).joined()
+    }
+
+    /// `token` with the space `text(of:)` puts around it: one on each side of `&&` and `||`,
+    /// one after a comma or colon, and none otherwise.
+    private static func spaced(_ token: TokenSyntax) -> String {
+        let joins = token.text == "&&" || token.text == "||"
+        let before = joins ? " " : ""
+        let after = joins || token.tokenKind == .comma || token.tokenKind == .colon ? " " : ""
+        return before + token.text + after
     }
 
     /// `condition` in parentheses when it joins others with `&&` or `||`, so joining it with `&&`

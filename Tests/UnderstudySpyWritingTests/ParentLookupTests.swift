@@ -69,6 +69,25 @@ struct ParentLookupTests {
         #expect(spies.list.marked.map(\.conditions) == expectedConditions)
     }
 
+    @Test("A #if condition spaced another way is the same condition")
+    func conditionSpacedAnotherWayIsTheSame() {
+        let child =
+            "import Clocks\n\n#if os( Linux )&&DEBUG&&canImport(Clocks,_version:2)\n// understudy:spy\n"
+            + "protocol Child: Store, Clock, Timer {}\n#endif"
+        let others =
+            "#if os(Linux)\nprotocol Store {}\n#endif\n#if DEBUG && os(Linux)\nprotocol Clock {}\n#endif\n"
+            + "#if canImport(Clocks, _version: 2)\nprotocol Timer {}\n#endif"
+        let files = ["Domain/Child.swift": child, "Domain/Others.swift": others]
+
+        let spies = scan(files)
+
+        let hidden = spies.list.parents.map { parent in "\(parent.name) \(parent.isDeclaredInModule)" }
+        let expectedHidden = ["Store true", "Clock true", "Timer true"]
+        #expect(hidden == expectedHidden)
+        let expectedConditions = [["(os(Linux) && DEBUG && canImport(Clocks, _version: 2))"]]
+        #expect(spies.list.marked.map(\.conditions) == expectedConditions)
+    }
+
     @Test("Each #if branch's child is matched to its own parents, which a local type hides only in its branch")
     func eachBranchChildKeepsItsOwnConditions() {
         let child =
