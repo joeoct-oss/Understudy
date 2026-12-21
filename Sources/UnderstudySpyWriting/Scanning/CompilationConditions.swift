@@ -38,6 +38,51 @@ struct CompilationConditions: Hashable, Sendable {
         condition.contains("&&") || condition.contains("||") ? "(\(condition))" : condition
     }
 
+    /// Every condition that must hold for code under `clauses` to compile, each `&&` of a clause
+    /// split out, outer parentheses removed, so `["os(Linux)", "(DEBUG && !TESTING)"]` gives
+    /// `os(Linux)`, `DEBUG` and `!TESTING`. A part joined with `||` stays whole.
+    static func conjuncts(of clauses: [String]) -> Set<String> {
+        Set(clauses.flatMap(conjuncts(of:)))
+    }
+
+    /// The parts of `condition` joined with `&&` outside any parentheses, each without parentheses
+    /// that wrap it whole.
+    private static func conjuncts(of condition: String) -> [String] {
+        let parts = topLevelParts(of: condition).map { found in
+            String(found.drop(while: \.isWhitespace).reversed().drop(while: \.isWhitespace).reversed())
+        }
+        guard parts.count == 1, let whole = parts.first else {
+            return parts.flatMap(conjuncts(of:))
+        }
+        // With no `&&` outside parentheses left, a part that starts with `(` and ends with `)` is
+        // either wrapped whole or joins parts with `||`, which stays whole.
+        guard whole.hasPrefix("("), whole.hasSuffix(")"), !whole.contains("||") else {
+            return [whole]
+        }
+        return conjuncts(of: String(whole.dropFirst().dropLast()))
+    }
+
+    /// `condition` cut at each `&&` outside any parentheses.
+    private static func topLevelParts(of condition: String) -> [String] {
+        // `var` because the walk keeps the depth of parentheses and the part so far.
+        var depth = 0
+        // `var` because each `&&` outside parentheses ends a part.
+        var parts = [""]
+        // `var` because the walk drops each character, or `&&`, once it is read.
+        var rest = condition[...]
+        while let character = rest.first {
+            if depth == 0, rest.hasPrefix("&&") {
+                parts.append("")
+                rest = rest.dropFirst(2)
+                continue
+            }
+            depth += character == "(" ? 1 : character == ")" ? -1 : 0
+            parts[parts.count - 1].append(character)
+            rest = rest.dropFirst()
+        }
+        return parts
+    }
+
     /// These conditions with the clause `clause` of an `#if` inside them.
     func adding(_ clause: IfConfigClauseSyntax) -> Self {
         let added = clauses + [Self.condition(of: clause)]

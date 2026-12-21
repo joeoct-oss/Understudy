@@ -55,11 +55,13 @@ extension ModuleScan {
                 marking.name == parent.child && marking.place.path == parent.place.path
                     && marking.place.line <= parent.place.line
             }
-            let childClauses = child?.conditions ?? []
+            // A local type hides the imported one when every condition it is compiled under also
+            // holds wherever the child is compiled.
+            let childConditions = CompilationConditions.conjuncts(of: child?.conditions ?? [])
             let hides = declared.contains { path, found in
                 found.name == parent.name
                     && (!found.isFileScoped || path == parent.place.path)
-                    && childClauses.starts(with: found.clauses)
+                    && CompilationConditions.conjuncts(of: found.clauses).isSubset(of: childConditions)
             }
             return ModuleSpyList.Parent(
                 name: parent.name,
