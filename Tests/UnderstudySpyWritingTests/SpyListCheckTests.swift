@@ -160,12 +160,25 @@ struct SpyListCheckTests {
         #expect(problems.map(\.message) == expected)
     }
 
+    @Test("A parent the test target writes by hand in one #if branch and the scanner writes in another is let through")
+    func parentWrittenByHandInOneBranchOnly() {
+        let domain = list("Domain", marking: ["UserStorage", "Store"], parents: [("Store", "UserStorage")])
+        let place = SourcePlace(path: "Domain/Store.swift", line: 8, column: 10)
+        let replaced = [ModuleSpyList.Marked(name: "Store", place: place, conditions: ["FEATURE"])]
+        let handWritten = ModuleSpyList(module: "Domain", marked: [], parents: [], macroSpied: [], replaced: replaced)
+
+        let problems = check(domain, handWritten)
+
+        #expect(problems.isEmpty)
+    }
+
     @Test(
-        "Two modules marking one name clash unless both sit under #if conditions that differ",
+        "Two modules marking one name clash unless both sit under #if conditions that differ or one never holds",
         arguments: [
             ([String](), ["os(macOS)"], true),
             (["os(macOS)"], ["os(macOS)"], true),
             (["os(macOS)"], ["os(Linux)"], false),
+            ([String](), ["FEATURE", "!(FEATURE)"], false),
         ]
     )
     func clashDependsOnConditions(domainConditions: [String], remoteConditions: [String], clashes: Bool) {

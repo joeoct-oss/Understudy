@@ -46,9 +46,14 @@ public enum SpyListCheck {
     }
 
     /// Whether `first` and `second` can be compiled in the same build, as far as their written
-    /// conditions tell.
+    /// conditions tell: never when either's conditions can't all hold, such as
+    /// `FEATURE && !FEATURE`.
     private static func meet(_ first: ModuleSpyList.Marked, _ second: ModuleSpyList.Marked) -> Bool {
-        first.conditions.isEmpty || second.conditions.isEmpty || first.conditions == second.conditions
+        guard !CompilationConditions.neverHold(first.conditions), !CompilationConditions.neverHold(second.conditions)
+        else {
+            return false
+        }
+        return first.conditions.isEmpty || second.conditions.isEmpty || first.conditions == second.conditions
     }
 
     /// An error at each marked protocol that inherits a protocol with no spy it can forward to:
@@ -127,7 +132,9 @@ public enum SpyListCheck {
                     + "forward to; write it '\(parts[1])'"
             )
         }
-        if replaced(parent.name) {
+        // A parent the test target writes by hand in one place but that is written elsewhere, such
+        // as in the other branch of an `#if`, is let through: the compiler judges each build.
+        if replaced(parent.name), !spied(parent.name) {
             return SpyProblem(
                 .error,
                 at: parent.place,

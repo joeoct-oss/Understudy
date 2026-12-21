@@ -131,6 +131,9 @@ struct HandWrittenSpyTests {
             ["!FEATURE", "FEATURE"],
             ["!DEBUG || TESTING", "!(!DEBUG || TESTING)"],
             ["os(macOS)", "!(os(macOS)) && (os(Linux))", "!(os(macOS)) && !(os(Linux))"],
+            ["(A && B)", "!((A && B))"],
+            ["(A && B)", "!((A && B)) && C", "!((A && B)) && !(C)"],
+            ["A", "B", "!A && !B"],
         ]
     )
     func handWrittenSpiesInEveryBranchReplaceARefusedProtocol(branches: [String]) {

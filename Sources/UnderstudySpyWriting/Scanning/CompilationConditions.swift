@@ -90,57 +90,31 @@ struct CompilationConditions: Hashable, Sendable {
 
     /// Whether code under at least one of `alternatives`, each a set of conditions that must all
     /// hold, is compiled wherever every condition in `required` holds, such as an `#if FEATURE`
-    /// clause and its `#else`'s `!(FEATURE)`. It tries every way the conditions can be true or
-    /// false, each condition read with any `!` before it as its negation, so an `#if` /
-    /// `#elseif` / `#else` ladder counts whole. Past `conditionLimit` conditions it gives up.
-    /// Lenient: a cover it can't see leaves the spy written, which the compiler then checks.
+    /// clause and its `#else`'s `!(FEATURE)`. It tries every way the names the conditions read can
+    /// be true or false, reading each condition with `!`, `&&`, `||` and parentheses as Swift does,
+    /// so an `#if` / `#elseif` / `#else` ladder counts whole, and so does `#if A && B` with its
+    /// `#else`. Past `conditionLimit` names it gives up. Lenient: a cover it can't see leaves the
+    /// spy written, which the compiler then checks.
     static func alternatives(_ alternatives: [Set<String>], cover required: Set<String>) -> Bool {
         if alternatives.contains(where: { alternative in alternative.isSubset(of: required) }) {
             return true
         }
-        let everyCondition = alternatives.flatMap(\.self) + required
-        let names = Array(Set(everyCondition.map { condition in literal(of: condition).name }))
+        let requiredFormulas = required.map(Formula.init)
+        let alternativeFormulas = alternatives.map { alternative in alternative.map(Formula.init) }
+        let everyFormula = requiredFormulas + alternativeFormulas.flatMap(\.self)
+        let names = Array(everyFormula.reduce(into: Set<String>()) { names, formula in names.formUnion(formula.names) })
         guard names.count <= conditionLimit else {
             return false
         }
-        // Each condition as the bit of its name in a build, and the value that bit must have.
-        let bits = { (conditions: Set<String>) in
-            conditions.map { condition in
-                let read = literal(of: condition)
-                return (bit: names.firstIndex(of: read.name) ?? 0, isTrue: read.isTrue)
-            }
-        }
-        let requiredBits = bits(required)
-        let alternativeBits = alternatives.map(bits)
         let builds = 0..<(1 << names.count)
         return builds.allSatisfy { build in
-            let holds = { (condition: (bit: Int, isTrue: Bool)) in
-                ((build >> condition.bit) & 1 == 1) == condition.isTrue
-            }
-            return !requiredBits.allSatisfy(holds)
-                || alternativeBits.contains { alternative in alternative.allSatisfy(holds) }
+            let trueNames = Set(
+                names.indices.filter { index in (build >> index) & 1 == 1 }.map { index in names[index] }
+            )
+            let holds = { (formula: Formula) in formula.holds(trueNames) }
+            return !requiredFormulas.allSatisfy(holds)
+                || alternativeFormulas.contains { alternative in alternative.allSatisfy(holds) }
         }
-    }
-
-    /// `condition` read as a name and whether it holds when that name does: `!(X)` and, for a
-    /// condition with no `&&` or `||`, `!X` are `X` negated, `!(!X)` is `X`, and anything else
-    /// is itself.
-    private static func literal(of condition: String) -> (name: String, isTrue: Bool) {
-        guard condition.hasPrefix("!") else {
-            return (condition, true)
-        }
-        let rest = condition.dropFirst()
-        let inner = rest.dropFirst().dropLast()
-        let negated: String
-        if rest.hasPrefix("("), rest.hasSuffix(")"), isBalanced(inner) {
-            negated = String(inner)
-        } else if !rest.contains("&&"), !rest.contains("||") {
-            negated = String(rest)
-        } else {
-            return (condition, true)
-        }
-        let read = literal(of: negated)
-        return (read.name, !read.isTrue)
     }
 
     /// Whether `text` has a `||` outside parentheses, which binds looser than `&&`, so
@@ -157,7 +131,7 @@ struct CompilationConditions: Hashable, Sendable {
 
     /// Whether every `)` in `text` closes a `(` before it, so parentheses around `text` pair
     /// with each other: true for `A && (B || C)`, false for `A) || (B`.
-    private static func isBalanced(_ text: Substring) -> Bool {
+    static func isBalanced(_ text: Substring) -> Bool {
         let walk = text.reduce(into: (depth: 0, lowest: 0)) { walk, character in
             walk.depth += character == "(" ? 1 : character == ")" ? -1 : 0
             walk.lowest = min(walk.lowest, walk.depth)
@@ -165,18 +139,18 @@ struct CompilationConditions: Hashable, Sendable {
         return walk.lowest >= 0 && walk.depth == 0
     }
 
-    /// `condition` cut at each `&&` outside any parentheses.
-    private static func topLevelParts(of condition: String) -> [String] {
+    /// `condition` cut at each `separator`, `&&` or `||`, outside any parentheses.
+    static func topLevelParts(of condition: String, cutAt separator: String = "&&") -> [String] {
         // `var` because the walk keeps the depth of parentheses and the part so far.
         var depth = 0
-        // `var` because each `&&` outside parentheses ends a part.
+        // `var` because each separator outside parentheses ends a part.
         var parts = [""]
-        // `var` because the walk drops each character, or `&&`, once it is read.
+        // `var` because the walk drops each character, or separator, once it is read.
         var rest = condition[...]
         while let character = rest.first {
-            if depth == 0, rest.hasPrefix("&&") {
+            if depth == 0, rest.hasPrefix(separator) {
                 parts.append("")
-                rest = rest.dropFirst(2)
+                rest = rest.dropFirst(separator.count)
                 continue
             }
             depth += character == "(" ? 1 : character == ")" ? -1 : 0
