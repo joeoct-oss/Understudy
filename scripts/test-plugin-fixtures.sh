@@ -89,9 +89,12 @@ written() {
     [[ -n $found ]]
 }
 
-# The text of the plugin's file $2 of the package in the folder $1.
+# The text of the plugin's file $2 of the package in the folder $1. Read it into a variable, as
+# `text=$(plugin_file ...)`, so a failed read stops the script instead of reading as no text.
 plugin_file() {
-    find "$1/.build/plugins" -name "$2" -exec cat {} +
+    local text
+    text=$(find "$1/.build/plugins" -name "$2" -exec cat {} +) || fail "could not read $2 in $1's build folder."
+    printf '%s\n' "$text"
 }
 
 missing_understudy() {
@@ -118,6 +121,7 @@ regeneration() {
         "$fixtures/Regeneration/Tests" "$regeneration_copy/"
     local folder=$regeneration_copy
     local spies=Domain+UnderstudySpies.generated.swift
+    local spies_text
     local names=DomainTests+UnderstudyTypeNames.generated.swift
     local check=UnderstudySpies+Check.generated.swift
     local added=$folder/Sources/Domain/Outbox.swift
@@ -144,22 +148,27 @@ regeneration() {
         "$folder/Sources/Domain/Inbox.swift"
     rm "$folder/Sources/Domain/Inbox.swift.original"
     rebuild "after adding a requirement"
-    plugin_file "$folder" "$spies" | grep -q "markAllReadSpy" || fail "the new requirement got no spy."
+    spies_text=$(plugin_file "$folder" "$spies")
+    grep -q "markAllReadSpy" <<< "$spies_text" || fail "the new requirement got no spy."
 
     printf '// understudy:spy\npublic protocol Outbox: Sendable {\n    func send(_ text: String)\n}\n' > "$added"
     rebuild "after adding a file"
-    plugin_file "$folder" "$spies" | grep -q "class OutboxSpy" || fail "the added file's protocol got no spy."
+    spies_text=$(plugin_file "$folder" "$spies")
+    grep -q "class OutboxSpy" <<< "$spies_text" || fail "the added file's protocol got no spy."
 
     rm "$added"
     rebuild "after removing a file"
-    if plugin_file "$folder" "$spies" | grep -q "OutboxSpy"; then
+    spies_text=$(plugin_file "$folder" "$spies")
+    if grep -q "OutboxSpy" <<< "$spies_text"; then
         fail "the removed file's spy is still written."
     fi
     swift_in test "$folder" || fail "Regeneration's tests failed after the edits."
 }
 
 passes SameAndLocalPackages
-if [[ -n $(find "$fixtures/SameAndLocalPackages/.build/plugins/outputs" -path "*/GenerateSpiesPlugin/SwiftSyntax*") ]]; then
+remote_outputs=$(find "$fixtures/SameAndLocalPackages/.build/plugins/outputs" -path "*/GenerateSpiesPlugin/SwiftSyntax*") ||
+    fail "could not look through SameAndLocalPackages' plugin outputs."
+if [[ -n $remote_outputs ]]; then
     fail "the plugin read a remote package's module, SwiftSyntax."
 fi
 passes PlatformOnlyProtocol
