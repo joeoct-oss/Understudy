@@ -179,6 +179,8 @@ struct SpyListCheckTests {
             (["os(macOS)"], ["os(macOS)"], true),
             (["os(macOS)"], ["os(Linux)"], false),
             ([String](), ["FEATURE", "!(FEATURE)"], false),
+            ([String](), ["false"], false),
+            ([String](), ["true"], true),
         ]
     )
     func clashDependsOnConditions(domainConditions: [String], remoteConditions: [String], clashes: Bool) {

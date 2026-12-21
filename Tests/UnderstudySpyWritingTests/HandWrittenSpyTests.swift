@@ -134,6 +134,7 @@ struct HandWrittenSpyTests {
             ["(A && B)", "!((A && B))"],
             ["(A && B)", "!((A && B)) && C", "!((A && B)) && !(C)"],
             ["A", "B", "!A && !B"],
+            ["true"],
         ]
     )
     func handWrittenSpiesInEveryBranchReplaceARefusedProtocol(branches: [String]) {

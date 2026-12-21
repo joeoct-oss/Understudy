@@ -187,15 +187,34 @@ struct ProtocolNameExpansionTests {
     @Test("A protocol's @available comes before its global actor on the spy and its forwarding declarations")
     func availabilityComesBeforeTheGlobalActor() throws {
         let source = try fixture("a protocol with @available and a global actor")
-        let header = "@available(macOS 99, *)\n@MainActor\n"
+        let declarations = [
+            "final class SignalSpy",
+            "protocol SignalSpyForwarding",
+            "extension Signal where Self: SignalSpyForwarding",
+        ]
 
         let (expanded, diagnostics) = expand(source)
 
         #expect(diagnostics.isEmpty)
         let code = expanded.description
-        #expect(code.contains(header + "final class SignalSpy: Signal {"))
-        #expect(code.contains(header + "protocol SignalSpyForwarding: Signal, AnyObject {"))
-        #expect(code.contains(header + "extension Signal where Self: SignalSpyForwarding {"))
+        for declaration in declarations {
+            let header = try #require(attributes(before: declaration, in: code))
+            let availability = try #require(header.firstRange(of: "@available(macOS 99, *)"))
+            let actor = try #require(header.firstRange(of: "@MainActor"))
+            #expect(availability.upperBound <= actor.lowerBound, "\(declaration)")
+        }
+    }
+
+    /// The text written right before `declaration` in `code`, from the blank line before it: its
+    /// doc comment and attributes.
+    private func attributes(before declaration: String, in code: String) -> Substring? {
+        let blocks = code.split(separator: "\n\n")
+        guard let block = blocks.first(where: { block in block.contains(declaration) }),
+            let start = block.firstRange(of: declaration)?.lowerBound
+        else {
+            return nil
+        }
+        return block[..<start]
     }
 
     // Expands the macros in `source`, and gives the expanded file and the messages of its

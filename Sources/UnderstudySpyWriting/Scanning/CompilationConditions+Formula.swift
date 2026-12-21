@@ -9,7 +9,8 @@
 extension CompilationConditions {
     /// One `#if` condition read as Swift reads it: `||` binds looser than `&&`, `!` negates what
     /// follows it, and parentheses group, so `!(A && B)` holds wherever `A` or `B` doesn't. Each
-    /// name, such as `FEATURE` or `os(macOS)`, is true or false in a build.
+    /// name, such as `FEATURE` or `os(macOS)`, is true or false in a build; `true` and `false`
+    /// are the same in every build.
     struct Formula {
         /// The names the condition reads.
         let names: Set<String>
@@ -34,6 +35,9 @@ extension CompilationConditions {
                 self.init(names: negated.names) { trueNames in !negated.holds(trueNames) }
             } else if whole.hasPrefix("("), whole.hasSuffix(")"), CompilationConditions.isBalanced(inner) {
                 self.init(String(inner))
+            } else if let constant = Bool(whole) {
+                let noNames: Set<String> = []
+                self.init(names: noNames) { _ in constant }
             } else {
                 let name = [whole]
                 self.init(names: Set(name)) { trueNames in trueNames.contains(whole) }
