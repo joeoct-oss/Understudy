@@ -67,5 +67,10 @@ extension SpyScannerTests {
             "// understudy:spy\n@_spi(Testing) public protocol Store {}", 2, 32,
             "is @_spi(Testing), which a plain import of its module can't see"
         ),
+        (
+            "// understudy:spy\n#if FEATURE\n@available(macOS 13, *)\n#else\n@_spi(Testing)\n#endif\n"
+                + "public protocol Store {}", 7, 17,
+            "is @_spi(Testing), which a plain import of its module can't see"
+        ),
     ]
 }

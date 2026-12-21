@@ -265,14 +265,6 @@ extension ModuleScan {
         return nil
     }
 
-    /// The `@_spi(...)` attribute written on `declaration`, as written; `nil` when it has none.
-    private static func spiAttribute(of declaration: ProtocolDeclSyntax) -> String? {
-        declaration.attributes.lazy
-            .compactMap { element in element.as(AttributeSyntax.self) }
-            .first { attribute in attribute.attributeName.trimmedDescription == "_spi" }
-            .map(\.trimmedDescription)
-    }
-
     /// The access modifier written on `declaration`, such as `public`; empty when there is none.
     private static func accessWord(of declaration: ProtocolDeclSyntax) -> String {
         let levels = ["open", "public", "package", "internal", "fileprivate", "private"]
