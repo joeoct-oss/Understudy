@@ -7,9 +7,11 @@
 //
 
 /// Every shape of protocol name and parent the macros must accept: a name in backticks, a child
-/// of one, a parent whose spy's label is a keyword, and protocols with each kind of `@available`.
-/// `ProtocolNameExpansionTests` checks the names the macro writes for them, and
-/// `KeywordNameSpyTests` builds the first two.
+/// of one, a child of one named with its module, a parent whose spy's label is a keyword, and
+/// protocols with each kind of `@available`. `ProtocolNameExpansionTests` checks the names the
+/// macro writes for them, and `KeywordNameSpyTests` builds the escaped and keyword ones. Nothing
+/// builds the module-named child: its spy stores `harbourDockSpy` where `DockSpyForwarding` needs
+/// `dockSpy`, which the spy plugin's check reports.
 extension ExpansionTests {
     static let protocolNameAccepted: [Accepted] = [
         Accepted(
@@ -23,6 +25,15 @@ extension ExpansionTests {
                 @GenerateSpies
                 protocol `Pier`: `Dock` {
                     func tie(rope: String)
+                }
+                """
+        ),
+        Accepted(
+            name: "a child of a parent named with its module, in backticks",
+            source: """
+                @GenerateSpies
+                protocol Quay: Harbour.`Dock` {
+                    func load(crate: String)
                 }
                 """
         ),
