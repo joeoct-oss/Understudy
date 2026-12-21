@@ -45,6 +45,20 @@ struct SpyListCheckTests {
         #expect(problems.map(\.description) == expected)
     }
 
+    @Test("A parent written with a module's name and no spy is an error naming the protocol to mark")
+    func unmarkedQualifiedParentNamesTheProtocol() {
+        let domain = list("Domain", marking: ["UserStorage"], parents: [("Storage.Store", "UserStorage")])
+
+        let problems = check(domain)
+
+        let expected = [
+            "Domain/UserStorage.swift:2:24: error: 'UserStorage' inherits 'Storage.Store', which has no spy for its "
+                + "spy to forward to; mark 'Store' with `// understudy:spy` too, in a module the test target "
+                + "depends on"
+        ]
+        #expect(problems.map(\.description) == expected)
+    }
+
     @Test("A parent marked in another tested module, or given @GenerateSpies in its own, is fine")
     func parentWithASpyAnywhereIsFine() {
         let domain = list(

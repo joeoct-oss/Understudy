@@ -34,16 +34,30 @@ struct WriteCommand {
         list = try options.value("--list")
     }
 
-    /// Writes the three files, always, and gives the problems found.
+    /// Writes the three files, always, and gives the problems found. When it can't read its
+    /// inputs, it writes them with no spies before it throws, so the build still finds every file
+    /// it named.
     func run() throws -> [SpyProblem] {
-        let names = Set(try CommentFile.content(of: testNames).split(whereSeparator: \.isNewline).map(String.init))
-        let spies = SpyScanner.spies(of: module, in: try ResponseFile.sources(listedIn: sources), skipping: names)
+        let spies: ModuleSpies
+        do {
+            let names = Set(try CommentFile.content(of: testNames).split(whereSeparator: \.isNewline).map(String.init))
+            spies = SpyScanner.spies(of: module, in: try ResponseFile.sources(listedIn: sources), skipping: names)
+        } catch {
+            let noSources = [SpySource]()
+            try save(SpyScanner.spies(of: module, in: noSources))
+            throw error
+        }
+        try save(spies)
+        return spies.problems
+    }
+
+    /// Writes the spy files and the list of `spies`.
+    private func save(_ spies: ModuleSpies) throws {
         try spies.publicSpies.write(toFile: publicSpies, atomically: true, encoding: .utf8)
         try spies.internalSpies.write(toFile: internalSpies, atomically: true, encoding: .utf8)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let json = try encoder.encode(spies.list) + Data("\n".utf8)
         try CommentFile.data(holding: json).write(to: URL(fileURLWithPath: list), options: .atomic)
-        return spies.problems
     }
 }

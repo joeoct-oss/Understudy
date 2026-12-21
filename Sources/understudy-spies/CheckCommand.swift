@@ -23,14 +23,14 @@ struct CheckCommand {
     }
 
     /// Writes the empty file, which makes the build run the check, and gives the problems across
-    /// the modules.
+    /// the modules. It writes the file first, so the build finds it even when a list can't be read.
     func run() throws -> [SpyProblem] {
+        let note = "// Checked by understudy-spies: the spies of every tested module, together. Empty on purpose.\n"
+        try note.write(toFile: output, atomically: true, encoding: .utf8)
         let decoder = JSONDecoder()
         let read = try ResponseFile.lines(of: lists).map { path in
             try decoder.decode(ModuleSpyList.self, from: Data(try CommentFile.content(of: path).utf8))
         }
-        let note = "// Checked by understudy-spies: the spies of every tested module, together. Empty on purpose.\n"
-        try note.write(toFile: output, atomically: true, encoding: .utf8)
         return SpyListCheck.problems(in: read)
     }
 }

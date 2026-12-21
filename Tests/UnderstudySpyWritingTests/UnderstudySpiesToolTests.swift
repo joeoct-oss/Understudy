@@ -14,15 +14,20 @@ import UnderstudySpyWriting
 
 /// What the build sees from `understudy-spies`: the files each command names, always written, its
 /// problems printed one a line, and the exit status that stops the build on an error. The tool is
-/// an executable, so its entry point is reached through `@testable import`.
+/// an executable, so its entry point is reached through `@testable import`. A class, so each test
+/// removes its folder when it ends.
 @Suite("The understudy-spies tool writes the files it names and stops the build on an error")
-struct UnderstudySpiesToolTests {
+final class UnderstudySpiesToolTests {
     /// A folder of its own for each test's files.
     let folder: URL
 
     init() throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("understudy-spies-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: folder)
     }
 
     @Test("write always writes both spy files and the list, even for a module with no marked protocol")
@@ -73,6 +78,17 @@ struct UnderstudySpiesToolTests {
         #expect(status == 1)
         #expect(printed.count == 1)
         #expect(printed.first?.hasPrefix("\(counter):3:19: error: 'add' is mutating") == true)
+    }
+
+    @Test("write still writes its three files when it can't read its sources, and exits with 1")
+    func writeNamesItsOutputsOnAReadError() throws {
+        let (status, printed) = run(write(sources: path("Missing.txt").path))
+
+        #expect(status == 1)
+        #expect(printed.count == 1)
+        #expect(try text("Public.swift").hasPrefix("// The spies of Domain's public protocols"))
+        #expect(try text("Internal.swift").hasPrefix("// The spies of Domain's internal protocols"))
+        #expect(try listed("List.swift").contains("\"module\" : \"Domain\""))
     }
 
     @Test("test-names writes the names the test target declares, and leaves the file alone when they don't change")
@@ -165,8 +181,8 @@ struct UnderstudySpiesToolTests {
         "A list that isn't a comment the tool wrote is an error, and exits with 1",
         arguments: ["{}\n", "*/\n/*\n"]
     )
-    func foreignListIsAnError(text: String) throws {
-        let foreign = try file("Foreign.swift", text)
+    func foreignListIsAnError(content: String) throws {
+        let foreign = try file("Foreign.swift", content)
         let lists = try responseFile(listing: foreign)
 
         let (status, printed) = run("check", "--lists", lists, "--output", path("Check.swift").path)
@@ -174,6 +190,7 @@ struct UnderstudySpiesToolTests {
         #expect(status == 1)
         let expected = ["error: \(foreign) isn't a list understudy-spies wrote"]
         #expect(printed == expected)
+        #expect(try text("Check.swift").hasPrefix("// Checked by understudy-spies"))
     }
 
     @Test("Standard output takes a line without failing")

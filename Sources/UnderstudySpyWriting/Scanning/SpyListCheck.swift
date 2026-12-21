@@ -57,11 +57,12 @@ public enum SpyListCheck {
             guard !spied.contains(parent.name) else {
                 return nil
             }
+            let protocolName = parts.last ?? parent.name
             return SpyProblem(
                 .error,
                 at: parent.place,
                 "'\(parent.child)' inherits '\(parent.name)', which has no spy for its spy to forward to; "
-                    + "mark '\(parent.name)' with `\(SpyMarker.text)` too, in a module the test target depends on"
+                    + "mark '\(protocolName)' with `\(SpyMarker.text)` too, in a module the test target depends on"
             )
         }
     }
