@@ -118,7 +118,8 @@ rebuild() {
 regeneration() {
     echo "==> Regeneration"
     regeneration_copy=$(mktemp -d "$fixtures/Regeneration-copy.XXXXXX")
-    cp -R "$fixtures/Regeneration/Package.swift" "$fixtures/Regeneration/Sources" \
+    # -L copies what a link points to, so no edit below can reach a file outside the copy.
+    cp -RL "$fixtures/Regeneration/Package.swift" "$fixtures/Regeneration/Sources" \
         "$fixtures/Regeneration/Tests" "$regeneration_copy/"
     local folder=$regeneration_copy
     local spies=Domain+UnderstudySpies.generated.swift
