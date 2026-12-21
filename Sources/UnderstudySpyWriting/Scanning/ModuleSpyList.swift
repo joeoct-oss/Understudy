@@ -47,14 +47,24 @@ public struct ModuleSpyList: Codable, Equatable, Sendable {
         /// The modules the child's file imports, where the parent can come from besides the
         /// child's own module.
         public let imports: [String]
+        /// Whether the child's own module declares a type of the parent's name, which Swift then
+        /// picks over any imported one, so only that module's spy counts.
+        public let isDeclaredInModule: Bool
 
         /// The parent `name` that `child` inherits, written at `place` in a file that imports
-        /// `imports`.
-        public init(name: String, child: String, place: SourcePlace, imports: [String] = []) {
+        /// `imports`, declared in the child's own module or not.
+        public init(
+            name: String,
+            child: String,
+            place: SourcePlace,
+            imports: [String] = [],
+            isDeclaredInModule: Bool = false
+        ) {
             self.name = name
             self.child = child
             self.place = place
             self.imports = imports
+            self.isDeclaredInModule = isDeclaredInModule
         }
     }
 

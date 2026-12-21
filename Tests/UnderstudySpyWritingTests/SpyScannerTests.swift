@@ -252,7 +252,7 @@ struct SpyScannerTests {
         #expect(spies.internalSpies.ranges(of: "#endif").count == 3)
     }
 
-    @Test("Imports are copied as written, attributes, kind, path and #if kept, but not an access level")
+    @Test("Imports are copied as written, Understudy's too, attributes, kind, path and #if kept, not an access level")
     func importsAreCopiedAsWritten() {
         let spies = scan(
             """
@@ -261,6 +261,7 @@ struct SpyScannerTests {
             @_spi(Streaming) import Media
             import Domain
             import Understudy
+            @testable import Understudy
             #if canImport(FoundationNetworking)
             @preconcurrency import FoundationNetworking
             #endif
@@ -278,6 +279,7 @@ struct SpyScannerTests {
                 import Domain
                 import Understudy
                 @_spi(Streaming) import Media
+                @testable import Understudy
                 import Dispatch
                 import struct Foundation.URL
                 #if canImport(FoundationNetworking)
@@ -350,10 +352,27 @@ struct SpyScannerTests {
                 name: "Store",
                 child: "CachedStore",
                 place: SourcePlace(path: "Domain/Storage.swift", line: 7, column: 33),
-                imports: [String]()
+                imports: [String](),
+                isDeclaredInModule: true
             )
         ]
         #expect(spies.list.parents == expected)
+    }
+
+    @Test("A parent the module declares in any file, marked or not, is listed as declared there")
+    func parentDeclaredInTheModuleIsListedSo() {
+        let child = "import Clocks\n\n// understudy:spy\nprotocol CachedStore: Store, Ticking {}"
+        let spies = SpyScanner.spies(
+            of: "Domain",
+            in: [
+                SpySource(path: "Domain/CachedStore.swift", text: child),
+                SpySource(path: "Domain/Store.swift", text: "protocol Store {}"),
+            ]
+        )
+
+        let declared = spies.list.parents.map { parent in "\(parent.name) \(parent.isDeclaredInModule)" }
+        let expected = ["Store true", "Ticking false"]
+        #expect(declared == expected)
     }
 
     @Test("Only files that mention Understudy are parsed, so others can't add a problem")

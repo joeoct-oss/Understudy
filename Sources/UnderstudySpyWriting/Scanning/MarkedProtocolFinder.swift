@@ -31,6 +31,12 @@ final class MarkedProtocolFinder: SyntaxVisitor {
         let module: String
         /// The `#if` clauses it sits under.
         let conditions: CompilationConditions
+
+        /// Whether it is `import <module>` with nothing more: no attribute, kind, path or
+        /// condition.
+        func isPlain(_ module: String) -> Bool {
+            statement == "import \(module)" && conditions.clauses.isEmpty
+        }
     }
 
     /// The marked protocols, in file order. `var` because the walk adds each one as it finds it.

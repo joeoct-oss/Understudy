@@ -37,7 +37,7 @@ struct ModuleScan {
             list: ModuleSpyList(
                 module: module,
                 marked: files.flatMap(\.marked),
-                parents: files.flatMap(\.parents),
+                parents: Self.marking(files.flatMap(\.parents), declaredIn: sources),
                 macroSpied: files.flatMap(\.macroSpied),
                 replaced: files.flatMap(\.replaced)
             ),
@@ -137,7 +137,10 @@ struct ModuleScan {
             return note
         }
         // Plain imports first, then the ones under `#if`, each sorted and written once.
-        let imports = Set(spies.flatMap(\.imports).filter { found in ![module, "Understudy"].contains(found.module) })
+        // `import Understudy` is in the header already; any other import of it, such as
+        // `@testable import Understudy`, is kept for what the protocol uses through it.
+        let copied = { (found: MarkedProtocolFinder.Import) in found.module != module && !found.isPlain("Understudy") }
+        let imports = Set(spies.flatMap(\.imports).filter(copied))
             .sorted { first, second in
                 (first.conditions.clauses.count, first.statement, first.conditions.clauses.joined())
                     < (second.conditions.clauses.count, second.statement, second.conditions.clauses.joined())
@@ -162,26 +165,6 @@ extension ModuleScan {
         let place = place(of: node ?? Syntax(declaration.name), converter: converter)
         let reason = refusal.map { refusal in String(refusal.description.dropFirst("@GenerateSpies: ".count)) }
         return SpyProblem(.error, at: place, pluginAdvice(reason ?? "\(error)", for: declaration.name.text))
-    }
-
-    /// The parents `spy` forwards to, each at the place `declaration` writes it, with the modules
-    /// its file imports.
-    private static func parents(
-        of spy: ProtocolSpy,
-        in declaration: ProtocolDeclSyntax,
-        importing imported: [String],
-        converter: SourceLocationConverter
-    ) -> [ModuleSpyList.Parent] {
-        let inherited = declaration.inheritanceClause?.inheritedTypes.map(\.type) ?? []
-        return spy.parents.map { parent in
-            let written = inherited.first { type in type.trimmedDescription == parent.type }
-            return ModuleSpyList.Parent(
-                name: parent.type,
-                child: spy.name,
-                place: place(of: written.map(Syntax.init) ?? Syntax(declaration.name), converter: converter),
-                imports: imported
-            )
-        }
     }
 
     /// A warning at each comment that looks like the marker but marks no protocol: a near miss
@@ -299,7 +282,7 @@ extension ModuleScan {
     }
 
     /// Where `node` starts.
-    private static func place(of node: some SyntaxProtocol, converter: SourceLocationConverter) -> SourcePlace {
+    static func place(of node: some SyntaxProtocol, converter: SourceLocationConverter) -> SourcePlace {
         place(of: node.positionAfterSkippingLeadingTrivia, converter: converter)
     }
 

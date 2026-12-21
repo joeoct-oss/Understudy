@@ -89,6 +89,26 @@ struct SpyListCheckTests {
         #expect(problems.map(\.message) == expected)
     }
 
+    @Test("A parent the child's module declares is that one, whatever an imported module spies under its name")
+    func parentDeclaredInTheModuleHidesImportedOnes() {
+        let domain = list(
+            "Domain",
+            marking: ["UserStorage"],
+            parents: [("Store", "UserStorage")],
+            importing: ["Clocks"],
+            declaringParents: true
+        )
+        let clocks = ModuleSpyList(module: "Clocks", marked: [], parents: [], macroSpied: ["Store"])
+
+        let problems = check(domain, clocks)
+
+        let expected = [
+            "'UserStorage' inherits 'Store', which has no spy for its spy to forward to; mark 'Store' with "
+                + "`// understudy:spy` too, in a module the test target depends on and this file imports"
+        ]
+        #expect(problems.map(\.message) == expected)
+    }
+
     @Test("A parent whose spy the test target writes by hand is an error: the written spy can't forward to it")
     func parentWrittenByHandIsAnError() {
         let domain = list("Domain", marking: ["UserStorage"], parents: [("Store", "UserStorage")])
@@ -143,13 +163,14 @@ struct SpyListCheckTests {
 
     /// The list of `module`, marking `names` under `conditions`, each in its own file at line 2,
     /// with `parents` as (parent, child) pairs written at column 24 of the child's line, in a file
-    /// that imports `imports`.
+    /// that imports `imports`, each parent declared in `module` when `declaringParents`.
     private func list(
         _ module: String,
         marking names: [String],
         parents: [(String, String)] = [],
         importing imports: [String] = [],
-        conditions: [String] = []
+        conditions: [String] = [],
+        declaringParents: Bool = false
     ) -> ModuleSpyList {
         ModuleSpyList(
             module: module,
@@ -165,7 +186,8 @@ struct SpyListCheckTests {
                     name: parent,
                     child: child,
                     place: SourcePlace(path: "\(module)/\(child).swift", line: 2, column: 24),
-                    imports: imports
+                    imports: imports,
+                    isDeclaredInModule: declaringParents
                 )
             },
             macroSpied: []

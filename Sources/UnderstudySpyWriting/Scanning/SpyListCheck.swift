@@ -53,7 +53,8 @@ public enum SpyListCheck {
 
     /// An error at each marked protocol that inherits a protocol with no spy it can forward to:
     /// one neither marked nor given `@GenerateSpies` in its own module or a module its file
-    /// imports, or one whose spy the test target writes by hand.
+    /// imports, or one whose spy the test target writes by hand. A parent its own module declares
+    /// is looked for there alone, since Swift picks it over any imported one.
     private static func missingParents(in lists: [ModuleSpyList]) -> [SpyProblem] {
         let spiedByModule = Dictionary(
             lists.map { list in (list.module, Set(list.marked.map(\.name) + list.macroSpied)) },
@@ -65,7 +66,7 @@ public enum SpyListCheck {
         )
         return lists.flatMap { list in
             list.parents.compactMap { parent in
-                let visible = [list.module] + parent.imports
+                let visible = parent.isDeclaredInModule ? [list.module] : [list.module] + parent.imports
                 let isIn = { (names: [String: Set<String>], name: String) in
                     visible.contains { module in names[module]?.contains(name) == true }
                 }
