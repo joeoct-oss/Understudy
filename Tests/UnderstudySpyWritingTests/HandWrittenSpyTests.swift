@@ -129,6 +129,7 @@ struct HandWrittenSpyTests {
         arguments: [
             ["FEATURE", "!(FEATURE)"],
             ["!FEATURE", "FEATURE"],
+            ["!DEBUG || TESTING", "!(!DEBUG || TESTING)"],
             ["os(macOS)", "!(os(macOS)) && (os(Linux))", "!(os(macOS)) && !(os(Linux))"],
         ]
     )
@@ -146,6 +147,43 @@ struct HandWrittenSpyTests {
     @Test("Hand-written spies in branches that leave a build uncovered don't replace a protocol whole")
     func handWrittenSpiesInSomeBranchesStepAside() {
         let branches = ["os(macOS)", "!(os(macOS)) && (os(Linux))"]
+        let spies = scan(
+            "// understudy:spy\nprotocol Counter {\n    func increment()\n}",
+            declaring: DeclaredTypeNames(everywhere: Set(), conditional: ["CounterSpy": branches])
+        )
+
+        #expect(spies.list.replaced.isEmpty)
+        #expect(spies.internalSpies.contains("CounterSpy"))
+    }
+
+    @Test("A 16-branch #elseif ladder of hand-written spies replaces a protocol whole only with its #else")
+    func longLadderOfHandWrittenSpiesReplacesOnlyWithItsElse() {
+        let flags = (1...15).map { number in "FLAG\(number)" }
+        let branches = flags.indices.map { index in
+            (flags[..<index].map { flag in "!(\(flag))" } + [flags[index]]).joined(separator: " && ")
+        }
+        let elseBranch = flags.map { flag in "!(\(flag))" }.joined(separator: " && ")
+        let protocolSource = "// understudy:spy\nprotocol Counter {\n    func increment()\n}"
+
+        let covered = scan(
+            protocolSource,
+            declaring: DeclaredTypeNames(everywhere: Set(), conditional: ["CounterSpy": branches + [elseBranch]])
+        )
+        let uncovered = scan(
+            protocolSource,
+            declaring: DeclaredTypeNames(everywhere: Set(), conditional: ["CounterSpy": branches])
+        )
+
+        let expectedNames = ["Counter"]
+        #expect(covered.list.replaced.map(\.name) == expectedNames)
+        #expect(uncovered.list.replaced.isEmpty)
+        #expect(uncovered.internalSpies.contains("CounterSpy"))
+    }
+
+    @Test("Hand-written spies under more than 16 conditions aren't tried every way: the spy steps aside where they are")
+    func handWrittenSpiesUnderTooManyConditionsStepAside() {
+        let flags = (1...17).map { number in "FLAG\(number)" }
+        let branches = flags + [flags.map { flag in "!(\(flag))" }.joined(separator: " && ")]
         let spies = scan(
             "// understudy:spy\nprotocol Counter {\n    func increment()\n}",
             declaring: DeclaredTypeNames(everywhere: Set(), conditional: ["CounterSpy": branches])

@@ -10,7 +10,8 @@ actions: "Mark the check unmet and name each declaration that breaks it"
 
 The package builds in the Swift 6 language mode with strict concurrency, from Swift 6.0 to the
 newest release. This check is the home of Understudy's isolation rule: every isolation is
-written, and the spies carry none.
+written, and the spies carry no isolation of their own: only a global actor their protocol
+declares.
 
 The check is met when the changed code keeps all of these:
 

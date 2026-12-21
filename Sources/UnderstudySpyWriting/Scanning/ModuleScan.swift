@@ -255,10 +255,22 @@ extension ModuleScan {
             return "is declared inside another declaration, and the spy plugin writes spies only for protocols at "
                 + "the top level of a file"
         }
+        if let spi = spiAttribute(of: found.declaration) {
+            return "is \(spi), which a plain import of its module can't see, so a spy in the test target "
+                + "can't either; write its spy by hand there, or drop \(spi)"
+        }
         if ["private", "fileprivate"].contains(access) {
             return "is \(access), so a spy in the test target can't see it; make it internal or public"
         }
         return nil
+    }
+
+    /// The `@_spi(...)` attribute written on `declaration`, as written; `nil` when it has none.
+    private static func spiAttribute(of declaration: ProtocolDeclSyntax) -> String? {
+        declaration.attributes.lazy
+            .compactMap { element in element.as(AttributeSyntax.self) }
+            .first { attribute in attribute.attributeName.trimmedDescription == "_spi" }
+            .map(\.trimmedDescription)
     }
 
     /// The access modifier written on `declaration`, such as `public`; empty when there is none.

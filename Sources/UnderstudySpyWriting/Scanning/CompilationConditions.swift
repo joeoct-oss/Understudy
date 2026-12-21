@@ -17,6 +17,10 @@ struct CompilationConditions: Hashable, Sendable {
     /// No condition: the code is compiled everywhere.
     static let none = Self(clauses: [String]())
 
+    /// How many conditions `alternatives(_:cover:)` tries every way of: each one doubles the
+    /// ways, so past it the spy is written and steps aside where each hand-written one is.
+    private static let conditionLimit = 16
+
     /// One condition per enclosing `#if` clause, outermost first, such as `os(macOS)`, or
     /// `!(os(Linux)) && canImport(UIKit)` for an `#elseif`.
     let clauses: [String]
@@ -85,49 +89,58 @@ struct CompilationConditions: Hashable, Sendable {
     }
 
     /// Whether code under at least one of `alternatives`, each a set of conditions that must all
-    /// hold, is compiled wherever every condition in `required` holds. Two alternatives that differ
-    /// in a condition and its negation, such as an `#if FEATURE` clause and its `#else`'s
-    /// `!(FEATURE)`, together hold wherever the rest of both does, so they are merged into that
-    /// until one alternative needs nothing beyond `required`. Lenient: a cover it can't see
-    /// leaves the spy written, which the compiler then checks.
+    /// hold, is compiled wherever every condition in `required` holds, such as an `#if FEATURE`
+    /// clause and its `#else`'s `!(FEATURE)`. It tries every way the conditions can be true or
+    /// false, each condition read with any `!` before it as its negation, so an `#if` /
+    /// `#elseif` / `#else` ladder counts whole. Past `conditionLimit` conditions it gives up.
+    /// Lenient: a cover it can't see leaves the spy written, which the compiler then checks.
     static func alternatives(_ alternatives: [Set<String>], cover required: Set<String>) -> Bool {
-        // `var` because each pass adds the merges it finds, until a pass finds none.
-        var known = Set(alternatives)
-        // `var` because each pass looks only at pairs with an alternative the last pass added.
-        var added = known
-        while !added.isEmpty {
-            if known.contains(where: { alternative in alternative.isSubset(of: required) }) {
-                return true
-            }
-            let merged = added.flatMap { first in
-                known.flatMap { second in merges(of: first, with: second) }
-            }
-            added = Set(merged).subtracting(known)
-            known.formUnion(added)
+        if alternatives.contains(where: { alternative in alternative.isSubset(of: required) }) {
+            return true
         }
-        return false
-    }
-
-    /// The alternatives `first` and `second` merge into: for each condition of `first` whose
-    /// negation is in `second`, every other condition of both.
-    private static func merges(of first: Set<String>, with second: Set<String>) -> [Set<String>] {
-        first.compactMap { condition in
-            let negation = second.first { other in
-                isNegation(other, of: condition) || isNegation(condition, of: other)
+        let everyCondition = alternatives.flatMap(\.self) + required
+        let names = Array(Set(everyCondition.map { condition in literal(of: condition).name }))
+        guard names.count <= conditionLimit else {
+            return false
+        }
+        // Each condition as the bit of its name in a build, and the value that bit must have.
+        let bits = { (conditions: Set<String>) in
+            conditions.map { condition in
+                let read = literal(of: condition)
+                return (bit: names.firstIndex(of: read.name) ?? 0, isTrue: read.isTrue)
             }
-            return negation.map { found in
-                let ownCondition: Set = [condition]
-                let otherCondition: Set = [found]
-                return first.subtracting(ownCondition).union(second.subtracting(otherCondition))
+        }
+        let requiredBits = bits(required)
+        let alternativeBits = alternatives.map(bits)
+        let builds = 0..<(1 << names.count)
+        return builds.allSatisfy { build in
+            let holds = { (condition: (bit: Int, isTrue: Bool)) in
+                ((build >> condition.bit) & 1 == 1) == condition.isTrue
             }
+            return !requiredBits.allSatisfy(holds)
+                || alternativeBits.contains { alternative in alternative.allSatisfy(holds) }
         }
     }
 
-    /// Whether `negated` holds exactly where `condition` doesn't: `!(condition)`, as an `#else`
-    /// writes it, or `!condition` for a condition with no `&&` or `||`.
-    private static func isNegation(_ negated: String, of condition: String) -> Bool {
-        let isSingle = !condition.contains("&&") && !condition.contains("||")
-        return negated == "!(\(condition))" || (isSingle && negated == "!" + condition)
+    /// `condition` read as a name and whether it holds when that name does: `!(X)` and, for a
+    /// condition with no `&&` or `||`, `!X` are `X` negated, `!(!X)` is `X`, and anything else
+    /// is itself.
+    private static func literal(of condition: String) -> (name: String, isTrue: Bool) {
+        guard condition.hasPrefix("!") else {
+            return (condition, true)
+        }
+        let rest = condition.dropFirst()
+        let inner = rest.dropFirst().dropLast()
+        let negated: String
+        if rest.hasPrefix("("), rest.hasSuffix(")"), isBalanced(inner) {
+            negated = String(inner)
+        } else if !rest.contains("&&"), !rest.contains("||") {
+            negated = String(rest)
+        } else {
+            return (condition, true)
+        }
+        let read = literal(of: negated)
+        return (read.name, !read.isTrue)
     }
 
     /// Whether `text` has a `||` outside parentheses, which binds looser than `&&`, so

@@ -63,5 +63,9 @@ extension SpyScannerTests {
             "is private, so a spy in the test target can't see it"
         ),
         ("// understudy:spy\nfileprivate protocol Store {}", 2, 22, "is fileprivate"),
+        (
+            "// understudy:spy\n@_spi(Testing) public protocol Store {}", 2, 32,
+            "is @_spi(Testing), which a plain import of its module can't see"
+        ),
     ]
 }
