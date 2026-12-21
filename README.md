@@ -11,12 +11,13 @@
 
 These stand-ins are called *test doubles*, as a stunt double stands in for an actor: a test uses one in place of a real dependency, such as a network client, a database or a clock, so the test decides what it answers and can check how it was called.
 
-It has four tools, in three products:
+It has four tools, in three libraries, and a build plugin:
 
 - **Spies** (`Understudy`): `@GenerateSpies` writes a test double for your protocol. Each function and property gets a spy that records its calls and gives scripted answers.
 - **Test clock** (`Understudy`): `TestClock` moves only when your test moves it, so code that waits can be tested without real time passing.
 - **Sample values** (`UnderstudySamples`): `@Sample` writes `sample(...)` for a struct, a class or an enum, so a test gets a complete value in one call, and `samples(_:)` for a list of structs or objects whose ids and names differ.
 - **Network stubs** (`UnderstudyHTTP`): `StubServer` gives a test a real `URLSession` that talks to scripted routes, with no network. Each route is a spy, so a network layer and its refresh-token logic are tested with the same answers, held calls and expectations.
+- **Spies for your own modules** (`GenerateSpiesPlugin`): a build plugin on a test target writes the spies `@GenerateSpies` would for protocols marked `// understudy:spy` in the modules it tests, in the test target only, so those modules never depend on Understudy.
 
 ## Install
 

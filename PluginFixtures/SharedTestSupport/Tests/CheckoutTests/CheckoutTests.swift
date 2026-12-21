@@ -12,7 +12,8 @@ import Testing
 import Understudy
 
 @Suite struct CheckoutTests {
-    @Test func usesTheSharedSpy() async throws {
+    @Test("A second test target uses the same shared spy")
+    func usesTheSharedSpy() async throws {
         let gateway = approvingGateway(receipt: "Checkout-1")
 
         let receipt = try await Checkout(gateway: gateway).pay(cents: 250)

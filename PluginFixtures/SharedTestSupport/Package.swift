@@ -8,7 +8,7 @@
 //
 
 // One home for a module's spies: a test-support target runs the spy plugin, and two test targets
-// use its public spies.
+// use its public spies. The test-support target reaches Understudy only through TestDoubles.
 import PackageDescription
 
 let package = Package(
@@ -17,9 +17,10 @@ let package = Package(
     dependencies: [.package(name: "Understudy", path: "../..")],
     targets: [
         .target(name: "Domain"),
+        .target(name: "TestDoubles", dependencies: [.product(name: "Understudy", package: "Understudy")]),
         .target(
             name: "TestSupport",
-            dependencies: ["Domain", .product(name: "Understudy", package: "Understudy")],
+            dependencies: ["Domain", "TestDoubles"],
             plugins: [.plugin(name: "GenerateSpiesPlugin", package: "Understudy")]
         ),
         .testTarget(name: "CheckoutTests", dependencies: ["Domain", "TestSupport"]),

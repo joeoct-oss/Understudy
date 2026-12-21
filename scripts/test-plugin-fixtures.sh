@@ -35,12 +35,14 @@ case "${1:-}" in
 esac
 
 fixtures=PluginFixtures
-regeneration_folder=$fixtures/Regeneration
 swift_version=$(swift --version 2>&1 | sed -n 's/.*Swift version \([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' | head -n 1)
 floor=$(sed -n 's|.*/swift-syntax", "\([0-9][0-9.]*\)"\.\.<.*|\1|p' Package.swift)
 log=$(mktemp)
 marker=$(mktemp)
-trap 'rm -f "$log" "$marker"' EXIT
+# Regeneration edits a copy of its fixture, so a checkout's own changes are never touched. The copy
+# sits beside the fixtures so that its path to Understudy, ../.., still holds.
+regeneration_copy=""
+trap 'rm -f "$log" "$marker"; [[ -z $regeneration_copy ]] || rm -rf "$regeneration_copy"' EXIT
 
 # Gives the fixture $1 its pins.
 prepare() {
@@ -79,17 +81,17 @@ passes() {
     swift_in test "$fixtures/$1" || fail "$1's tests failed."
 }
 
-# Whether the plugin's file $2 of the fixture $1 was written since the marker.
+# Whether the plugin's file $2 of the package in the folder $1 was written since the marker.
 written() {
     local found
-    found=$(find "$fixtures/$1/.build/plugins" -name "$2" -newer "$marker") ||
+    found=$(find "$1/.build/plugins" -name "$2" -newer "$marker") ||
         fail "could not look for $2 in $1's build folder."
     [[ -n $found ]]
 }
 
-# The text of the plugin's file $2 of the fixture $1.
+# The text of the plugin's file $2 of the package in the folder $1.
 plugin_file() {
-    find "$fixtures/$1/.build/plugins" -name "$2" -exec cat {} +
+    find "$1/.build/plugins" -name "$2" -exec cat {} +
 }
 
 missing_understudy() {
@@ -106,18 +108,19 @@ missing_understudy() {
 rebuild() {
     sleep 1
     touch "$marker"
-    swift_in build "$fixtures/Regeneration" --build-tests || fail "Regeneration didn't build: $1"
+    swift_in build "$regeneration_copy" --build-tests || fail "Regeneration didn't build: $1"
 }
 
 regeneration() {
     echo "==> Regeneration"
-    local folder=$regeneration_folder
+    regeneration_copy=$(mktemp -d "$fixtures/Regeneration-copy.XXXXXX")
+    cp -R "$fixtures/Regeneration/Package.swift" "$fixtures/Regeneration/Sources" \
+        "$fixtures/Regeneration/Tests" "$regeneration_copy/"
+    local folder=$regeneration_copy
     local spies=Domain+UnderstudySpies.generated.swift
     local names=DomainTests+UnderstudyTypeNames.generated.swift
     local check=UnderstudySpies+Check.generated.swift
     local added=$folder/Sources/Domain/Outbox.swift
-    trap 'git checkout -- "$regeneration_folder/Sources" "$regeneration_folder/Tests"
-        rm -f "$regeneration_folder/Sources/Domain/Outbox.swift" "$log" "$marker"' EXIT
     prepare "$folder"
     rebuild "the first build"
     # SwiftPM 6.2 runs the write commands once more on the build after a fresh one; from then on
@@ -125,13 +128,13 @@ regeneration() {
     rebuild "the build after the first"
 
     rebuild "with no change"
-    if written Regeneration "$spies" || written Regeneration "$names" || written Regeneration "$check"; then
+    if written "$folder" "$spies" || written "$folder" "$names" || written "$folder" "$check"; then
         fail "a build with no change wrote a spy file again."
     fi
 
     printf '\n// An edit to a test that declares no new type.\n' >> "$folder/Tests/DomainTests/InboxTests.swift"
     rebuild "after an edit to a test"
-    if written Regeneration "$spies" || written Regeneration "$names"; then
+    if written "$folder" "$spies" || written "$folder" "$names"; then
         fail "an edit to a test that declares no new type wrote the spies or the type names again."
     fi
 
@@ -141,15 +144,15 @@ regeneration() {
         "$folder/Sources/Domain/Inbox.swift"
     rm "$folder/Sources/Domain/Inbox.swift.original"
     rebuild "after adding a requirement"
-    plugin_file Regeneration "$spies" | grep -q "markAllReadSpy" || fail "the new requirement got no spy."
+    plugin_file "$folder" "$spies" | grep -q "markAllReadSpy" || fail "the new requirement got no spy."
 
     printf '// understudy:spy\npublic protocol Outbox: Sendable {\n    func send(_ text: String)\n}\n' > "$added"
     rebuild "after adding a file"
-    plugin_file Regeneration "$spies" | grep -q "class OutboxSpy" || fail "the added file's protocol got no spy."
+    plugin_file "$folder" "$spies" | grep -q "class OutboxSpy" || fail "the added file's protocol got no spy."
 
     rm "$added"
     rebuild "after removing a file"
-    if plugin_file Regeneration "$spies" | grep -q "OutboxSpy"; then
+    if plugin_file "$folder" "$spies" | grep -q "OutboxSpy"; then
         fail "the removed file's spy is still written."
     fi
     swift_in test "$folder" || fail "Regeneration's tests failed after the edits."

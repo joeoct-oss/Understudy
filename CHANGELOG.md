@@ -6,7 +6,7 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ### Added
 
-- `GenerateSpiesPlugin`, a build tool plugin that writes spies for protocols in your own modules, so those modules never depend on Understudy. Mark a protocol with a `// understudy:spy` line and add the plugin to a test target in `Package.swift`; each module the test target depends on directly, from the same package or a local one, gets the spies `@GenerateSpies` would write, in the test target only, written again whenever the module changes. A misspelled marker is a warning, and a protocol the plugin can't write, a parent that isn't marked, or two modules marking the same name is an error at the protocol's own line. See [Generate spies for protocols in other modules](Sources/Understudy/Understudy.docc/Articles/GenerateSpiesForProtocolsInOtherModules.md).
+- `GenerateSpiesPlugin`, a build tool plugin that writes spies for protocols in your own modules, so those modules never depend on Understudy. Mark a protocol with a `// understudy:spy` line and add the plugin to a test target in `Package.swift`; each module the test target depends on directly, from the same package or a local one, gets the spies `@GenerateSpies` would write, in the test target only, written again whenever the module changes. A marker written with other slashes, spaces or letter case, such as `// Understudy: spy`, is a warning (other misspellings are plain comments), and a protocol the plugin can't write, a parent that isn't marked, or two modules marking the same name is an error at the protocol's own line. See [Generate spies for protocols in other modules](Sources/Understudy/Understudy.docc/Articles/GenerateSpiesForProtocolsInOtherModules.md).
 
 ### Changed
 

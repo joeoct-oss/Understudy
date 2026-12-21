@@ -13,31 +13,29 @@ extension SwiftSourceModuleTarget {
     /// said once by the plugin instead of as "no such module" in every spy file.
     func dependsOnUnderstudy(in package: Package) -> Bool {
         #if compiler(>=6.1)
-            reachesUnderstudy
+            let noProducts: Set<Product.ID> = []
+            return reachesUnderstudy(throughAnyOf: noProducts)
         #else
             // Swift 6.0 gives a plugin the wrong name and targets for a product of the package the
-            // plugin comes from, so there any product of that package counts.
-            reachesUnderstudy || dependsOnProduct(of: package.dependencies.map(\.package).filter(\.providesSpiesPlugin))
+            // plugin comes from, so there any product of that package counts, at any depth.
+            let spiesPackages = package.dependencies.map(\.package).filter(\.providesSpiesPlugin)
+            return reachesUnderstudy(throughAnyOf: Set(spiesPackages.flatMap(\.products).map(\.id)))
         #endif
-    }
-
-    /// Whether the target depends directly on a product of one of `packages`.
-    private func dependsOnProduct(of packages: [Package]) -> Bool {
-        let products = Set(packages.flatMap(\.products).map(\.id))
-        return dependencies.contains { dependency in
-            guard case .product(let product) = dependency else {
-                return false
-            }
-            return products.contains(product.id)
-        }
     }
 }
 
 extension Target {
     /// Whether the target depends on the `Understudy` module, directly, through a product or
-    /// through another target. Walked by hand: before Swift 6.1, `recursiveTargetDependencies`
-    /// leaves out the targets a product brings.
-    var reachesUnderstudy: Bool {
-        dependencies.flatMap(\.targets).contains { target in target.name == "Understudy" || target.reachesUnderstudy }
+    /// through another target, or on any product in `products`. Walked by hand: before Swift 6.1,
+    /// `recursiveTargetDependencies` leaves out the targets a product brings.
+    func reachesUnderstudy(throughAnyOf products: Set<Product.ID>) -> Bool {
+        dependencies.contains { dependency in
+            if case .product(let product) = dependency, products.contains(product.id) {
+                return true
+            }
+            return dependency.targets.contains { target in
+                target.name == "Understudy" || target.reachesUnderstudy(throughAnyOf: products)
+            }
+        }
     }
 }

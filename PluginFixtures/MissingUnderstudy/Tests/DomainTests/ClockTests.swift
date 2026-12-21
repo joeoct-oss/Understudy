@@ -10,7 +10,8 @@ import Domain
 import Testing
 
 @Suite struct ClockTests {
-    @Test func neverBuilds() {
+    @Test("Never runs: the plugin stops this target's build because it lacks Understudy")
+    func neverBuilds() {
         #expect(Bool(true))
     }
 }

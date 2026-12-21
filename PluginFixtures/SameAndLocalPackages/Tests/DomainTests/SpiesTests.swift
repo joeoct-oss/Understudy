@@ -7,12 +7,14 @@
 //
 
 import Domain
+import Domain_Core
 import Profiles
 import Testing
 import Understudy
 
 @Suite struct SpiesTests {
-    @Test func greetsAStoredUser() async throws {
+    @Test("A marked protocol's spy answers and records, like @GenerateSpies")
+    func greetsAStoredUser() async throws {
         let storage = UserStorageSpy()
         storage.userSpy.willReturn(User(name: "Hassan"))
 
@@ -22,14 +24,16 @@ import Understudy
         #expect(storage.userSpy.callCount == 1)
     }
 
-    @Test func cacheSpyKeepsItsEntryType() {
+    @Test("A protocol with an associated type gets a generic spy")
+    func cacheSpyKeepsItsEntryType() {
         let cache = CacheSpy<Int>()
         cache.entrySpy.willReturn(7)
 
         #expect(cache.entry(forKey: "answer") == 7)
     }
 
-    @Test func childSpyForwardsToItsParentInTheSameModule() {
+    @Test("A child's spy forwards to its parent's spy from the same module")
+    func childSpyForwardsToItsParentInTheSameModule() {
         let parent = ClearableSpy()
         let cache = SessionCacheSpy(clearable: parent)
 
@@ -38,7 +42,8 @@ import Understudy
         #expect(parent.clearSpy.callCount == 1)
     }
 
-    @Test func childSpyForwardsToItsParentInTheLocalPackage() async throws {
+    @Test("A child's spy forwards to its parent's spy from a local package")
+    func childSpyForwardsToItsParentInTheLocalPackage() async throws {
         let parent = ProfileStoreSpy()
         parent.displayNameSpy.willReturn("Hassan")
         let store = AccountStoreSpy(profileStore: parent)
@@ -48,10 +53,19 @@ import Understudy
         #expect(name == "Hassan")
     }
 
-    @Test func localPackageProtocolHasASpy() async throws {
+    @Test("A local package's marked protocol gets a spy")
+    func localPackageProtocolHasASpy() async throws {
         let store = ProfileStoreSpy()
         store.displayNameSpy.willReturn("Hassan")
 
         #expect(try await store.displayName(for: 1) == "Hassan")
+    }
+
+    @Test("A target whose module name differs from its name gets a spy that imports the module")
+    func moduleNameDiffersFromTargetName() {
+        let ledger = LedgerSpy()
+        ledger.balanceSpy.willReturn(250)
+
+        #expect(ledger.balance() == 250)
     }
 }

@@ -11,7 +11,8 @@ import Testing
 import Understudy
 
 @Suite struct InboxTests {
-    @Test func inboxSpyAnswers() {
+    @Test("The spy follows the module's protocol as it changes")
+    func inboxSpyAnswers() {
         let inbox = InboxSpy(unreadCount: 3)
 
         #expect(inbox.unreadCount() == 3)

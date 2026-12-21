@@ -46,7 +46,8 @@ struct SpiesBuildPlan {
         let publicSpies = file("\(module.name)+UnderstudySpies.generated.swift")
         let internalSpies = file("\(module.name)+UnderstudyInternalSpies.generated.swift")
         let options = [
-            ("--module", module.name),
+            // The name an import uses: SwiftPM writes `Domain-Core` as `Domain_Core`.
+            ("--module", module.moduleName),
             ("--sources", sources.filePath),
             ("--test-names", testNames.filePath),
             ("--public-spies", publicSpies.filePath),

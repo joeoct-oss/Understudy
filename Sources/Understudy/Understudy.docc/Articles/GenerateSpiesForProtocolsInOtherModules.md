@@ -30,7 +30,7 @@ In `Package.swift`, add `GenerateSpiesPlugin` to the test target's plugins. The 
 )
 ```
 
-A test target that runs the plugin without depending on `Understudy` stops the build with one message from the plugin that says what to add.
+A test target that runs the plugin without depending on `Understudy`, directly or through another target, stops the build with one message from the plugin that says what to add. On Swift 6.0, which tells the plugin the wrong targets for Understudy's products, any product of Understudy counts, so a target with only `UnderstudySamples`, which doesn't bring `Understudy`, gets past that message and its spy files fail with "no such module 'Understudy'" instead: add `Understudy` to its dependencies.
 
 ### Use the spy
 
@@ -72,7 +72,7 @@ Each module's spies belong in one target. When several test targets need them, r
 
 The marker is the line `// understudy:spy`, exactly, right above the protocol or above its attributes, with no blank line between. A doc comment may come before it.
 
-- A line that looks like the marker but isn't, such as `// Understudy: spy`, is a warning at that line, and the protocol gets no spy.
+- A line that is the marker with other slashes, spaces or letter case, such as `// Understudy: spy` or `/// understudy:spy`, is a warning at that line, and the protocol gets no spy. Any other spelling, such as `// understudy:spyy`, is a plain comment: no warning and no spy.
 - The marker above anything that isn't a protocol is a warning at that line.
 - A protocol with ``GenerateSpies()`` and the marker gets one spy, from the macro, and a remark. When the macro sits inside `#if`, the written spy steps aside in the builds where the macro writes one, and when those `#if` branches cover every build the plugin writes no spy at all.
 

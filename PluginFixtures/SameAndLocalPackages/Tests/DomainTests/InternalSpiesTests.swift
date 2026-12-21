@@ -10,10 +10,9 @@ import Foundation
 import Testing
 import Understudy
 
-@testable import Domain
-
 @Suite struct InternalSpiesTests {
-    @Test func internalProtocolHasASpy() {
+    @Test("An internal protocol gets a spy, which imports its module with @testable itself")
+    func internalProtocolHasASpy() {
         let noon = Date(timeIntervalSince1970: 43_200)
         let clock = ClockSpy(now: noon)
 

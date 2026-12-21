@@ -11,7 +11,8 @@ import Testing
 import Understudy
 
 @Suite struct TokenStoreTests {
-    @Test func nonisolatedSpyWorksFromTheMainActor() async throws {
+    @Test("A protocol's spy works from a test that runs on the main actor by default")
+    func nonisolatedSpyWorksFromTheMainActor() async throws {
         let store = TokenStoreSpy(token: "abc")
 
         try await store.save("def")
@@ -20,7 +21,8 @@ import Understudy
         #expect(store.saveSpy.callCount == 1)
     }
 
-    @Test func mainActorProtocolKeepsItsActor() {
+    @Test("A main-actor protocol's spy stays on the main actor")
+    func mainActorProtocolKeepsItsActor() {
         let banner = BannerSpy()
 
         banner.show("Saved")

@@ -8,7 +8,8 @@
 //
 
 // The spy plugin on a test target that tests a target of its own package, Domain, and a local
-// package's module, Profiles, neither of which depends on Understudy. The test target also lists
+// package's module, Profiles, neither of which depends on Understudy, and Domain-Core, whose
+// module name, Domain_Core, differs from its target name. The test target also lists
 // a remote package's module, SwiftSyntax, which the plugin must not read.
 import PackageDescription
 
@@ -22,10 +23,12 @@ let package = Package(
     ],
     targets: [
         .target(name: "Domain", dependencies: [.product(name: "Profiles", package: "Profiles")]),
+        .target(name: "Domain-Core"),
         .testTarget(
             name: "DomainTests",
             dependencies: [
                 "Domain",
+                "Domain-Core",
                 .product(name: "Profiles", package: "Profiles"),
                 .product(name: "SwiftSyntax", package: "swift-syntax"),
                 .product(name: "Understudy", package: "Understudy"),
