@@ -129,5 +129,28 @@ extension ExpansionTests {
                 }
                 """
         ),
+        Accepted(
+            name: "a protocol a child can't forward to, with @available under #if",
+            source: """
+                #if os(macOS)
+                @available(macOS 99, *)
+                #endif
+                @GenerateSpies
+                protocol Kettle {
+                    init(water: Int)
+                }
+                """
+        ),
+        Accepted(
+            name: "a protocol with @available and a global actor",
+            source: """
+                @available(macOS 99, *)
+                @MainActor
+                @GenerateSpies
+                protocol Signal {
+                    func wave(flags: Int)
+                }
+                """
+        ),
     ]
 }

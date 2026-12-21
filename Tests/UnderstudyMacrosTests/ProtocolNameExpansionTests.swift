@@ -146,6 +146,44 @@ struct ProtocolNameExpansionTests {
         #expect(!written.contains("@preconcurrency"))
     }
 
+    @Test("A protocol a child can't forward to keeps the #if of its @available on its stand-in")
+    func conditionalAvailabilityIsOnTheUnavailableForwardingProtocol() throws {
+        let source = try fixture("a protocol a child can't forward to, with @available under #if")
+        let condition = """
+            #if os(macOS)
+            @available(macOS 99, *)
+            #endif
+
+            """
+        let message =
+            "@GenerateSpies: 'Kettle' declares an init, so the spy of a protocol that inherits it can't "
+            + "forward to its spy; use @GenerateSpies on a class or an actor that conforms to that protocol"
+
+        let (expanded, diagnostics) = expand(source)
+
+        #expect(diagnostics.isEmpty)
+        let code = expanded.description
+        #expect(code.contains(condition + "final class KettleSpy"))
+        let standIn =
+            condition + "@available(*, unavailable, message: \"\(message)\")\nprotocol KettleSpyForwarding {"
+        #expect(code.contains(standIn))
+        #expect(!code.contains("where Self: KettleSpyForwarding"))
+    }
+
+    @Test("A protocol's @available comes before its global actor on the spy and its forwarding declarations")
+    func availabilityComesBeforeTheGlobalActor() throws {
+        let source = try fixture("a protocol with @available and a global actor")
+        let header = "@available(macOS 99, *)\n@MainActor\n"
+
+        let (expanded, diagnostics) = expand(source)
+
+        #expect(diagnostics.isEmpty)
+        let code = expanded.description
+        #expect(code.contains(header + "final class SignalSpy: Signal {"))
+        #expect(code.contains(header + "protocol SignalSpyForwarding: Signal, AnyObject {"))
+        #expect(code.contains(header + "extension Signal where Self: SignalSpyForwarding {"))
+    }
+
     // Expands the macros in `source`, and gives the expanded file and the messages of its
     // diagnostics.
     private func expand(_ source: String) -> (Syntax, [String]) {

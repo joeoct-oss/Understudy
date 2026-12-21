@@ -107,6 +107,27 @@ struct AvailabilitySpyTests {
         }
     }
 
+    @Test("A spy of a protocol a child can't forward to, whose @available is under an #if, records its init")
+    func conditionalUnforwardableSpyRecordsItsInit() async throws {
+        try await KettleSpy.withFreshSpies {
+            _ = KettleSpy(water: 2)
+
+            let expectedWater = [2]
+            #expect(KettleSpy.initSpy.calls == expectedWater)
+        }
+    }
+
+    @Test("A spy of a protocol with @available and a global actor records calls on that actor")
+    @MainActor
+    func globalActorSpyRecordsCalls() {
+        let signal = SignalSpy()
+
+        signal.wave(flags: 3)
+
+        let expectedFlags = [3]
+        #expect(signal.waveSpy.calls == expectedFlags)
+    }
+
     @Test("A child's spy forwards to its parent's spy when both keep an #if @available")
     func childForwardsToParent() {
         let almanac = AlmanacSpy()
@@ -141,6 +162,24 @@ private protocol Kiln {
 @GenerateSpies
 private protocol `Forge` {
     init(coal: Int)
+}
+
+/// A kettle filled with some water, that a child's spy can't forward to: its `@available` sits
+/// under an `#if`, and so does its spy's stand-in for forwarding.
+#if compiler(>=6.0)
+    @available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+#endif
+@GenerateSpies
+private protocol Kettle {
+    init(water: Int)
+}
+
+/// A signal waved on the main actor: its spy carries the `@available`, then the actor.
+@available(macOS 13, iOS 16, tvOS 16, watchOS 9, *)
+@MainActor
+@GenerateSpies
+private protocol Signal {
+    func wave(flags: Int)
 }
 
 /// Records the tides a test checks.
