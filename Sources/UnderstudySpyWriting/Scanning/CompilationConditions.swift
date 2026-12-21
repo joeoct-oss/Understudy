@@ -40,7 +40,8 @@ struct CompilationConditions: Hashable, Sendable {
 
     /// Every condition that must hold for code under `clauses` to compile, each `&&` of a clause
     /// split out, outer parentheses removed, so `["os(Linux)", "(DEBUG && !TESTING)"]` gives
-    /// `os(Linux)`, `DEBUG` and `!TESTING`. A part joined with `||` stays whole.
+    /// `os(Linux)`, `DEBUG` and `!TESTING`. A part joined with `||` outside parentheses stays
+    /// whole.
     static func conjuncts(of clauses: [String]) -> Set<String> {
         Set(clauses.flatMap(conjuncts(of:)))
     }
@@ -54,12 +55,23 @@ struct CompilationConditions: Hashable, Sendable {
         guard parts.count == 1, let whole = parts.first else {
             return parts.flatMap(conjuncts(of:))
         }
-        // With no `&&` outside parentheses left, a part that starts with `(` and ends with `)` is
-        // either wrapped whole or joins parts with `||`, which stays whole.
-        guard whole.hasPrefix("("), whole.hasSuffix(")"), !whole.contains("||") else {
+        // A part such as `(A || B)` or `!A` stays whole; one pair of parentheses around it all is
+        // removed, so `(A && (B || C))` gives `A` and `(B || C)`.
+        let inner = whole.dropFirst().dropLast()
+        guard whole.hasPrefix("("), whole.hasSuffix(")"), isBalanced(inner) else {
             return [whole]
         }
-        return conjuncts(of: String(whole.dropFirst().dropLast()))
+        return conjuncts(of: String(inner))
+    }
+
+    /// Whether every `)` in `text` closes a `(` before it, so parentheses around `text` pair
+    /// with each other: true for `A && (B || C)`, false for `A) || (B`.
+    private static func isBalanced(_ text: Substring) -> Bool {
+        let walk = text.reduce(into: (depth: 0, lowest: 0)) { walk, character in
+            walk.depth += character == "(" ? 1 : character == ")" ? -1 : 0
+            walk.lowest = min(walk.lowest, walk.depth)
+        }
+        return walk.lowest >= 0 && walk.depth == 0
     }
 
     /// `condition` cut at each `&&` outside any parentheses.

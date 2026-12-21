@@ -56,16 +56,18 @@ struct ParentLookupTests {
     @Test("A local type hides the imported one wherever its conditions hold for the child, however they're joined")
     func localTypeUnderTheChildsJoinedConditionHidesTheImportedOne() {
         let child =
-            "import Clocks\n\n#if os(Linux) && DEBUG\n// understudy:spy\nprotocol Child: Store, Clock, Timer {}\n#endif"
+            "import Clocks\n\n#if os(Linux) && DEBUG && (os(Linux) || os(macOS))\n// understudy:spy\n"
+            + "protocol Child: Store, Clock, Timer, Watch, Alarm {}\n#endif"
         let others =
             "#if os(Linux)\nprotocol Store {}\n#endif\n#if DEBUG && os(Linux)\nprotocol Clock {}\n#endif\n"
-            + "#if os(Linux) || os(macOS)\nprotocol Timer {}\n#endif"
+            + "#if os(Linux) || os(macOS)\nprotocol Timer {}\n#endif\n#if (DEBUG && (os(Linux) || os(macOS)))\n"
+            + "protocol Watch {}\n#endif\n#if (DEBUG) || (TESTING)\nprotocol Alarm {}\n#endif"
         let files = ["Domain/Child.swift": child, "Domain/Others.swift": others]
 
         let parents = scan(files).list.parents
 
         let hidden = parents.map { parent in "\(parent.name) \(parent.isDeclaredInModule)" }
-        let expected = ["Store true", "Clock true", "Timer false"]
+        let expected = ["Store true", "Clock true", "Timer true", "Watch true", "Alarm false"]
         #expect(hidden == expected)
     }
 
