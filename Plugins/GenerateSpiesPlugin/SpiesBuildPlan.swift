@@ -64,7 +64,7 @@ struct SpiesBuildPlan {
 
     /// Checks every module's list together.
     private func checkCommand(lists: [URL]) throws -> Command {
-        let listFile = try ListFile.write(lists, to: file("SpyLists.sources"))
+        let listFile = try ListFile.write(lists, to: file("UnderstudySpies+Check.lists"))
         let output = file("UnderstudySpies+Check.generated.swift")
         return .buildCommand(
             displayName: "Checking the spies across modules",

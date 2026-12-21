@@ -81,7 +81,10 @@ passes() {
 
 # Whether the plugin's file $2 of the fixture $1 was written since the marker.
 written() {
-    [[ -n $(find "$fixtures/$1/.build/plugins" -name "$2" -newer "$marker") ]]
+    local found
+    found=$(find "$fixtures/$1/.build/plugins" -name "$2" -newer "$marker") ||
+        fail "could not look for $2 in $1's build folder."
+    [[ -n $found ]]
 }
 
 # The text of the plugin's file $2 of the fixture $1.
@@ -132,7 +135,9 @@ regeneration() {
         fail "an edit to a test that declares no new type wrote the spies or the type names again."
     fi
 
-    sed -i.original 's/func unreadCount() -> Int/func unreadCount() -> Int\n    func markAllRead()/' \
+    # A backslash before a real line break adds a line in GNU and BSD sed alike (`\n` is GNU only).
+    sed -i.original 's/func unreadCount() -> Int/&\
+    func markAllRead()/' \
         "$folder/Sources/Domain/Inbox.swift"
     rm "$folder/Sources/Domain/Inbox.swift.original"
     rebuild "after adding a requirement"
