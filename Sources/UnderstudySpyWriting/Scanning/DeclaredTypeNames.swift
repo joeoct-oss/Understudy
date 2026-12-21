@@ -142,6 +142,15 @@ final class TopLevelTypeFinder: SyntaxVisitor {
         .skipChildren
     }
 
+    // A type declared in a `do`, `if`, loop or `switch` case of top-level code is local to it.
+    override func visit(_: CodeBlockSyntax) -> SyntaxVisitorContinueKind {
+        .skipChildren
+    }
+
+    override func visit(_: SwitchCaseSyntax) -> SyntaxVisitorContinueKind {
+        .skipChildren
+    }
+
     /// Keeps `name` with the conditions it sits under and whether `modifiers` keep it in its
     /// file, and skips what the type declares inside it.
     private func record(_ name: TokenSyntax, modifiers: DeclModifierListSyntax) -> SyntaxVisitorContinueKind {

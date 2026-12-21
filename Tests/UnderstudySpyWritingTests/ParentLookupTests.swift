@@ -231,6 +231,8 @@ struct ParentLookupTests {
             "struct Shelf {\n    init() {}\n}",
             "var shelf: Int {\n    0\n}",
             "let shelve = {}",
+            "do {}",
+            "switch 1 {\ndefault:\n    break\n}",
         ]
     )
     func macroSpiedProtocolAfterAScopeIsListed(scope: String) {

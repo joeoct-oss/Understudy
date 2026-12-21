@@ -13,7 +13,7 @@ import UnderstudySpyWriting
 /// written a second time.
 @Suite("The test target's names are its top-level types")
 struct DeclaredTypeNamesTests {
-    @Test("Every kind of top-level type counts, private ones too; members, functions and extensions don't")
+    @Test("Every kind of top-level type counts, private ones too; members, functions, extensions and blocks don't")
     func declaredNamesAreTopLevelTypes() {
         let names = DeclaredTypeNames.names(
             in: [
@@ -45,6 +45,13 @@ struct DeclaredTypeNamesTests {
                             struct Local {}
                         }
                         let shared = { struct Captured {} }
+                        do {
+                            struct InBlock {}
+                        }
+                        switch 1 {
+                        default:
+                            struct InCase {}
+                        }
                         """
                 ),
                 SpySource(path: "Tests/MoreTests.swift", text: "struct StoreTests {}\nstruct Another {}"),

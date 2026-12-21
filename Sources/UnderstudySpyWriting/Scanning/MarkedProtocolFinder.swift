@@ -246,7 +246,25 @@ final class MarkedProtocolFinder: SyntaxVisitor {
         scopeDepth -= 1
     }
 
-    /// Counts one more enclosing type, function or closure and walks into it.
+    // Top-level code, as in `main.swift`, can declare a protocol inside a `do`, `if`, loop or
+    // `switch` case, where it is just as local.
+    override func visit(_: CodeBlockSyntax) -> SyntaxVisitorContinueKind {
+        enterScope()
+    }
+
+    override func visitPost(_: CodeBlockSyntax) {
+        scopeDepth -= 1
+    }
+
+    override func visit(_: SwitchCaseSyntax) -> SyntaxVisitorContinueKind {
+        enterScope()
+    }
+
+    override func visitPost(_: SwitchCaseSyntax) {
+        scopeDepth -= 1
+    }
+
+    /// Counts one more enclosing type, function, closure or block and walks into it.
     private func enterScope() -> SyntaxVisitorContinueKind {
         scopeDepth += 1
         return .visitChildren

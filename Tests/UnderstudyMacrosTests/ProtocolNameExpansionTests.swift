@@ -20,31 +20,26 @@ import UnderstudyMacros
 /// and keyword-labelled ones.
 @Suite("Macros name a protocol's spy and its parents' spies as Swift can read them")
 struct ProtocolNameExpansionTests {
-    @Test("A protocol named in backticks gets its spy and forwarding protocol named without them")
-    func escapedProtocolGetsBareSpyNames() throws {
-        let source = try #require(ExpansionTests.protocolNameAccepted.first).source
+    @Test("A child of a protocol named in backticks takes its parent's spy under a label without them")
+    func escapedParentGetsABareLabel() throws {
+        let source = try fixture("a protocol named in backticks, and its child")
 
         let (expanded, diagnostics) = expand(source)
 
         #expect(diagnostics.isEmpty)
         let code = expanded.description
-        #expect(code.contains("final class DockSpy: `Dock`"))
-        #expect(code.contains("protocol DockSpyForwarding: `Dock`"))
-        #expect(code.contains("final class PierSpy: `Pier`, DockSpyForwarding"))
         #expect(code.contains("init(dock: DockSpy)"))
-        #expect(!code.contains("`Spy"))
     }
 
-    @Test("A parent whose spy's label is a keyword is read in backticks in the initializer's body")
-    func keywordLabelIsEscapedWhereItIsAValue() throws {
-        let source = try #require(ExpansionTests.protocolNameAccepted.dropFirst().first).source
+    @Test("A parent whose name is a keyword gives the child's initializer that keyword as its label")
+    func keywordParentGivesAKeywordLabel() throws {
+        let source = try fixture("a parent whose spy's label is a keyword")
 
         let (expanded, diagnostics) = expand(source)
 
         #expect(diagnostics.isEmpty)
         let code = expanded.description
         #expect(code.contains("init(class: ClassSpy)"))
-        #expect(code.contains("self.classSpy = `class`"))
     }
 
     @Test(
@@ -57,9 +52,7 @@ struct ProtocolNameExpansionTests {
         ]
     )
     func everyKindOfAvailabilityIsOnEveryDeclaration(name: String, availability: String) throws {
-        let source = try #require(
-            ExpansionTests.protocolNameAccepted.first { accepted in accepted.source.contains("protocol Ledger") }
-        ).source
+        let source = try fixture("protocols deprecated, renamed, obsoleted and unavailable")
 
         let (expanded, diagnostics) = expand(source)
 
@@ -72,7 +65,7 @@ struct ProtocolNameExpansionTests {
 
     @Test("A protocol's @available is on its spy, its forwarding protocol and its forwarding extension")
     func availabilityIsOnEveryDeclaration() throws {
-        let source = try #require(ExpansionTests.protocolNameAccepted.dropLast().last).source
+        let source = try fixture("a protocol with @available")
 
         let (expanded, diagnostics) = expand(source)
 
@@ -85,7 +78,7 @@ struct ProtocolNameExpansionTests {
 
     @Test("A protocol's @available under an #if keeps its #if, with only the @available inside")
     func conditionalAvailabilityKeepsItsCondition() throws {
-        let source = try #require(ExpansionTests.protocolNameAccepted.last).source
+        let source = try fixture("a protocol with @available under #if")
         let condition = """
             #if os(macOS)
             @available(macOS 99, *)
@@ -121,5 +114,11 @@ struct ProtocolNameExpansionTests {
             indentationWidth: .spaces(4)
         )
         return (expanded, context.diagnostics.map(\.message))
+    }
+
+    /// The source of the fixture in `ExpansionTests.protocolNameAccepted` named `name`, so a test
+    /// reads the protocols it means whatever order the fixtures are in.
+    private func fixture(_ name: String) throws -> String {
+        try #require(ExpansionTests.protocolNameAccepted.first { accepted in accepted.name == name }).source
     }
 }

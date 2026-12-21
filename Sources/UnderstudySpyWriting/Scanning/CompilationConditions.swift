@@ -84,6 +84,52 @@ struct CompilationConditions: Hashable, Sendable {
         return conjuncts(of: String(inner))
     }
 
+    /// Whether code under at least one of `alternatives`, each a set of conditions that must all
+    /// hold, is compiled wherever every condition in `required` holds. Two alternatives that differ
+    /// in a condition and its negation, such as an `#if FEATURE` clause and its `#else`'s
+    /// `!(FEATURE)`, together hold wherever the rest of both does, so they are merged into that
+    /// until one alternative needs nothing beyond `required`. Lenient: a cover it can't see
+    /// leaves the spy written, which the compiler then checks.
+    static func alternatives(_ alternatives: [Set<String>], cover required: Set<String>) -> Bool {
+        // `var` because each pass adds the merges it finds, until a pass finds none.
+        var known = Set(alternatives)
+        // `var` because each pass looks only at pairs with an alternative the last pass added.
+        var added = known
+        while !added.isEmpty {
+            if known.contains(where: { alternative in alternative.isSubset(of: required) }) {
+                return true
+            }
+            let merged = added.flatMap { first in
+                known.flatMap { second in merges(of: first, with: second) }
+            }
+            added = Set(merged).subtracting(known)
+            known.formUnion(added)
+        }
+        return false
+    }
+
+    /// The alternatives `first` and `second` merge into: for each condition of `first` whose
+    /// negation is in `second`, every other condition of both.
+    private static func merges(of first: Set<String>, with second: Set<String>) -> [Set<String>] {
+        first.compactMap { condition in
+            let negation = second.first { other in
+                isNegation(other, of: condition) || isNegation(condition, of: other)
+            }
+            return negation.map { found in
+                let ownCondition: Set = [condition]
+                let otherCondition: Set = [found]
+                return first.subtracting(ownCondition).union(second.subtracting(otherCondition))
+            }
+        }
+    }
+
+    /// Whether `negated` holds exactly where `condition` doesn't: `!(condition)`, as an `#else`
+    /// writes it, or `!condition` for a condition with no `&&` or `||`.
+    private static func isNegation(_ negated: String, of condition: String) -> Bool {
+        let isSingle = !condition.contains("&&") && !condition.contains("||")
+        return negated == "!(\(condition))" || (isSingle && negated == "!" + condition)
+    }
+
     /// Whether `text` has a `||` outside parentheses, which binds looser than `&&`, so
     /// `A || B && C` is one condition and none of its `&&` parts is required on its own.
     private static func joinsAlternatives(_ text: Substring) -> Bool {

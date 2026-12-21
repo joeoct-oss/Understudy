@@ -121,18 +121,19 @@ struct ModuleScan {
     }
 
     /// Whether the test target declares `spyName` everywhere a protocol under `clauses` is
-    /// compiled: with no #if, or under a condition whose `&&` parts all hold wherever the
-    /// protocol's do, written in any order.
+    /// compiled: with no #if, under a condition whose `&&` parts all hold wherever the
+    /// protocol's do, written in any order, or in branches that together cover every build, such
+    /// as `#if FEATURE` and its `#else`.
     private func isReplacedWhole(_ spyName: String, compiledUnder clauses: [String]) -> Bool {
         if declaredNames.everywhere.contains(spyName) {
             return true
         }
         let protocolConditions = CompilationConditions.conjuncts(of: clauses)
-        let handWritten = declaredNames.conditional[spyName] ?? []
-        return handWritten.contains { condition in
+        let handWritten = (declaredNames.conditional[spyName] ?? []).map { condition in
             let clause = [condition]
-            return CompilationConditions.conjuncts(of: clause).isSubset(of: protocolConditions)
+            return CompilationConditions.conjuncts(of: clause)
         }
+        return CompilationConditions.alternatives(handWritten, cover: protocolConditions)
     }
 
     /// The spy's code: what `@GenerateSpies` writes next to the protocol, with the spy class

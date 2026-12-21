@@ -124,6 +124,37 @@ struct HandWrittenSpyTests {
         #expect(spies.list.replaced.map(\.name) == expectedNames)
     }
 
+    @Test(
+        "Hand-written spies in branches that together cover every build replace a protocol whole",
+        arguments: [
+            ["FEATURE", "!(FEATURE)"],
+            ["!FEATURE", "FEATURE"],
+            ["os(macOS)", "!(os(macOS)) && (os(Linux))", "!(os(macOS)) && !(os(Linux))"],
+        ]
+    )
+    func handWrittenSpiesInEveryBranchReplaceARefusedProtocol(branches: [String]) {
+        let spies = scan(
+            "// understudy:spy\nprotocol Counter {\n    mutating func increment()\n}",
+            declaring: DeclaredTypeNames(everywhere: Set(), conditional: ["CounterSpy": branches])
+        )
+
+        #expect(spies.problems.allSatisfy { problem in problem.severity == .remark })
+        let expectedNames = ["Counter"]
+        #expect(spies.list.replaced.map(\.name) == expectedNames)
+    }
+
+    @Test("Hand-written spies in branches that leave a build uncovered don't replace a protocol whole")
+    func handWrittenSpiesInSomeBranchesStepAside() {
+        let branches = ["os(macOS)", "!(os(macOS)) && (os(Linux))"]
+        let spies = scan(
+            "// understudy:spy\nprotocol Counter {\n    func increment()\n}",
+            declaring: DeclaredTypeNames(everywhere: Set(), conditional: ["CounterSpy": branches])
+        )
+
+        #expect(spies.list.replaced.isEmpty)
+        #expect(spies.internalSpies.contains("CounterSpy"))
+    }
+
     @Test("A hand-written spy replaces a protocol whose name is escaped with backticks")
     func handWrittenSpyReplacesAnEscapedProtocol() {
         let handWritten: Set = ["DockSpy"]
