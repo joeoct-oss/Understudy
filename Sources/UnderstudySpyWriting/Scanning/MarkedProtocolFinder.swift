@@ -73,9 +73,11 @@ final class MarkedProtocolFinder: SyntaxVisitor {
         }
     }
 
-    /// Whether `element` is `@GenerateSpies`, written alone or with its module.
+    /// Whether `element` is `@GenerateSpies`, written alone or with its module, either name in
+    /// backticks or not.
     static func isGenerateSpies(_ element: AttributeListSyntax.Element) -> Bool {
-        let name = element.as(AttributeSyntax.self)?.attributeName.trimmedDescription
+        let written = element.as(AttributeSyntax.self)?.attributeName.trimmedDescription ?? ""
+        let name = written.filter { character in character != "`" }
         return name == "GenerateSpies" || name == "Understudy.GenerateSpies"
     }
 

@@ -237,9 +237,16 @@ struct ParentLookupTests {
         #expect(spies.list.macroSpied.isEmpty)
     }
 
-    @Test("A protocol @GenerateSpies spies is listed by its name without backticks")
-    func escapedMacroSpiedProtocolIsListedBare() {
-        let files = ["Domain/Store.swift": "@GenerateSpies\nprotocol `Store` {}"]
+    @Test(
+        "A protocol @GenerateSpies spies, either name in backticks, is listed by its name without them",
+        arguments: [
+            "@GenerateSpies\nprotocol `Store` {}",
+            "@`GenerateSpies`\nprotocol Store {}",
+            "@Understudy.`GenerateSpies`\nprotocol Store {}",
+        ]
+    )
+    func escapedMacroSpiedProtocolIsListedBare(source: String) {
+        let files = ["Domain/Store.swift": source]
 
         let spies = scan(files)
 
