@@ -208,7 +208,9 @@ struct ProtocolSpy {
     }
 
     /// The protocols `declaration` inherits that have requirements, each with the label its spy
-    /// takes in the child spy's initializer. Refuses the ones the macro can't forward to.
+    /// takes in the child spy's initializer. Refuses the ones the macro can't forward to, and two
+    /// whose spies share a label, such as `Store` and `Depot.Store`, since their forwarding
+    /// protocols ask for spies of different types under the same name.
     private static func parents(
         of declaration: ProtocolDeclSyntax,
         among inherited: [TypeSyntax],
@@ -220,6 +222,8 @@ struct ProtocolSpy {
             let written = parent.trimmedDescription
             return !markers.contains(written) && !standardParents.contains(written)
         }
+        // `var` because each parent adds its label, so a later one with the same label is caught.
+        var labelled: [String: String] = [:]
         return try forwarded.map { parent in
             let written = parent.trimmedDescription
             if isActor {
@@ -242,7 +246,16 @@ struct ProtocolSpy {
                     at: parent
                 )
             }
-            return Parent(type: written, label: initializerLabel(for: written))
+            let label = initializerLabel(for: written)
+            if let earlier = labelled[label] {
+                throw UnderstudyError(
+                    "'\(name)' inherits '\(earlier)' and '\(written)', whose spies both go by '\(label)Spy', so "
+                        + "its spy can't forward to both; \(classForm)",
+                    at: parent
+                )
+            }
+            labelled[label] = written
+            return Parent(type: written, label: label)
         }
     }
 
