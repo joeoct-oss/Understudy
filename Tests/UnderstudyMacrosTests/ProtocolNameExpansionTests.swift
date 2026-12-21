@@ -47,6 +47,29 @@ struct ProtocolNameExpansionTests {
         #expect(code.contains("self.classSpy = `class`"))
     }
 
+    @Test(
+        "A deprecated, renamed, obsoleted or unavailable protocol puts its @available on every declaration",
+        arguments: [
+            ("Ledger", "@available(*, deprecated, message: \"Keep notes in a journal\")"),
+            ("Quill", "@available(*, deprecated, renamed: \"Pen\")"),
+            ("Sextant", "@available(macOS, obsoleted: 99)"),
+            ("Wreck", "@available(*, unavailable)"),
+        ]
+    )
+    func everyKindOfAvailabilityIsOnEveryDeclaration(name: String, availability: String) throws {
+        let source = try #require(
+            ExpansionTests.protocolNameAccepted.first { accepted in accepted.source.contains("protocol Ledger") }
+        ).source
+
+        let (expanded, diagnostics) = expand(source)
+
+        #expect(diagnostics.isEmpty)
+        let code = expanded.description
+        #expect(code.contains("\(availability)\nfinal class \(name)Spy"))
+        #expect(code.contains("\(availability)\nprotocol \(name)SpyForwarding"))
+        #expect(code.contains("\(availability)\nextension \(name) where Self: \(name)SpyForwarding"))
+    }
+
     @Test("A protocol's @available is on its spy, its forwarding protocol and its forwarding extension")
     func availabilityIsOnEveryDeclaration() throws {
         let source = try #require(ExpansionTests.protocolNameAccepted.dropLast().last).source

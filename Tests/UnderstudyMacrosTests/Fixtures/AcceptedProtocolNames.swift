@@ -7,7 +7,7 @@
 //
 
 /// Every shape of protocol name and parent the macros must accept: a name in backticks, a child
-/// of one, a parent whose spy's label is a keyword, and a protocol with `@available`.
+/// of one, a parent whose spy's label is a keyword, and protocols with each kind of `@available`.
 /// `ProtocolNameExpansionTests` checks the names the macro writes for them, and
 /// `KeywordNameSpyTests` builds the first two.
 extension ExpansionTests {
@@ -37,6 +37,34 @@ extension ExpansionTests {
                 @GenerateSpies
                 protocol Seminar: Class {
                     func discuss(topic: String)
+                }
+                """
+        ),
+        Accepted(
+            name: "protocols deprecated, renamed, obsoleted and unavailable",
+            source: """
+                @available(*, deprecated, message: "Keep notes in a journal")
+                @GenerateSpies
+                protocol Ledger {
+                    func note(entry: Int)
+                }
+
+                @available(*, deprecated, renamed: "Pen")
+                @GenerateSpies
+                protocol Quill {
+                    func write(words: Int)
+                }
+
+                @available(macOS, obsoleted: 99)
+                @GenerateSpies
+                protocol Sextant {
+                    func sight(angle: Int)
+                }
+
+                @available(*, unavailable)
+                @GenerateSpies
+                protocol Wreck {
+                    func sink(depth: Int)
                 }
                 """
         ),

@@ -44,6 +44,43 @@ struct AvailabilitySpyTests {
         #expect(lamp.glowSpy.calls == expectedLevels)
     }
 
+    @Test("A spy of a deprecated protocol records calls in code that is deprecated too")
+    @available(*, deprecated)
+    func deprecatedSpyRecordsCalls() {
+        let ledger = LedgerSpy()
+        let quill = QuillSpy()
+
+        ledger.note(entry: 2)
+        quill.write(words: 9)
+
+        let expectedEntries = [2]
+        let expectedWords = [9]
+        #expect(ledger.noteSpy.calls == expectedEntries)
+        #expect(quill.writeSpy.calls == expectedWords)
+    }
+
+    @Test("A spy of a protocol obsoleted in a later version records calls")
+    func obsoletedLaterSpyRecordsCalls() {
+        let sextant = SextantSpy()
+
+        sextant.sight(angle: 30)
+
+        let expectedAngles = [30]
+        #expect(sextant.sightSpy.calls == expectedAngles)
+    }
+
+    #if !os(tvOS)
+        @Test("A spy of a protocol unavailable on another platform records calls here")
+        func unavailableElsewhereSpyRecordsCalls() {
+            let raft = RaftSpy()
+
+            raft.drift(miles: 6)
+
+            let expectedMiles = [6]
+            #expect(raft.driftSpy.calls == expectedMiles)
+        }
+    #endif
+
     @Test("A child's spy forwards to its parent's spy when both keep an #if @available")
     func childForwardsToParent() {
         let almanac = AlmanacSpy()
@@ -96,3 +133,44 @@ private protocol Harbour: Almanac {
 private protocol Lamp {
     func glow(level: Int)
 }
+
+/// A ledger kept the old way: its spy is deprecated with it.
+@available(*, deprecated, message: "Keep notes in a journal")
+@GenerateSpies
+private protocol Ledger {
+    func note(entry: Int)
+}
+
+/// A quill since renamed: its spy is deprecated with it, pointing at the new name.
+@available(*, deprecated, renamed: "Pen")
+@GenerateSpies
+private protocol Quill {
+    func write(words: Int)
+}
+
+/// A sextant obsoleted in a macOS far ahead: its spy is obsoleted with it.
+@available(macOS, obsoleted: 99)
+@GenerateSpies
+private protocol Sextant {
+    func sight(angle: Int)
+}
+
+// Swift 6.0 and 6.1 don't let the members of an unavailable extension use each other, so the
+// forwarding extension of a protocol unavailable where it is built only builds from Swift 6.2.
+#if compiler(>=6.2) || !os(tvOS)
+    /// A raft unavailable on tvOS: so is its spy, which every other platform calls.
+    @available(tvOS, unavailable)
+    @GenerateSpies
+    private protocol Raft {
+        func drift(miles: Int)
+    }
+#endif
+
+#if compiler(>=6.2)
+    /// A wreck no code can use: its spy builds, unavailable with it, and nothing can call it.
+    @available(*, unavailable)
+    @GenerateSpies
+    private protocol Wreck {
+        func sink(depth: Int)
+    }
+#endif
