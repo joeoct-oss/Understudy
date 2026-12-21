@@ -246,11 +246,12 @@ struct ProtocolSpy {
         }
     }
 
-    /// The label a parent's spy takes in the child spy's initializer: the parent's name with its
-    /// leading capitals in lower case, as Swift names a value of a type, such as `base` for
-    /// `Base`, `urlLoader` for `URLLoader` and `accountBase` for `Account.Base`.
+    /// The label a parent's spy takes in the child spy's initializer: the parent's own name with
+    /// its leading capitals in lower case, as Swift names a value of a type, such as `base` for
+    /// `Base`, `urlLoader` for `URLLoader` and `base` for `Account.Base` too, since the parent's
+    /// forwarding protocol asks for its spy by its own name, wherever it is declared.
     private static func initializerLabel(for parent: String) -> String {
-        let name = FunctionRequirement.unescaped(parent).split(separator: ".").map(String.init).joined()
+        let name = FunctionRequirement.unescaped(parent).split(separator: ".").last.map(String.init) ?? parent
         let capitals = name.prefix { character in character.isUppercase }
         let lowered = capitals.count > 1 && capitals.count < name.count ? capitals.dropLast() : capitals
         return lowered.lowercased() + name.dropFirst(lowered.count)

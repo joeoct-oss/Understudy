@@ -60,12 +60,12 @@ struct SpyListCheckTests {
         #expect(problems.map(\.description) == expected)
     }
 
-    @Test("A parent marked in another tested module, or given @GenerateSpies in its own, is fine")
+    @Test("A parent marked in another tested module, or given @GenerateSpies in its own, even by module, is fine")
     func parentWithASpyAnywhereIsFine() {
         let domain = list(
             "Domain",
-            marking: ["UserStorage", "Account"],
-            parents: [("Store", "UserStorage"), ("Clock", "Account")],
+            marking: ["UserStorage", "Account", "Timer"],
+            parents: [("Store", "UserStorage"), ("Clock", "Account"), ("Clocks.Clock", "Timer")],
             importing: ["Storage", "Clocks"]
         )
         let storage = list("Storage", marking: ["Store"])

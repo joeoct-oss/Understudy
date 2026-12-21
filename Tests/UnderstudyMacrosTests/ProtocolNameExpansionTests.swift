@@ -31,8 +31,8 @@ struct ProtocolNameExpansionTests {
         #expect(code.contains("init(dock: DockSpy)"))
     }
 
-    @Test("A child of a parent named with its module, in backticks, labels its spy with both names bare")
-    func moduleQualifiedEscapedParentGetsABareJoinedLabel() throws {
+    @Test("A child of a parent named with its module, in backticks, labels its spy with the parent's bare name")
+    func moduleQualifiedEscapedParentGetsItsOwnBareLabel() throws {
         let source = try fixture("a child of a parent named with its module, in backticks")
 
         let (expanded, diagnostics) = expand(source)
@@ -40,8 +40,8 @@ struct ProtocolNameExpansionTests {
         #expect(diagnostics.isEmpty)
         let code = expanded.description
         #expect(code.contains("final class QuaySpy: Quay, Harbour.DockSpyForwarding {"))
-        #expect(code.contains("let harbourDockSpy: Harbour.DockSpy"))
-        #expect(code.contains("init(harbourDock: Harbour.DockSpy)"))
+        #expect(code.contains("let dockSpy: Harbour.DockSpy"))
+        #expect(code.contains("init(dock: Harbour.DockSpy)"))
         #expect(!code.contains("`Dock`Spy"))
     }
 

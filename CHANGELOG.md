@@ -14,6 +14,8 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 - `@GenerateSpies` names the spy of a protocol written in backticks, such as `` protocol `Dock` ``, without them: `DockSpy`. A child of `` `Dock` `` gets a `dock:` parameter and `DockSpyForwarding`. Before, the macro wrote `` `Dock`Spy ``, which didn't build, so the new names break no code that built ([`ProtocolSpy.swift`](Sources/UnderstudySpyWriting/Protocols/ProtocolSpy.swift), [`Forwarding.swift`](Sources/UnderstudySpyWriting/Writing/Forwarding.swift)).
 
+- A child of a parent named with its module, such as `protocol Quay: Harbour.Dock`, now gets a spy that builds. Its spy takes the parent's spy as `dock:`, the name `DockSpyForwarding` asks for. Before, the macro wrote `harbourDock:`, which didn't build, so the new name breaks no code that built ([`ProtocolSpy.swift`](Sources/UnderstudySpyWriting/Protocols/ProtocolSpy.swift)).
+
 - `@GenerateSpies` copies a protocol's `@available` attributes onto its spy, its forwarding protocol and its forwarding extension. One under an `#if` keeps its `#if`. So the spy of a protocol newer than the test target's deployment target now builds where the protocol is available. It didn't build before.
 
 - A child's spy now reads a parent whose label is a keyword, such as `class:` for `Class`, as `` `class` `` in its initializer. It didn't build before.

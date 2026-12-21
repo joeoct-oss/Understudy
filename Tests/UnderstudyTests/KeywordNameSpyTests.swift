@@ -129,6 +129,23 @@ struct KeywordNameSpyTests {
         #expect(pier.tieSpy.calls == expectedRopes)
     }
 
+    @Test("A child of a parent named with its module, even in backticks, takes its spy and forwards to it")
+    func moduleQualifiedParentForwards() {
+        let quay = QuaySpy(wharf: WharfSpy())
+        let slipway = SlipwaySpy(dock: DockSpy())
+
+        quay.load(crate: "tea")
+        quay.unload(crate: "salt")
+        slipway.moor(boat: "tug")
+
+        let expectedLoads = ["tea"]
+        let expectedUnloads = ["salt"]
+        let expectedBoats = ["tug"]
+        #expect(quay.wharfSpy.loadSpy.calls == expectedLoads)
+        #expect(quay.unloadSpy.calls == expectedUnloads)
+        #expect(slipway.dockSpy.moorSpy.calls == expectedBoats)
+    }
+
     @Test("A child of a parent whose spy's label is a keyword takes it and forwards to it")
     func keywordLabelledParentForwards() {
         let seminar = SeminarSpy(class: ClassSpy())
@@ -200,6 +217,22 @@ private protocol `Dock` {
 private protocol `Pier`: `Dock` {
     func tie(rope: String)
 }
+
+/// A wharf that crates are loaded on.
+@GenerateSpies
+private protocol Wharf {
+    func load(crate: String)
+}
+
+/// A quay that is a wharf named with this module, so its spy forwards to `WharfSpy` all the same.
+@GenerateSpies
+private protocol Quay: UnderstudyTests.Wharf {
+    func unload(crate: String)
+}
+
+/// A slipway that is the dock in backticks named with this module.
+@GenerateSpies
+private protocol Slipway: UnderstudyTests.`Dock` { }
 
 /// A class of students, whose spy's label in a child's spy is the keyword `class`.
 @GenerateSpies

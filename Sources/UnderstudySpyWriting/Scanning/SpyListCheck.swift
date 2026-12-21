@@ -87,7 +87,8 @@ public enum SpyListCheck {
                     for: parent,
                     spied: { name in isIn(spiedByModule, name) },
                     replaced: { name in isIn(replacedByModule, name) },
-                    spiedIn: { module, name in spiedByModule[module]?.contains(name) == true }
+                    spiedIn: { module, name in spiedByModule[module]?.contains(name) == true },
+                    writtenIn: { module, name in markedByModule[module]?.contains(name) == true }
                 )
             }
         }
@@ -116,15 +117,19 @@ public enum SpyListCheck {
         )
     }
 
-    /// The error for `parent`, if any, given where a protocol of each name has a spy.
+    /// The error for `parent`, if any, given where a protocol of each name has a spy. A parent
+    /// named with its module, such as `Storage.Store`, is looked for in that module: one
+    /// `@GenerateSpies` spies there is fine, while one marked there gets its spy in the test
+    /// target, where the module's name can't reach it.
     private static func problem(
         for parent: ModuleSpyList.Parent,
         spied: (String) -> Bool,
         replaced: (String) -> Bool,
-        spiedIn: (String, String) -> Bool
+        spiedIn: (String, String) -> Bool,
+        writtenIn: (String, String) -> Bool
     ) -> SpyProblem? {
         let parts = parent.name.split(separator: ".").map(String.init)
-        if parts.count == 2, spiedIn(parts[0], parts[1]) {
+        if parts.count == 2, writtenIn(parts[0], parts[1]) {
             return SpyProblem(
                 .error,
                 at: parent.place,
@@ -143,7 +148,8 @@ public enum SpyListCheck {
                     + "'\(parent.child)Spy' by hand too"
             )
         }
-        guard !spied(parent.name) else {
+        let isSpied = parts.count == 2 ? spiedIn(parts[0], parts[1]) : spied(parent.name)
+        guard !isSpied else {
             return nil
         }
         let protocolName = parts.last ?? parent.name

@@ -9,9 +9,8 @@
 /// Every shape of protocol name and parent the macros must accept: a name in backticks, a child
 /// of one, a child of one named with its module, a parent whose spy's label is a keyword, and
 /// protocols with each kind of `@available`. `ProtocolNameExpansionTests` checks the names the
-/// macro writes for them, and `KeywordNameSpyTests` builds the escaped and keyword ones. Nothing
-/// builds the module-named child: its spy stores `harbourDockSpy` where `DockSpyForwarding` needs
-/// `dockSpy`, which the spy plugin's check reports.
+/// macro writes for them, and `KeywordNameSpyTests` builds the escaped, module-named and keyword
+/// ones.
 extension ExpansionTests {
     static let protocolNameAccepted: [Accepted] = [
         Accepted(
