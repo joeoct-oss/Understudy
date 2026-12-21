@@ -18,13 +18,15 @@ enum ListFile {
         if let broken = filePaths.first(where: { filePath in filePath.contains(where: \.isNewline) }) {
             throw SpiesPluginError.lineBreakInPath(broken)
         }
-        let text = filePaths.map { filePath in filePath + "\n" }.joined()
-        if (try? String(contentsOf: file, encoding: .utf8)) != text {
+        // Compared as bytes: two spellings of a name Unicode counts as equal are different files
+        // on a filesystem that compares bytes, so the list must be written again.
+        let bytes = Data(filePaths.map { filePath in filePath + "\n" }.joined().utf8)
+        if (try? Data(contentsOf: file)) != bytes {
             try FileManager.default.createDirectory(
                 at: file.deletingLastPathComponent(),
                 withIntermediateDirectories: true
             )
-            try text.write(to: file, atomically: true, encoding: .utf8)
+            try bytes.write(to: file, options: .atomic)
         }
         return file
     }
