@@ -315,8 +315,8 @@ def sources(paths: list[str]) -> list[Path]:
 
     Compiler plugin entries are left out, and so are the code files of a DocC catalog (*.docc),
     which SwiftPM doesn't build, and the entry point of the understudy-spies executable, which only
-    hands its arguments to UnderstudySpiesTool and has no test target to answer to. A path outside Sources/ stops the run, so the script never writes
-    anywhere else.
+    hands its arguments to UnderstudySpiesTool and has no test target to answer to. A path outside
+    Sources/ stops the run, so the script never writes anywhere else.
     """
     allowed = (ROOT / "Sources").resolve()
     roots = [(ROOT / path).resolve() for path in paths] or [allowed]
