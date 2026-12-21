@@ -34,13 +34,15 @@ extension ModuleScan {
                     name == unqualified && (qualifier.isEmpty || qualifier == found.module)
                 } ?? true
             }
-            let whole = Set(modules.filter { found in found.declaration == nil }.map(\.module))
+            // A module imported whole is taken off later, once the generated file's whole imports
+            // and their `#if`s are known, so a whole import under an `#if` counts only there.
+            let scoped = Set(modules.filter { found in found.declaration != nil }.map(\.module))
             return ModuleSpyList.Parent(
                 name: name,
                 child: FunctionRequirement.unescaped(spy.name),
                 place: place(of: written.map(Syntax.init) ?? Syntax(declaration.name), converter: converter),
                 imports: Set(modules.map(\.module)).sorted(),
-                scopedImports: Set(modules.map(\.module)).subtracting(whole).sorted()
+                scopedImports: scoped.sorted()
             )
         }
     }

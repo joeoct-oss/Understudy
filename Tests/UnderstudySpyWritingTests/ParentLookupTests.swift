@@ -77,6 +77,20 @@ struct ParentLookupTests {
         #expect(scoped == expected)
     }
 
+    @Test("A whole import under an #if in the child's own file doesn't hide its unconditional scoped import")
+    func ownConditionalWholeImportCountsOnlyUnderItsCondition() {
+        let child =
+            "import protocol Clocks.Clock\n#if FEATURE\nimport Clocks\n#endif\n\n// understudy:spy\n"
+            + "public protocol Child: Clock {}"
+        let files = ["Domain/Child.swift": child]
+
+        let parents = scan(files).list.parents
+
+        let scoped = parents.map { parent in "\(parent.child) \(parent.scopedImports)" }
+        let expected = ["Child [\"Clocks\"]"]
+        #expect(scoped == expected)
+    }
+
     @Test("A scoped import also brings in its name written with its own module's name, never another module's")
     func scopedImportBringsItsQualifiedName() {
         let child =
