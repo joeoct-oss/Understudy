@@ -26,6 +26,32 @@ struct ParentLookupTests {
         #expect(imports == expected)
     }
 
+    @Test("A scoped import also brings in its name when the child writes it with the module's name")
+    func scopedImportBringsItsQualifiedName() {
+        let child = "import protocol Clocks.Clock\n\n// understudy:spy\nprotocol Child: Clocks.Clock {}"
+        let files = ["Domain/Child.swift": child]
+
+        let parents = scan(files).list.parents
+
+        let imports = parents.map { parent in "\(parent.name) \(parent.imports)" }
+        let expected = ["Clocks.Clock [\"Clocks\"]"]
+        #expect(imports == expected)
+    }
+
+    @Test("Each #if branch's child is matched to its own parents, which a local type hides only in its branch")
+    func eachBranchChildKeepsItsOwnConditions() {
+        let child =
+            "import Clocks\n\n#if os(Linux)\nprotocol Store {}\n#endif\n\n#if os(macOS)\n// understudy:spy\n"
+            + "protocol Child: Store {}\n#endif\n\n#if os(Linux)\n// understudy:spy\nprotocol Child: Store {}\n#endif"
+        let files = ["Domain/Child.swift": child]
+
+        let parents = scan(files).list.parents
+
+        let hidden = parents.map { parent in "\(parent.place.line) \(parent.isDeclaredInModule)" }
+        let expected = ["9 false", "14 true"]
+        #expect(hidden == expected)
+    }
+
     @Test("Another file's private type, or one under a #if the child isn't under, hides no imported parent")
     func unseenLocalTypesHideNothing() {
         let child = "import Clocks\n\n#if os(Linux)\n// understudy:spy\nprotocol Child: Store, Clock, Timer {}\n#endif"
