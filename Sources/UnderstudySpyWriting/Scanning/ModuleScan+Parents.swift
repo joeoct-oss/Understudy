@@ -45,6 +45,20 @@ extension ModuleScan {
         }
     }
 
+    /// The modules that `imports`, the whole imports of a generated file, bring in wherever `spy`
+    /// is compiled: those whose `#if` conjuncts are all among the spy's own.
+    static func modules(
+        importedWholeBy imports: [MarkedProtocolFinder.Import],
+        whereverIs spy: WrittenSpy
+    ) -> Set<String> {
+        let spyConditions = CompilationConditions.conjuncts(of: spy.conditions.clauses)
+        return Set(
+            imports.filter { found in
+                CompilationConditions.conjuncts(of: found.conditions.clauses).isSubset(of: spyConditions)
+            }.map(\.module)
+        )
+    }
+
     /// `parent` with the modules in `wholeModules` no longer counted as imported only in part,
     /// since its child's generated file imports them whole.
     static func parent(

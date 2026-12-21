@@ -30,10 +30,11 @@ struct ModuleScan {
         // A generated file holds every import of its spies' files, so a child sees, through
         // the file's whole imports, a module its own file imports only in part.
         let wholeImports = Dictionary(grouping: written, by: \.isPublic).mapValues { group in
-            Set(group.flatMap(\.imports).filter { found in found.declaration == nil }.map(\.module))
+            group.flatMap(\.imports).filter { found in found.declaration == nil }
         }
         let parents = written.flatMap { spy in
-            spy.parents.map { parent in Self.parent(parent, importedWholeIn: wholeImports[spy.isPublic] ?? []) }
+            let modules = Self.modules(importedWholeBy: wholeImports[spy.isPublic] ?? [], whereverIs: spy)
+            return spy.parents.map { parent in Self.parent(parent, importedWholeIn: modules) }
         }
         return ModuleSpies(
             publicSpies: text(of: written.filter(\.isPublic), importing: "import \(module)", kind: "public"),
@@ -110,7 +111,8 @@ struct ModuleScan {
             isPublic: ["public", "open"].contains(Self.accessWord(of: declaration)),
             code: conditions.wrapping(code(of: spy, declarations: declarations)),
             imports: imports,
-            parents: Self.parents(of: spy, in: declaration, importing: imports, converter: converter)
+            parents: Self.parents(of: spy, in: declaration, importing: imports, converter: converter),
+            conditions: conditions
         )
         // The list keeps the conditions the spy is written under, so two modules whose spies step
         // aside for each other's @GenerateSpies never clash.

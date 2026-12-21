@@ -16,6 +16,8 @@ struct WrittenSpy {
     let imports: [MarkedProtocolFinder.Import]
     /// The parents the spy forwards to.
     let parents: [ModuleSpyList.Parent]
+    /// The `#if` clauses the spy is written under.
+    let conditions: CompilationConditions
 }
 
 /// What one file of the module gives.

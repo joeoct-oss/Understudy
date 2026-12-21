@@ -58,6 +58,25 @@ struct ParentLookupTests {
         #expect(scoped == expected)
     }
 
+    @Test("A whole import under an #if counts only for a child compiled under that #if too")
+    func conditionalWholeImportCountsOnlyUnderItsCondition() {
+        let sibling = "#if FEATURE\nimport Clocks\n#endif\n\n// understudy:spy\npublic protocol Sibling {}"
+        let child = "import protocol Clocks.Clock\n\n// understudy:spy\npublic protocol Child: Clock {}"
+        let guardedChild =
+            "import protocol Clocks.Clock\n\n#if FEATURE\n// understudy:spy\npublic protocol Guarded: Clock {}\n#endif"
+        let files = [
+            "Domain/Child.swift": child,
+            "Domain/Guarded.swift": guardedChild,
+            "Domain/Sibling.swift": sibling,
+        ]
+
+        let parents = scan(files).list.parents
+
+        let scoped = parents.map { parent in "\(parent.child) \(parent.scopedImports)" }
+        let expected = ["Child [\"Clocks\"]", "Guarded []"]
+        #expect(scoped == expected)
+    }
+
     @Test("A scoped import also brings in its name written with its own module's name, never another module's")
     func scopedImportBringsItsQualifiedName() {
         let child =
