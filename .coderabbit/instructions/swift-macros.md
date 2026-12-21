@@ -2,6 +2,7 @@
 id: swift-macros
 paths:
   - "Sources/*Macros/**/*.swift"
+  - "Sources/UnderstudySpyWriting/**/*.swift"
 ---
 
 # Macro implementation

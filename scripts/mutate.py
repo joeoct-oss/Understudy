@@ -99,6 +99,7 @@ FEATURE_TESTS = [
     ("Sources/Understudy/Clock/", ["--filter", "TestClockTests"]),
     ("Sources/Understudy/", ["--filter", "UnderstudyTests", "--skip", "TestClockTests"]),
     ("Sources/UnderstudyMacros/", ["--filter", "UnderstudyMacrosTests"]),
+    ("Sources/UnderstudySpyWriting/", ["--filter", "UnderstudyMacrosTests"]),
     ("Sources/UnderstudySamplesMacros/", ["--filter", "UnderstudySamplesMacrosTests"]),
     ("Sources/UnderstudySamples/", ["--filter", "UnderstudySamplesTests"]),
     ("Sources/UnderstudyHTTP/", ["--filter", "UnderstudyHTTPTests"]),
