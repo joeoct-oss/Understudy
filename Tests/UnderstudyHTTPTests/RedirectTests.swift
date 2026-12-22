@@ -263,14 +263,15 @@ struct RedirectTests {
         let clockedServer = StubServer(clock: clock)
         clockedServer.route(.get, "/old").willReturn(.redirect(to: "/new"))
         let newRoute = clockedServer.route(.get, "/new")
-        newRoute.willReturn(.status(200).delayed(by: .seconds(2)))
-        let chooser = RedirectChooser(.sendWithTimeout(10))
+        // Past the first request's timeout, within the delegate's.
+        newRoute.willReturn(.status(200).delayed(by: .seconds(200)))
+        let chooser = RedirectChooser(.sendWithTimeout(300))
         let session = URLSession(configuration: clockedServer.configuration(), delegate: chooser, delegateQueue: nil)
 
-        async let reply = fetch("https://api.example.com/old", through: session, timeout: 1)
-        let newCall = await newRoute.nextCall(within: 10)
-        let sleeping = await clock.waitForSleep(endingWithin: .seconds(2), within: 10)
-        await clock.advance(by: .seconds(2))
+        async let reply = fetch("https://api.example.com/old", through: session, timeout: 100)
+        let newCall = await newRoute.nextCall(within: requestWindow)
+        let sleeping = await clock.waitForSleep(endingWithin: .seconds(200), within: requestWindow)
+        await clock.advance(by: .seconds(200))
 
         #expect(newCall != nil)
         #expect(sleeping)
@@ -383,8 +384,8 @@ struct RedirectTests {
         clockedServer.route(.get, "/new").willReturn(.status(200))
 
         async let reply = fetch("https://api.example.com/old", through: clockedServer.session())
-        let firstCall = await oldRoute.nextCall(within: 10)
-        let sleeping = await clock.waitForSleep(endingWithin: .seconds(2), within: 10)
+        let firstCall = await oldRoute.nextCall(within: requestWindow)
+        let sleeping = await clock.waitForSleep(endingWithin: .seconds(2), within: requestWindow)
         await clock.advance(by: .seconds(2))
 
         #expect(firstCall != nil)
