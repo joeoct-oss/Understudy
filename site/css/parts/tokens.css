@@ -81,7 +81,7 @@
     --us-radius-card: 16px;
     --us-radius-badge: 999px;
 
-    /* Layout. */
+    /* Layout, at the step for windows 1200 to 1599 px wide; the other steps are below. */
     --us-content-width: 1120px;
     --us-side-padding: 24px;
     --us-navigator-width: 280px;
@@ -99,6 +99,36 @@
     --us-ease-move: cubic-bezier(0.4, 0, 0.2, 1);
 
     color-scheme: dark;
+}
+
+/* The five layout steps, from the approved "Screen sizes" board: 320, 600, 900, 1200 and 1600 px,
+   the only widths at which a page of ours changes its layout. Every step is written in em, 1/16
+   of its width in px, so a larger text size in the browser moves a window to the narrower step
+   instead of squeezing the page: 37.5em is 600 px, 56.25em 900, 75em 1200 and 100em 1600. */
+
+@media (width < 75em) {
+    :root {
+        --us-side-padding: 32px;
+    }
+}
+
+@media (width < 37.5em) {
+    :root {
+        --us-side-padding: 20px;
+    }
+}
+
+/* 360 px: the same step as any phone, with narrower edges. */
+@media (width < 22.5em) {
+    :root {
+        --us-side-padding: 16px;
+    }
+}
+
+@media (width >= 100em) {
+    :root {
+        --us-content-width: 1280px;
+    }
 }
 
 /* Day colours (House lights): only the token values change. */

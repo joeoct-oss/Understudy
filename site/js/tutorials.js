@@ -13,7 +13,8 @@
 */
 
 const tutorialReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-const tutorialWideScreen = window.matchMedia("(width > 960px)");
+// The code panel sits beside the steps from here up; css/tutorials.css has the same step.
+const tutorialWideScreen = window.matchMedia("(width >= 56.25em)");
 const tutorialCopiedMilliseconds = 1500;
 
 function setUpTutorial() {

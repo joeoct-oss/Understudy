@@ -5,8 +5,8 @@
   Created by Yousef Mohamed youseef.elserwey@gmail.com.
   Copyright © 2026 Yousef Mohamed. MIT License.
 
-  Behaviour shared by the site's own pages: the install box's copy button, tabbed code blocks and
-  the home page's section reveal. The top bar's is in top-bar.js, which the DocC pages load too.
+  Behaviour shared by the site's own pages: the install box's copy button, tabbed code blocks, and
+  the home page's section reveal and scroll cue. The top bar's is in top-bar.js, which the DocC pages load too.
   The motion follows the approved "Motion" boards.
   The pages work without it; it only adds these conveniences.
 */
@@ -171,6 +171,25 @@ function setUpSectionReveal() {
     }
 }
 
+// The home page's scroll cue points past the first section, so it shows only when that section
+// fits the window: its content can be taller on a small or short screen, or with larger text.
+function setUpScrollCue() {
+    const scrollCue = document.querySelector(".landing-scroll-cue");
+    const firstScreen = scrollCue?.closest(".landing-screen-first");
+    const topBar = document.querySelector(".us-top-bar");
+    if (!firstScreen || !topBar || !("ResizeObserver" in window)) {
+        return;
+    }
+    const placeScrollCue = () => {
+        const roomForScreen = window.innerHeight - topBar.offsetHeight;
+        // A pixel to spare, for heights the browser rounds.
+        scrollCue.hidden = firstScreen.offsetHeight > roomForScreen + 1;
+    };
+    new ResizeObserver(placeScrollCue).observe(firstScreen);
+    window.addEventListener("resize", placeScrollCue);
+}
+
 setUpCopyButtons();
 setUpCodeTabs();
 setUpSectionReveal();
+setUpScrollCue();

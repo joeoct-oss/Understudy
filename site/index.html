@@ -7,8 +7,8 @@
   Copyright © 2026 Yousef Mohamed. MIT License.
 
   The landing page, from the approved "/ (landing)" and "Landing on a phone" boards of the
-  site design canvas, with the hero entrance from the "Motion · Hero" board. Each home section is
-  one screen tall. Documentation and example links go to the site's own pages.
+  site design canvas, with the hero entrance from the "Motion · Hero" board. The hero is one
+  screen tall; css/landing.css says when the later sections are. Documentation and example links go to the site's own pages.
 -->
 <html lang="en" class="landing-page">
   <head>
@@ -81,6 +81,7 @@
         </div>
 
         <div class="landing-stage" aria-hidden="true">
+          <div class="landing-stage-set">
           <span class="landing-stage-light" data-entrance="light"></span>
           <svg class="landing-stage-mark" width="260" height="274" viewBox="104 100 304 320">
             <defs>
@@ -106,6 +107,7 @@
           <svg class="landing-stage-link" width="2" height="30" viewBox="0 0 2 30" data-entrance="link"><path d="M1 0 V30" stroke="var(--us-accent)" stroke-width="2" stroke-linecap="round" stroke-dasharray="2 5" opacity="0.7"></path></svg>
           <span class="landing-stage-line landing-stage-line-script" data-entrance="chip-first"><span>productSpy.<span class="landing-call">willReturn</span>(.apple)</span></span>
           <span class="landing-stage-line landing-stage-line-check" data-entrance="chip-second"><svg class="landing-pass-mark" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path data-entrance="tick" d="M4 12.5l5 5L20 6.5" pathLength="1" stroke-dasharray="1 1" stroke-dashoffset="0"></path></svg><span>productSpy.<span class="landing-call">calls</span> == [7]</span></span>
+          </div>
         </div>
       </section>
       <a class="landing-scroll-cue" href="#features" aria-label="Next: what it covers" data-entrance="cue">
@@ -123,32 +125,32 @@
         </div>
         <div class="landing-card-grid">
           <article data-reveal class="us-feature-card landing-feature">
-            <span class="us-icon-tile" aria-hidden="true">@</span>
+            <span class="us-icon-tile" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5h14v6c0 5-3.2 8.5-7 8.5S5 16 5 11Z"></path><path d="M9 10.5h.01M15 10.5h.01"></path><path d="M9.5 14.5q2.5 1.8 5 0"></path></svg></span>
             <h3><a href="/documentation/understudy/scriptaspyandreaditscalls/">Spies, written for you</a></h3>
             <p><span class="landing-wide-text">@GenerateSpies writes a double for your protocol: functions, properties, subscripts, async and throwing calls, generics and actors.</span><span class="landing-phone-text">A double for your protocol from one macro.</span></p>
           </article>
           <article data-reveal class="us-feature-card landing-feature">
-            <span class="us-icon-tile" aria-hidden="true">→</span>
+            <span class="us-icon-tile" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"></path></svg></span>
             <h3><a href="/documentation/understudy/scriptanswersbyargument/">Answers you script</a></h3>
             <p><span class="landing-wide-text">willReturn, willThrow, willGiveNext, and answers by argument with when:. Give a spy an expectation and it becomes a strict mock.</span><span class="landing-phone-text">willReturn, willThrow and answers by argument.</span></p>
           </article>
           <article data-reveal class="us-feature-card landing-feature">
-            <span class="us-icon-tile" aria-hidden="true">✓</span>
+            <span class="us-icon-tile" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"></path></svg></span>
             <h3><a href="/documentation/understudy/checkcallsacrossdoubles/">Calls you can check</a></h3>
             <p><span class="landing-wide-text">Read calls, expect a count or a range, and check order across doubles with CallOrder. Failures point at the line.</span><span class="landing-phone-text">Counts, ranges and order across doubles.</span></p>
           </article>
           <article data-reveal class="us-feature-card landing-feature landing-feature-wait">
-            <span class="us-icon-tile" aria-hidden="true">⏸</span>
+            <span class="us-icon-tile" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg></span>
             <h3><a href="/documentation/understudy/testcodethatwaits/">Code that waits</a></h3>
             <p><span class="landing-wide-text">Hold a call and release it when the test is ready. TestClock moves time only when the test moves it.</span><span class="landing-phone-text">Held calls and a clock your test moves.</span></p>
           </article>
           <article data-reveal class="us-feature-card landing-feature landing-feature-network">
-            <span class="us-icon-tile" aria-hidden="true">⇄</span>
+            <span class="us-icon-tile" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h16M16 4l4 4-4 4M20 16H4M8 12l-4 4 4 4"></path></svg></span>
             <h3><a href="/documentation/understudyhttp/">A network with no network</a></h3>
             <p><span class="landing-wide-text">StubServer gives a real URLSession scripted routes. Tests run in parallel, and a credential never reaches a report.</span><span class="landing-phone-text">A real URLSession with scripted routes.</span></p>
           </article>
           <article data-reveal class="us-feature-card landing-feature landing-feature-samples">
-            <span class="us-icon-tile" aria-hidden="true">{}</span>
+            <span class="us-icon-tile" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H8a2 2 0 0 0-2 2v3.5A2.5 2.5 0 0 1 3.5 12 2.5 2.5 0 0 1 6 14.5V18a2 2 0 0 0 2 2h1M15 4h1a2 2 0 0 1 2 2v3.5a2.5 2.5 0 0 0 2.5 2.5 2.5 2.5 0 0 0-2.5 2.5V18a2 2 0 0 1-2 2h-1"></path></svg></span>
             <h3><a href="/documentation/understudysamples/">Complete sample values</a></h3>
             <p><span class="landing-wide-text">@Sample writes sample(...) for structs, classes and enums, so a test gets a complete value in one call.</span><span class="landing-phone-text">@Sample writes sample(...) for structs, classes and enums.</span></p>
           </article>
@@ -163,7 +165,7 @@
           <h2 id="products-heading">Three libraries, one cast</h2>
           <p>Add only what a target needs. Spies and the clock go in test targets; samples can live next to your types, even in an app target. A build plugin, GenerateSpiesPlugin, writes spies in a test target for the protocols your other modules mark, so those modules never depend on Understudy.</p>
         </div>
-        <div class="landing-card-grid">
+        <div class="landing-card-grid landing-card-grid-products">
           <article data-reveal class="us-product-card landing-product-card us-product-core">
             <div class="us-product-card-body">
               <code class="us-product-card-import">import Understudy</code>
@@ -378,6 +380,16 @@ catalog.productSpy
           <a href="/examples/">Examples</a>
           <a href="https://github.com/joeoct-oss/Understudy">GitHub</a>
           <a href="https://swiftpackageindex.com/joeoct-oss/Understudy">Swift Package Index</a>
+        </nav>
+      </div>
+      <div class="us-container">
+        <nav class="landing-footer-rows" aria-label="Site">
+          <a href="/documentation/">Documentation<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a>
+          <a href="/tutorials/understudy/">Tutorials<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a>
+          <a href="/examples/">Examples<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a>
+          <a href="https://github.com/joeoct-oss/Understudy">GitHub<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"></path></svg></a>
+          <a href="https://swiftpackageindex.com/joeoct-oss/Understudy">Swift Package Index<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"></path></svg></a>
+          <p class="landing-footer-rows-slogan">Plays the part. Remembers every line.</p>
         </nav>
       </div>
       <div class="us-container landing-footer-bottom">

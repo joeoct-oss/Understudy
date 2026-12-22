@@ -65,6 +65,8 @@ body {
 
 :root {
     --us-docs-bar-space: 0px;
+    /* DocC's rem is 17 px, so the bar's 15 px are a smaller part of it here. */
+    --us-bar-text: 0.8824rem;
 }
 
 @media (height >= 500px) {
@@ -104,6 +106,26 @@ html {
 .code-listing,
 .source {
     filter: none !important;
+}
+
+/* A sideways swipe that reaches the end of the code stays in its box, rather than turning into
+   the browser's Back. */
+.code-listing pre,
+.source pre,
+.source {
+    overscroll-behavior-x: contain;
+}
+
+/* Under a finger, the navigator's rows and its close button are 44 px tall, as everywhere. */
+@media (pointer: coarse) {
+    .sidebar .navigator-card .navigator-card-item {
+        min-height: var(--us-target-size);
+    }
+
+    .sidebar .navigator-card .close-card {
+        min-width: var(--us-target-size);
+        min-height: var(--us-target-size);
+    }
 }
 
 /* The open page's row in the navigator sits on the site's surface colour, not on DocC's grey. */

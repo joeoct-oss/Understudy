@@ -27,6 +27,8 @@
     transform: none;
 }
 
+/* Text sizes in the bar are in em, of the bar's own 15 px, since DocC's rem isn't the site's. */
+
 /* 64 px on a solid background. No blur: a backdrop filter repaints the page under the bar on
    every scroll frame. It stays in view in windows 500 px tall or more; in a shorter one, such as
    a phone on its side, it scrolls away with the page. */
@@ -38,7 +40,7 @@
     background: var(--us-bg);
     color: var(--us-text);
     font-family: var(--us-font-text);
-    font-size: 15px;
+    font-size: var(--us-bar-text, 0.9375rem);
     line-height: 1.5;
 }
 
@@ -97,7 +99,7 @@
     min-height: var(--us-target-size);
     margin-right: auto;
     color: var(--us-text);
-    font-size: 19px;
+    font-size: 1.2667em;
     font-weight: 800;
     letter-spacing: -0.02em;
 }
@@ -138,7 +140,7 @@
     min-height: var(--us-target-size);
     padding-inline: var(--us-space-12);
     color: var(--us-text-soft);
-    font-size: 15px;
+    font-size: 1em;
 }
 
 .us-main-nav a:hover {
@@ -237,7 +239,7 @@
     border-radius: var(--us-radius-badge);
     background: var(--us-mark);
     color: var(--us-on-mark);
-    font-size: 15px;
+    font-size: 1em;
     font-weight: 600;
     transition: background-color var(--us-motion-quick);
 }
@@ -368,7 +370,7 @@
         border-bottom: 1px solid var(--us-border);
         border-radius: 0;
         color: var(--us-text);
-        font-size: 17px;
+        font-size: 1.1333em;
         font-weight: 600;
     }
 
@@ -401,7 +403,7 @@
     .us-appearance-label {
         color: var(--us-text-muted);
         font-family: var(--us-font-code);
-        font-size: 12px;
+        font-size: 0.8em;
         letter-spacing: 0.08em;
         text-transform: uppercase;
     }
@@ -422,7 +424,7 @@
         border-radius: 9px;
         background: transparent;
         color: var(--us-text-soft);
-        font-size: 14px;
+        font-size: 0.9333em;
         font-weight: 600;
         cursor: pointer;
     }
@@ -436,7 +438,7 @@
         min-height: 52px;
         margin: auto 20px 0;
         border-radius: var(--us-radius-control);
-        font-size: 16px;
+        font-size: 1.0667em;
     }
 
     .us-top-bar.has-script .us-button-pill .us-menu-only {
@@ -447,7 +449,7 @@
         display: block;
         margin: 14px 20px 20px;
         color: var(--us-text-muted);
-        font-size: 13px;
+        font-size: 0.8667em;
         text-align: center;
     }
 
@@ -457,11 +459,19 @@
     }
 }
 
+/* A large phone or an upright tablet: the bar keeps the page's own edges. */
+@media (37.5em <= width < 56.25em) {
+    .us-top-bar:not(.us-top-bar-docs) .us-top-bar-inner {
+        padding-inline: var(--us-side-padding);
+    }
+}
+
 /* On the narrowest phones the brand gives way before a button does. */
 @media (width < 22.5em) {
+    /* The window caps the name, so the menu button stays on screen with very large text. */
     .us-top-bar .us-brand {
         gap: var(--us-space-8);
-        font-size: 17px;
+        font-size: min(1.1333em, 6.2vw);
     }
 }
 
