@@ -22,9 +22,7 @@ extension FunctionRequirement {
             .map { modifier in modifier.trimmedDescription + " " } ?? ""
         let thrown = typedError.map { error in "throws(\(error))" } ?? "throws"
         let effects = (isAsync ? " async" : "") + (throwsError ? " " + thrown : "")
-        // Only the generic parameters it returns or throws stay generic: the others reach the spy
-        // as their `any` type, which the forwarder takes.
-        let kept = [returnedParameter, thrownGeneric].compactMap(\.self)
+        let kept = forwardedGenerics
         let keptParameters = (declaration.genericParameterClause?.parameters ?? [])
             .filter { parameter in kept.contains(parameter.name.text) }
             .map { parameter in parameter.with(\.trailingComma, nil).trimmedDescription }

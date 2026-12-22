@@ -68,6 +68,29 @@ struct ScriptASpyAndReadItsCallsGuide {
         #expect(throws: LoadError.offline) { try loader.load() }
     }
 
+    @Test("An answer changes an inout argument, and the spy keeps it as it was before the call")
+    func answerChangesAnInoutArgument() {
+        let normalizer = SpyNormalizer()
+        let draft = Draft(normalizer: normalizer)
+
+        normalizer.normalizeSpy.willAnswerChanging { text in
+            text = text.lowercased()
+        }
+
+        let title = draft.save(title: "Hello")
+
+        let expectedTitles = ["Hello"]
+        #expect(title == "hello")
+        #expect(normalizer.normalizeSpy.calls == expectedTitles)
+
+        normalizer.trimSpy.willAnswerChanging { input in
+            input.text = String(input.text.prefix(input.length))
+            return true
+        }
+
+        #expect(draft.preview(title: "Hello") == "Hel…")
+    }
+
     @Test("A function with typed throws throws the error the test scripts, as its type")
     func typedThrowsThrowsTheScriptedError() async {
         let auth = SpyAuth(signIn: Account(email: "ana@example.com"))
@@ -95,6 +118,45 @@ struct ScriptASpyAndReadItsCallsGuide {
 
         let expectedEvents = ["checkout"]
         #expect(analytics.trackSpy.calls == expectedEvents)
+    }
+}
+
+/// Cleans up a draft's text in place.
+private protocol Normalizer {
+    /// Rewrites `text` in its normal form.
+    func normalize(_ text: inout String)
+    /// Cuts `text` to `length` characters, and says whether it cut anything.
+    func trim(_ text: inout String, to length: Int) -> Bool
+}
+
+/// The normalizer the examples script.
+///
+/// - `Normalizer`: stands in for the one that rewrites text.
+@GenerateSpies
+private final class SpyNormalizer: Normalizer {
+    @Spied func normalize(_ text: inout String)
+    @Spied func trim(_ text: inout String, to length: Int) -> Bool
+}
+
+/// The code under test: a draft whose title is normalized before it is saved.
+private struct Draft {
+    /// What normalizes the title.
+    let normalizer: any Normalizer
+
+    /// The title it saves for `title`.
+    func save(title: String) -> String {
+        // `var` because the normalizer rewrites it.
+        var saved = title
+        normalizer.normalize(&saved)
+        return saved
+    }
+
+    /// The start of `title`, with `…` when it was cut.
+    func preview(title: String) -> String {
+        // `var` because the normalizer cuts it.
+        var preview = title
+        let wasCut = normalizer.trim(&preview, to: 3)
+        return wasCut ? preview + "…" : preview
     }
 }
 

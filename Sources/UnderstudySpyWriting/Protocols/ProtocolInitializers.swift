@@ -111,7 +111,9 @@ extension ProtocolSpy {
             let declared = initializer.declaration.signature.parameterClause.parameters
             let taken = zip(initializer.labels, zip(initializer.parameters, declared)).map { label, pair in
                 let (recorded, written) = pair
-                return (label, spelled(recorded.type) + (written.ellipsis == nil ? "" : "..."))
+                // An `inout` one keeps its `inout`: it takes `&value`, not the answer's value.
+                let passed = recorded.inoutArgument == nil ? "" : "inout "
+                return (label, passed + spelled(recorded.type) + (written.ellipsis == nil ? "" : "..."))
             }
             guard !taken.isEmpty, isPart(taken, of: own) else {
                 continue

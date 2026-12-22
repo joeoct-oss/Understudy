@@ -76,6 +76,20 @@ public final class Spy<Input, Output> {
         ledger.record(input)
     }
 
+    /// Keeps `input` as it is before the call and gives the next answer, like calling the spy, for
+    /// a requirement that takes an `inout` argument: an answer scripted with
+    /// ``willAnswerChanging(_:)`` may change `input`, and any other leaves it as it is.
+    ///
+    /// ```swift
+    /// func normalize(_ text: inout String) {
+    ///     normalizeSpy(changing: &text)
+    /// }
+    /// ```
+    @discardableResult
+    public func callAsFunction(changing input: inout Input) -> Output {
+        ledger.record(changing: &input)
+    }
+
     /// Answers every later call with `answer`, dropping any answers still queued and any answers
     /// by argument.
     public func willReturn(_ answer: Output) {
@@ -96,6 +110,23 @@ public final class Spy<Input, Output> {
     /// still queued and any answers by argument.
     public func willAnswer(_ answer: @escaping @Sendable (Input) -> Output) {
         ledger.answerEveryCall(with: .computed(answer))
+    }
+
+    /// Answers every later call by running `answer` on the call's input, which `answer` may change,
+    /// as the real function changes its `inout` argument. Drops any answers still queued and any
+    /// answers by argument. ``calls`` keeps the input as it was before the call.
+    ///
+    /// ```swift
+    /// normalizer.normalizeSpy.willAnswerChanging { text in
+    ///     text = text.lowercased()
+    /// }
+    /// ```
+    ///
+    /// A requirement with several parameters gives `answer` the labelled tuple of them all. Only
+    /// what it changes in an `inout` one reaches the caller; a change to any other argument, or to
+    /// the input of a requirement with no `inout` parameter, is dropped.
+    public func willAnswerChanging(_ answer: @escaping @Sendable (inout Input) -> Output) {
+        ledger.answerEveryCall(with: .changing(answer))
     }
 
     /// Answers every later call whose input `matches` accepts with `answer`, in front of every
@@ -120,6 +151,18 @@ public final class Spy<Input, Output> {
     /// Runs in the caller's isolation, so the input never leaves it.
     public func respond(to input: Input, isolation: isolated (any Actor)? = #isolation) async -> Output {
         await ledger.recordHolding(input)
+    }
+
+    /// Keeps `input` as it is before the call and gives the next answer, like
+    /// ``callAsFunction(changing:)``, for an async requirement: when the test holds this call with
+    /// ``holdNextCall()``, it waits until the test resumes it. What the scripted answer changed in
+    /// `input` stays changed however the test resumes the call. Runs in the caller's isolation, so
+    /// the input never leaves it.
+    public func respond(
+        toChanging input: inout Input,
+        isolation: isolated (any Actor)? = #isolation
+    ) async -> Output {
+        await ledger.recordHolding(changing: &input)
     }
 
     /// Forgets every call and every expectation, so the test can check what happens next on its
