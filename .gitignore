@@ -35,3 +35,6 @@ __pycache__/
 /PluginFixtures/*/Package.resolved
 /PluginFixtures/*/Packages/*/.build
 /PluginFixtures/Regeneration-copy.*
+/Examples/*/.build
+/Examples/*/.swiftpm
+/Examples/*/Package.resolved
