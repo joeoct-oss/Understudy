@@ -59,7 +59,7 @@ The spy simply exists, named with `Spy` added, with the same API ``GenerateSpies
 }
 ```
 
-The build writes the spies again whenever a module they come from changes, so a spy never goes stale and there is no file to commit. A build with no change runs nothing, except that SwiftPM 6.2 writes the spies once more on the build right after a fresh one, and an edit to one module writes only that module's spies again.
+The build writes the spies again whenever a module they come from changes, so a spy never goes stale and there is no file to commit. An edit to one module writes only that module's spies again, and a build with no change writes none, so it doesn't compile your tests again. Xcode 16.4 and later still run the tool on every build to find that out, and SwiftPM 6.2 does on the build right after a fresh one.
 
 ### Which modules the plugin reads
 
