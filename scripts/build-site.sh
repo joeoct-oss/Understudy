@@ -16,8 +16,7 @@
 # - pages, which needs Python 3.11 or later: the combined archive and site/ go into .build/site,
 #   scripts/build-examples.py writes the examples pages from the tests they show,
 #   scripts/build-tutorials.py writes the site's own tutorial pages from the .tutorial files, over
-#   DocC's, scripts/build-docs-openings.py puts the opening of each documentation page in the page
-#   itself, and scripts/finish-site.py gives every page the site's top bar and appearance, and
+#   DocC's, and scripts/finish-site.py gives every page the site's top bar and appearance, and
 #   DocC's pages the site's second theme layer (site/css/docc.css and site/js/docc.js).
 #
 # Usage: scripts/build-site.sh [docs | pages]
@@ -67,7 +66,6 @@ rm -rf -- "${output:?}/templates" "${output:?}/examples/examples.toml" \
 
 python3 -I scripts/build-examples.py "$output"
 python3 -I scripts/build-tutorials.py "$output"
-python3 -I scripts/build-docs-openings.py "$output"
 python3 -I scripts/finish-site.py "$output"
 
 echo "The site is in $output."

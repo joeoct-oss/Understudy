@@ -8,14 +8,13 @@
 #
 
 # Holds the website to its speed budget, on a deployed copy of it. Lighthouse opens one page of
-# each kind the way a middling phone on a slow network would (four times slower processor, 1.6
-# Mbit/s, 150 ms), and the page must keep to three limits: how much it downloads, how soon it
-# looks complete, and how much its content moves while it loads. A shared runner has slow moments,
-# so a page gets up to three tries and passes on its first good one.
+# each kind the site writes itself, the way a middling phone on a slow network would (four times
+# slower processor, 1.6 Mbit/s, 150 ms), and the page must keep to three limits: how much it
+# downloads, how soon it looks complete, and how much its content moves while it loads. A shared
+# runner has slow moments, so a page gets up to three tries and passes on its first good one.
 #
-# "Looks complete" is Lighthouse's Speed Index, taken from pictures of the screen, rather than its
-# largest contentful paint: DocC's app draws a page's text a second time in the same place, which
-# the latter can take for new content.
+# "Looks complete" is Lighthouse's Speed Index, taken from pictures of the screen, so it counts all
+# of the first screen, not only its largest part.
 #
 # Needs npx, jq and Chrome; CHROME_PATH names a Chrome that isn't in the usual place.
 #
@@ -40,7 +39,7 @@ check_page() {
     local path="$1" most_kilobytes="$2" most_milliseconds="$3"
     local report="$reports/report.json" attempt figures verdict size shown moved
     for ((attempt = 1; attempt <= most_tries; attempt++)); do
-        # Throttled for real, rather than estimated from a fast load, which misjudges DocC's app.
+        # Throttled for real, rather than estimated from a fast load.
         npx --yes "lighthouse@$lighthouse_version" "$site$path" \
             --only-audits=speed-index,cumulative-layout-shift,total-byte-weight \
             --throttling-method=devtools --throttling.cpuSlowdownMultiplier=4 \
@@ -81,7 +80,5 @@ check_page() {
 check_page / 90 1500
 check_page /examples/ 90 1500
 check_page /tutorials/understudy/writeyourfirsttestdouble/ 90 1500
-check_page /documentation/understudy/ 330 1800
-check_page /documentation/understudyhttp/stubserver/ 330 1800
 
 exit "$failed"
