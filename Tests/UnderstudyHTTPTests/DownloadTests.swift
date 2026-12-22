@@ -126,7 +126,7 @@ struct DownloadTests {
         let request = reportRequest
 
         async let downloading = session.download(for: request)
-        _ = try #require(await reportRoute.nextCall(within: 10))
+        _ = try #require(await reportRoute.nextCall(within: requestWindow))
         await clock.advance(by: .seconds(2))
         let (savedFile, _) = try await downloading
         defer {
@@ -189,14 +189,14 @@ struct DownloadTests {
             let failingDownload = Task {
                 await downloadError(of: request, through: session)
             }
-            try await failingStream.send(reportBytes, within: 10)
+            try await failingStream.send(reportBytes, within: requestWindow)
             failingStream.fail(with: URLError(.networkConnectionLost))
             let streamError = await failingDownload.value
             reportRoute.willReturn(.stream(finishingStream))
             let finishingDownload = Task {
                 try await session.download(for: request)
             }
-            try await finishingStream.send(reportBytes, within: 10)
+            try await finishingStream.send(reportBytes, within: requestWindow)
             finishingStream.finish()
             let (savedFile, _) = try await finishingDownload.value
             defer {
@@ -264,7 +264,7 @@ struct DownloadTests {
             let download = Task {
                 await downloadError(of: request, through: session)
             }
-            _ = try #require(await reportRoute.nextCall(within: 10))
+            _ = try #require(await reportRoute.nextCall(within: requestWindow))
             download.cancel()
             let error = await download.value
             await clock.advance(by: .seconds(1))
@@ -321,7 +321,7 @@ struct DownloadTests {
         let request = reportRequest
 
         async let reading = session.data(for: request)
-        try await reportStream.send(reportBytes, within: 10)
+        try await reportStream.send(reportBytes, within: requestWindow)
         reportStream.finish()
         let (body, response) = try await reading
 
@@ -361,7 +361,7 @@ struct DownloadTests {
         let download = Task {
             await downloadError(of: request, through: session)
         }
-        _ = await held.arrived()
+        _ = await held.arrived(within: requestWindow)
         download.cancel()
         let error = await download.value
         held.resume(returning: .data(reportBytes))

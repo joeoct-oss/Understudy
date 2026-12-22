@@ -186,6 +186,9 @@ jobs:
             exit 1
           fi
           xcrun simctl list devices | grep "$device"
+          # Booted before the build: tests that start while the simulator is still booting share the
+          # machine with it, and the whole run stood still for up to 47 seconds.
+          xcrun simctl bootstatus "$device" -b
           if [[ "$TUIST" == "true" ]]; then
             tuist install
             # shellcheck disable=SC2086 # SELECTIVE is zero or more flags.

@@ -13,6 +13,14 @@ import UnderstudyHTTP
     import FoundationNetworking
 #endif
 
+/// How long, in seconds of real time, a test waits for a request it expects. It is long because a
+/// busy runner can hold up the whole suite for most of a minute; a wait ends as soon as the
+/// request comes, so only a test that fails takes this long.
+///
+/// On Apple platforms the session also times a request in real time, so a test that sets a
+/// request's timeout sets it longer than this, and moves the server's clock to reach it.
+let requestWindow = 60.0
+
 /// A URL the tests write as a literal; a broken one fails the test.
 func testURL(_ text: String) -> URL {
     URL(string: text) ?? URL(fileURLWithPath: "/broken")
