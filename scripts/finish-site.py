@@ -51,7 +51,10 @@ DOCC_SCRIPTS = '<script defer="defer" src="/js/chunk-vendors.'
 DOCC_HEAD = (
     '<link rel="preload" href="/fonts/inter-latin-variable.woff2" as="font" type="font/woff2" crossorigin>'
     '<link rel="stylesheet" href="/css/docc.css">'
-    '<script defer src="/js/top-bar.js"></script><script defer src="/js/docc.js"></script>'
+    # As on the site's own pages, the bar shows its links again when its script doesn't load.
+    '<script defer src="/js/top-bar.js" '
+    "onerror=\"document.documentElement.classList.remove('has-script')\"></script>"
+    '<script defer src="/js/docc.js"></script>'
 )
 CODE_FONT = (
     '<link rel="preload" href="/fonts/jetbrains-mono-latin-variable.woff2" as="font" type="font/woff2" crossorigin>'

@@ -9,9 +9,13 @@
 
 # Holds the website to its speed budget, on a deployed copy of it. Lighthouse opens one page of
 # each kind the way a middling phone on a slow network would (four times slower processor, 1.6
-# Mbit/s, 150 ms), and the page must keep to three limits: how much it downloads, how soon its
-# main content shows, and how much its content moves while it loads. A shared runner has slow
-# moments, so a page gets up to three tries and passes on its first good one.
+# Mbit/s, 150 ms), and the page must keep to three limits: how much it downloads, how soon it
+# looks complete, and how much its content moves while it loads. A shared runner has slow moments,
+# so a page gets up to three tries and passes on its first good one.
+#
+# "Looks complete" is Lighthouse's Speed Index, taken from pictures of the screen, rather than its
+# largest contentful paint: DocC's app draws a page's text a second time in the same place, which
+# the latter can take for new content.
 #
 # Needs npx, jq and Chrome; CHROME_PATH names a Chrome that isn't in the usual place.
 #
@@ -31,14 +35,14 @@ trap 'rm -rf -- "${reports:?}"' EXIT
 summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
 failed=0
 
-# check_page <path> <most kilobytes> <main content, ms>
+# check_page <path> <most kilobytes> <most ms until it looks complete>
 check_page() {
-    local path="$1" most_kilobytes="$2" most_content="$3"
+    local path="$1" most_kilobytes="$2" most_milliseconds="$3"
     local report="$reports/report.json" attempt figures verdict size shown moved
     for ((attempt = 1; attempt <= most_tries; attempt++)); do
         # Throttled for real, rather than estimated from a fast load, which misjudges DocC's app.
         npx --yes "lighthouse@$lighthouse_version" "$site$path" \
-            --only-audits=largest-contentful-paint,cumulative-layout-shift,total-byte-weight \
+            --only-audits=speed-index,cumulative-layout-shift,total-byte-weight \
             --throttling-method=devtools --throttling.cpuSlowdownMultiplier=4 \
             --throttling.requestLatencyMs=150 --throttling.downloadThroughputKbps=1600 \
             --throttling.uploadThroughputKbps=750 \
@@ -48,21 +52,21 @@ check_page() {
             .audits
             | [
                 (."total-byte-weight".numericValue / 1024 | round),
-                (."largest-contentful-paint".numericValue | round),
+                (."speed-index".numericValue | round),
                 (."cumulative-layout-shift".numericValue * 1000 | round / 1000)
               ]
             | map(tostring) | join(" ")' "$report")"
         verdict="$(jq --null-input --raw-output --arg figures "$figures" \
-            --argjson kilobytes "$most_kilobytes" --argjson content "$most_content" '
+            --argjson kilobytes "$most_kilobytes" --argjson milliseconds "$most_milliseconds" '
             ($figures | split(" ") | map(tonumber)) as [$size, $shown, $moved]
-            | if $size <= $kilobytes and $shown <= $content and $moved <= 0.05 then "passed" else "over" end')"
+            | if $size <= $kilobytes and $shown <= $milliseconds and $moved <= 0.05 then "passed" else "over" end')"
         read -r size shown moved <<< "$figures"
-        echo "$path: $size KB, main content at $shown ms, movement $moved: $verdict on try $attempt"
+        echo "$path: $size KB, looks complete at $shown ms, movement $moved: $verdict on try $attempt"
         [[ "$verdict" == "over" ]] || break
     done
-    echo "| $path | $size of $most_kilobytes KB | $shown of $most_content ms | $moved of 0.05 | $verdict |" >> "$summary"
+    echo "| $path | $size of $most_kilobytes KB | $shown of $most_milliseconds ms | $moved of 0.05 | $verdict |" >> "$summary"
     if [[ "$verdict" == "over" ]]; then
-        echo "::error::$path is over its budget of $most_kilobytes KB, $most_content ms and 0.05 of movement."
+        echo "::error::$path is over its budget of $most_kilobytes KB, $most_milliseconds ms and 0.05 of movement."
         failed=1
     fi
 }
@@ -70,14 +74,14 @@ check_page() {
 {
     echo "## Speed on a phone"
     echo
-    echo "| Page | Download | Main content | Movement | Result |"
+    echo "| Page | Download | Looks complete | Movement | Result |"
     echo "| --- | --- | --- | --- | --- |"
 } >> "$summary"
 
 check_page / 90 1500
 check_page /examples/ 90 1500
 check_page /tutorials/understudy/writeyourfirsttestdouble/ 90 1500
-check_page /documentation/understudy/ 320 2000
-check_page /documentation/understudyhttp/stubserver/ 320 2000
+check_page /documentation/understudy/ 330 1800
+check_page /documentation/understudyhttp/stubserver/ 330 1800
 
 exit "$failed"

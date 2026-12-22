@@ -10,7 +10,9 @@
   these words, so the site shares it and one switch covers both; a DocC page stores the default,
   since DocC would otherwise follow the system. js/top-bar.js holds the switch itself.
   has-script on <html> tells the stylesheets that scripts run, so what a script fills later, such
-  as the menu and a tutorial's code panel, has its place from the first paint too. The site
+  as the menu and a tutorial's code panel, has its place from the first paint too.
+  A script that doesn't load takes the class away again (its onerror), so the menu's links and a
+  tutorial's own code snippets come back. The site
   build (scripts/finish-site.py) puts this in place of each site:appearance comment.
 -->
 <script>

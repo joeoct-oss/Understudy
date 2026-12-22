@@ -43,8 +43,8 @@
       </div>
     </footer>
 
-    <script src="/js/top-bar.js" defer></script>
+    <script src="/js/top-bar.js" defer onerror="document.documentElement.classList.remove('has-script')"></script>
     <script src="/js/understudy.js" defer></script>
-    <script src="/js/{{section}}.js" defer></script>
+    <script src="/js/{{section}}.js" defer onerror="document.documentElement.classList.remove('has-script')"></script>
   </body>
 </html>
