@@ -10,4 +10,20 @@
 
         @TutorialReference(tutorial: "doc:WriteYourFirstTestDouble")
     }
+
+    @Chapter(name: "Answers and calls") {
+        Choose what a double answers, and check what your code asked it for.
+
+        @Image(source: "understudy-tutorials.png", alt: "Understudy: pure Swift test doubles that stand in for the real thing. A mask with a dashed second mask behind it.")
+
+        @TutorialReference(tutorial: "doc:ScriptAnswersAndCheckCalls")
+    }
+
+    @Chapter(name: "Code that waits") {
+        Test loading states, background work and delays, with no real waiting.
+
+        @Image(source: "understudy-tutorials.png", alt: "Understudy: pure Swift test doubles that stand in for the real thing. A mask with a dashed second mask behind it.")
+
+        @TutorialReference(tutorial: "doc:TestAScreenThatWaits")
+    }
 }

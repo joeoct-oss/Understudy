@@ -1,0 +1,43 @@
+//
+//  screen-that-waits-02-order-screen.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+/// The screen a guest follows an order on.
+@MainActor
+public final class OrderScreen {
+    // `var` because `refresh()` sets it.
+    /// The line the guest reads.
+    public private(set) var text = ""
+    // `var` because `refresh()` sets it.
+    /// Whether the screen shows a spinner.
+    public private(set) var isLoading = false
+    private let number: Int
+    private let board: any OrderBoard
+    private let clock: any Clock<Duration>
+
+    /// Opens the screen on one order.
+    public init(
+        number: Int,
+        board: any OrderBoard,
+        clock: any Clock<Duration> = ContinuousClock()
+    ) {
+        self.number = number
+        self.board = board
+        self.clock = clock
+    }
+
+    /// Asks the board once.
+    public func refresh() async {
+        isLoading = true
+        do {
+            text = try await board.status(ofOrder: number)
+        } catch {
+            text = "No connection"
+        }
+        isLoading = false
+    }
+}

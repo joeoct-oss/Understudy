@@ -1,0 +1,99 @@
+@Tutorial(time: 15) {
+    @Intro(title: "Test a screen that waits") {
+        A guest follows an order on a screen that shows a spinner while it loads and asks again every 30 seconds. In this tutorial you test both without a single real wait: the test decides when an answer comes and when time passes.
+    }
+
+    @Section(title: "Meet the code and its double") {
+        @ContentAndMedia {
+            Two things make a screen like this testable: the board is a protocol, and the clock comes in from outside.
+        }
+
+        @Steps {
+            @Step {
+                The screen asks this protocol, in the `Restaurant` target. Its answer takes time, so the function is `async`, and it throws when there is no connection.
+
+                @Code(name: "OrderBoard.swift", file: "screen-that-waits-01-order-board.swift")
+            }
+
+            @Step {
+                This is the code under test. `refresh()` shows the spinner until the board answers. The clock comes in with the real one as its default, so the app's own code never mentions it.
+
+                @Code(name: "OrderScreen.swift", file: "screen-that-waits-02-order-screen.swift")
+            }
+
+            @Step {
+                `follow()` refreshes, sleeps for 30 seconds on that clock, and starts again. Code that calls `Task.sleep` directly can't be moved by a test: give it a clock this way first.
+
+                @Code(name: "OrderScreen.swift", file: "screen-that-waits-03-order-screen.swift")
+            }
+
+            @Step {
+                In your test target, write the double. A spy for an `async` function is written like any other, and answers at once until a test holds a call.
+
+                @Code(name: "SpyOrderBoard.swift", file: "screen-that-waits-04-spy-order-board.swift")
+            }
+        }
+    }
+
+    @Section(title: "Hold an answer to see the spinner") {
+        @ContentAndMedia {
+            The spinner only shows between the question and the answer. Hold the call, and the test stays in that moment as long as it needs.
+        }
+
+        @Steps {
+            @Step {
+                Hold the next call before you start the refresh. `async let` runs the refresh beside the test, and `arrived()` waits until the screen's call reaches the board, then gives its argument.
+
+                The answer is still on its way here, so this is where the test checks the spinner. Until the next step uses `refresh`, the compiler warns that nothing does.
+
+                @Code(name: "OrderScreenLoadingTests.swift", file: "screen-that-waits-05-order-screen-loading-tests.swift")
+            }
+
+            @Step {
+                Resume the call with the answer, then wait for the refresh to finish. After that line the screen has its text and the spinner is gone.
+
+                @Code(name: "OrderScreenLoadingTests.swift", file: "screen-that-waits-06-order-screen-loading-tests.swift")
+            }
+
+            @Step {
+                `resume(throwing:)` fails the held call instead. A spinner that never stops after an error is a common bug, and this test catches it.
+
+                @Code(name: "OrderScreenLoadingTests.swift", file: "screen-that-waits-07-order-screen-loading-tests.swift")
+            }
+        }
+    }
+
+    @Section(title: "Move time instead of waiting for it") {
+        @ContentAndMedia {
+            A test that sleeps for 30 seconds is slow, and one that sleeps for less proves nothing. A `TestClock` moves only when the test says so.
+        }
+
+        @Steps {
+            @Step {
+                Give the screen a `TestClock`, and start following beside the test. `async let _` cancels the work when the test returns, so the loop ends with it. The time limit is a safety net: a sleep that nothing wakes fails the test instead of stalling the run.
+
+                @Code(name: "OrderScreenFollowTests.swift", file: "screen-that-waits-08-order-screen-follow-tests.swift")
+            }
+
+            @Step {
+                The screen makes its first call from other work, so wait for it with `nextCall(within:)`. It returns the call as soon as it comes, or `nil` when none comes in that many seconds, so a generous time costs nothing.
+
+                @Code(name: "OrderScreenFollowTests.swift", file: "screen-that-waits-09-order-screen-follow-tests.swift")
+            }
+
+            @Step {
+                Wait until the screen sleeps on the clock, then move the clock 30 seconds. The screen wakes and asks again, and the test took no time.
+
+                Waiting for the sleep first matters: a clock moved too early may pass before the screen starts to wait on it.
+
+                @Code(name: "OrderScreenFollowTests.swift", file: "screen-that-waits-10-order-screen-follow-tests.swift")
+            }
+
+            @Step {
+                Check the other side of the limit too: after 29 seconds the screen has asked only once. Together the two tests pin the 30 seconds exactly.
+
+                @Code(name: "OrderScreenFollowTests.swift", file: "screen-that-waits-11-order-screen-follow-tests.swift")
+            }
+        }
+    }
+}

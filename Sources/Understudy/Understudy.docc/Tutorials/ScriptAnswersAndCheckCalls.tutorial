@@ -1,0 +1,129 @@
+@Tutorial(time: 20) {
+    @Intro(title: "Script answers and check calls") {
+        A waiter sends each order to the kitchen and writes it on the bill. In this tutorial you decide what the kitchen answers, one way at a time, and then check what the waiter asked for: the values, the number of calls and their order.
+    }
+
+    @Section(title: "Meet the code and its doubles") {
+        @ContentAndMedia {
+            A waiter needs a kitchen and a bill, so its tests need two doubles. Your test target already has Understudy, as the first tutorial sets it up.
+        }
+
+        @Steps {
+            @Step {
+                The waiter depends on these two protocols, in the `Restaurant` target. The `Kitchen` says how long a dish takes, or throws, and the `Bill` keeps what a table owes.
+
+                @Code(name: "Kitchen.swift", file: "answers-and-calls-01-kitchen.swift")
+            }
+
+            @Step {
+                This is the code under test. `order` asks the kitchen first, and writes the dish on the bill only when the kitchen takes it.
+
+                @Code(name: "Waiter.swift", file: "answers-and-calls-02-waiter.swift")
+            }
+
+            @Step {
+                In your test target, write a double for the kitchen. The macros write `cookSpy`, which records each call. It answers `0` until a test says otherwise, because `cook` returns an `Int`.
+
+                @Code(name: "Doubles.swift", file: "answers-and-calls-03-doubles.swift")
+            }
+
+            @Step {
+                Write one for the bill. `add` returns nothing, so `addSpy` needs no answer: it only records.
+
+                @Code(name: "Doubles.swift", file: "answers-and-calls-04-doubles.swift")
+            }
+        }
+    }
+
+    @Section(title: "Decide what the kitchen answers") {
+        @ContentAndMedia {
+            One spy can answer in four ways. Pick the simplest one that says what the test is about.
+        }
+
+        @Steps {
+            @Step {
+                Make the double and the waiter once, in the suite. Swift Testing makes a new suite for each test, so no test sees another's calls or answers.
+
+                @Code(name: "WaiterAnswerTests.swift", file: "answers-and-calls-05-waiter-answer-tests.swift")
+            }
+
+            @Step {
+                **The same answer every time.** `willReturn` answers every later call.
+
+                @Code(name: "WaiterAnswerTests.swift", file: "answers-and-calls-06-waiter-answer-tests.swift")
+            }
+
+            @Step {
+                **An answer for one argument.** `willThrow(_:for:)` throws only for fish. Script the answer for everything else first: a plain `willReturn` drops the answers by argument that came before it.
+
+                @Code(name: "WaiterAnswerTests.swift", file: "answers-and-calls-07-waiter-answer-tests.swift")
+            }
+
+            @Step {
+                **A different answer for each call.** `willGiveNext` answers the next calls in order, once each, then the spy goes back to its standing answer. A function that doesn't throw has `willReturnNext` instead.
+
+                @Code(name: "WaiterAnswerTests.swift", file: "answers-and-calls-08-waiter-answer-tests.swift")
+            }
+
+            @Step {
+                **An answer worked out from the argument.** `willAnswer` runs your closure for each call. Keep it for answers that depend on the argument in a way the other three can't say.
+
+                @Code(name: "WaiterAnswerTests.swift", file: "answers-and-calls-09-waiter-answer-tests.swift")
+            }
+        }
+    }
+
+    @Section(title: "Read the calls") {
+        @ContentAndMedia {
+            The table's reply doesn't show what went on the bill. For an effect like that, read the calls the double recorded.
+        }
+
+        @Steps {
+            @Step {
+                `cookSpy.calls` holds the argument of every call, in order, so the test compares it with the dishes it ordered.
+
+                @Code(name: "WaiterCallTests.swift", file: "answers-and-calls-10-waiter-call-tests.swift")
+            }
+
+            @Step {
+                `add` has two parameters, so each call is recorded with their names: `lastCall?.dish` and `lastCall?.table`.
+
+                @Code(name: "WaiterCallTests.swift", file: "answers-and-calls-11-waiter-call-tests.swift")
+            }
+
+            @Step {
+                `wasCalled` answers the opposite question: a dish the kitchen refused must not be on the bill.
+
+                @Code(name: "WaiterCallTests.swift", file: "answers-and-calls-12-waiter-call-tests.swift")
+            }
+
+            @Step {
+                Each spy keeps its own calls. When the order between two spies matters, watch both with a `CallOrder`, which lists the names you give them.
+
+                @Code(name: "WaiterCallTests.swift", file: "answers-and-calls-13-waiter-call-tests.swift")
+            }
+        }
+    }
+
+    @Section(title: "Say what must happen before it does") {
+        @ContentAndMedia {
+            Reading the calls lets a test miss the ones it didn't think of. An expectation makes the spy strict: a missing call fails the test, and so does a call nobody expected.
+        }
+
+        @Steps {
+            @Step {
+                `expect` asks for one call that matches the condition. `.verifiesMocks` checks it when the test ends, so there is nothing to write after the order. Change `4` to `5` in the condition and run the test: it fails at the `expect` line, and says the call that came was not expected. `.verifiesMocks` needs Swift 6.1 or later; before that, end the test with `bill.addSpy.verify()`.
+
+                @Code(name: "WaiterMockTests.swift", file: "answers-and-calls-14-waiter-mock-tests.swift")
+            }
+
+            @Step {
+                `expectNoCalls` makes any call a failure.
+
+                Use expectations for effects that leave nothing else to check. When the code returns a value or changes a property, checking that says more and breaks less.
+
+                @Code(name: "WaiterMockTests.swift", file: "answers-and-calls-15-waiter-mock-tests.swift")
+            }
+        }
+    }
+}
