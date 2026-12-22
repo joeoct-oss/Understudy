@@ -9,8 +9,9 @@
 
 # Builds and tests the spy plugin's fixture packages under PluginFixtures/, each a small package
 # that depends on Understudy by path and runs GenerateSpiesPlugin:
-# - SameAndLocalPackages, PlatformOnlyProtocol and SharedTestSupport: their tests pass, with
-#   warnings as errors, and SameAndLocalPackages' remote package (swift-syntax) isn't read.
+# - SameAndLocalPackages, PlatformOnlyProtocol, SharedTestSupport and EarlierPluginSpy: their tests
+#   pass, with warnings as errors, and SameAndLocalPackages' remote package (swift-syntax) isn't
+#   read. EarlierPluginSpy's other plugin writes a spy the plugin must not write again.
 # - MainActorTests, on Swift 6.2 and later only, the first with default isolation.
 # - MissingUnderstudy: the build fails with the plugin's own message.
 # - Regeneration: the spies follow edits to the tested module with no clean build, and a build
@@ -186,6 +187,7 @@ if [[ -n $remote_outputs ]]; then
 fi
 passes PlatformOnlyProtocol
 passes SharedTestSupport
+passes EarlierPluginSpy
 if [[ $(printf '%s\n' 6.2 "$swift_version" | sort -V | head -n 1) == "6.2" ]]; then
     passes MainActorTests
 else

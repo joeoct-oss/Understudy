@@ -26,9 +26,16 @@ struct SpiesBuildPlan {
         return [try testNamesCommand(for: testTarget, output: testNames)] + writes + [try checkCommand(lists: lists)]
     }
 
-    /// Lists the type names the test target declares.
+    /// Lists the type names the test target declares, those another build plugin writes in it
+    /// included. The spies this plugin writes are left out, or a second build would count them as
+    /// the test target's own and write none.
     private func testNamesCommand(for testTarget: SwiftSourceModuleTarget, output: URL) throws -> Command {
-        let files = testTarget.swiftFiles
+        let ownFolder = workDirectory.filePath
+        let ownOutputs = ownFolder.hasSuffix("/") ? ownFolder : ownFolder + "/"
+        let pluginFiles = testTarget.pluginSwiftFiles.filter { pluginFile in
+            !pluginFile.filePath.hasPrefix(ownOutputs)
+        }
+        let files = testTarget.swiftFiles + pluginFiles
         let sources = try ListFile.write(files, to: file("\(testTarget.name).sources"))
         return .buildCommand(
             displayName: "Listing the types \(testTarget.name) declares",
@@ -86,6 +93,11 @@ extension SwiftSourceModuleTarget {
     /// The target's Swift files.
     var swiftFiles: [URL] {
         sourceFiles(withSuffix: "swift").map(\.url)
+    }
+
+    /// The Swift files the target's other build plugins write.
+    var pluginSwiftFiles: [URL] {
+        pluginGeneratedSources.filter { source in source.pathExtension == "swift" }
     }
 }
 
