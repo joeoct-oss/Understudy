@@ -74,7 +74,7 @@
     margin-inline: auto;
     color: var(--us-text-muted);
     font-family: var(--us-font-code);
-    font-size: 0.75rem;
+    font-size: var(--us-size-caption);
     letter-spacing: 0.08em;
     text-decoration: none;
     text-transform: uppercase;
@@ -172,7 +172,7 @@
 
 .landing-install-box #package-line {
     color: var(--us-code-text);
-    font-size: 0.8125rem;
+    font-size: var(--us-size-label);
 }
 
 .landing-install-label,
@@ -217,7 +217,7 @@
     left: 10%;
     height: 70px;
     border-radius: 50%;
-    background: radial-gradient(closest-side, rgb(251 191 36 / 30%), rgb(251 191 36 / 7%) 70%, rgb(251 191 36 / 0%));
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--us-stage-light) 30%, transparent), color-mix(in srgb, var(--us-stage-light) 7%, transparent) 70%, transparent);
 }
 
 .landing-stage-mark {
@@ -258,11 +258,11 @@
     gap: var(--us-space-8);
     padding: var(--us-space-8) var(--us-space-12);
     border: 1px solid var(--us-border);
-    border-radius: 10px;
+    border-radius: var(--us-radius-button);
     background: var(--us-surface);
     color: var(--us-code-text);
     font-family: var(--us-font-code);
-    font-size: 0.7812rem;
+    font-size: var(--us-size-code-compact);
     white-space: nowrap;
 }
 
@@ -556,12 +556,12 @@
 .landing-example .us-code-tab {
     min-height: var(--us-target-size);
     padding-inline: 14px;
-    font-size: 0.875rem;
+    font-size: var(--us-size-small);
 }
 
 .landing-example .us-code {
     padding: 18px 20px;
-    font-size: 0.8438rem;
+    font-size: var(--us-size-code);
     line-height: 1.75;
 }
 
@@ -590,7 +590,7 @@
     gap: var(--us-space-16);
     padding: 56px var(--us-space-32);
     border: 1px solid var(--us-border);
-    border-radius: 20px;
+    border-radius: var(--us-radius-panel);
     background: var(--us-surface);
     text-align: center;
 }
@@ -628,7 +628,7 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    font-size: 0.875rem;
+    font-size: var(--us-size-small);
 }
 
 .landing-footer-name {
@@ -650,7 +650,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--us-space-4);
-    font-size: 0.875rem;
+    font-size: var(--us-size-small);
 }
 
 .landing-footer-heading {
@@ -658,7 +658,7 @@
     padding-bottom: 6px;
     color: var(--us-text-muted);
     font-family: var(--us-font-code);
-    font-size: 0.75rem;
+    font-size: var(--us-size-caption);
     letter-spacing: 0.08em;
     text-transform: uppercase;
 }
@@ -686,7 +686,7 @@
     padding-block: 20px var(--us-space-32);
     border-top: 1px solid var(--us-surface);
     color: var(--us-text-muted);
-    font-size: 0.8125rem;
+    font-size: var(--us-size-label);
 }
 
 /* 1600 px and up: the mark is larger with the wider column. */
@@ -780,7 +780,7 @@
     .landing-scroll-cue {
         bottom: 20px;
         gap: var(--us-space-4);
-        font-size: 0.6875rem;
+        font-size: var(--us-size-micro);
     }
 
     .landing-hero-text {
@@ -794,7 +794,7 @@
 
     .landing-hero-text .us-eyebrow,
     .landing-section .us-eyebrow {
-        font-size: 0.75rem;
+        font-size: var(--us-size-caption);
     }
 
     .landing-hero .us-install-box {
@@ -879,14 +879,14 @@
         column-gap: 14px;
         row-gap: var(--us-space-4);
         padding: var(--us-space-16);
-        border-radius: 14px;
+        border-radius: var(--us-radius-box);
     }
 
     .landing-feature .us-icon-tile {
         grid-row: span 2;
         width: 36px;
         height: 36px;
-        border-radius: 9px;
+        border-radius: var(--us-radius-button);
     }
 
     .landing-feature h3 {
@@ -894,7 +894,7 @@
     }
 
     .landing-feature p {
-        font-size: 0.875rem;
+        font-size: var(--us-size-small);
         line-height: 1.5;
     }
 
@@ -909,7 +909,7 @@
     /* A product becomes a row with a coloured edge on the left. */
     .landing-product-card {
         position: relative;
-        border-radius: 14px;
+        border-radius: var(--us-radius-box);
         box-shadow: inset 4px 0 0 var(--us-product, var(--us-accent));
     }
 
@@ -932,7 +932,7 @@
     .landing-product-card .landing-product-subtitle {
         display: block;
         color: var(--us-text-muted);
-        font-size: 0.8438rem;
+        font-size: var(--us-size-code);
     }
 
     .landing-product-card .us-more-link {
@@ -993,7 +993,7 @@
         margin: 6px 0 0;
         padding: 9px 16px;
         border: 1px solid var(--us-border);
-        border-radius: 14px 14px 0 0;
+        border-radius: var(--us-radius-box) var(--us-radius-box) 0 0;
         background: var(--us-surface);
     }
 
@@ -1021,9 +1021,11 @@
     .landing-example .us-code {
         border: 1px solid var(--us-border);
         border-top: 0;
-        border-radius: 0 0 14px 14px;
+        border-radius: 0 0 var(--us-radius-box) var(--us-radius-box);
         background: var(--us-surface);
-        font-size: 0.7188rem;
+        font-size: var(--us-size-code-phone);
+        /* The code itself is the box here, and its edge stays whole. */
+        mask-image: none;
         line-height: 1.7;
     }
 
@@ -1034,7 +1036,7 @@
     .landing-call-to-action-box {
         gap: var(--us-space-12);
         padding: 28px 20px;
-        border-radius: 18px;
+        border-radius: var(--us-radius-panel);
     }
 
     .landing-call-to-action-box h2 {
@@ -1042,7 +1044,7 @@
     }
 
     .landing-call-to-action-box p {
-        font-size: 0.9375rem;
+        font-size: var(--us-size-note);
     }
 
     .landing-call-to-action-box .landing-actions {
@@ -1071,7 +1073,7 @@
         padding-block: 0;
         border-bottom: 1px solid var(--us-border);
         color: var(--us-text);
-        font-size: 0.9375rem;
+        font-size: var(--us-size-note);
         font-weight: 600;
     }
 
@@ -1083,7 +1085,7 @@
         margin: 0;
         padding-top: 20px;
         color: var(--us-text);
-        font-size: 0.8125rem;
+        font-size: var(--us-size-label);
         font-weight: 700;
     }
 
