@@ -9,7 +9,10 @@
 import Domain
 
 /// Signs users in, and signs up the ones the storage doesn't know.
+///
+/// `Sendable` so a sign-in can run in any task.
 public struct SignIn: Sendable {
+    /// Where users are found and kept.
     private let storage: any SyncedUserStorage
 
     /// A sign-in that finds and keeps its users in `storage`.
@@ -23,7 +26,8 @@ public struct SignIn: Sendable {
         if let user = try await storage.user(named: name) {
             return "Welcome back, \(user.name)"
         }
-        try await storage.save(User(name: name))
+        let newUser = User(name: name)
+        try await storage.save(newUser)
         return "Welcome, \(name)"
     }
 }

@@ -13,6 +13,8 @@ import Domain
 
 // understudy:spy
 /// A storage that also fetches the users kept on a server.
+///
+/// A `UserStorage`, so code that only keeps users can use it too.
 public protocol SyncedUserStorage: UserStorage {
     /// Fetches the server's users into the storage.
     func sync() async throws

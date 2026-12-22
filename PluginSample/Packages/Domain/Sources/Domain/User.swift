@@ -8,7 +8,8 @@
 
 /// A user the app knows.
 ///
-/// `Equatable` so a test can compare the user a storage was asked to save.
+/// `Equatable` so a test can compare the user a storage was asked to save; `Sendable` so a user
+/// can cross into a storage that is an actor.
 public struct User: Equatable, Sendable {
     /// The user's name.
     public let name: String

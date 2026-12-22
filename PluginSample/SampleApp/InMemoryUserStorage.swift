@@ -10,6 +10,8 @@ import Account
 import Domain
 
 /// Keeps users while the app runs. The sample has no server, so a sync fetches nothing.
+///
+/// A `SyncedUserStorage`, so `SignIn` can use it.
 actor InMemoryUserStorage: SyncedUserStorage {
     // `var` because each save adds a user.
     private var users: [String: User] = [:]

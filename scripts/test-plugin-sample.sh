@@ -22,7 +22,7 @@ cd "$(dirname "$0")/.."
 project=PluginSample/PluginSample.xcodeproj
 pins_folder=$project/project.xcworkspace/xcshareddata/swiftpm
 build_folder=$(mktemp -d)
-trap 'rm -rf "$build_folder"' EXIT
+trap 'rm -rf "${build_folder:?}"' EXIT
 
 fail() {
     echo "error: $1" >&2

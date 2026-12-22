@@ -11,11 +11,17 @@ import SwiftUI
 
 /// The sample app: it greets the user who signs in.
 @main struct SampleApp: App {
-    private let signIn = SignIn(storage: InMemoryUserStorage())
+    private let signIn: SignIn
+    private let linkOpener = BrowserLinkOpener()
 
     var body: some Scene {
         WindowGroup {
-            SignInView(signIn: signIn, linkOpener: BrowserLinkOpener())
+            SignInView(signIn: signIn, linkOpener: linkOpener)
         }
+    }
+
+    init() {
+        let storage = InMemoryUserStorage()
+        signIn = SignIn(storage: storage)
     }
 }

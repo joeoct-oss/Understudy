@@ -17,30 +17,33 @@ import Understudy
 
 @Suite struct SignInTests {
     let users = UserStorageSpy()
+    let signIn: SignIn
+
+    init() {
+        // The child's spy forwards the parent protocol's functions to `users`.
+        let storage = SyncedUserStorageSpy(userStorage: users)
+        signIn = SignIn(storage: storage)
+    }
 
     @Test("A user the storage knows is welcomed back, and not saved again")
     func welcomesBackAKnownUser() async throws {
-        users.userSpy.willReturn(User(name: "Hassan"))
+        let knownUser = User(name: "Hassan")
+        users.userSpy.willReturn(knownUser)
 
-        let greeting = try await SignIn(storage: syncedStorage()).greeting(for: "Hassan")
+        let greeting = try await signIn.greeting(for: "Hassan")
 
         #expect(greeting == "Welcome back, Hassan")
         #expect(users.saveSpy.callCount == 0)
     }
 
-    @Test("A user the storage doesn't know is saved")
+    @Test("A user the storage doesn't know is welcomed and saved")
     func savesANewUser() async throws {
         users.userSpy.willReturn(nil)
 
-        let greeting = try await SignIn(storage: syncedStorage()).greeting(for: "Mona")
+        let greeting = try await signIn.greeting(for: "Mona")
 
-        #expect(greeting == "Welcome, Mona")
         let savedUsers = [User(name: "Mona")]
+        #expect(greeting == "Welcome, Mona")
         #expect(users.saveSpy.calls == savedUsers)
-    }
-
-    /// A storage that shares `users`: its spy forwards the parent protocol's functions there.
-    private func syncedStorage() -> SyncedUserStorageSpy {
-        SyncedUserStorageSpy(userStorage: users)
     }
 }

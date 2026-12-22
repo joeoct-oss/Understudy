@@ -8,6 +8,8 @@
 
 // understudy:spy
 /// Where users are kept.
+///
+/// `Sendable` so a storage can be shared between tasks.
 public protocol UserStorage: Sendable {
     /// The user named `name`, if one is kept.
     func user(named name: String) async throws -> User?
