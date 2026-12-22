@@ -184,33 +184,40 @@ struct RedirectTests {
         #expect(reply.status == 204)
     }
 
-    @Test("Every one of many redirects at once is followed, with no delegate or one that follows")
-    func manyRedirectsAtOnceAreFollowed() async throws {
-        // Enough to catch a redirect that goes wrong a few times in a thousand.
-        let redirectCount = 200
+    @Test("Every redirect is followed, however many run at once", arguments: [false, true])
+    func everyRedirectIsFollowed(delegateIsAsked: Bool) async throws {
+        // Each request has a session of its own, as in most tests. Without the fix for a 3xx
+        // that came with the redirect, a few in a hundred of these requests end with the 302.
+        let requestsAtOnce = 8
+        let requestsInARow = 25
+        let server = server
         server.route(.get, "/old").willReturn(.redirect(to: "/new"))
         let newRoute = server.route(.get, "/new")
         newRoute.willReturn(.status(200))
-        let plainSession = server.session()
         let chooser = RedirectChooser(.follow)
-        let askingSession = URLSession(configuration: server.configuration(), delegate: chooser, delegateQueue: nil)
-        let sessions = [plainSession, askingSession]
+        let delegate = delegateIsAsked ? chooser : nil
 
-        let statuses = try await withThrowingTaskGroup(of: Int.self) { group in
-            for session in sessions {
-                for _ in 0..<redirectCount {
-                    group.addTask {
-                        try await fetch("https://api.example.com/old", through: session).status
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for _ in 0..<requestsAtOnce {
+                group.addTask {
+                    for _ in 0..<requestsInARow {
+                        let session = URLSession(
+                            configuration: server.configuration(),
+                            delegate: delegate,
+                            delegateQueue: nil
+                        )
+                        let reply = try await fetch("https://api.example.com/old", through: session)
+                        session.finishTasksAndInvalidate()
+                        #expect(reply.status == 200)
                     }
                 }
             }
-            return try await group.reduce(into: Set()) { seen, status in seen.insert(status) }
+            try await group.waitForAll()
         }
 
-        let followedStatus: Set = [200]
-        #expect(statuses == followedStatus)
-        #expect(newRoute.callCount == redirectCount * 2)
-        #expect(chooser.asked.count == redirectCount)
+        let requestCount = requestsAtOnce * requestsInARow
+        #expect(newRoute.callCount == requestCount)
+        #expect(chooser.asked.count == (delegateIsAsked ? requestCount : 0))
     }
 
     @Test("A delegate that refuses the redirect gets the 3xx and its Location")
@@ -394,8 +401,22 @@ struct RedirectTests {
         #expect(try await reply.status == 200)
     }
 
+    @Test("A redirect loop a delegate follows stops after 20 redirects with httpTooManyRedirects")
+    func redirectLoopStopsWithDelegate() async {
+        let loopRoute = server.route(.get, "/loop")
+        loopRoute.willReturn(.redirect(to: "/loop"))
+        let chooser = RedirectChooser(.follow)
+        let session = URLSession(configuration: server.configuration(), delegate: chooser, delegateQueue: nil)
+
+        let error = await fetchError("https://api.example.com/loop", through: session)
+
+        #expect(error?.code == .httpTooManyRedirects)
+        #expect(loopRoute.callCount == 21)
+        #expect(chooser.asked.count == 20)
+    }
+
     #if canImport(FoundationNetworking)
-        @Test("On Linux, a redirect loop stops after 20 redirects with httpTooManyRedirects")
+        @Test("On Linux, a redirect loop with no delegate stops after 20 redirects with httpTooManyRedirects")
         func redirectLoopStopsOnLinux() async {
             let loopRoute = server.route(.get, "/loop")
             loopRoute.willReturn(.redirect(to: "/loop"))
