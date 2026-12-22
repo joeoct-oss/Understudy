@@ -26,10 +26,6 @@ struct StreamResponseTests {
     /// The stream most tests answer with.
     let priceStream = StubBodyStream()
 
-    /// How long a part may wait for its request: the default second is too short for a busy CI
-    /// runner to start the request while the whole suite runs at once.
-    let requestWindow = 10.0
-
     @Test("A sent part reaches a data delegate before the next part is sent")
     func pushedPartReachesTheReaderBeforeTheNext() async throws {
         server.route(.get, "/prices").willReturn(.stream(priceStream))

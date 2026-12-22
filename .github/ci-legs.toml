@@ -95,6 +95,11 @@ legs = ["linux"]
 pattern = 'Sources/(Understudy/Understudy|UnderstudySamples/UnderstudySamples|UnderstudyHTTP/UnderstudyHTTP)\.docc/.*|scripts/build-docs\.sh'
 legs = ["docs"]
 
+# The spy plugin's sample app and its script: only a Mac builds an Xcode project.
+[[rules]]
+pattern = 'PluginSample/.*|scripts/test-plugin-sample\.sh'
+legs = ["apple"]
+
 # The Apple leg installs Tuist at the version .mise.toml pins.
 [[rules]]
 pattern = '\.github/workflows/apple\.yml|ApplePlatforms/.*|scripts/install-tuist\.sh|\.mise\.toml'
@@ -206,6 +211,10 @@ legs = ["linux"]
 [[cases]]
 paths = ["PluginFixtures/Regeneration/Sources/Domain/Inbox.swift", "scripts/test-plugin-fixtures.sh"]
 legs = ["linux"]
+
+[[cases]]
+paths = ["PluginSample/Account/SignIn.swift", "PluginSample/PluginSample.xcodeproj/project.pbxproj", "scripts/test-plugin-sample.sh"]
+legs = ["apple"]
 
 [[cases]]
 paths = ["Plugins/GenerateSpiesPlugin/GenerateSpiesPlugin.swift"]

@@ -344,6 +344,20 @@ struct LocalPackageTests {
         #expect(found == expected)
     }
 
+    @Test("A dependency chosen with a ternary isn't taken for the target")
+    func ternaryDependencyIsNotTheTarget() throws {
+        let targets = """
+            .testTarget(name: "DomainTests", dependencies: isFull ? extras : [.target(name: "Domain")]),
+            .target(name: "Domain", path: "Code")
+            """
+        try project.writePackage(at: "Domain", manifest: manifest(targets: targets), sources: ["Code"])
+        project.addPackageReference("../Domain")
+
+        let found = try project.moduleList()
+        let expected = ["Domain: Domain/Code/Placeholder.swift"]
+        #expect(found == expected)
+    }
+
     @Test("Targets kept in a variable are read like those in the package's own list")
     func targetsInAVariableAreFound() throws {
         let manifest = """
