@@ -40,7 +40,7 @@
     background: var(--us-bg);
     color: var(--us-text);
     font-family: var(--us-font-text);
-    font-size: var(--us-bar-text, 0.9375rem);
+    font-size: var(--us-size-note);
     line-height: 1.5;
 }
 
@@ -53,6 +53,21 @@
     .us-top-bar {
         position: sticky;
         top: 0;
+    }
+
+    /* What scrolls under the bar fades out before it reaches the line. A plain gradient, which
+       costs nothing while the page moves. */
+    .us-top-bar::after {
+        content: "";
+        position: absolute;
+        inset: calc(100% + 1px) 0 auto;
+        height: var(--us-fade-height);
+        background: linear-gradient(var(--us-bg), transparent);
+        pointer-events: none;
+    }
+
+    .us-top-bar.is-menu-open::after {
+        content: none;
     }
 }
 
@@ -104,9 +119,11 @@
     letter-spacing: -0.02em;
 }
 
-/* The mark: its dashed outline drifts, off with reduced motion. */
+/* The mark: its dashed outline drifts while the pointer is on it, off with reduced motion. It used
+   to drift all the time, which had the browser draw the bar again sixty times a second on a page
+   nobody touched. */
 
-.us-mark-outline {
+.us-brand:hover .us-mark-outline {
     animation: us-outline-drift 4s linear infinite;
 }
 
@@ -117,7 +134,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .us-mark-outline {
+    .us-brand:hover .us-mark-outline {
         animation: none;
     }
 }
@@ -180,7 +197,7 @@
     height: var(--us-target-size);
     padding: 0;
     border: 1px solid transparent;
-    border-radius: 10px;
+    border-radius: var(--us-radius-button);
     background: transparent;
     color: var(--us-text-soft);
     cursor: pointer;
@@ -215,16 +232,6 @@
 
 :root[data-theme="day"] .us-appearance-switch .us-icon-sun {
     display: block;
-}
-
-@media (prefers-color-scheme: light) {
-    :root[data-theme="auto"] .us-appearance-switch .us-icon-moon {
-        display: none;
-    }
-
-    :root[data-theme="auto"] .us-appearance-switch .us-icon-sun {
-        display: block;
-    }
 }
 
 /* The "Get started" pill keeps the night colours by day too, as on the docs boards. */
@@ -421,7 +428,7 @@
         flex: 1 1 0;
         min-height: var(--us-target-size);
         border: 0;
-        border-radius: 9px;
+        border-radius: var(--us-radius-button);
         background: transparent;
         color: var(--us-text-soft);
         font-size: 0.9333em;
