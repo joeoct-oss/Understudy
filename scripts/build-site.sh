@@ -8,17 +8,16 @@
 #
 
 # Builds the website into .build/site: the hand-written pages in site/, the documentation of the
-# three products as DocC's own pages, restyled, and the examples pages. It runs in two parts,
-# which the Website workflow runs in two jobs, and which run one after the other with no argument:
-# - docs, which needs the Swift toolchain: scripts/build-docs.sh builds each product's archive,
-#   with warnings as errors, and `docc merge` combines them into .build/docs/Combined.doccarchive,
-#   so /documentation/ lists all three and links between them work.
-# - pages, which needs Python 3.11 or later: the combined archive and site/ go into .build/site,
-#   scripts/build-examples.py writes the examples pages from the tests they show,
-#   scripts/build-tutorials.py writes the site's own tutorial pages from the .tutorial files, over
-#   DocC's, scripts/build-docs-openings.py puts the opening of each documentation page in the page
-#   itself, and scripts/finish-site.py gives every page the site's top bar and appearance, and
-#   DocC's pages the site's second theme layer (site/css/docc.css and site/js/docc.js).
+# three products, and the examples and tutorials pages. It runs in two parts, which the Website
+# workflow runs in two jobs, and which run one after the other with no argument:
+# - docs, which needs the Swift toolchain: scripts/build-docs.sh builds each product's DocC
+#   archive, with warnings as errors, and `docc merge` combines them into
+#   .build/docs/Combined.doccarchive, so links between the products work.
+# - pages, which needs Python 3.11 or later: site/ goes into .build/site,
+#   scripts/build-docs-pages.py writes the documentation pages from the combined archive's data,
+#   scripts/build-examples.py the examples pages from the tests they show,
+#   scripts/build-tutorials.py the tutorial pages from the .tutorial files, and
+#   scripts/finish-site.py gives every page the site's top bar and appearance.
 #
 # Usage: scripts/build-site.sh [docs | pages]
 
@@ -56,18 +55,16 @@ fi
 
 rm -rf -- "${output:?}"
 mkdir -p "$output"
-cp -R "$docs/Combined.doccarchive/." "$output/"
-# DocC's own root page and favicon give way to the landing page and the site's mark. Every DocC
-# page has its own index.html under /documentation/ or /tutorials/, so none needs the root one.
-rm -f -- "$output/index.html" "$output/favicon.ico"
+# DocC's own tutorial pages mark the addresses scripts/build-tutorials.py writes over.
+cp -R "$docs/Combined.doccarchive/tutorials" "$output/"
 cp -R site/. "$output/"
-# The pages' shared parts and the examples' and tutorials' word lists are build inputs, not pages.
-rm -rf -- "${output:?}/templates" "${output:?}/examples/examples.toml" \
-    "${output:?}/tutorials/tutorials.toml"
+# The pages' shared parts and each section's list of words are build inputs, not pages.
+rm -rf -- "${output:?}/templates" "${output:?}/documentation/documentation.toml" \
+    "${output:?}/examples/examples.toml" "${output:?}/tutorials/tutorials.toml"
 
+python3 -I scripts/build-docs-pages.py "$docs/Combined.doccarchive" "$output"
 python3 -I scripts/build-examples.py "$output"
 python3 -I scripts/build-tutorials.py "$output"
-python3 -I scripts/build-docs-openings.py "$output"
 python3 -I scripts/finish-site.py "$output"
 
 echo "The site is in $output."

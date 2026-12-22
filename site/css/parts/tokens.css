@@ -6,7 +6,7 @@
   Copyright © 2026 Yousef Mohamed. MIT License.
 
   The site's fonts and its --us-* tokens, from the approved "Foundations" board, which every page
-  shares: understudy.css and docc.css both import this file.
+  shares. understudy.css imports this file.
 
   Appearance: night is the default. site/templates/appearance.html sets data-theme on <html>
   before the first paint: "night" or "day" when the reader picked one, "auto" to follow the

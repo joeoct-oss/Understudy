@@ -7,7 +7,7 @@
 
   The site's design system, built from the approved "Foundations" and "Components" boards of
   the site design canvas: the type scale, layout widths, and the parts every page is built from.
-  The --us-* tokens and the top bar are in parts/, since the DocC pages share them; the site
+  The --us-* tokens and the top bar are in parts/, to keep this file to a size to read; the site
   build (scripts/finish-site.py) puts each @import's file in its place. Motion follows the approved "Motion"
   boards: four durations, two curves, and only opacity and transform ever animate. The hero
   entrance alone adds timings of its own, listed in the design system page's Motion section.

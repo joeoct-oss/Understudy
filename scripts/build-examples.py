@@ -230,11 +230,13 @@ def highlight(code: str) -> str:
     for match in SWIFT_TOKEN.finditer(code):
         kind = match.lastgroup
         text = html.escape(match.group(), quote=False)
+        # In `willReturn(.lamp, for: 1)`, for is an argument's label.
+        is_label = code.startswith(":", match.end())
         if kind == "comment":
             pieces.append(f'<span class="us-code-comment">{text}</span>')
         elif kind == "string":
             pieces.append(f'<span class="us-code-string">{text}</span>')
-        elif kind == "attribute" or (kind == "word" and text in SWIFT_KEYWORDS):
+        elif kind == "attribute" or (kind == "word" and text in SWIFT_KEYWORDS and not is_label):
             pieces.append(f'<span class="us-code-keyword">{text}</span>')
         elif kind == "word" and text in SPY_CALLS:
             pieces.append(f'<span class="us-code-call">{text}</span>')

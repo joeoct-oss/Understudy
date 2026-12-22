@@ -7,8 +7,7 @@
 
   Fetches a page of the site when the reader rests on its link or presses it, a moment before the
   click, in browsers that know speculation rules; others ignore it. scripts/finish-site.py puts
-  this in every page of the site's own, and on DocC's pages without /documentation/*, whose links
-  DocC's app follows itself.
+  this in every page.
 -->
 <script type="speculationrules">
   {"prefetch": [{"where": {"href_matches": ["/", "/documentation/*", "/tutorials/*", "/examples/*"]}, "eagerness": "moderate"}]}

@@ -7,7 +7,7 @@
 
   The one top bar every page has, from the approved round 5 boards ("Components", "Site menu open
   on a phone" and the docs boards). Its HTML is site/templates/top-bar.html and its behaviour
-  site/js/top-bar.js. The DocC pages load it without understudy.css, so it needs only tokens.css.
+  site/js/top-bar.js. understudy.css imports it.
 */
 
 .us-skip-link {
@@ -27,7 +27,7 @@
     transform: none;
 }
 
-/* Text sizes in the bar are in em, of the bar's own 15 px, since DocC's rem isn't the site's. */
+/* Text sizes in the bar are in em, of the bar's own 15 px. */
 
 /* 64 px on a solid background. No blur: a backdrop filter repaints the page under the bar on
    every scroll frame. It stays in view in windows 500 px tall or more; in a shorter one, such as
@@ -76,7 +76,7 @@
     flex-shrink: 0;
 }
 
-/* DocC's own rules set buttons and links apart; the bar's look the same on every page. */
+/* A browser sets buttons and links apart; the bar's look the same. */
 .us-top-bar button {
     margin: 0;
     text-align: center;
@@ -256,8 +256,8 @@
     display: none;
 }
 
-/* The navigator button is only on the DocC pages, whose bar spans the window. It keeps its place
-   while DocC loads, so the brand never moves. */
+/* The navigator button is only on the documentation pages, whose bar spans the window. It keeps its
+   place until the script that works it is there, so the brand never moves. */
 .us-top-bar-docs .us-top-bar-inner {
     max-width: none;
     padding-inline: var(--us-space-16);

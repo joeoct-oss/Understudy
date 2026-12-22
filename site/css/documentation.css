@@ -1,0 +1,1115 @@
+/*
+  documentation.css
+  Understudy website
+
+  Created by Yousef Mohamed youseef.elserwey@gmail.com.
+  Copyright © 2026 Yousef Mohamed. MIT License.
+
+  The documentation pages, from the approved "Docs" boards (the package, a product, an article, a
+  symbol) and "Mobile" boards (an article, the open navigator). scripts/build-docs-pages.py writes
+  the HTML. It comes after understudy.css, whose tokens, code colours and asides it uses.
+*/
+
+/* The boards' few colours that aren't tokens. */
+
+.docs-page {
+    --docs-navigator-bg: var(--us-bg);
+    --docs-navigator-line: var(--us-surface);
+    --docs-row-bg: var(--us-surface);
+    --docs-gap: 20px;
+}
+
+:root[data-theme="day"] .docs-page {
+    --docs-navigator-bg: #f8fafc;
+    --docs-navigator-line: var(--us-border);
+    --docs-row-bg: var(--us-border);
+}
+
+@media (prefers-color-scheme: light) {
+    :root[data-theme="auto"] .docs-page {
+        --docs-navigator-bg: #f8fafc;
+        --docs-navigator-line: var(--us-border);
+        --docs-row-bg: var(--us-border);
+    }
+}
+
+/* Layout: the navigator beside the page's column. The page is the one thing that scrolls; the
+   navigator stays in view and scrolls inside itself only when its list is longer than the window. */
+
+.docs-layout {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    min-height: calc(100vh - var(--us-top-bar-height) - 1px);
+}
+
+.docs-main {
+    display: flex;
+    flex-direction: column;
+    gap: var(--docs-gap);
+    min-width: 0;
+    /* 860 px of text, and the column's own edges. */
+    max-width: calc(860px + 2 * clamp(20px, 4vw, 56px));
+    padding: 40px clamp(20px, 4vw, 56px) 72px;
+}
+
+.docs-main > * {
+    margin: 0;
+}
+
+/* Navigator */
+
+.docs-navigator {
+    display: flex;
+    flex-direction: column;
+    padding: var(--us-space-16) var(--us-space-12);
+    border-right: 1px solid var(--docs-navigator-line);
+    background: var(--docs-navigator-bg);
+    font-size: 0.875rem;
+    line-height: 1.4;
+}
+
+.docs-navigator-head {
+    flex: none;
+}
+
+.docs-navigator-head a {
+    display: flex;
+    align-items: center;
+    gap: var(--us-space-8);
+    padding: 4px 10px 6px;
+    color: var(--us-text);
+    font-size: 0.9375rem;
+    font-weight: 800;
+    line-height: 1.5;
+    text-decoration: none;
+}
+
+.docs-dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--us-product);
+}
+
+.docs-navigator-head .docs-dot,
+.docs-navigator-close,
+.docs-navigator-switch,
+.docs-backdrop {
+    display: none;
+}
+
+.docs-navigator ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.docs-navigator-list {
+    position: relative;
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--us-border) transparent;
+}
+
+.docs-navigator-list li:not(:last-child) {
+    margin-bottom: 2px;
+}
+
+.docs-navigator-group {
+    padding: 14px 10px 4px;
+    color: var(--us-text-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    line-height: 1.5;
+    text-transform: uppercase;
+}
+
+.docs-navigator-list a {
+    display: flex;
+    align-items: center;
+    gap: var(--us-space-8);
+    min-height: 34px;
+    padding: 4px 10px;
+    border-radius: var(--us-radius-chip);
+    color: var(--us-text-soft);
+    text-decoration: none;
+}
+
+.docs-navigator-list a > span:last-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.docs-navigator-list a:hover {
+    color: var(--us-text);
+    background: color-mix(in srgb, var(--docs-row-bg) 50%, transparent);
+}
+
+.docs-navigator-list a:focus-visible {
+    outline-offset: -2px;
+}
+
+.docs-navigator-list a[aria-current="page"] {
+    background: var(--docs-row-bg);
+    color: var(--us-text);
+    font-weight: 600;
+    box-shadow: inset 3px 0 0 var(--us-product);
+}
+
+/* What is inside the rows the page is in. */
+.docs-navigator-list ul {
+    margin: 2px 0 6px 18px;
+    border-left: 1px solid var(--us-border);
+    padding-left: 6px;
+}
+
+.docs-navigator-list ul .docs-navigator-group {
+    padding-top: 8px;
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+.docs-navigator-list .docs-navigator-product a {
+    min-height: 36px;
+    color: var(--us-text);
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+.docs-tile {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 5px;
+    background: var(--us-product);
+    color: var(--us-on-accent);
+    font-family: var(--us-font-code);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.docs-navigator-where {
+    display: block;
+    color: var(--us-text-muted);
+    font-size: 0.75rem;
+}
+
+.docs-navigator-empty {
+    padding: 14px 10px;
+    color: var(--us-text-muted);
+}
+
+/* The filter needs the script, so it shows only once scripts run. */
+.docs-navigator-filter {
+    display: none;
+    flex: none;
+    align-items: center;
+    gap: var(--us-space-8);
+    min-height: 42px;
+    margin-top: 18px;
+    padding: 0 var(--us-space-12);
+    border: 1px solid var(--us-border);
+    border-radius: var(--us-radius-control);
+    background: var(--us-bg);
+    color: var(--us-text-muted);
+}
+
+.has-script .docs-navigator-filter {
+    display: flex;
+}
+
+.docs-navigator-filter:focus-within {
+    outline: 2px solid var(--us-accent);
+    outline-offset: 2px;
+}
+
+.docs-navigator-filter svg {
+    flex: none;
+}
+
+.docs-navigator-filter input {
+    flex: 1;
+    min-width: 0;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--us-text);
+    font: inherit;
+    outline: none;
+    appearance: none;
+}
+
+.docs-navigator-filter input::placeholder {
+    color: var(--us-text-muted);
+    opacity: 1;
+}
+
+.docs-navigator-filter kbd {
+    padding: 1px 6px;
+    border: 1px solid var(--us-border);
+    border-radius: 6px;
+    font-size: 0.75rem;
+}
+
+/* The top of a page */
+
+.docs-breadcrumbs {
+    color: var(--us-text-muted);
+    font-size: 0.875rem;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+.docs-breadcrumbs a {
+    color: var(--us-text);
+    text-underline-offset: 3px;
+}
+
+.docs-kind {
+    margin: 0;
+    color: var(--us-highlight);
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+.docs-main h1 {
+    margin: 0;
+    font-size: clamp(2rem, 3.4vw, 2.6rem);
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.025em;
+    overflow-wrap: anywhere;
+}
+
+.docs-main > h1 {
+    margin-top: -10px;
+}
+
+.docs-summary {
+    margin: 0;
+    color: var(--us-text-soft);
+    font-size: 1.1875rem;
+    line-height: 1.5;
+}
+
+.docs-main > .docs-summary {
+    margin-top: -6px;
+}
+
+.docs-platforms {
+    margin: 0;
+    color: var(--us-text-muted);
+    font-size: 0.8438rem;
+    line-height: 1.5;
+}
+
+.docs-rule {
+    display: block;
+    width: 64px;
+    height: 3px;
+    border-radius: var(--us-radius-badge);
+    background: var(--us-product);
+}
+
+.docs-intro {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--us-space-24);
+    padding: 28px 30px;
+    border: 1px solid var(--us-border);
+    border-radius: 20px;
+    background: var(--us-bg);
+    box-shadow: inset 0 -3px 0 var(--us-product);
+}
+
+.docs-intro > div {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+
+.docs-mask {
+    flex: none;
+    width: 104px;
+    height: 109px;
+}
+
+/* Text */
+
+.docs-main h2 {
+    margin: 16px 0 0;
+    font-size: 1.6rem;
+    font-weight: 800;
+    line-height: 1.25;
+    letter-spacing: -0.015em;
+}
+
+.docs-main h3 {
+    margin: 16px 0 0;
+    font-size: 1.2rem;
+    font-weight: 800;
+    line-height: 1.3;
+    letter-spacing: -0.015em;
+}
+
+.docs-main p {
+    overflow-wrap: break-word;
+}
+
+.docs-main > p:not([class]) {
+    font-size: 1.0625rem;
+    line-height: 1.65;
+}
+
+.docs-main > :is(ul, ol):not([class]) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--us-space-8);
+    padding-left: 1.4em;
+}
+
+.docs-main li > p,
+.docs-main dd > p,
+.us-aside > p {
+    margin: 0;
+}
+
+.docs-main li:not([class]) > * + *,
+.docs-main dd > * + *,
+.us-aside > * + * {
+    margin-top: var(--us-space-12);
+}
+
+/* Code in a sentence. In a link it takes the link's colour. */
+.docs-main :is(p, li, dt, dd, th, td, .docs-topic-text) code {
+    padding: 1px 6px;
+    border: 1px solid var(--us-border);
+    border-radius: 6px;
+    background: var(--us-surface);
+    font-size: 0.88em;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+    overflow-wrap: anywhere;
+}
+
+.docs-main a:has(> code) {
+    text-decoration: none;
+}
+
+.docs-main a:hover > code {
+    border-color: currentColor;
+}
+
+.docs-main .us-aside {
+    padding: 14px 16px;
+    font-size: 0.9688rem;
+    line-height: 1.55;
+}
+
+.docs-mentions,
+.docs-relationships {
+    margin: 0;
+    color: var(--us-text-soft);
+    line-height: 1.8;
+}
+
+.docs-mentions {
+    font-size: 0.9375rem;
+}
+
+.docs-parameters {
+    display: grid;
+    gap: var(--us-space-4);
+}
+
+.docs-parameters dt:not(:first-child) {
+    margin-top: var(--us-space-12);
+}
+
+.docs-parameters dd {
+    margin: 0;
+    color: var(--us-text-soft);
+}
+
+.docs-table {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    border: 1px solid var(--us-border);
+    border-radius: var(--us-radius-control);
+}
+
+.docs-table table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9375rem;
+    line-height: 1.55;
+}
+
+.docs-table :is(th, td) {
+    min-width: 140px;
+    padding: 10px 16px;
+    text-align: left;
+    vertical-align: top;
+}
+
+.docs-table th {
+    background: var(--us-surface);
+    font-weight: 600;
+}
+
+.docs-table td {
+    border-top: 1px solid var(--us-border);
+    color: var(--us-text-soft);
+}
+
+/* Code boxes: a wide line scrolls sideways inside its box. */
+
+.docs-code {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--us-border);
+    border-radius: 14px;
+    background: var(--us-surface);
+}
+
+.docs-code-label {
+    margin: 0;
+    padding: 9px 16px;
+    border-bottom: 1px solid var(--us-border);
+    color: var(--us-text-muted);
+    font-family: var(--us-font-code);
+    font-size: 0.75rem;
+    line-height: 1.4;
+}
+
+.docs-code .us-code {
+    padding-right: 48px;
+    font-size: 0.8438rem;
+}
+
+.docs-code .us-code:focus-visible {
+    outline-offset: -2px;
+    border-radius: 14px;
+}
+
+.docs-code .us-code code {
+    font: inherit;
+}
+
+.docs-code .us-code a {
+    color: inherit;
+    text-decoration-color: var(--us-text-muted);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+}
+
+.docs-code .us-code a:hover {
+    color: var(--us-accent);
+    text-decoration-color: currentColor;
+}
+
+/* 36 px as drawn; a press anywhere in the 44 px around it counts. */
+.docs-copy-button {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: none;
+    width: 36px;
+    min-width: 0;
+    height: 36px;
+    padding: 0;
+    border-radius: var(--us-radius-chip);
+    background: var(--us-bg);
+    color: var(--us-text-muted);
+}
+
+.docs-copy-button::after {
+    content: "";
+    position: absolute;
+    inset: -5px;
+}
+
+.has-script .docs-copy-button {
+    display: inline-flex;
+}
+
+/* Lists of topics */
+
+.docs-topics {
+    display: flex;
+    flex-direction: column;
+    gap: var(--docs-gap);
+    padding: 0;
+    list-style: none;
+}
+
+.docs-topic {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: var(--us-space-12);
+    padding: 6px 0;
+}
+
+.docs-topic-icon {
+    padding-top: 2px;
+    color: var(--us-accent);
+}
+
+.docs-topic-icon .docs-tile {
+    width: 20px;
+    height: 20px;
+}
+
+.docs-topic a,
+.docs-member a {
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.35;
+    text-decoration: none;
+}
+
+.docs-topic a:hover,
+.docs-member a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.docs-main .docs-topics a > code {
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 0.9062rem;
+    font-weight: 400;
+}
+
+.docs-topic-text {
+    margin-top: 3px;
+    color: var(--us-text-soft);
+    font-size: 0.9375rem;
+    line-height: 1.5;
+}
+
+/* A member of a type: its declaration, and a line under it. */
+.docs-member {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--docs-navigator-line);
+}
+
+.docs-member a {
+    display: block;
+}
+
+.docs-flag {
+    margin-right: 4px;
+    padding: 1px 8px;
+    border: 1px solid var(--us-border);
+    border-radius: var(--us-radius-badge);
+    color: var(--us-highlight);
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+/* An article's way on: the ones before and after it. */
+
+.docs-neighbours {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--us-space-24);
+}
+
+.docs-main > .docs-neighbours {
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid var(--us-border);
+}
+
+.docs-neighbours a {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-height: var(--us-target-size);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.35;
+    text-decoration: none;
+}
+
+.docs-neighbours a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.docs-neighbours span {
+    color: var(--us-text-muted);
+    font-size: 0.8125rem;
+    font-weight: 400;
+}
+
+.docs-next {
+    margin-left: auto;
+    text-align: right;
+}
+
+/* The package's page */
+
+.docs-start {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--us-space-8) var(--us-space-16);
+    padding: 18px 20px;
+    border: 1px solid var(--us-border);
+    border-radius: var(--us-radius-card);
+    background: var(--us-surface);
+    color: var(--us-text);
+    font-size: 1rem;
+    line-height: 1.5;
+    text-decoration: none;
+    transition: border-color var(--us-motion-quick);
+}
+
+.docs-start:hover,
+.docs-product:hover {
+    border-color: var(--us-product);
+    color: var(--us-text);
+}
+
+.docs-start-label {
+    padding: 4px 10px;
+    border-radius: var(--us-radius-badge);
+    background: var(--us-highlight);
+    color: var(--us-on-accent);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+.docs-start-title {
+    flex-grow: 1;
+    font-weight: 700;
+}
+
+.docs-start-note {
+    color: var(--us-text-muted);
+    font-size: 0.875rem;
+}
+
+.docs-start-more {
+    color: var(--us-accent);
+    font-weight: 600;
+}
+
+.docs-products {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.docs-product {
+    display: grid;
+    grid-template-columns: 120px minmax(0, 1fr);
+    overflow: hidden;
+    border: 1px solid var(--us-border);
+    border-radius: var(--us-radius-card);
+    background: var(--us-surface);
+    color: var(--us-text);
+    line-height: 1.5;
+    text-decoration: none;
+    transition: border-color var(--us-motion-quick);
+}
+
+.docs-product-mark {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-right: 1px solid var(--us-border);
+    background: var(--us-bg);
+}
+
+.docs-product-mark .docs-mask {
+    width: 56px;
+    height: 59px;
+}
+
+.docs-product-body {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: 20px 22px;
+}
+
+.docs-product-body code {
+    color: var(--us-text-muted);
+    font-size: 0.7812rem;
+    line-height: 1.35;
+}
+
+.docs-product-title {
+    font-size: 1.3125rem;
+    font-weight: 800;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+.docs-product-text {
+    color: var(--us-text-soft);
+    font-size: 0.9375rem;
+}
+
+.docs-product-more {
+    padding-top: 4px;
+    color: var(--us-product);
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+/* The phone's list of what is on the page */
+
+.docs-contents {
+    display: none;
+    padding: 0 14px;
+    border: 1px solid var(--us-border);
+    border-radius: var(--us-radius-control);
+}
+
+.docs-contents summary {
+    display: flex;
+    align-items: center;
+    min-height: var(--us-target-size);
+    color: var(--us-text-soft);
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.docs-contents ul {
+    margin: 0 0 6px;
+    padding: 0;
+    list-style: none;
+}
+
+.docs-contents a {
+    display: flex;
+    align-items: center;
+    min-height: var(--us-target-size);
+    font-size: 0.9375rem;
+    line-height: 1.35;
+    text-decoration: none;
+}
+
+.docs-contents-3 {
+    padding-left: var(--us-space-16);
+}
+
+/* 900 px and wider: the navigator is a column of its own, in view for as long as the page is. */
+@media (width >= 56.25em) {
+    .docs-navigator {
+        padding-block: 0;
+    }
+
+    .docs-navigator-head {
+        padding-top: var(--us-space-16);
+    }
+
+    .docs-navigator-filter {
+        margin-bottom: var(--us-space-16);
+    }
+
+    .docs-navigator {
+        position: sticky;
+        top: 0;
+        align-self: start;
+        height: 100vh;
+        height: 100dvh;
+    }
+
+    .is-navigator-folded .docs-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .is-navigator-folded .docs-navigator {
+        display: none;
+    }
+}
+
+@media (width >= 56.25em) and (height >= 500px) {
+    .docs-navigator {
+        top: calc(var(--us-top-bar-height) + 1px);
+        height: calc(100vh - var(--us-top-bar-height) - 1px);
+        height: calc(100dvh - var(--us-top-bar-height) - 1px);
+    }
+}
+
+/* Under 900 px the page has the whole width, and the navigator opens over it from the left. */
+@media (width < 56.25em) {
+    .docs-layout {
+        display: block;
+    }
+
+    /* Without the script, the list follows the page instead. */
+    html:not(.has-script) .docs-layout {
+        display: flex;
+        flex-direction: column-reverse;
+        justify-content: flex-end;
+    }
+
+    .docs-main {
+        max-width: none;
+        padding: 40px var(--us-side-padding) 72px;
+    }
+
+    .docs-contents {
+        display: block;
+    }
+
+    .docs-navigator-filter kbd {
+        display: none;
+    }
+
+    .has-script .docs-navigator {
+        position: fixed;
+        inset: 0 auto 0 0;
+        z-index: 40;
+        width: min(330px, 100vw - 44px);
+        padding: 0;
+        border-right: 1px solid var(--us-border);
+        visibility: hidden;
+        transform: translateX(-100%);
+        transition:
+            transform var(--us-motion-base) var(--us-ease-move),
+            visibility 0s var(--us-motion-base);
+    }
+
+    .has-script .is-navigator-open .docs-navigator {
+        visibility: visible;
+        transform: none;
+        transition: transform var(--us-motion-base) var(--us-ease-enter);
+    }
+
+    .has-script .is-navigator-open .docs-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 30;
+        display: block;
+        background: rgb(2 6 23 / 60%);
+    }
+
+    /* The page under the open navigator stays where it was. */
+    :root:has(.is-navigator-open) {
+        overflow: hidden;
+    }
+
+    .docs-navigator-head {
+        display: flex;
+        align-items: center;
+        gap: var(--us-space-8);
+        padding: 8px 8px 8px 16px;
+        border-bottom: 1px solid var(--docs-navigator-line);
+    }
+
+    .docs-navigator-head a {
+        flex: 1;
+        min-height: var(--us-target-size);
+        padding: 0;
+        font-size: 1rem;
+    }
+
+    .docs-navigator-head .docs-dot {
+        display: block;
+    }
+
+    .has-script .docs-navigator-close {
+        display: inline-flex;
+    }
+
+    .docs-navigator-switch {
+        display: flex;
+        flex: none;
+        gap: 6px;
+        padding: 12px 12px 4px;
+    }
+
+    .docs-navigator-switch a {
+        position: relative;
+        display: flex;
+        flex: 1;
+        align-items: center;
+        justify-content: center;
+        min-height: 36px;
+        border: 1px solid var(--us-border);
+        border-radius: var(--us-radius-badge);
+        color: var(--us-product);
+        font-size: 0.8125rem;
+        font-weight: 600;
+        text-decoration: none;
+    }
+
+    /* 36 px as drawn, 44 px to press. */
+    .docs-navigator-switch a::after {
+        content: "";
+        position: absolute;
+        inset: -5px 0;
+    }
+
+    .docs-navigator-switch a[aria-current] {
+        border-color: var(--us-text);
+        background: var(--us-text);
+        color: var(--us-bg);
+    }
+
+    .docs-navigator .docs-navigator-list {
+        flex: 1;
+        padding: 4px 8px;
+    }
+
+    .docs-navigator-list li:not(:last-child) {
+        margin-bottom: 0;
+    }
+
+    .docs-navigator-group {
+        padding-inline: 12px;
+    }
+
+    .docs-navigator-list a {
+        min-height: var(--us-target-size);
+        padding-inline: 12px;
+        border-radius: 10px;
+        font-size: 0.9375rem;
+    }
+
+    .docs-navigator-filter {
+        min-height: 46px;
+        margin: 12px;
+        background: var(--us-surface);
+        font-size: 0.9375rem;
+    }
+
+    .docs-navigator-filter input {
+        height: var(--us-target-size);
+        /* Under 16 px, a phone's browser zooms the page in when the field takes focus. */
+        font-size: 1rem;
+    }
+}
+
+/* Phone */
+@media (width < 37.5em) {
+    .docs-page {
+        --docs-gap: 16px;
+    }
+
+    .docs-main {
+        padding-block: 24px 40px;
+    }
+
+    .docs-breadcrumbs,
+    .docs-kind {
+        font-size: 0.8125rem;
+    }
+
+    .docs-main h1 {
+        font-size: 1.875rem;
+        line-height: 1.12;
+    }
+
+    .docs-main > h1 {
+        margin-top: -8px;
+    }
+
+    .docs-main .docs-summary {
+        margin-top: 0;
+        font-size: 1.0625rem;
+    }
+
+    .docs-rule {
+        width: 56px;
+    }
+
+    .docs-main h2 {
+        margin-top: 8px;
+        font-size: 1.4375rem;
+    }
+
+    .docs-main h3 {
+        margin-top: 8px;
+        font-size: 1.1875rem;
+    }
+
+    .docs-main > p:not([class]),
+    .docs-main > :is(ul, ol):not([class]) {
+        font-size: 1.0312rem;
+    }
+
+    .docs-main .us-aside {
+        padding: 12px 14px;
+        font-size: 0.9375rem;
+    }
+
+    .docs-code .us-code {
+        font-size: 0.7188rem;
+    }
+
+    .docs-intro {
+        flex-direction: column-reverse;
+        align-items: flex-start;
+        gap: var(--us-space-16);
+        padding: 20px;
+    }
+
+    .docs-intro .docs-mask {
+        width: 64px;
+        height: 67px;
+    }
+
+    .docs-main > .docs-neighbours {
+        flex-direction: column;
+        gap: 10px;
+        margin-top: 12px;
+        padding-top: 16px;
+    }
+
+    .docs-next {
+        margin-left: 0;
+        text-align: left;
+    }
+
+    .docs-product {
+        grid-template-columns: 72px minmax(0, 1fr);
+    }
+
+    .docs-product-mark .docs-mask {
+        width: 40px;
+        height: 42px;
+    }
+
+    .docs-product-body {
+        padding: 16px;
+    }
+}
+
+/* A finger needs 44 px rows, also on a wide touch screen. */
+@media (pointer: coarse) {
+    .docs-navigator-list a {
+        min-height: var(--us-target-size);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .has-script .docs-navigator,
+    .has-script .is-navigator-open .docs-navigator {
+        transition: none;
+    }
+}

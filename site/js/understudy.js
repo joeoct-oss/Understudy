@@ -6,7 +6,7 @@
   Copyright © 2026 Yousef Mohamed. MIT License.
 
   Behaviour shared by the site's own pages: the install box's copy button, tabbed code blocks, and
-  the home page's section reveal and scroll cue. The top bar's is in top-bar.js, which the DocC pages load too.
+  the home page's section reveal and scroll cue. The top bar's is in top-bar.js.
   The motion follows the approved "Motion" boards.
   The pages work without it; it only adds these conveniences.
 */

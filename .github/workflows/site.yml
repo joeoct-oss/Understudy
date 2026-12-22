@@ -4,9 +4,9 @@
 # forks get no deployment, since they get no secrets.
 # - Two jobs with no secret build the site with scripts/build-site.sh: the docs job, in the Swift
 #   container, builds and merges the three products' DocC archives, and the build job, on the
-#   runner, which has the Python the examples and tutorials scripts need, makes the site: the
-#   pages in site/, the DocC pages restyled, the examples pages from the tests they show, and the
-#   tutorial pages from the .tutorial files they show. Any change under
+#   runner, which has the Python the page scripts need, makes the site: the pages in site/, the
+#   documentation pages from the archives' data, the examples pages from the tests they show, and
+#   the tutorial pages from the .tutorial files they show. Any change under
 #   Sources/ or Tests/ can change the docs or an example, so it rebuilds the site too. The deploy
 #   job only uploads the built folder. The speed job then opens the deployed site as a phone would
 #   and fails when a page is over its budget (scripts/check-site-speed.sh).
@@ -37,7 +37,7 @@ on:
       - "scripts/build-site.sh"
       - "scripts/build-examples.py"
       - "scripts/build-tutorials.py"
-      - "scripts/build-docs-openings.py"
+      - "scripts/build-docs-pages.py"
       - "scripts/finish-site.py"
       - "scripts/check-site-speed.sh"
       - "scripts/build-docs.sh"
@@ -53,7 +53,7 @@ on:
       - "scripts/build-site.sh"
       - "scripts/build-examples.py"
       - "scripts/build-tutorials.py"
-      - "scripts/build-docs-openings.py"
+      - "scripts/build-docs-pages.py"
       - "scripts/finish-site.py"
       - "scripts/check-site-speed.sh"
       - "scripts/build-docs.sh"
@@ -128,10 +128,10 @@ jobs:
           mkdir -p .build/docs
           tar --extract --gzip --file .build/packed-docs/docs.tar.gz --directory .build/docs
 
-      - name: Build the site, its DocC pages and the examples
+      - name: Build the site
         run: scripts/build-site.sh pages
 
-      # DocC names some files after symbols, such as init(_:).json, and an artifact refuses a
+      # Some pages are named after symbols, such as init(_:)/, and an artifact refuses a
       # colon in a file name, so the site travels as one archive.
       - name: Pack the built site
         run: tar --create --gzip --file .build/website.tar.gz --directory .build/site .
