@@ -54,7 +54,8 @@ DOCC_HEAD = (
     # As on the site's own pages, the bar shows its links again when its script doesn't load.
     '<script defer src="/js/top-bar.js" '
     "onerror=\"document.documentElement.classList.remove('has-script')\"></script>"
-    '<script defer src="/js/docc.js"></script>'
+    '<script defer src="/js/docc.js" '
+    "onerror=\"document.documentElement.classList.add('docc-script-failed')\"></script>"
 )
 CODE_FONT = (
     '<link rel="preload" href="/fonts/jetbrains-mono-latin-variable.woff2" as="font" type="font/woff2" crossorigin>'
