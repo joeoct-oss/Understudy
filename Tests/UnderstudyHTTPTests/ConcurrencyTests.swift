@@ -93,7 +93,7 @@ struct ConcurrencyTests {
             let reply = try await fetch("https://api.example.com/me", through: session)
             finished(reply.status)
         }
-        let heldRequest = await held.arrived()
+        let heldRequest = await held.arrived(within: requestWindow)
         let status = try await fetch("https://api.example.com/status", through: session).status
         let finishedWhileHeld = finished.wasCalled
         held.resume(returning: .status(200))
@@ -115,7 +115,7 @@ struct ConcurrencyTests {
         let profile = Task {
             await fetchError("https://api.example.com/me", through: session)
         }
-        _ = await held.arrived()
+        _ = await held.arrived(within: requestWindow)
         profile.cancel()
         let error = await profile.value
         held.resume(returning: .status(200))
@@ -131,7 +131,7 @@ struct ConcurrencyTests {
         let profile = Task {
             await fetchError("https://api.example.com/me", through: session)
         }
-        _ = await held.arrived()
+        _ = await held.arrived(within: requestWindow)
         profile.cancel()
         let error = await profile.value
         let problems = server.verify()
@@ -156,7 +156,7 @@ struct ConcurrencyTests {
                 }
                 task.resume()
                 Task {
-                    _ = await held.arrived()
+                    _ = await held.arrived(within: requestWindow)
                     task.resume()
                     held.resume(returning: .status(200))
                 }
@@ -206,7 +206,7 @@ struct ConcurrencyTests {
         let slow = Task {
             finished(try await fetch("https://api.example.com/slow", through: session).status)
         }
-        _ = await route.nextCall(within: 5)
+        _ = await route.nextCall(within: requestWindow)
         await clock.advance(by: .seconds(29))
         let finishedEarly = finished.wasCalled
         await clock.advance(by: .seconds(1))
@@ -215,7 +215,7 @@ struct ConcurrencyTests {
         let cancelled = Task {
             await fetchError("https://api.example.com/slow", through: session)
         }
-        _ = await route.nextCall(within: 5)
+        _ = await route.nextCall(within: requestWindow)
         await clock.advance()
         cancelled.cancel()
 
