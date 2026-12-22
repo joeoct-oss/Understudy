@@ -56,11 +56,11 @@ prepare() {
 }
 
 # The pins flag for the fixture's builds: the package's own pins, or none for the lowest.
-pins() {
-    if ! $lowest; then
-        echo --force-resolved-versions
-    fi
-}
+# Expanded as ${pin_flags[@]+...} below, since bash 3.2 (macOS) calls an empty array unbound.
+pin_flags=()
+if ! $lowest; then
+    pin_flags=(--force-resolved-versions)
+fi
 
 # Prints the last command's output and $1, and stops.
 fail() {
@@ -71,8 +71,7 @@ fail() {
 
 # Runs `swift $1` in the fixture $2, its output kept in the log.
 swift_in() {
-    # shellcheck disable=SC2046 # pins prints one flag or nothing
-    swift "$1" --package-path "$2" $(pins) -Xswiftc -warnings-as-errors "${@:3}" > "$log" 2>&1
+    swift "$1" --package-path "$2" ${pin_flags[@]+"${pin_flags[@]}"} -Xswiftc -warnings-as-errors "${@:3}" > "$log" 2>&1
 }
 
 passes() {
