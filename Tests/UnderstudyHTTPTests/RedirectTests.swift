@@ -401,6 +401,26 @@ struct RedirectTests {
         #expect(try await reply.status == 200)
     }
 
+    #if !canImport(FoundationNetworking)
+        @Test(
+            "On Apple platforms, the session's own headers go with a redirect to another host",
+            arguments: [false, true]
+        )
+        func sessionHeadersGoWithARedirect(delegateIsAsked: Bool) async throws {
+            server.route(.get, "/report").willReturn(.redirect(to: "https://storage.example.com/report"))
+            let storageRoute = server.route(.get, "/report", host: "storage.example.com")
+            storageRoute.willReturn(.status(200))
+            let configuration = server.configuration()
+            configuration.httpAdditionalHeaders = ["Authorization": "Bearer session"]
+            let delegate = delegateIsAsked ? RedirectChooser(.follow) : nil
+            let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+
+            _ = try await fetch("https://api.example.com/report", through: session)
+
+            #expect(storageRoute.lastCall?.bearerToken == "session")
+        }
+    #endif
+
     @Test("A redirect loop a delegate follows stops after 20 redirects with httpTooManyRedirects")
     func redirectLoopStopsWithDelegate() async {
         let loopRoute = server.route(.get, "/loop")

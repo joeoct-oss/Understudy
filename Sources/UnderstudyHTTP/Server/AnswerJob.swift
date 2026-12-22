@@ -58,6 +58,9 @@ struct AnswerJob: Sendable {
     /// can't be found, read again for each request a redirect sends.
     let sessionTimeout: TimeInterval?
 
+    /// The headers the task's session adds to each request a redirect sends, by name.
+    let sessionHeaders: [String: String]
+
     /// The file the stub writes a download to, as on Linux; `nil` for any other request.
     let downloadFile: DownloadFile?
 
@@ -73,6 +76,7 @@ struct AnswerJob: Sendable {
         self.slot = slot
         sessionTimeout = UnderstudyHTTP.sessionTimeout(of: task)
         timeout = requestTimeout(of: request, sessionTimeout: sessionTimeout)
+        sessionHeaders = UnderstudyHTTP.sessionHeaders(of: task)
         self.downloadFile = downloadFile
         decider = RedirectDecider(for: task)
     }
@@ -125,7 +129,7 @@ struct AnswerJob: Sendable {
             guard !Task.isCancelled else {
                 return failing(with: CancellationError(), after: current.served, at: current.request)
             }
-            guard let chosen = decision else {
+            guard let chosen = decision?.adding(sessionHeaders) else {
                 break
             }
             followedCount += 1

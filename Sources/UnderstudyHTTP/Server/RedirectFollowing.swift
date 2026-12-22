@@ -83,6 +83,33 @@ func redirectResponse(_ response: StubResponse, answering request: URLRequest) -
     }
 }
 
+/// The headers `task`'s session adds to each request a redirect sends, its configuration's
+/// `httpAdditionalHeaders`, by name, or none where the session can't be found.
+///
+/// None on Linux, where a stub never sees these headers, on the first request either.
+func sessionHeaders(of task: URLSessionTask?) -> [String: String] {
+    #if canImport(FoundationNetworking)
+        return [:]
+    #else
+        let headers = task.flatMap(session(of:))?.configuration.httpAdditionalHeaders ?? [:]
+        let namedValues = headers.map { name, value in ("\(name)", "\(value)") }
+        return Dictionary(namedValues) { first, _ in first }
+    #endif
+}
+
+extension URLRequest {
+    /// The same request with each of `headers` it doesn't have, as Apple's session adds its own
+    /// headers to the request a redirect sends, whether the redirect or a delegate made it.
+    func adding(_ headers: [String: String]) -> Self {
+        // `var` because the missing headers are set after it is copied.
+        var completed = self
+        for (name, header) in headers where value(forHTTPHeaderField: name) == nil {
+            completed.setValue(header, forHTTPHeaderField: name)
+        }
+        return completed
+    }
+}
+
 /// How many redirects in a row the stub follows before it fails the request with
 /// `URLError(.httpTooManyRedirects)`, as many as Foundation's own loader follows on Linux.
 let redirectLimit = 20
