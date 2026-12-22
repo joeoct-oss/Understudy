@@ -88,14 +88,12 @@ struct LocalPackage {
     }
 
     /// The files in `folder` that `target` takes, or none when its manifest doesn't show which.
-    private static func files(of target: PackageManifest.Target?, in folder: URL) -> [URL] {
-        let sources = target?.sources ?? .absent
-        let excluded = target?.excluded ?? .absent
-        if sources.isUnreadable || excluded.isUnreadable {
+    private static func files(of target: PackageManifest.Target, in folder: URL) -> [URL] {
+        if target.sources.isUnreadable || target.excluded.isUnreadable {
             return []
         }
-        let taken = sources.value.map { paths in paths.map(folder.folder(at:)) } ?? [folder]
-        let left = (excluded.value ?? []).map(folder.folder(at:))
+        let taken = target.sources.value.map { paths in paths.map(folder.folder(at:)) } ?? [folder]
+        let left = (target.excluded.value ?? []).map(folder.folder(at:))
         return folder.swiftFiles.filter { file in
             taken.contains(where: file.isInside) && !left.contains(where: file.isInside)
         }
@@ -115,10 +113,11 @@ struct LocalPackage {
 
     /// The module of the target `name`, with no files when they can't be found.
     private func module(named name: String) -> XcodeTestedModules.Module {
-        let target = manifest.target(named: name)
-        let files = Self.paths(ofTarget: name, given: target?.path ?? .absent)
-            .map { path in Self.files(of: target, in: folder.folder(at: path)) }
-            .first { files in !files.isEmpty }
+        let files = manifest.target(named: name).flatMap { target in
+            Self.paths(ofTarget: name, given: target.path)
+                .map { path in Self.files(of: target, in: folder.folder(at: path)) }
+                .first { files in !files.isEmpty }
+        }
         return XcodeTestedModules.Module(name: ModuleName.identifier(name), swiftFiles: files ?? [])
     }
 }

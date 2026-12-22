@@ -157,6 +157,30 @@ final class UnderstudySpiesToolTests {
         #expect(printed.isEmpty)
     }
 
+    @Test("write and check leave their files alone when nothing changed, so the tests aren't compiled again")
+    func unchangedOutputsKeepTheirDates() throws {
+        let store = try file("Store.swift", "// understudy:spy\npublic protocol Store {}\n")
+        let sources = try responseFile(listing: store)
+        let lists = try responseFile(listing: path("List.swift").path)
+        let check = ["check", "--lists", lists, "--output", path("Check.swift").path]
+        #expect(run(write(sources: sources)).status == 0)
+        #expect(run(check).status == 0)
+        let outputs = ["Public.swift", "Internal.swift", "List.swift", "Check.swift"]
+        let past = Date(timeIntervalSince1970: 1_000_000)
+        let attributes: [FileAttributeKey: Any] = [.modificationDate: past]
+        for output in outputs {
+            try FileManager.default.setAttributes(attributes, ofItemAtPath: path(output).path)
+        }
+
+        #expect(run(write(sources: sources)).status == 0)
+        #expect(run(check).status == 0)
+
+        for output in outputs {
+            let date = try FileManager.default.attributesOfItem(atPath: path(output).path)[.modificationDate] as? Date
+            #expect(date == past, "\(output) was written again")
+        }
+    }
+
     @Test(
         "A wrong call prints what is wrong and the usage, and exits with 2",
         arguments: [

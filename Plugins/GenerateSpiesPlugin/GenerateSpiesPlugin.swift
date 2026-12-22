@@ -6,15 +6,18 @@
 //  Copyright © 2026 Yousef Mohamed. MIT License.
 //
 
+import Foundation
 import PackagePlugin
 
 /// Writes, into the test target it runs on, the spies of the protocols marked `// understudy:spy`
 /// in the modules that target tests, so those modules never depend on Understudy.
 ///
-/// It adds one `write` command for each module the test target depends on directly, from its own
-/// package or a local one, one `test-names` command over the test target's files, and one `check`
-/// command over every module's list. Each command names the files it reads, so the build reruns
-/// only the commands whose files changed.
+/// It adds one `write` command for each module the test target tests, one `test-names` command
+/// over the test target's files, and one `check` command over every module's list. Each command
+/// names the files it reads, so the build reruns only the commands whose files changed.
+///
+/// In a package, those modules are the ones the test target depends on directly, from its own
+/// package or a local one. `GenerateSpiesPlugin+Xcode.swift` has the form for an Xcode project.
 @main
 struct GenerateSpiesPlugin: BuildToolPlugin {
     func createBuildCommands(context: PluginContext, target: any Target) throws -> [Command] {
@@ -32,6 +35,22 @@ struct GenerateSpiesPlugin: BuildToolPlugin {
             tool: try context.tool(named: "understudy-spies").url,
             workDirectory: context.pluginWorkDirectoryURL
         )
-        return try plan.commands(testTarget: testTarget, modules: modules)
+        // The files the test target's other build plugins write count as its own.
+        let pluginFiles = testTarget.pluginGeneratedSources.filter { source in source.pathExtension == "swift" }
+        return try plan.commands(
+            testTarget: testTarget.read(adding: pluginFiles),
+            modules: modules.map { module in module.read() }
+        )
+    }
+}
+
+extension SwiftSourceModuleTarget {
+    /// The target as the plan reads it, with `files` besides its own Swift files.
+    fileprivate func read(adding files: [URL] = []) -> SpiesTarget {
+        SpiesTarget(
+            name: name,
+            moduleName: moduleName,
+            swiftFiles: sourceFiles(withSuffix: "swift").map(\.url) + files
+        )
     }
 }

@@ -157,6 +157,28 @@ struct ListFileTests {
         #expect(withoutProject.list(from: project.root) == expected)
     }
 
+    @Test("A line that names a module again replaces no other module and ends no warning")
+    func repeatedLineHasNoEffect() throws {
+        let manifest = """
+            let package = Package(name: "Kit", products: [.library(name: "Kit", targets: kitTargets)], targets: [])
+            """
+        try project.writePackage(at: "Packages/Kit", manifest: manifest, sources: ["Core"])
+        project.addPackageReference("../Packages/Kit")
+        project.link("Kit", to: "AppTests")
+        try project.addTarget("Shop", files: ["Shop/Cart.swift"])
+        project.linkTarget("Shop", to: "AppTests")
+        let folders = ["../../Packages/Domain/Sources", "../Shop", "../../Packages/Kit/Core"]
+        let list = folders.map { folder in "Domain \(folder)" }.joined(separator: "\n")
+        try project.write(list, to: "App/AppTests/understudy-spies.txt")
+
+        let tested = try project.testedModules()
+
+        let modules = ["Shop: App/Shop/Cart.swift", "Domain: Packages/Domain/Sources/Store.swift"]
+        #expect(tested.list(from: project.root) == modules)
+        #expect(tested.warnings.count == 1)
+        #expect(tested.warnings.first?.contains("the Swift files of 'Kit'") == true)
+    }
+
     @Test("A line that isn't a module and a folder stops the build at that line")
     func wrongLineStopsTheBuild() throws {
         try project.write("# Modules\nDomain\n", to: "App/AppTests/understudy-spies.txt")

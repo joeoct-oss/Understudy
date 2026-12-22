@@ -62,7 +62,7 @@ public struct SpySource: Sendable {
 /// - `Sendable`: a result can cross to any task.
 public struct ModuleSpies: Sendable {
     /// The spies of the public protocols, with a plain `import` of the module. Holds only a
-    /// comment when there is none, since a build command always writes the files it names.
+    /// comment when there is none, since the build expects every file a command names.
     public let publicSpies: String
     /// The spies of the internal and `package` protocols, with `@testable import`. Holds only a
     /// comment when there is none.

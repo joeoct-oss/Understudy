@@ -32,22 +32,11 @@ struct TestNamesCommand {
             names = DeclaredTypeNames.names(in: try ResponseFile.sources(listedIn: sources))
         } catch {
             // Best effort: the read error is the one to report, even if this write fails too.
-            try? writeIfChanged(CommentFile.data(holding: Data()))
+            try? OutputFile.write(CommentFile.data(holding: Data()), to: output)
             throw error
         }
-        try writeIfChanged(CommentFile.data(holding: Data(names.lines.map { line in line + "\n" }.joined().utf8)))
+        let lines = names.lines.map { line in line + "\n" }.joined()
+        try OutputFile.write(CommentFile.data(holding: Data(lines.utf8)), to: output)
         return []
-    }
-
-    /// Writes `data` to the output unless the file already holds it. Only a missing output counts
-    /// as changed: one that can't be read throws, so it is never overwritten unread.
-    private func writeIfChanged(_ data: Data) throws {
-        let file = URL(fileURLWithPath: output)
-        if FileManager.default.fileExists(atPath: output) {
-            guard try Data(contentsOf: file) != data else {
-                return
-            }
-        }
-        try data.write(to: file, options: .atomic)
     }
 }

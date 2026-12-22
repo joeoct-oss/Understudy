@@ -24,7 +24,7 @@ struct ListedModules {
     /// The list file's name.
     static let fileName = "understudy-spies.txt"
 
-    /// The modules, in the file's order.
+    /// The modules, in the file's order. A name on several lines counts on the first one only.
     let modules: [Listed]
 
     /// The modules the list file of the test target with `testFiles` names, or none when it has no
@@ -44,6 +44,11 @@ struct ListedModules {
             .map { offset, line in (offset + 1, line.trimmingCharacters(in: .whitespaces)) }
             .filter { _, line in !line.isEmpty && !line.hasPrefix("#") }
             .map { number, line in try Self.listed(line, from: folder, at: "\(file.path):\(number)") }
+            .reduce(into: [Listed]()) { listed, line in
+                if !listed.contains(where: { earlier in earlier.module.name == line.module.name }) {
+                    listed.append(line)
+                }
+            }
     }
 
     /// The module `line` names, with its folder read from `folder`. `place` says where the line is.

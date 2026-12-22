@@ -9,6 +9,16 @@
 import Foundation
 import PackagePlugin
 
+/// A target the plan reads: the test target, or a module it tests.
+struct SpiesTarget {
+    /// The target's name, which names the files written for it.
+    let name: String
+    /// The name an import uses: SwiftPM writes `Domain-Core` as `Domain_Core`.
+    let moduleName: String
+    /// The target's Swift files.
+    let swiftFiles: [URL]
+}
+
 /// The build commands that write a test target's spies, and the files they pass each other.
 struct SpiesBuildPlan {
     /// The `understudy-spies` tool.
@@ -17,7 +27,7 @@ struct SpiesBuildPlan {
     let workDirectory: URL
 
     /// The commands for `testTarget`, which tests `modules`.
-    func commands(testTarget: SwiftSourceModuleTarget, modules: [SwiftSourceModuleTarget]) throws -> [Command] {
+    func commands(testTarget: SpiesTarget, modules: [SpiesTarget]) throws -> [Command] {
         let testNames = file("\(testTarget.name)+UnderstudyTypeNames.generated.swift")
         let lists = modules.map { module in file("\(module.name)+UnderstudySpyList.generated.swift") }
         let writes = try zip(modules, lists).map { module, list in
@@ -26,17 +36,13 @@ struct SpiesBuildPlan {
         return [try testNamesCommand(for: testTarget, output: testNames)] + writes + [try checkCommand(lists: lists)]
     }
 
-    /// Lists the type names the test target declares, those another build plugin writes in it
-    /// included. The spies this plugin writes are left out, or a second build would count them as
-    /// the test target's own and write none.
-    private func testNamesCommand(for testTarget: SwiftSourceModuleTarget, output: URL) throws -> Command {
+    /// Lists the type names the test target declares. The spies this plugin writes are left out, or
+    /// a second build would count them as the test target's own and write none.
+    private func testNamesCommand(for testTarget: SpiesTarget, output: URL) throws -> Command {
         let ownFolder = workDirectory.filePath
         let ownOutputs = ownFolder.hasSuffix("/") ? ownFolder : ownFolder + "/"
-        let pluginFiles = testTarget.pluginSwiftFiles.filter { pluginFile in
-            !pluginFile.filePath.hasPrefix(ownOutputs)
-        }
-        let files = testTarget.swiftFiles + pluginFiles
-        let sources = try ListFile.write(files, to: file("\(testTarget.name).sources"))
+        let files = testTarget.swiftFiles.filter { file in !file.filePath.hasPrefix(ownOutputs) }
+        let sources = try ListFile.write(files, to: file("\(testTarget.name)+UnderstudyTypeNames.sources"))
         return .buildCommand(
             displayName: "Listing the types \(testTarget.name) declares",
             executable: tool,
@@ -47,13 +53,12 @@ struct SpiesBuildPlan {
     }
 
     /// Writes one module's spies and its list.
-    private func writeCommand(for module: SwiftSourceModuleTarget, testNames: URL, list: URL) throws -> Command {
+    private func writeCommand(for module: SpiesTarget, testNames: URL, list: URL) throws -> Command {
         let files = module.swiftFiles
-        let sources = try ListFile.write(files, to: file("\(module.name).sources"))
+        let sources = try ListFile.write(files, to: file("\(module.name)+UnderstudySpies.sources"))
         let publicSpies = file("\(module.name)+UnderstudySpies.generated.swift")
         let internalSpies = file("\(module.name)+UnderstudyInternalSpies.generated.swift")
         let options = [
-            // The name an import uses: SwiftPM writes `Domain-Core` as `Domain_Core`.
             ("--module", module.moduleName),
             ("--sources", sources.filePath),
             ("--test-names", testNames.filePath),
@@ -86,18 +91,6 @@ struct SpiesBuildPlan {
     /// The file `name` in the plugin's folder.
     private func file(_ name: String) -> URL {
         workDirectory.appending(path: name)
-    }
-}
-
-extension SwiftSourceModuleTarget {
-    /// The target's Swift files.
-    var swiftFiles: [URL] {
-        sourceFiles(withSuffix: "swift").map(\.url)
-    }
-
-    /// The Swift files the target's other build plugins write.
-    var pluginSwiftFiles: [URL] {
-        pluginGeneratedSources.filter { source in source.pathExtension == "swift" }
     }
 }
 

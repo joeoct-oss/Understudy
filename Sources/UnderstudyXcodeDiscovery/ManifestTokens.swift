@@ -12,7 +12,7 @@
 enum ManifestToken: Equatable {
     /// A name or number, such as `target`.
     case word(String)
-    /// A text in plain quotes, without them.
+    /// A text in quotes, without them.
     case quoted(String)
     /// Any other character.
     case symbol(Character)
@@ -50,14 +50,12 @@ struct ManifestTokens {
         // `var` because each token read is added.
         var tokens: [ManifestToken] = []
         while let first = rest.first {
-            if rest.hasPrefix("//") {
-                rest = rest.drop { character in !character.isNewline }
-            } else if rest.hasPrefix("/*") {
-                rest = Self.afterBlockComment(rest)
+            if let afterComment = rest.afterComment {
+                rest = afterComment
             } else if first.isWhitespace {
                 rest.removeFirst()
-            } else if first == "\"" {
-                tokens.append(Self.takeQuoted(from: &rest))
+            } else if let quotes = ManifestQuotes(opening: rest) {
+                tokens.append(quotes.takeText(from: &rest))
             } else if first.isWordCharacter {
                 let word = rest.prefix(while: \.isWordCharacter)
                 tokens.append(.word(String(word)))
@@ -68,14 +66,27 @@ struct ManifestTokens {
         }
         self.tokens = tokens
     }
+}
 
-    /// What follows the block comment that starts `text`. Swift's block comments nest.
-    private static func afterBlockComment(_ text: Substring) -> Substring {
+extension Substring {
+    /// What follows the comment the text starts with, or none when it starts with something else.
+    var afterComment: Substring? {
+        if hasPrefix("//") {
+            drop { character in !character.isNewline }
+        } else if hasPrefix("/*") {
+            afterBlockComment
+        } else {
+            nil
+        }
+    }
+
+    /// What follows the block comment the text starts with. Swift's block comments nest.
+    private var afterBlockComment: Substring {
         // `var` because reading takes each character off the front of the rest.
-        var rest = text.dropFirst(2)
+        var rest = self
         // `var` because a comment inside the comment goes one deeper.
-        var depth = 1
-        while depth > 0, !rest.isEmpty {
+        var depth = 0
+        repeat {
             if rest.hasPrefix("*/") {
                 depth -= 1
                 rest = rest.dropFirst(2)
@@ -85,27 +96,8 @@ struct ManifestTokens {
             } else {
                 rest = rest.dropFirst()
             }
-        }
+        } while depth > 0 && !rest.isEmpty
         return rest
-    }
-
-    /// Takes the text in quotes that starts `rest`. One with an escape or an interpolation gives a
-    /// symbol instead, so the argument it is in reads as unreadable.
-    private static func takeQuoted(from rest: inout Substring) -> ManifestToken {
-        rest.removeFirst()
-        // `var` because each character read is added.
-        var text = ""
-        // `var` because an escape anywhere in the text decides it.
-        var isPlain = true
-        while let character = rest.popFirst(), character != "\"" {
-            // The character after an escape is part of the text, a quote included.
-            if character == "\\" {
-                isPlain = false
-                _ = rest.popFirst()
-            }
-            text.append(character)
-        }
-        return isPlain ? .quoted(text) : .symbol("\\")
     }
 }
 

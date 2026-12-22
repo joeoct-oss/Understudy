@@ -34,9 +34,9 @@ struct WriteCommand {
         list = try options.value("--list")
     }
 
-    /// Writes the three files, always, and gives the problems found. When it can't read its
-    /// inputs, it writes them with no spies before it throws, so the build still finds every file
-    /// it named.
+    /// Writes the three files, each only when its content changes, and gives the problems found.
+    /// When it can't read its inputs, it writes them with no spies before it throws, so the build
+    /// still finds every file it named.
     func run() throws -> [SpyProblem] {
         let spies: ModuleSpies
         do {
@@ -55,11 +55,11 @@ struct WriteCommand {
 
     /// Writes the spy files and the list of `spies`.
     private func save(_ spies: ModuleSpies) throws {
-        try spies.publicSpies.write(toFile: publicSpies, atomically: true, encoding: .utf8)
-        try spies.internalSpies.write(toFile: internalSpies, atomically: true, encoding: .utf8)
+        try OutputFile.write(Data(spies.publicSpies.utf8), to: publicSpies)
+        try OutputFile.write(Data(spies.internalSpies.utf8), to: internalSpies)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let json = try encoder.encode(spies.list) + Data("\n".utf8)
-        try CommentFile.data(holding: json).write(to: URL(fileURLWithPath: list), options: .atomic)
+        try OutputFile.write(CommentFile.data(holding: json), to: list)
     }
 }
