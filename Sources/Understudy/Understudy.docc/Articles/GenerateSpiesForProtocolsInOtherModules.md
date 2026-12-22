@@ -85,9 +85,9 @@ A test-support target is a plain target, so a release build, such as `swift buil
 In an Xcode project, the plugin reads:
 
 - The project's own targets that the test target links or depends on, such as a framework, and the app the tests run in. It reads the files Xcode compiles in each target, whether the project uses groups or synced folders.
-- The products the test target itself links from local packages. A package the test target reaches only through the app isn't read, even though the tests can import it: link its product to the test target, or list it as below. The plugin reads each package's `Package.swift` as text to find a target's folder, so it follows a `path:` written plainly, but not one built from a variable.
+- The products the test target itself links from local packages. A package the test target reaches only through the app isn't read, even though the tests can import it: link its product to the test target, or list it as below. The plugin reads each package's `Package.swift` as text to find a target's files, so it follows a product's `targets:` and a target's `path:`, `sources:` and `exclude:` written plainly, but not one built from a variable.
 
-It never reads a remote package. Xcode doesn't tell a plugin what a target depends on, so the plugin works this out from the project file. When it can't find the files of a local package's product, it says so in a warning. That happens when the package belongs to a workspace rather than the project, or when its manifest hides the folder.
+It never reads a remote package. Xcode doesn't tell a plugin what a target depends on, so the plugin works this out from the project file. When it can't find the files of a local package's module, it says so in a warning. That happens when the package belongs to a workspace rather than the project, or when its manifest hides the files. A module whose files are only partly shown is left out whole.
 
 To name a module yourself, add a file called `understudy-spies.txt` to the test target's folder, or to any folder above it inside the project's folder. Each line is a module and the folder of its Swift files, from the list file's own folder:
 
