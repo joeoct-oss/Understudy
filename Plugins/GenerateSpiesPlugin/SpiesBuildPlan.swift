@@ -42,7 +42,7 @@ struct SpiesBuildPlan {
         let ownFolder = workDirectory.filePath
         let ownOutputs = ownFolder.hasSuffix("/") ? ownFolder : ownFolder + "/"
         let files = testTarget.swiftFiles.filter { file in !file.filePath.hasPrefix(ownOutputs) }
-        let sources = try ListFile.write(files, to: file("\(testTarget.name).sources"))
+        let sources = try ListFile.write(files, to: file("\(testTarget.name)+UnderstudyTypeNames.sources"))
         return .buildCommand(
             displayName: "Listing the types \(testTarget.name) declares",
             executable: tool,
@@ -55,7 +55,7 @@ struct SpiesBuildPlan {
     /// Writes one module's spies and its list.
     private func writeCommand(for module: SpiesTarget, testNames: URL, list: URL) throws -> Command {
         let files = module.swiftFiles
-        let sources = try ListFile.write(files, to: file("\(module.name).sources"))
+        let sources = try ListFile.write(files, to: file("\(module.name)+UnderstudySpies.sources"))
         let publicSpies = file("\(module.name)+UnderstudySpies.generated.swift")
         let internalSpies = file("\(module.name)+UnderstudyInternalSpies.generated.swift")
         let options = [

@@ -13,7 +13,7 @@ import UnderstudySpyWriting
 struct CheckCommand {
     /// The response file listing every module's list.
     let lists: String
-    /// The empty Swift file it always writes.
+    /// The empty Swift file it leaves for the build, written only when it is missing or differs.
     let output: String
 
     /// The command with `options`.

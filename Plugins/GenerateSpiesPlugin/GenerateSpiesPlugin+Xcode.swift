@@ -60,9 +60,11 @@
     }
 
     extension XcodeTarget {
-        /// The target's Swift files.
+        /// The Swift files the target compiles. One it only copies into its bundle is a resource.
         fileprivate var swiftFiles: [URL] {
-            inputFiles.map(\.url).filter { file in file.pathExtension == "swift" }
+            inputFiles.filter { file in file.type == .source }
+                .map(\.url)
+                .filter { file in file.pathExtension == "swift" }
         }
     }
 #endif

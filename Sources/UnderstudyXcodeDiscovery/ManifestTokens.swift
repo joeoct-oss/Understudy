@@ -50,10 +50,8 @@ struct ManifestTokens {
         // `var` because each token read is added.
         var tokens: [ManifestToken] = []
         while let first = rest.first {
-            if rest.hasPrefix("//") {
-                rest = rest.drop { character in !character.isNewline }
-            } else if rest.hasPrefix("/*") {
-                rest = Self.afterBlockComment(rest)
+            if let afterComment = rest.afterComment {
+                rest = afterComment
             } else if first.isWhitespace {
                 rest.removeFirst()
             } else if let quotes = ManifestQuotes(opening: rest) {
@@ -68,14 +66,27 @@ struct ManifestTokens {
         }
         self.tokens = tokens
     }
+}
 
-    /// What follows the block comment that starts `text`. Swift's block comments nest.
-    private static func afterBlockComment(_ text: Substring) -> Substring {
+extension Substring {
+    /// What follows the comment the text starts with, or none when it starts with something else.
+    var afterComment: Substring? {
+        if hasPrefix("//") {
+            drop { character in !character.isNewline }
+        } else if hasPrefix("/*") {
+            afterBlockComment
+        } else {
+            nil
+        }
+    }
+
+    /// What follows the block comment the text starts with. Swift's block comments nest.
+    private var afterBlockComment: Substring {
         // `var` because reading takes each character off the front of the rest.
-        var rest = text.dropFirst(2)
+        var rest = self
         // `var` because a comment inside the comment goes one deeper.
-        var depth = 1
-        while depth > 0, !rest.isEmpty {
+        var depth = 0
+        repeat {
             if rest.hasPrefix("*/") {
                 depth -= 1
                 rest = rest.dropFirst(2)
@@ -85,7 +96,7 @@ struct ManifestTokens {
             } else {
                 rest = rest.dropFirst()
             }
-        }
+        } while depth > 0 && !rest.isEmpty
         return rest
     }
 }

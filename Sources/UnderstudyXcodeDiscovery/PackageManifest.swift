@@ -19,6 +19,8 @@ struct PackageManifest {
 
         /// The calls that declare a target whose module other targets import.
         static let plainKinds: Set<String> = ["target", "executableTarget"]
+        /// The arguments that move a target's files from the folder its name gives.
+        static let fileLabels: Set<String> = ["path", "sources", "exclude"]
 
         /// The arguments a dependency on a target can have.
         private static let dependencyLabels: Set<String> = ["name", "condition"]
@@ -33,23 +35,30 @@ struct PackageManifest {
         let excluded: ManifestArgument<[String]>
         /// Whether the target is a plain one, whose module other targets import.
         let isPlain: Bool
-        /// Whether the call says no more than a dependency on the target, which has the same
-        /// spelling: `.target(name: "Domain")`.
-        let readsAsDependency: Bool
+        /// Whether the call can only be the target's declaration. One outside the package's
+        /// `targets:` that says no more than `.target(name: "Domain")` can also be a dependency on
+        /// it, kept in a variable.
+        let isDeclaration: Bool
 
-        /// The target `call` declares or depends on, or none when its name can't be read or it
-        /// says which plugin a target uses. Only a plugin's declaration gives a `capability`.
+        /// The target `call` declares or may declare, or none when its name can't be read.
         init?(call: ManifestCall) {
-            let usesPlugin = call.name == "plugin" && !call.labels.contains("capability")
-            guard !usesPlugin, let name = call.text("name").value else {
+            guard let name = call.text("name").value else {
                 return nil
             }
             self.name = name
             path = call.text("path")
             sources = call.list("sources")
             excluded = call.list("exclude")
-            readsAsDependency = call.labels.isSubset(of: Self.dependencyLabels)
+            isDeclaration =
+                call.enclosingLabels.contains("targets") || !call.labels.isSubset(of: Self.dependencyLabels)
             isPlain = Self.plainKinds.contains(call.name)
+        }
+
+        /// Whether `call` can't declare a target: it is in another target's `dependencies:`, or it
+        /// says which plugin a target uses. Only a plugin's declaration gives a `capability`.
+        static func isUse(_ call: ManifestCall) -> Bool {
+            call.enclosingLabels.contains("dependencies")
+                || (call.name == "plugin" && !call.labels.contains("capability"))
         }
     }
 
@@ -57,7 +66,7 @@ struct PackageManifest {
     let targets: [Target]
     /// The library products it declares.
     private let libraries: [ManifestCall]
-    /// Whether a target's name can't be read, so any target may be the one it declares.
+    /// Whether a target that says where its files are hides its name, so it may be any target.
     private let hidesATargetName: Bool
     /// Every text it holds.
     private let texts: Set<String>
@@ -68,9 +77,12 @@ struct PackageManifest {
         texts = Set(tokens.compactMap { token in token.text })
         let libraryCalls: Set<String> = ["library"]
         libraries = ManifestCall.calls(to: libraryCalls, in: tokens)
-        targets = ManifestCall.calls(to: Target.kinds, in: tokens).compactMap(Target.init(call:))
-        hidesATargetName = ManifestCall.calls(to: Target.plainKinds, in: tokens)
-            .contains { call in call.text("name").isUnreadable }
+        let calls = ManifestCall.calls(to: Target.kinds, in: tokens).filter { call in !Target.isUse(call) }
+        targets = calls.compactMap(Target.init(call:))
+        hidesATargetName = calls.contains { call in
+            Target.plainKinds.contains(call.name) && call.text("name").isUnreadable
+                && !call.labels.isDisjoint(with: Target.fileLabels)
+        }
     }
 
     /// Whether it declares the library `product`.
@@ -83,12 +95,12 @@ struct PackageManifest {
         library(named: product)?.list("targets").value
     }
 
-    /// The target `name`, as the call that says most about it gives it, or none when the manifest
-    /// doesn't show it. A call that may be only a dependency on it is no answer while another
-    /// target hides its name, since that one can be the declaration.
+    /// The target `name`, or none when the manifest doesn't show it. A call that may be only a
+    /// dependency on it is no answer while another target hides its name, since that one can be the
+    /// declaration.
     func target(named name: String) -> Target? {
         let calls = targets.filter { target in target.name == name }
-        return calls.first { target in !target.readsAsDependency } ?? (hidesATargetName ? nil : calls.first)
+        return calls.first(where: \.isDeclaration) ?? (hidesATargetName ? nil : calls.first)
     }
 
     /// Whether the target `name` has no Swift sources to read: a binary or system library target,

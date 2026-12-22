@@ -10,6 +10,9 @@
 struct ManifestCall {
     /// The function called, such as `target`.
     let name: String
+    /// The labels of the arguments the call is inside, such as `targets` for a target a package
+    /// declares.
+    let enclosingLabels: Set<String>
     /// The tokens of each labelled argument, by its label.
     private let arguments: [String: [ManifestToken]]
 
@@ -18,9 +21,10 @@ struct ManifestCall {
         Set(arguments.keys)
     }
 
-    /// The call to `name` whose arguments start `tokens`.
-    private init(name: String, following tokens: ArraySlice<ManifestToken>) {
+    /// The call to `name` whose arguments start `tokens`, inside the arguments `enclosingLabels`.
+    private init(name: String, enclosingLabels: Set<String>, following tokens: ArraySlice<ManifestToken>) {
         self.name = name
+        self.enclosingLabels = enclosingLabels
         // `var` because each argument is added as it ends.
         var arguments: [String: [ManifestToken]] = [:]
         // `var` because each token is added until the argument ends.
@@ -44,7 +48,8 @@ struct ManifestCall {
 
     /// Every call in `tokens` to a function in `names`, in order, those inside another included.
     static func calls(to names: Set<String>, in tokens: [ManifestToken]) -> [Self] {
-        tokens.indices.compactMap { index in
+        let labels = enclosingLabels(in: tokens)
+        return tokens.indices.compactMap { index in
             guard
                 case .word(let name) = tokens[index],
                 names.contains(name),
@@ -52,7 +57,33 @@ struct ManifestCall {
             else {
                 return nil
             }
-            return Self(name: name, following: tokens[(index + 2)...])
+            return Self(name: name, enclosingLabels: labels[index], following: tokens[(index + 2)...])
+        }
+    }
+
+    /// The labels of the arguments each of `tokens` is inside. A word before a `:` is a label only
+    /// right inside a call's `(`: elsewhere it is a name with its type, as in
+    /// `let targets: [Target]`.
+    private static func enclosingLabels(in tokens: [ManifestToken]) -> [Set<String>] {
+        // `var` because each opening bracket adds the argument it is in, and its end takes it off.
+        var brackets: [(symbol: ManifestToken, labels: Set<String>)] = []
+        // `var` because each argument starts with its own label.
+        var current: Set<String> = []
+        return tokens.indices.map { index in
+            let token = tokens[index]
+            if token.depthChange > 0 {
+                brackets.append((token, current))
+            } else if token.depthChange < 0 {
+                current = brackets.popLast()?.labels ?? []
+            } else if let bracket = brackets.last, bracket.symbol == .symbol("(") {
+                if token == .symbol(",") {
+                    current = bracket.labels
+                } else if case .word(let label) = token, tokens.dropFirst(index + 1).first == .symbol(":") {
+                    current = bracket.labels
+                    current.insert(label)
+                }
+            }
+            return current
         }
     }
 

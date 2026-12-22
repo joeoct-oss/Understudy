@@ -135,7 +135,7 @@ struct LocalPackageTests {
     }
 
     @Test(
-        "A text with quotes, brackets or `#`s in it doesn't change how what follows it is read",
+        "A text with quotes, brackets, `#`s or comments in it doesn't change how what follows it is read",
         arguments: [
             "#\"one \" quote\"#",
             "##\"a \"# b\"##",
@@ -145,6 +145,8 @@ struct LocalPackageTests {
             "\"an \\\" escape\"",
             "\"\\(folder(\") \\\" (\"))\"",
             "#\"\\#(folder(#\"\"\"#))\"#",
+            "\"\\(folder /* ( \" */)\"",
+            "\"\"\"\n  \\(folder // ( \"\n  )\n  \"\"\"",
         ]
     )
     func otherTextsAreReadWhole(text: String) throws {
@@ -313,6 +315,65 @@ struct LocalPackageTests {
     )
     func hiddenFolderIsAWarning(target: String) throws {
         try project.writePackage(at: "Domain", manifest: manifest(targets: target), sources: ["Elsewhere"])
+        project.addPackageReference("../Domain")
+
+        let tested = try project.testedModules()
+
+        #expect(tested.modules.isEmpty)
+        let expected = [domainWarning]
+        #expect(tested.warnings == expected)
+    }
+
+    @Test(
+        "A target the manifest declares is found, whatever else it names with a variable",
+        arguments: [
+            """
+            .target(name: "Domain"),
+            .testTarget(name: "DomainTests", dependencies: ["Domain", .target(name: helperName)])
+            """,
+            ".target(name: \"Domain\"), .target(name: helperName, path: \"Helpers\")",
+            ".target(name: \"Domain\", dependencies: [.target(name: helperName)]), .target(name: helperName)",
+        ]
+    )
+    func otherHiddenNamesDoNotMatter(targets: String) throws {
+        try project.writePackage(at: "Domain", manifest: manifest(targets: targets), sources: ["Sources/Domain"])
+        project.addPackageReference("../Domain")
+
+        let found = try project.moduleList()
+        let expected = ["Domain: Domain/Sources/Domain/Placeholder.swift"]
+        #expect(found == expected)
+    }
+
+    @Test("Targets kept in a variable are read like those in the package's own list")
+    func targetsInAVariableAreFound() throws {
+        let manifest = """
+            let dependencies: [Package.Dependency] = []
+            let targets: [Target] = [.target(name: "Domain"), .target(name: "Models", path: "Models")]
+            let package = Package(
+                name: "Domain",
+                products: [.library(name: "Domain", targets: ["Domain", "Models"])],
+                targets: targets
+            )
+            """
+        try project.writePackage(at: "Domain", manifest: manifest, sources: ["Sources/Domain", "Models"])
+        project.addPackageReference("../Domain")
+
+        let found = try project.moduleList()
+        let expected = ["Domain: Domain/Sources/Domain/Placeholder.swift", "Models: Domain/Models/Placeholder.swift"]
+        #expect(found == expected)
+    }
+
+    @Test("A dependency kept in a variable isn't taken for a target the manifest hides")
+    func dependencyInAVariableIsNotTheTarget() throws {
+        let manifest = """
+            let shared: [Target.Dependency] = [.target(name: "Domain")]
+            let package = Package(
+                name: "Domain",
+                products: [.library(name: "Domain", targets: ["Domain"])],
+                targets: [.target(name: domainName, path: "Code"), .testTarget(name: "Tests", dependencies: shared)]
+            )
+            """
+        try project.writePackage(at: "Domain", manifest: manifest, sources: ["Sources/Domain", "Code"])
         project.addPackageReference("../Domain")
 
         let tested = try project.testedModules()

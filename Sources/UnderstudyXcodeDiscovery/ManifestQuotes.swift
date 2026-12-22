@@ -35,12 +35,14 @@ struct ManifestQuotes {
     }
 
     /// Drops what an escape stands before: one character, or a whole interpolation with the texts
-    /// inside it.
+    /// and comments inside it.
     private static func dropEscaped(from rest: inout Substring) {
         // `var` because each bracket goes one deeper or comes back.
         var depth = 0
         repeat {
-            if depth > 0, let quotes = ManifestQuotes(opening: rest) {
+            if depth > 0, let afterComment = rest.afterComment {
+                rest = afterComment
+            } else if depth > 0, let quotes = ManifestQuotes(opening: rest) {
                 _ = quotes.takeText(from: &rest)
             } else if let character = rest.popFirst() {
                 depth += ManifestToken.symbol(character).depthChange
