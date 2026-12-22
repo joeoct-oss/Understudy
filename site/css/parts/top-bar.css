@@ -7,7 +7,7 @@
 
   The one top bar every page has, from the approved round 5 boards ("Components", "Site menu open
   on a phone" and the docs boards). Its HTML is site/templates/top-bar.html and its behaviour
-  site/js/top-bar.js. The DocC pages load it without understudy.css, so it needs only tokens.css.
+  site/js/top-bar.js. understudy.css imports it.
 */
 
 .us-skip-link {
@@ -27,6 +27,8 @@
     transform: none;
 }
 
+/* Text sizes in the bar are in em, of the bar's own 15 px. */
+
 /* 64 px on a solid background. No blur: a backdrop filter repaints the page under the bar on
    every scroll frame. It stays in view in windows 500 px tall or more; in a shorter one, such as
    a phone on its side, it scrolls away with the page. */
@@ -38,7 +40,7 @@
     background: var(--us-bg);
     color: var(--us-text);
     font-family: var(--us-font-text);
-    font-size: 15px;
+    font-size: var(--us-bar-text, 0.9375rem);
     line-height: 1.5;
 }
 
@@ -74,7 +76,7 @@
     flex-shrink: 0;
 }
 
-/* DocC's own rules set buttons and links apart; the bar's look the same on every page. */
+/* A browser sets buttons and links apart; the bar's look the same. */
 .us-top-bar button {
     margin: 0;
     text-align: center;
@@ -97,7 +99,7 @@
     min-height: var(--us-target-size);
     margin-right: auto;
     color: var(--us-text);
-    font-size: 19px;
+    font-size: 1.2667em;
     font-weight: 800;
     letter-spacing: -0.02em;
 }
@@ -138,7 +140,7 @@
     min-height: var(--us-target-size);
     padding-inline: var(--us-space-12);
     color: var(--us-text-soft);
-    font-size: 15px;
+    font-size: 1em;
 }
 
 .us-main-nav a:hover {
@@ -198,7 +200,7 @@
     color: var(--us-highlight);
 }
 
-.us-top-bar.has-script .us-appearance-switch {
+.has-script .us-top-bar .us-appearance-switch {
     display: inline-flex;
 }
 
@@ -237,7 +239,7 @@
     border-radius: var(--us-radius-badge);
     background: var(--us-mark);
     color: var(--us-on-mark);
-    font-size: 15px;
+    font-size: 1em;
     font-weight: 600;
     transition: background-color var(--us-motion-quick);
 }
@@ -254,8 +256,8 @@
     display: none;
 }
 
-/* The navigator button is only on the DocC pages, whose bar spans the window. It keeps its place
-   while DocC loads, so the brand never moves. */
+/* The navigator button is only on the documentation pages, whose bar spans the window. It keeps its
+   place until the script that works it is there, so the brand never moves. */
 .us-top-bar-docs .us-top-bar-inner {
     max-width: none;
     padding-inline: var(--us-space-16);
@@ -287,21 +289,21 @@
     }
 
     /* Without the script, the links wrap onto their own row under the brand. */
-    .us-top-bar:not(.has-script) .us-top-bar-inner {
+    html:not(.has-script) .us-top-bar .us-top-bar-inner {
         flex-wrap: wrap;
     }
 
-    .us-top-bar:not(.has-script) .us-main-nav {
+    html:not(.has-script) .us-top-bar .us-main-nav {
         flex-basis: 100%;
         flex-wrap: wrap;
         order: 1;
     }
 
-    .us-top-bar:not(.has-script) .us-github-link {
+    html:not(.has-script) .us-top-bar .us-github-link {
         display: none;
     }
 
-    .us-top-bar.has-script .us-menu-button {
+    .has-script .us-top-bar .us-menu-button {
         display: inline-flex;
         border-color: var(--us-border);
         color: var(--us-text);
@@ -321,7 +323,7 @@
     }
 
     /* The menu fills the window under the bar, and scrolls inside itself when it doesn't fit. */
-    .us-top-bar.has-script .us-menu-panel {
+    .has-script .us-top-bar .us-menu-panel {
         position: absolute;
         top: calc(100% + 1px);
         right: 0;
@@ -352,13 +354,13 @@
         top: 0;
     }
 
-    .us-top-bar.has-script .us-main-nav {
+    .has-script .us-top-bar .us-main-nav {
         flex-direction: column;
         align-items: stretch;
         gap: 0;
     }
 
-    .us-top-bar.has-script .us-main-nav a {
+    .has-script .us-top-bar .us-main-nav a {
         gap: var(--us-space-12);
         flex-shrink: 0;
         min-height: 56px;
@@ -368,30 +370,30 @@
         border-bottom: 1px solid var(--us-border);
         border-radius: 0;
         color: var(--us-text);
-        font-size: 17px;
+        font-size: 1.1333em;
         font-weight: 600;
     }
 
-    .us-top-bar.has-script .us-main-nav a:focus-visible {
+    .has-script .us-top-bar .us-main-nav a:focus-visible {
         outline-offset: -4px;
     }
 
-    .us-top-bar.has-script .us-main-nav a[aria-current="page"] {
+    .has-script .us-top-bar .us-main-nav a[aria-current="page"] {
         box-shadow: inset 3px 0 0 var(--us-accent);
     }
 
     /* Each row ends with an arrow: one that points on, or out of the site for GitHub. */
-    .us-top-bar.has-script .us-row-arrow {
+    .has-script .us-top-bar .us-row-arrow {
         display: block;
         margin-left: auto;
         color: var(--us-text-muted);
     }
 
-    .us-top-bar.has-script .us-appearance-switch {
+    .has-script .us-top-bar .us-appearance-switch {
         display: none;
     }
 
-    .us-top-bar.has-script .us-appearance-choice {
+    .has-script .us-top-bar .us-appearance-choice {
         display: flex;
         flex-direction: column;
         gap: 10px;
@@ -401,7 +403,7 @@
     .us-appearance-label {
         color: var(--us-text-muted);
         font-family: var(--us-font-code);
-        font-size: 12px;
+        font-size: 0.8em;
         letter-spacing: 0.08em;
         text-transform: uppercase;
     }
@@ -422,7 +424,7 @@
         border-radius: 9px;
         background: transparent;
         color: var(--us-text-soft);
-        font-size: 14px;
+        font-size: 0.9333em;
         font-weight: 600;
         cursor: pointer;
     }
@@ -432,22 +434,22 @@
         color: var(--us-text);
     }
 
-    .us-top-bar.has-script .us-button-pill {
+    .has-script .us-top-bar .us-button-pill {
         min-height: 52px;
         margin: auto 20px 0;
         border-radius: var(--us-radius-control);
-        font-size: 16px;
+        font-size: 1.0667em;
     }
 
-    .us-top-bar.has-script .us-button-pill .us-menu-only {
+    .has-script .us-top-bar .us-button-pill .us-menu-only {
         display: inline;
     }
 
-    .us-top-bar.has-script .us-menu-note {
+    .has-script .us-top-bar .us-menu-note {
         display: block;
         margin: 14px 20px 20px;
         color: var(--us-text-muted);
-        font-size: 13px;
+        font-size: 0.8667em;
         text-align: center;
     }
 
@@ -457,16 +459,24 @@
     }
 }
 
+/* A large phone or an upright tablet: the bar keeps the page's own edges. */
+@media (37.5em <= width < 56.25em) {
+    .us-top-bar:not(.us-top-bar-docs) .us-top-bar-inner {
+        padding-inline: var(--us-side-padding);
+    }
+}
+
 /* On the narrowest phones the brand gives way before a button does. */
 @media (width < 22.5em) {
+    /* The window caps the name, so the menu button stays on screen with very large text. */
     .us-top-bar .us-brand {
         gap: var(--us-space-8);
-        font-size: 17px;
+        font-size: min(1.1333em, 6.2vw);
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .us-top-bar.has-script .us-menu-panel,
+    .has-script .us-top-bar .us-menu-panel,
     .us-top-bar.is-menu-open .us-menu-panel {
         transition: none;
     }

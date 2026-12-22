@@ -6,9 +6,13 @@
   Copyright © 2026 Yousef Mohamed. MIT License.
 
   Sets the reader's appearance before the first paint, in the <head> of every page: night until
-  they pick another, then their pick. DocC keeps its own appearance under this storage key and in
-  these words, so the site shares it and one switch covers both; a DocC page stores the default,
-  since DocC would otherwise follow the system. js/top-bar.js holds the switch itself. The site
+  they pick another, then their pick. The storage key and its words (dark, light and auto) are
+  DocC's, which showed the documentation before, so a reader keeps the pick they made then.
+  js/top-bar.js holds the switch itself.
+  has-script on <html> tells the stylesheets that scripts run, so what a script fills later, such
+  as the menu and a tutorial's code panel, has its place from the first paint too.
+  A script that doesn't load takes the class away again (its onerror), so the menu's links and a
+  tutorial's own code snippets come back. The site
   build (scripts/finish-site.py) puts this in place of each site:appearance comment.
 -->
 <script>
@@ -24,13 +28,7 @@
     if (!Object.hasOwn(themes, scheme)) {
       scheme = "dark";
     }
+    document.documentElement.classList.add("has-script");
     document.documentElement.dataset.theme = themes[scheme];
-    if (document.documentElement.hasAttribute("data-docc")) {
-      try {
-        window.localStorage.setItem(storageKey, scheme);
-      } catch {
-        // As above.
-      }
-    }
   })();
 </script>

@@ -7,13 +7,14 @@
 
   The tutorial steps page: it marks the step crossing the middle of the screen as the current one,
   fills the bar and the code panel for it, and opens a file whole over the page. An
-  IntersectionObserver picks the step, so nothing runs while the page scrolls. Each step's panel
-  code waits in a <template> until its step is current. Without the script, each step shows its
+  IntersectionObserver picks the step, so nothing runs while the page scrolls. The panel comes with
+  the first step's code; each step's waits in a <template> until its step is current. Without the script, each step shows its
   own snippet and Whole file opens the file on GitHub.
 */
 
 const tutorialReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-const tutorialWideScreen = window.matchMedia("(width > 960px)");
+// The code panel sits beside the steps from here up; css/tutorials.css has the same step.
+const tutorialWideScreen = window.matchMedia("(width >= 56.25em)");
 const tutorialCopiedMilliseconds = 1500;
 
 function setUpTutorial() {
@@ -27,7 +28,8 @@ function setUpTutorial() {
     const progress = document.querySelector("[data-progress]");
     const panel = layout.querySelector("[data-panel]");
     const panelCode = panel.querySelector("[data-panel-code]");
-    let shownStep = null;
+    // The page comes with the first step's code in the panel.
+    let shownStep = steps[0];
     let swapTimer = 0;
 
     function fillPanel(step) {
@@ -101,12 +103,10 @@ function setUpTutorial() {
     }
 
     function useWidth() {
-        layout.classList.toggle("has-panel", tutorialWideScreen.matches);
         shownStep = null;
         makeCurrent(currentStep);
     }
     tutorialWideScreen.addEventListener("change", useWidth);
-    useWidth();
 
     setUpPanelCopy(panel);
     setUpFileView();

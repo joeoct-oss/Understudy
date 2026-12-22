@@ -6,19 +6,24 @@
   Copyright © 2026 Yousef Mohamed. MIT License.
 
   The site's fonts and its --us-* tokens, from the approved "Foundations" board, which every page
-  shares: understudy.css and docc.css both import this file.
+  shares. understudy.css imports this file.
 
   Appearance: night is the default. site/templates/appearance.html sets data-theme on <html>
   before the first paint: "night" or "day" when the reader picked one, "auto" to follow the
   system setting.
 */
 
-/* Fonts: self-hosted variable fonts, latin subset, SIL Open Font License (see site/fonts). */
+/* Fonts: self-hosted variable fonts, SIL Open Font License (see site/fonts), cut down to the weights
+   and characters the site uses, so both come to under 50 KB. For another weight or character, start from
+   the latin files of @fontsource-variable/inter and @fontsource-variable/jetbrains-mono:
+     fonttools varLib.instancer <file> wght=400:800    (wght=400:700 for JetBrains Mono)
+     pyftsubset <result> --flavor=woff2 --layout-features=kern,mark,mkmk,ccmp,calt,liga,locl \
+       --unicodes=U+20-7E,U+A0,U+A7,U+A9,U+AB,U+B7,U+BB,U+D7,U+E9,U+2013,U+2014,U+2018,U+2019,U+201C,U+201D,U+2026,U+2039,U+203A,U+2190-2193,U+2212,U+22EF,U+25CB,U+25CF,U+2713 */
 
 @font-face {
     font-family: "Inter";
     font-style: normal;
-    font-weight: 100 900;
+    font-weight: 400 800;
     font-display: swap;
     src: url("/fonts/inter-latin-variable.woff2") format("woff2");
 }
@@ -26,9 +31,41 @@
 @font-face {
     font-family: "JetBrains Mono";
     font-style: normal;
-    font-weight: 100 800;
+    font-weight: 400 700;
     font-display: swap;
     src: url("/fonts/jetbrains-mono-latin-variable.woff2") format("woff2");
+}
+
+/* What shows until they load: the system's own fonts, scaled to the same widths and line heights,
+   so no text moves when the site's fonts take over. */
+
+@font-face {
+    font-family: "Inter Fallback";
+    font-weight: 400 500;
+    src: local("Arial"), local("Helvetica"), local("Liberation Sans");
+    size-adjust: 107%;
+    ascent-override: 90.5%;
+    descent-override: 22.5%;
+    line-gap-override: 0%;
+}
+
+@font-face {
+    font-family: "Inter Fallback";
+    font-weight: 600 800;
+    src: local("Arial Bold"), local("Helvetica Bold"), local("Liberation Sans Bold");
+    size-adjust: 103%;
+    ascent-override: 94.1%;
+    descent-override: 23.4%;
+    line-gap-override: 0%;
+}
+
+@font-face {
+    font-family: "JetBrains Mono Fallback";
+    font-weight: 400 700;
+    src: local("Menlo"), local("Courier New"), local("DejaVu Sans Mono"), local("Liberation Mono");
+    ascent-override: 102%;
+    descent-override: 30%;
+    line-gap-override: 0%;
 }
 
 /* Tokens */
@@ -61,8 +98,8 @@
     --us-spotlight-line: rgb(251 191 36 / 12%);
 
     /* Type. */
-    --us-font-text: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
-    --us-font-code: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    --us-font-text: "Inter", "Inter Fallback", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --us-font-code: "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, "SF Mono", Menlo, monospace;
 
     /* Space: steps of 4. */
     --us-space-4: 4px;
@@ -81,7 +118,7 @@
     --us-radius-card: 16px;
     --us-radius-badge: 999px;
 
-    /* Layout. */
+    /* Layout, at the step for windows 1200 to 1599 px wide; the other steps are below. */
     --us-content-width: 1120px;
     --us-side-padding: 24px;
     --us-navigator-width: 280px;
@@ -99,6 +136,36 @@
     --us-ease-move: cubic-bezier(0.4, 0, 0.2, 1);
 
     color-scheme: dark;
+}
+
+/* The five layout steps, from the approved "Screen sizes" board: 320, 600, 900, 1200 and 1600 px,
+   the only widths at which a page of ours changes its layout. Every step is written in em, 1/16
+   of its width in px, so a larger text size in the browser moves a window to the narrower step
+   instead of squeezing the page: 37.5em is 600 px, 56.25em 900, 75em 1200 and 100em 1600. */
+
+@media (width < 75em) {
+    :root {
+        --us-side-padding: 32px;
+    }
+}
+
+@media (width < 37.5em) {
+    :root {
+        --us-side-padding: 20px;
+    }
+}
+
+/* 360 px: the same step as any phone, with narrower edges. */
+@media (width < 22.5em) {
+    :root {
+        --us-side-padding: 16px;
+    }
+}
+
+@media (width >= 100em) {
+    :root {
+        --us-content-width: 1280px;
+    }
 }
 
 /* Day colours (House lights): only the token values change. */

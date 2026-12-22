@@ -65,7 +65,7 @@ legs = []
 
 # The website, its build scripts and its deploy workflow (site.yml): no leg reads them.
 [[rules]]
-pattern = 'site/.*|scripts/(build-(site\.sh|examples\.py|tutorials\.py)|finish-site\.py)|\.github/workflows/site\.yml'
+pattern = 'site/.*|scripts/(build-(site\.sh|examples\.py|tutorials\.py|docs-pages\.py)|finish-site\.py|check-site-speed\.sh)|\.github/workflows/site\.yml'
 legs = []
 
 # ci.yml holds the docs build too.
@@ -120,7 +120,7 @@ paths = ["CHANGELOG.md", ".gitignore"]
 legs = []
 
 [[cases]]
-paths = ["site/index.html", "scripts/build-site.sh", "scripts/build-examples.py", "scripts/build-tutorials.py", "scripts/finish-site.py", ".github/workflows/site.yml"]
+paths = ["site/index.html", "scripts/build-site.sh", "scripts/build-examples.py", "scripts/build-tutorials.py", "scripts/build-docs-pages.py", "scripts/finish-site.py", "scripts/check-site-speed.sh", ".github/workflows/site.yml"]
 legs = []
 
 [[cases]]

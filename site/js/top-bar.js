@@ -5,10 +5,9 @@
   Created by Yousef Mohamed youseef.elserwey@gmail.com.
   Copyright © 2026 Yousef Mohamed. MIT License.
 
-  The top bar's behaviour on every page, the DocC pages included: the phone menu and the
+  The top bar's behaviour on every page: the phone menu and the
   appearance switch. site/templates/appearance.html applies the stored appearance before the
-  first paint; this changes it, and stores the pick under DocC's own key and in its words (dark,
-  light and auto), so one switch covers the whole site.
+  first paint; this changes it, and stores the pick, so it holds for the whole site.
 */
 
 const appearanceStorageKey = "developer.setting.preferredColorScheme";
@@ -45,16 +44,6 @@ function showAppearance() {
 
 function applyAppearance(scheme) {
     document.documentElement.dataset.theme = appearanceThemes[scheme];
-    // DocC reads its own setting when it starts and then keeps it in memory. Its footer's choice
-    // changes that copy, so the switch picks there too; docc.css hides that footer.
-    const doccChoice = document.querySelector(`.color-scheme-toggle input[value="${scheme}"]`);
-    if (doccChoice) {
-        doccChoice.checked = true;
-        doccChoice.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-    if (document.body.hasAttribute("data-color-scheme")) {
-        document.body.dataset.colorScheme = scheme;
-    }
     showAppearance();
 }
 
@@ -105,8 +94,6 @@ function setUpMenu() {
     if (!topBar || !menuButton || !menuPanel) {
         return;
     }
-    // The links stay in view until the menu works, so the page reads without the script.
-    topBar.classList.add("has-script");
     const isOpen = () => topBar.classList.contains("is-menu-open");
     const menuItems = () => [menuButton, ...menuPanel.querySelectorAll("a, button")]
         .filter((item) => item.getClientRects().length > 0);

@@ -4,11 +4,12 @@
 # forks get no deployment, since they get no secrets.
 # - Two jobs with no secret build the site with scripts/build-site.sh: the docs job, in the Swift
 #   container, builds and merges the three products' DocC archives, and the build job, on the
-#   runner, which has the Python the examples and tutorials scripts need, makes the site: the
-#   pages in site/, the DocC pages restyled, the examples pages from the tests they show, and the
-#   tutorial pages from the .tutorial files they show. Any change under
+#   runner, which has the Python the page scripts need, makes the site: the pages in site/, the
+#   documentation pages from the archives' data, the examples pages from the tests they show, and
+#   the tutorial pages from the .tutorial files they show. Any change under
 #   Sources/ or Tests/ can change the docs or an example, so it rebuilds the site too. The deploy
-#   job only uploads the built folder.
+#   job only uploads the built folder. The speed job then opens the deployed site as a phone would
+#   and fails when a page is over its budget (scripts/check-site-speed.sh).
 # - The Cloudflare token is UNDERSTUDY_CLOUDFLARE_PAGES_TOKEN, a secret of two environments
 #   (Yousef, 2026-12-05): cloudflare-pages-production, which only main may use, for the production
 #   deployment, and cloudflare-pages, which every branch may use, for previews. Cloudflare can't
@@ -23,7 +24,7 @@
 #   and this gates nothing, so .github/ci-legs.toml lists site/, the site scripts and this file
 #   as read by no leg.
 # Uses actions/checkout, upload-artifact and download-artifact (pinned to commit SHAs), the Swift
-# container, the runner's Python, curl, jq and npx, on free GitHub-hosted runners.
+# container, the runner's Python, Chrome, curl, jq and npx, on free GitHub-hosted runners.
 name: Website
 
 on:
@@ -36,7 +37,9 @@ on:
       - "scripts/build-site.sh"
       - "scripts/build-examples.py"
       - "scripts/build-tutorials.py"
+      - "scripts/build-docs-pages.py"
       - "scripts/finish-site.py"
+      - "scripts/check-site-speed.sh"
       - "scripts/build-docs.sh"
       - "Package.swift"
       - "Package.resolved"
@@ -50,7 +53,9 @@ on:
       - "scripts/build-site.sh"
       - "scripts/build-examples.py"
       - "scripts/build-tutorials.py"
+      - "scripts/build-docs-pages.py"
       - "scripts/finish-site.py"
+      - "scripts/check-site-speed.sh"
       - "scripts/build-docs.sh"
       - "Package.swift"
       - "Package.resolved"
@@ -123,10 +128,10 @@ jobs:
           mkdir -p .build/docs
           tar --extract --gzip --file .build/packed-docs/docs.tar.gz --directory .build/docs
 
-      - name: Build the site, its DocC pages and the examples
+      - name: Build the site
         run: scripts/build-site.sh pages
 
-      # DocC names some files after symbols, such as init(_:).json, and an artifact refuses a
+      # Some pages are named after symbols, such as init(_:)/, and an artifact refuses a
       # colon in a file name, so the site travels as one archive.
       - name: Pack the built site
         run: tar --create --gzip --file .build/website.tar.gz --directory .build/site .
@@ -145,6 +150,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions: {}
+    outputs:
+      url: ${{ steps.upload.outputs.url }}
     # GitHub records each run as a deployment of its environment, with the site's link.
     environment:
       name: ${{ github.ref == 'refs/heads/main' && 'cloudflare-pages-production' || 'cloudflare-pages' }}
@@ -215,7 +222,8 @@ jobs:
           npx --yes "wrangler@$WRANGLER_VERSION" pages deploy built-site \
             --project-name "$PAGES_PROJECT" --branch "$DEPLOY_BRANCH" \
             --commit-hash "$DEPLOY_COMMIT" --commit-dirty=true | tee "$RUNNER_TEMP/deploy.log"
-          # The link only feeds the summary and the deployment record, so a log without one still passes.
+          # The upload has succeeded by now, so a log without a link passes here; the speed job, which
+          # needs the link, then fails and says so.
           url=$(grep --only-matching --max-count 1 'https://[A-Za-z0-9.-]*\.pages\.dev' "$RUNNER_TEMP/deploy.log" || true)
           echo "url=$url" >> "$GITHUB_OUTPUT"
           {
@@ -223,3 +231,21 @@ jobs:
             echo
             echo "Branch \`$DEPLOY_BRANCH\`: ${url:-see the log for the link}"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  speed:
+    name: Check the website's speed
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # check out the script
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Hold each kind of page to its budget
+        env:
+          SITE_ADDRESS: ${{ needs.deploy.outputs.url }}
+        run: scripts/check-site-speed.sh "$SITE_ADDRESS"
