@@ -82,7 +82,10 @@ text = "Call the double twice, then read what it was called with."
 story = "A spy records each call's arguments, so the test reads what the code asked for instead of guessing from the result."
 file = "Tests/UnderstudyTests/Guides/ScriptASpyAndReadItsCallsGuide.swift"
 function = "spyKeepsEveryCall"
-tests = [["Tests/UnderstudyTests/Guides/ScriptASpyAndReadItsCallsGuide.swift", "Catalog"], ["Tests/UnderstudyTests/Guides/ScriptASpyAndReadItsCallsGuide.swift", "SpyCatalog"]]
+tests = [
+    ["Tests/UnderstudyTests/Guides/ScriptASpyAndReadItsCallsGuide.swift", "Catalog"],
+    ["Tests/UnderstudyTests/Guides/ScriptASpyAndReadItsCallsGuide.swift", "SpyCatalog"],
+]
 line = """
 #expect(
     catalog.productSpy.calls
@@ -233,7 +236,7 @@ function = "keepsTheNewestAnswer"
 suite = true
 tests = [
     ["Examples/Bookshop/Sources/Bookshop/SearchScreen.swift", "SearchScreen"],
-    ["Examples/Bookshop/Tests/BookshopTests/Doubles.swift", "SpySearch"],
+    ["Examples/Bookshop/Tests/BookshopTests/Doubles/SpySearch.swift", "SpySearch"],
 ]
 line = """
 oldAnswer.resume(
@@ -260,7 +263,7 @@ function = "searchesOnceForTheLastText"
 suite = true
 tests = [
     ["Examples/Bookshop/Sources/Bookshop/SearchScreen.swift", "SearchScreen"],
-    ["Examples/Bookshop/Tests/BookshopTests/Doubles.swift", "SpySearch"],
+    ["Examples/Bookshop/Tests/BookshopTests/Doubles/SpySearch.swift", "SpySearch"],
 ]
 line = """
 await clock.advance(
@@ -287,9 +290,10 @@ function = "keepsTheBasketWhenDeclined"
 suite = true
 tests = [
     ["Examples/Bookshop/Sources/Bookshop/Checkout.swift", "Checkout"],
-    ["Examples/Bookshop/Tests/BookshopTests/Doubles.swift", "SpyTill"],
-    ["Examples/Bookshop/Tests/BookshopTests/Doubles.swift", "SpyShelf"],
-    ["Examples/Bookshop/Tests/BookshopTests/Doubles.swift", "SpyAnalytics"],
+    ["Examples/Bookshop/Sources/Bookshop/PaymentError.swift", "PaymentError"],
+    ["Examples/Bookshop/Tests/BookshopTests/Doubles/SpyTill.swift", "SpyTill"],
+    ["Examples/Bookshop/Tests/BookshopTests/Doubles/SpyShelf.swift", "SpyShelf"],
+    ["Examples/Bookshop/Tests/BookshopTests/Doubles/SpyAnalytics.swift", "SpyAnalytics"],
 ]
 line = """
 shelf.addSpy
@@ -315,9 +319,9 @@ file = "Examples/Bookshop/Tests/BookshopTests/PriceTagTests.swift"
 function = "savesANewCurrency"
 suite = true
 tests = [
-    ["Examples/Bookshop/Sources/Bookshop/PriceTag.swift", "Settings"],
+    ["Examples/Bookshop/Sources/Bookshop/Settings.swift", "Settings"],
     ["Examples/Bookshop/Sources/Bookshop/PriceTag.swift", "PriceTag"],
-    ["Examples/Bookshop/Tests/BookshopTests/Doubles.swift", "SpySettings"],
+    ["Examples/Bookshop/Tests/BookshopTests/Doubles/SpySettings.swift", "SpySettings"],
 ]
 line = """
 #expect(

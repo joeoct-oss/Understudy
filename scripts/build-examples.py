@@ -39,8 +39,9 @@ INDEX_LEAD = (
 )
 # Packages of their own in the repository, whose tests run with a path.
 EXAMPLE_PACKAGES = ("Examples/Bookshop",)
-# The file such a package keeps its doubles in, which a page shows apart from the code it tests.
-DOUBLES_FILE = "Doubles.swift"
+# The folder such a package keeps its doubles in, one file each, which a page shows together, apart
+# from the code it tests.
+DOUBLES_FOLDER = "Doubles"
 PRODUCT_CLASSES = {
     "Understudy": "us-product-core",
     "UnderstudyHTTP": "us-product-http",
@@ -165,17 +166,29 @@ def test_code(source: str, function: str, *, with_suite: bool = False) -> str:
         first -= 1
     first_test = next(index for index in range(opening, test.stop) if lines[index].strip().startswith("@Test"))
     closing = lines[opening][: len(lines[opening]) - len(lines[opening].lstrip())] + "}"
-    helpers = []
-    for index in range(opening, len(lines)):
-        helper = re.match(r"^\s*private func (\w+)\(", lines[index])
-        if helper and re.search(rf"\b{helper[1]}\(", "\n".join(test_lines)):
-            helper_pattern = re.compile(rf"^\s*private func {helper[1]}\(")
-            found = declaration_lines(lines, helper_pattern, helper[1])
-            start = found.start
-            while lines[start - 1].strip().startswith("//"):
-                start -= 1
-            helpers += ["", *lines[start : found.stop]]
+    helpers = called_helpers(lines, "\n".join(test_lines))
     return dedent([*lines[first:first_test], *test_lines, *helpers, closing])
+
+
+def called_helpers(lines: list[str], test: str) -> list[str]:
+    """Returns the lines of each private function the test calls, a blank line before each.
+
+    Args:
+        lines: The Swift file's lines.
+        test: The test's code.
+    """
+    helpers = []
+    for line in lines:
+        helper = re.match(r"^\s*private func (\w+)\(", line)
+        if not helper or not re.search(rf"\b{helper[1]}\(", test):
+            continue
+        pattern = re.compile(rf"^\s*private func {helper[1]}\(")
+        found = declaration_lines(lines, pattern, helper[1])
+        start = found.start
+        while lines[start - 1].strip().startswith("//"):
+            start -= 1
+        helpers += ["", *lines[start : found.stop]]
+    return helpers
 
 
 def subject_code(source: str, name: str) -> str:
@@ -459,19 +472,29 @@ def code_panel(identifier: str, heading: str, copy_label: str, code: str) -> str
 
 
 def subject_panels(example: Example) -> list[str]:
-    """Returns a panel for each file the test's subjects are in, their code one after another."""
-    files: dict[str, list[str]] = {}
+    """Returns a panel for each file the test's subjects are in, and one for all its doubles."""
+    tested: dict[str, list[str]] = {}
+    doubles = []
     for file, code in example.subjects:
-        files.setdefault(file, []).append(code)
-    return [
+        path = Path(file)
+        if path.parent.name == DOUBLES_FOLDER:
+            doubles.append(code)
+        else:
+            tested.setdefault(path.name, []).append(code)
+    panels = [
         code_panel(
             f"tested-code-{number}",
-            f"{'The doubles' if Path(file).name == DOUBLES_FILE else 'The code it tests'} · {Path(file).name}",
-            "Copy the doubles" if Path(file).name == DOUBLES_FILE else "Copy the code it tests",
+            f"The code it tests · {name}",
+            f"Copy the code in {name}",
             marked_code("\n\n".join(codes), []),
         )
-        for number, (file, codes) in enumerate(files.items(), start=1)
+        for number, (name, codes) in enumerate(tested.items(), start=1)
     ]
+    if doubles:
+        panels.append(
+            code_panel("doubles-code", "The doubles", "Copy the doubles", marked_code("\n\n".join(doubles), []))
+        )
+    return panels
 
 
 def detail_page(example: Example, examples: list[Example]) -> str:
