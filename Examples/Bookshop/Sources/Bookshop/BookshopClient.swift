@@ -12,18 +12,6 @@ import Foundation
     import FoundationNetworking
 #endif
 
-/// Why the shop's server gave no books.
-///
-/// Conformances:
-/// - `Error`, so the client throws it.
-/// - `Equatable`, so a caller can tell one status from another.
-public enum BookshopError: Error, Equatable {
-    /// The server is busy, even after the last try.
-    case busy
-    /// A status the app doesn't know.
-    case unexpectedStatus(Int)
-}
-
 /// Searches the shop's server, and tries again when it is busy.
 ///
 /// Conformances:

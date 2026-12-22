@@ -21,8 +21,9 @@ struct BookshopClientTests {
     let client: BookshopClient
 
     init() throws {
+        let address = try #require(URL(string: "https://api.example.com"))
         client = BookshopClient(
-            address: try #require(URL(string: "https://api.example.com")),
+            address: address,
             session: server.session(),
             clock: clock
         )
@@ -48,9 +49,10 @@ struct BookshopClientTests {
     func triesAgainWhenBusy() async throws {
         let searchRoute = server.route(.get, "/books")
         let books = [Book.sample(title: "Emma")]
+        let body = try snakeCaseJSON(books)
         searchRoute.willGiveNext(
             .success(.status(503)),
-            then: .success(.data(try snakeCaseJSON(books)))
+            then: .success(.data(body))
         )
 
         async let found = client.books(matching: "emma")
