@@ -9,8 +9,9 @@
   shares. understudy.css imports this file.
 
   Appearance: night is the default. site/templates/appearance.html sets data-theme on <html>
-  before the first paint: "night" or "day" when the reader picked one, "auto" to follow the
-  system setting.
+  before the first paint: "night" or "day". A reader who follows the system setting gets the one
+  the system has, and js/top-bar.js changes it when the system does, so each colour has one night
+  and one day value, here.
 */
 
 /* Fonts: self-hosted variable fonts, SIL Open Font License (see site/fonts), cut down to the weights
@@ -74,6 +75,8 @@
     /* Night colours (Backstage). */
     --us-bg: #0f172a;
     --us-surface: #1e293b;
+    /* A long list beside the page, such as the documentation's. */
+    --us-surface-soft: #0f172a;
     --us-border: #334155;
     --us-text: #f1f5f9;
     --us-text-soft: #cbd5e1;
@@ -96,10 +99,26 @@
     --us-code-string: #a7f3d0;
     --us-code-comment: #94a3b8;
     --us-spotlight-line: rgb(251 191 36 / 12%);
+    /* The light under the home page's mark, and what dims the page under an open sheet: the same
+       at night and by day. */
+    --us-stage-light: #fbbf24;
+    --us-backdrop: rgb(2 6 23 / 65%);
 
     /* Type. */
     --us-font-text: "Inter", "Inter Fallback", system-ui, -apple-system, "Segoe UI", sans-serif;
     --us-font-code: "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, "SF Mono", Menlo, monospace;
+
+    /* Small text. Headings and the lead are in the type scale in understudy.css. */
+    --us-size-micro: 0.6875rem;
+    --us-size-caption: 0.75rem;
+    --us-size-label: 0.8125rem;
+    --us-size-small: 0.875rem;
+    --us-size-note: 0.9375rem;
+
+    /* Code: on a phone, in a small card, and in a box of its own. */
+    --us-size-code-phone: 0.7188rem;
+    --us-size-code-compact: 0.7812rem;
+    --us-size-code: 0.8438rem;
 
     /* Space: steps of 4. */
     --us-space-4: 4px;
@@ -113,19 +132,24 @@
     --us-space-96: 96px;
 
     /* Shape. Depth comes from a border line and a lighter surface, never shadows. */
+    --us-radius-tag: 6px;
     --us-radius-chip: 8px;
+    --us-radius-button: 10px;
     --us-radius-control: 12px;
+    --us-radius-box: 14px;
     --us-radius-card: 16px;
+    --us-radius-panel: 20px;
     --us-radius-badge: 999px;
 
     /* Layout, at the step for windows 1200 to 1599 px wide; the other steps are below. */
     --us-content-width: 1120px;
     --us-side-padding: 24px;
-    --us-navigator-width: 280px;
+    --us-navigator-width: 300px;
     --us-reading-width: 760px;
-    --us-code-width: 920px;
     --us-top-bar-height: 64px;
     --us-target-size: 44px;
+    /* How far text takes to fade where it scrolls under a bar. */
+    --us-fade-height: 24px;
 
     /* Motion: four durations and two curves. Only the hero entrance adds timings of its own. */
     --us-motion-quick: 120ms;
@@ -172,6 +196,7 @@
 :root[data-theme="day"] {
     --us-bg: #fff;
     --us-surface: #f1f5f9;
+    --us-surface-soft: #f8fafc;
     --us-border: #e2e8f0;
     --us-text: #0f172a;
     --us-text-soft: #334155;
@@ -192,31 +217,4 @@
     --us-spotlight-line: rgb(180 83 9 / 10%);
 
     color-scheme: light;
-}
-
-@media (prefers-color-scheme: light) {
-    :root[data-theme="auto"] {
-        --us-bg: #fff;
-        --us-surface: #f1f5f9;
-        --us-border: #e2e8f0;
-        --us-text: #0f172a;
-        --us-text-soft: #334155;
-        --us-text-muted: #475569;
-        --us-accent: #0369a1;
-        --us-accent-hover: #075985;
-        --us-on-accent: #fff;
-        --us-highlight: #b45309;
-        --us-http: #0f766e;
-        --us-samples: #6d28d9;
-        --us-pass: #15803d;
-        --us-fail: #b91c1c;
-        --us-code-text: #0f172a;
-        --us-code-keyword: #0369a1;
-        --us-code-call: #92400e;
-        --us-code-string: #047857;
-        --us-code-comment: #475569;
-        --us-spotlight-line: rgb(180 83 9 / 10%);
-
-        color-scheme: light;
-    }
 }

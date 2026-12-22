@@ -29,7 +29,7 @@
 
 .examples-back {
     margin: 0;
-    font-size: 0.875rem;
+    font-size: var(--us-size-small);
 }
 
 .examples-back a::before {
@@ -62,7 +62,7 @@
     background: transparent;
     color: var(--us-text-soft);
     font: inherit;
-    font-size: 0.9062rem;
+    font-size: var(--us-size-note);
     font-weight: 600;
     cursor: pointer;
 }
@@ -104,7 +104,7 @@
     background: transparent;
     color: var(--us-text);
     font: inherit;
-    font-size: 0.9375rem;
+    font-size: var(--us-size-note);
     outline: none;
 }
 
@@ -189,7 +189,7 @@
     gap: var(--us-space-8);
     margin: 0;
     color: var(--us-text-muted);
-    font-size: 0.7812rem;
+    font-size: var(--us-size-code-compact);
     font-weight: 600;
 }
 
@@ -205,7 +205,7 @@
 
 .examples-card-text {
     color: var(--us-text-soft);
-    font-size: 0.9062rem;
+    font-size: var(--us-size-note);
     line-height: 1.55;
 }
 
@@ -217,24 +217,12 @@
     padding: 10px var(--us-space-12);
     overflow-x: auto;
     overscroll-behavior-x: contain;
-    border-radius: 10px;
+    border-radius: var(--us-radius-button);
     background: var(--us-bg);
     color: var(--us-code-text);
-    font-size: 0.7812rem;
+    font-size: var(--us-size-code-compact);
     line-height: 1.6;
     white-space: pre;
-}
-
-.examples-card-line .us-code-keyword {
-    color: var(--us-code-keyword);
-}
-
-.examples-card-line .us-code-call {
-    color: var(--us-code-call);
-}
-
-.examples-card-line .us-code-string {
-    color: var(--us-code-string);
 }
 
 .examples-empty {
@@ -269,7 +257,7 @@
     padding: 0;
     list-style: none;
     color: var(--us-text-soft);
-    font-size: 0.9375rem;
+    font-size: var(--us-size-note);
     line-height: 1.55;
 }
 
@@ -286,7 +274,7 @@
     margin: 0;
     color: var(--us-highlight);
     font-family: var(--us-font-code);
-    font-size: 0.75rem;
+    font-size: var(--us-size-caption);
     letter-spacing: 0.08em;
     text-transform: uppercase;
 }
@@ -313,10 +301,10 @@
 .examples-run {
     padding: 10px var(--us-space-12);
     border: 1px solid var(--us-border);
-    border-radius: 10px;
+    border-radius: var(--us-radius-button);
     background: var(--us-surface);
     color: var(--us-code-text);
-    font-size: 0.8125rem;
+    font-size: var(--us-size-label);
     overflow-wrap: anywhere;
 }
 
@@ -336,7 +324,7 @@
 }
 
 .examples-code .us-code {
-    font-size: 0.8438rem;
+    font-size: var(--us-size-code);
     line-height: 1.75;
 }
 
@@ -357,6 +345,6 @@
     }
 
     .examples-code .us-code {
-        font-size: 0.7188rem;
+        font-size: var(--us-size-code-phone);
     }
 }

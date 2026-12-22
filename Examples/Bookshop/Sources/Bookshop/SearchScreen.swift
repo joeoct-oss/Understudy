@@ -44,7 +44,12 @@ public final class SearchScreen {
     public func type(_ text: String) async {
         latestSearch += 1
         let number = latestSearch
-        try? await clock.sleep(for: .milliseconds(300))
+        do {
+            try await clock.sleep(for: .milliseconds(300))
+        } catch {
+            // The sleep only throws when the screen cancels this search, so nothing is left to do.
+            return
+        }
         guard number == latestSearch else {
             return
         }
@@ -58,7 +63,8 @@ public final class SearchScreen {
 
     private func result(for text: String) async -> State {
         do {
-            return .found(try await search.books(matching: text))
+            let books = try await search.books(matching: text)
+            return .found(books)
         } catch {
             return .failed
         }

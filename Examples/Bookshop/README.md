@@ -9,7 +9,7 @@ The logic of a small bookshop app, tested with Understudy the way your own proje
 | [`BookshopClient`](Sources/Bookshop/BookshopClient.swift) | Asks the server, and tries again when it is busy | [Answer with a recorded JSON file, fail twice, and wait without waiting](Tests/BookshopTests/BookshopClientTests.swift) |
 | [`PriceTag`](Sources/Bookshop/PriceTag.swift) | Writes a price in the reader's currency | [Double a property, and build values with `@Sample`](Tests/BookshopTests/PriceTagTests.swift) |
 
-The doubles are together in [`Doubles.swift`](Tests/BookshopTests/Doubles.swift). None of them has a body: the macros write it.
+The doubles are in [`Doubles`](Tests/BookshopTests/Doubles), one file each. None of them has a body: the macros write it.
 
 ## Run it
 

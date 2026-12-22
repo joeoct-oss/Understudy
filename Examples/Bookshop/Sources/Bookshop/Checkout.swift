@@ -6,36 +6,6 @@
 //  Copyright © 2026 Yousef Mohamed. MIT License.
 //
 
-/// Why a payment failed.
-///
-/// Conformances:
-/// - `Error`, so the till throws it.
-public enum PaymentError: Error {
-    /// The bank said no.
-    case declined
-}
-
-/// Takes the money.
-///
-/// Requirements:
-/// - `Sendable`, because paying doesn't block the app.
-public protocol Till: Sendable {
-    /// Charges the reader, and returns the receipt's number.
-    func charge(cents: Int) async throws(PaymentError) -> String
-}
-
-/// Remembers what the reader bought.
-public protocol Shelf {
-    /// Puts the books on the reader's shelf.
-    func add(_ books: [Book], receipt: String)
-}
-
-/// Counts what happens in the shop.
-public protocol Analytics {
-    /// Records one event.
-    func track(_ event: String)
-}
-
 /// The basket, and the way out of the shop.
 @MainActor
 public final class Checkout {
@@ -46,6 +16,8 @@ public final class Checkout {
     private let till: any Till
     private let shelf: any Shelf
     private let analytics: any Analytics
+    // `var` because a payment sets it for as long as it runs.
+    private var isPaying = false
 
     /// Starts a checkout with these books.
     public init(
@@ -60,8 +32,16 @@ public final class Checkout {
         self.analytics = analytics
     }
 
-    /// Pays for the basket. A declined payment leaves everything as it was.
+    /// Pays for the basket. A declined payment leaves everything as it was, and a second tap while
+    /// the first payment runs does nothing.
     public func pay() async throws(PaymentError) {
+        guard !isPaying else {
+            return
+        }
+        isPaying = true
+        defer {
+            isPaying = false
+        }
         let total = basket.reduce(0) { sum, book in sum + book.priceInCents }
         let receipt = try await till.charge(cents: total)
         shelf.add(basket, receipt: receipt)

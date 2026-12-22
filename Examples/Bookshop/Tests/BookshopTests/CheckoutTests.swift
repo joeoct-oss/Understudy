@@ -60,6 +60,20 @@ struct CheckoutTests {
         #expect(checkout.basket == books)
     }
 
+    @Test("Tapping pay twice charges once", .timeLimit(.minutes(1)))
+    func chargesOnceForTwoTaps() async throws {
+        let payment = till.chargeSpy.holdNextCall()
+        async let firstTap: Void = checkout.pay()
+        await payment.arrived(within: 10)
+
+        try await checkout.pay()
+        payment.resume(returning: "R-1")
+        try await firstTap
+
+        #expect(till.chargeSpy.callCount == 1)
+        #expect(shelf.addSpy.callCount == 1)
+    }
+
     @Test("Nothing reaches the shelf before it is paid for")
     func chargesBeforeItKeeps() async throws {
         let order = CallOrder {

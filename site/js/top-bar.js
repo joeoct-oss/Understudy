@@ -11,19 +11,17 @@
 */
 
 const appearanceStorageKey = "developer.setting.preferredColorScheme";
-const appearanceThemes = { dark: "night", light: "day", auto: "auto" };
+const appearanceSchemes = ["dark", "light", "auto"];
 const systemPrefersLight = window.matchMedia("(prefers-color-scheme: light)");
 // Below this width the links are in the menu; it matches the step in css/parts/top-bar.css.
 const menuWidth = window.matchMedia("(width < 56.25em)");
 
 function chosenAppearance() {
-    const theme = document.documentElement.dataset.theme;
-    return Object.keys(appearanceThemes).find((scheme) => appearanceThemes[scheme] === theme) ?? "dark";
+    return document.documentElement.dataset.scheme ?? "dark";
 }
 
 function isDay() {
-    const scheme = chosenAppearance();
-    return scheme === "light" || (scheme === "auto" && systemPrefersLight.matches);
+    return document.documentElement.dataset.theme === "day";
 }
 
 // The switch names what it changes to, the choices show the pick, and the browser's own bar on a
@@ -38,12 +36,14 @@ function showAppearance() {
     }
     const themeColour = document.querySelector('meta[name="theme-color"]');
     if (themeColour) {
-        themeColour.content = isDay() ? "#ffffff" : "#0f172a";
+        themeColour.content = getComputedStyle(document.documentElement).getPropertyValue("--us-bg").trim();
     }
 }
 
 function applyAppearance(scheme) {
-    document.documentElement.dataset.theme = appearanceThemes[scheme];
+    const shouldBeDay = scheme === "light" || (scheme === "auto" && systemPrefersLight.matches);
+    document.documentElement.dataset.scheme = scheme;
+    document.documentElement.dataset.theme = shouldBeDay ? "day" : "night";
     showAppearance();
 }
 
@@ -63,10 +63,10 @@ function setUpAppearance() {
     for (const choice of document.querySelectorAll("[data-appearance]")) {
         choice.addEventListener("click", () => chooseAppearance(choice.dataset.appearance));
     }
-    systemPrefersLight.addEventListener("change", showAppearance);
+    systemPrefersLight.addEventListener("change", () => applyAppearance(chosenAppearance()));
     // A pick in another tab reaches this one.
     window.addEventListener("storage", (event) => {
-        if (event.key === appearanceStorageKey && Object.hasOwn(appearanceThemes, event.newValue ?? "")) {
+        if (event.key === appearanceStorageKey && appearanceSchemes.includes(event.newValue)) {
             applyAppearance(event.newValue);
         }
     });
@@ -76,8 +76,8 @@ function setUpAppearance() {
             return;
         }
         try {
-            const scheme = window.localStorage.getItem(appearanceStorageKey) ?? "";
-            if (Object.hasOwn(appearanceThemes, scheme) && scheme !== chosenAppearance()) {
+            const scheme = window.localStorage.getItem(appearanceStorageKey);
+            if (appearanceSchemes.includes(scheme) && scheme !== chosenAppearance()) {
                 applyAppearance(scheme);
             }
         } catch {
