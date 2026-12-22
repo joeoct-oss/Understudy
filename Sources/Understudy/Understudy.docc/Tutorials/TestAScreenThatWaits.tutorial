@@ -44,13 +44,13 @@
             @Step {
                 Hold the next call before you start the refresh. `async let` runs the refresh beside the test, and `arrived()` waits until the screen's call reaches the board, then gives its argument.
 
-                The answer is still on its way here, so this is where the test checks the spinner. Until the next step uses `refresh`, the compiler warns that nothing does.
+                `resume(returning:)` lets the call go with its answer, and `await refresh` waits until the screen has shown it. Resume every call you hold: the code under test waits until you do, and so does the test.
 
                 @Code(name: "OrderScreenLoadingTests.swift", file: "screen-that-waits-05-order-screen-loading-tests.swift")
             }
 
             @Step {
-                Resume the call with the answer, then wait for the refresh to finish. After that line the screen has its text and the spinner is gone.
+                Between `arrived()` and `resume(returning:)` the answer is still on its way, so that is where the test checks the spinner. After the refresh, check that the spinner is gone.
 
                 @Code(name: "OrderScreenLoadingTests.swift", file: "screen-that-waits-06-order-screen-loading-tests.swift")
             }

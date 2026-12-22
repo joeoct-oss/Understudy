@@ -30,8 +30,12 @@ public final class OrderScreen {
         self.clock = clock
     }
 
-    /// Asks the board once.
+    /// Asks the board once. Does nothing
+    /// while an answer is on its way.
     public func refresh() async {
+        guard !isLoading else {
+            return
+        }
         isLoading = true
         do {
             text = try await board.status(ofOrder: number)
