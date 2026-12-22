@@ -10,6 +10,8 @@
   data-module-page, which keeps the dark intro band. DocC changes pages without reloading, so
   both are set again on each change of address.
 
+  It joins the top bar's navigator button to DocC's own, which docc.css hides with DocC's bar.
+
   It also keeps the on-this-page marker beside the current heading: a bar in the module's
   colour that slides to the item DocC marks active.
 */
@@ -25,6 +27,31 @@ markModule();
 for (const eventName of ["popstate", "click"]) {
     window.addEventListener(eventName, () => window.setTimeout(markModule, 0));
 }
+
+// The top bar's navigator button presses DocC's, which knows whether to fold the navigator beside
+// the page or open it over a narrow one. DocC builds its button late, and not on every page, so
+// ours is off until DocC's is there.
+function setUpNavigatorButton() {
+    const navigatorButton = document.querySelector(".us-navigator-button");
+    const findDoccButton = () => document.getElementById("nav-open-navigator");
+    let wasDrawerOpen = false;
+    navigatorButton.addEventListener("click", () => findDoccButton()?.click());
+    // Closing the drawer gives the focus back to DocC's button, which is hidden: ours takes it.
+    const giveFocusBack = () => {
+        const isDrawerOpen = document.querySelector(".aside.show-on-mobile") !== null;
+        const { activeElement } = document;
+        if (wasDrawerOpen && !isDrawerOpen && (activeElement === document.body || activeElement?.closest(".aside"))) {
+            navigatorButton.focus({ preventScroll: true });
+        }
+        wasDrawerOpen = isDrawerOpen;
+    };
+    return () => {
+        navigatorButton.disabled = findDoccButton() === null;
+        giveFocusBack();
+    };
+}
+
+const refreshNavigatorButton = setUpNavigatorButton();
 
 // DocC marks the current heading's item active; the marker moves to it. DocC builds the list
 // late and rebuilds it on each page, so a watcher on the page finds each new list, at most once
@@ -46,11 +73,12 @@ function placeOnThisPageMarker(pageNav) {
     }
 }
 
-function watchOnThisPage() {
+function watchPage() {
     const watchedNavs = new WeakSet();
     let isQueued = false;
     const findNavs = () => {
         isQueued = false;
+        refreshNavigatorButton();
         for (const pageNav of document.querySelectorAll(".OnThisPageNav")) {
             placeOnThisPageMarker(pageNav);
             if (watchedNavs.has(pageNav)) {
@@ -72,8 +100,8 @@ function watchOnThisPage() {
             isQueued = true;
             window.requestAnimationFrame(findNavs);
         }
-    }).observe(document.body, { childList: true, subtree: true });
+    }).observe(document.body, { childList: true, subtree: true, attributeFilter: ["class"] });
     findNavs();
 }
 
-watchOnThisPage();
+watchPage();

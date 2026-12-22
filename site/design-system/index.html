@@ -10,14 +10,15 @@
   "Components" and "Motion" boards, so a change to understudy.css can be checked in one place, in
   both schemes. Not linked from the site and kept out of search results.
 -->
-<html lang="en" data-theme="night">
+<html lang="en">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
+    <!-- site:appearance -->
     <title>Design system · Understudy</title>
-    <link rel="preload" href="../fonts/inter-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="../css/understudy.css">
+    <link rel="preload" href="/fonts/inter-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/css/understudy.css">
     <style>
       .catalog-page {
         display: flex;
@@ -156,29 +157,7 @@
   <body>
     <a class="us-skip-link" href="#content">Skip to content</a>
 
-    <header class="us-top-bar">
-      <div class="us-container us-top-bar-inner">
-        <a class="us-brand" href="/">
-          <svg width="28" height="30" viewBox="104 100 304 320" aria-hidden="true">
-            <path class="us-mark-outline" d="M206 120 H386 V250 C386 330 336 380 296 380 C256 380 206 330 206 250 Z" fill="none" stroke="var(--us-accent)" stroke-width="22" stroke-linejoin="round" pathLength="9" stroke-dasharray="0.6 0.4"></path>
-            <path d="M126 150 H306 V280 C306 360 256 410 216 410 C176 410 126 360 126 280 Z" fill="var(--us-accent)" stroke="var(--us-bg)" stroke-width="18" paint-order="stroke"></path>
-            <ellipse cx="180" cy="232" rx="26" ry="17" fill="var(--us-bg)"></ellipse>
-            <ellipse cx="252" cy="232" rx="26" ry="17" fill="var(--us-bg)"></ellipse>
-          </svg>
-          Understudy
-        </a>
-        <nav class="us-main-nav" aria-label="Main">
-          <a href="#buttons">Features</a>
-          <a href="#cards">Products</a>
-          <a href="#code" aria-current="page">Examples</a>
-          <a href="#navigator">Documentation</a>
-        </nav>
-        <a class="us-icon-link" href="https://github.com/joeoct-oss/Understudy" aria-label="Understudy on GitHub">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 19c-4 1.5-4-2-6-2.5M15 21v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12 12 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"></path></svg>
-        </a>
-        <a class="us-button us-button-primary us-button-pill" href="#install">Get started</a>
-      </div>
-    </header>
+    <!-- site:top-bar -->
 
     <main id="content" class="us-container catalog-page">
       <section class="catalog-section">
@@ -186,9 +165,9 @@
         <h1>The parts every page is built from</h1>
         <p class="us-lead">Night is the default. Day swaps each token for its day value; nothing else changes.</p>
         <div class="catalog-scheme-switch" role="group" aria-label="Scheme">
-          <button class="us-button us-button-secondary" type="button" data-theme-choice="night" aria-pressed="true">Night</button>
-          <button class="us-button us-button-secondary" type="button" data-theme-choice="day" aria-pressed="false">Day</button>
-          <button class="us-button us-button-secondary" type="button" data-theme-choice="auto" aria-pressed="false">System</button>
+          <button class="us-button us-button-secondary" type="button" data-appearance="dark" aria-pressed="true">Night</button>
+          <button class="us-button us-button-secondary" type="button" data-appearance="light" aria-pressed="false">Day</button>
+          <button class="us-button us-button-secondary" type="button" data-appearance="auto" aria-pressed="false">System</button>
         </div>
       </section>
 
@@ -228,7 +207,7 @@
         <p>Four durations and two curves set the pace of the site's animations. The hero entrance alone adds timings of its own, listed under <code>--us-motion-entrance</code>. Only opacity and transform move, and reduced motion turns every move off.</p>
         <ul class="catalog-swatches">
           <li><code>--us-motion-quick</code> 120 ms: hover, press, the copy tick</li>
-          <li><code>--us-motion-base</code> 200 ms: code tabs, menu drawer, scheme switch</li>
+          <li><code>--us-motion-base</code> 200 ms: code tabs, phone menu, scheme switch</li>
           <li><code>--us-motion-reveal</code> 400 ms: a section's content arriving</li>
           <li><code>--us-motion-entrance</code> 1900 ms: the hero entrance, once per visit, start to end. Its parts are staged by hand inside it: the outline draws from 300 to 800 ms, the mask steps into place by 1300 ms, the script and its result follow until 1650 ms, the mask blinks once at 1700 ms, and the scroll cue starts bobbing at 1900 ms.</li>
         </ul>
@@ -353,6 +332,7 @@
       </div>
     </main>
 
-    <script src="../js/understudy.js" defer></script>
+    <script src="/js/top-bar.js" defer></script>
+    <script src="/js/understudy.js" defer></script>
   </body>
 </html>

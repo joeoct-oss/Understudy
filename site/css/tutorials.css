@@ -290,7 +290,7 @@
    you're on, and its line fills as you go. */
 
 body:has(.tutorial-bar) .us-top-bar {
-    position: static;
+    position: relative;
 }
 
 .tutorial-bar {

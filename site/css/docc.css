@@ -7,90 +7,119 @@
 
   The second layer of the DocC theme, from the approved "DocC page styles" board. Each catalog's
   theme-settings.json sets the colours, fonts and corners; the site build adds this file to every
-  DocC page for what the settings can't reach: the fonts themselves, the top bar that links back
-  to the landing page, DocC's bar on a solid background, the product colour of each module, the
+  DocC page for what the settings can't reach: the fonts themselves, the site's one top bar in place of
+  DocC's own, the product colour of each module, the
   asides, navigator titles that wrap instead of being cut off, and the docs motion: the arrow
   turn and the on-this-page marker. The tutorial pages are the site's own, which
   scripts/build-tutorials.py writes over DocC's. It restyles DocC's own pages; the only
   element it adds is that marker, one span that docc.js puts inside each .OnThisPageNav.
 */
 
-@font-face {
-    font-family: "Inter";
-    font-style: normal;
-    font-weight: 100 900;
-    font-display: swap;
-    src: url("/fonts/inter-latin-variable.woff2") format("woff2");
-}
-
-@font-face {
-    font-family: "JetBrains Mono";
-    font-style: normal;
-    font-weight: 100 800;
-    font-display: swap;
-    src: url("/fonts/jetbrains-mono-latin-variable.woff2") format("woff2");
-}
+@import "parts/tokens.css";
+@import "parts/top-bar.css";
 
 /* Product colour per module: the page's module, set by docc.js from the address. Links and
-   buttons stay Cue on every module, so a reader always knows what is clickable. */
+   buttons stay Cue on every module, so a reader always knows what is clickable. The --us-*
+   tokens follow <html>'s data-theme, which top-bar.js keeps in step with DocC's own setting. */
 
 :root {
-    /* The site's motion tokens (understudy.css), which DocC pages don't load. */
-    --us-motion-quick: 120ms;
-    --us-motion-base: 200ms;
-    --us-ease-move: cubic-bezier(0.4, 0, 0.2, 1);
-    --us-product-day: #0369a1;
-    --us-product-night: #38bdf8;
-    --us-pass-day: #15803d;
-    --us-pass-night: #4ade80;
-    --us-fail-day: #b91c1c;
-    --us-fail-night: #f87171;
-    --us-cue-day: #0369a1;
-    --us-cue-night: #38bdf8;
-    --us-spotlight-day: #b45309;
-    --us-spotlight-night: #fbbf24;
+    --us-product: var(--us-accent);
 }
 
 :root[data-module="understudyhttp"] {
-    --us-product-day: #0f766e;
-    --us-product-night: #2dd4bf;
+    --us-product: var(--us-http);
 }
 
 :root[data-module="understudysamples"] {
-    --us-product-day: #6d28d9;
-    --us-product-night: #a78bfa;
+    --us-product: var(--us-samples);
 }
 
-/* DocC names the scheme the reader chose on body: light, dark or auto. */
+/* DocC sets the theme's colours once its script and theme-settings.json have loaded. These are the
+   same page colours from the first paint. */
+body {
+    margin: 0;
+    /* DocC holds the body to the window's height, and a sticky bar stays only inside its parent. */
+    height: auto;
+    min-height: 100%;
+    background: var(--us-bg);
+    color: var(--us-text);
+}
+
+/* The site's one top bar takes the place of DocC's: the navigator button in it presses the one in
+   DocC's bar (docc.js), and its appearance switch the choice in DocC's footer (top-bar.js), so
+   both stay in the page unseen. The language label goes too, since the package is Swift only.
+   The bar's own order over the page is DocC's: under the open navigator, over everything else. */
+
+.nav.documentation-nav,
+.footer,
+#skip-nav {
+    display: none !important;
+}
+
+/* Without docc.js nothing presses DocC's button, so DocC's bar shows (finish-site.py sets this). */
+.docc-script-failed .nav.documentation-nav {
+    display: block !important;
+}
+
+.us-top-bar {
+    z-index: 9997;
+}
+
+/* What DocC keeps below its 52 px bar now keeps below ours: the navigator, the on-this-page list
+   and a heading an address points to. In a window under 500 px tall no bar stays in view. */
+
 :root {
-    --us-product: var(--us-product-day);
-    --us-pass: var(--us-pass-day);
-    --us-fail: var(--us-fail-day);
-    --us-cue: var(--us-cue-day);
-    --us-spotlight: var(--us-spotlight-day);
+    --us-docs-bar-space: 0px;
 }
 
-body[data-color-scheme="dark"] {
-    --us-product: var(--us-product-night);
-    --us-pass: var(--us-pass-night);
-    --us-fail: var(--us-fail-night);
-    --us-cue: var(--us-cue-night);
-    --us-spotlight: var(--us-spotlight-night);
-}
-
-@media (prefers-color-scheme: dark) {
-    body[data-color-scheme="auto"] {
-        --us-product: var(--us-product-night);
-        --us-pass: var(--us-pass-night);
-        --us-fail: var(--us-fail-night);
-        --us-cue: var(--us-cue-night);
-        --us-spotlight: var(--us-spotlight-night);
+@media (height >= 500px) {
+    :root {
+        --us-docs-bar-space: calc(var(--us-top-bar-height) + 1px);
     }
 }
 
+html {
+    scroll-padding-top: calc(var(--us-docs-bar-space) + var(--us-space-16));
+}
+
+@media (width >= 1024px) {
+    .sidebar .navigator-card {
+        top: var(--us-docs-bar-space) !important;
+        height: calc(100vh - var(--us-docs-bar-space)) !important;
+    }
+}
+
+.OnThisPageStickyContainer {
+    top: calc(var(--us-docs-bar-space) + var(--us-space-12)) !important;
+    max-height: calc(100vh - var(--us-docs-bar-space) - var(--us-space-12)) !important;
+}
+
+/* Below DocC's own 1024 px step the navigator is a drawer over the whole window, the bar
+   included, with its own close button, so it never leaves a strip of the page above it. */
+@media (width < 1024px) {
+    .sidebar .aside {
+        --top-offset-mobile: 0px !important;
+    }
+
+    .sidebar .navigator-card {
+        height: 100% !important;
+    }
+}
+
+/* DocC draws each code listing through filter: blur(0), which gives every one its own layer to
+   paint. They need none. */
+.code-listing,
+.source {
+    filter: none !important;
+}
+
+/* The open page's row in the navigator sits on the site's surface colour, not on DocC's grey. */
+body[data-color-scheme] {
+    --color-fill-gray-quaternary: var(--us-surface);
+}
+
 /* The navigator marks the open page with its module's colour. */
-.navigator-card .navigator-card-item.active .leaf-link,
-.navigator-card .navigator-card-item.is-active .leaf-link {
+.sidebar .navigator-card .navigator-card-item.active .head-wrapper {
     box-shadow: inset 3px 0 0 var(--us-product);
 }
 
@@ -100,8 +129,9 @@ body[data-color-scheme="dark"] {
     --color-documentation-intro-accent: var(--us-product);
 }
 
-/* Only a module's own page keeps the dark intro band, with light text on it. An article, a
-   symbol opens on the page colour, its kind label in Spotlight. */
+/* Only a module's own page keeps the dark intro band, with light text on it. An article or a
+   symbol opens on the page colour, its title in the page's text colour and its kind label in
+   Spotlight. */
 
 :root[data-module-page] .documentation-hero {
     --color-documentation-intro-title: #f1f5f9;
@@ -116,6 +146,7 @@ body[data-color-scheme="dark"] {
 }
 
 :root:not([data-module-page]) .documentation-hero {
+    --color-documentation-intro-title: var(--color-text);
     background: var(--color-fill);
     color: var(--color-text);
 }
@@ -157,14 +188,6 @@ main.main h4 {
     letter-spacing: -0.015em;
 }
 
-/* DocC's own bar is solid, like the site's top bar: DocC blurs the page under it once it sticks,
-   which repaints that strip on every scroll frame. DocC's rules sit behind its scoped
-   attributes and an @supports block, so these need !important to win. */
-.nav .nav__background {
-    background-color: var(--color-fill) !important;
-    backdrop-filter: none !important;
-}
-
 /* Asides: the word carries the colour, the box stays neutral. Note uses Cue, Important
    Spotlight, Tip and Warning the identity's pass and fail colours. Only DocC's content asides
    carry a kind; the navigator is an aside too, and keeps its own look. */
@@ -181,7 +204,7 @@ main .aside .label {
 }
 
 main .aside.note .label {
-    color: var(--us-cue);
+    color: var(--us-accent);
 }
 
 main .aside.tip .label,
@@ -190,7 +213,7 @@ main .aside.experiment .label {
 }
 
 main .aside.important .label {
-    color: var(--us-spotlight);
+    color: var(--us-highlight);
 }
 
 main .aside.warning .label,

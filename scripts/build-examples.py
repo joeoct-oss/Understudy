@@ -413,8 +413,7 @@ def write_page(site: Path, address: str, title: str, description: str, content: 
     """Writes one page, in the frame, at an address in the site folder.
 
     The address's first part, examples or tutorials, is the page's section: the page loads
-    /css/<section>.css and /js/<section>.js, and the main menu marks the link to /<section>/ if
-    it has one.
+    /css/<section>.css and /js/<section>.js.
 
     Args:
         site: The site folder.
@@ -426,8 +425,6 @@ def write_page(site: Path, address: str, title: str, description: str, content: 
     section = address.strip("/").split("/")[0]
     frame = FRAME.read_text(encoding="utf-8")
     frame = frame[frame.index("<html") :]
-    own_link = f'<a href="/{section}/">'
-    frame = frame.replace(own_link, f'<a href="/{section}/" aria-current="page">')
     filled = (
         frame.replace("{{title}}", html.escape(title))
         .replace("{{description}}", html.escape(description))
