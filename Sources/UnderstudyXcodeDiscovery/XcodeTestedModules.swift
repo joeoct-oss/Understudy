@@ -50,14 +50,14 @@ public struct XcodeTestedModules {
             guard listed != nil else {
                 throw XcodeDiscoveryError.unreadableProject(file)
             }
-            modules = Self.unique(listedModules.map(\.module))
+            modules = listedModules.map(\.module)
             warnings = []
             return
         }
         let kept = found.modules.filter { module in
             !listedModules.contains { listed in listed.replaces(module) }
         }
-        modules = Self.unique(kept + listedModules.map(\.module))
+        modules = Self.unique(kept) + listedModules.map(\.module)
         warnings = found.missing
             .filter { module in !listedModules.contains { listed in listed.covers(module) } }
             .map { module in Self.warning(module: module.name, testTarget: testTarget) }

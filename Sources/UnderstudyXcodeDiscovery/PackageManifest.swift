@@ -17,6 +17,9 @@ struct PackageManifest {
             "target", "executableTarget", "testTarget", "macro", "plugin", "binaryTarget", "systemLibrary",
         ]
 
+        /// The calls that declare a target whose module other targets import.
+        static let plainKinds: Set<String> = ["target", "executableTarget"]
+
         /// The arguments a dependency on a target can have.
         private static let dependencyLabels: Set<String> = ["name", "condition"]
 
@@ -34,9 +37,11 @@ struct PackageManifest {
         /// spelling: `.target(name: "Domain")`.
         let readsAsDependency: Bool
 
-        /// The target `call` declares or depends on, or none when its name can't be read.
+        /// The target `call` declares or depends on, or none when its name can't be read or it
+        /// says which plugin a target uses. Only a plugin's declaration gives a `capability`.
         init?(call: ManifestCall) {
-            guard let name = call.text("name").value else {
+            let usesPlugin = call.name == "plugin" && !call.labels.contains("capability")
+            guard !usesPlugin, let name = call.text("name").value else {
                 return nil
             }
             self.name = name
@@ -44,7 +49,7 @@ struct PackageManifest {
             sources = call.list("sources")
             excluded = call.list("exclude")
             readsAsDependency = call.labels.isSubset(of: Self.dependencyLabels)
-            isPlain = call.name == "target" || call.name == "executableTarget"
+            isPlain = Self.plainKinds.contains(call.name)
         }
     }
 
@@ -52,6 +57,8 @@ struct PackageManifest {
     let targets: [Target]
     /// The library products it declares.
     private let libraries: [ManifestCall]
+    /// Whether a target's name can't be read, so any target may be the one it declares.
+    private let hidesATargetName: Bool
     /// Every text it holds.
     private let texts: Set<String>
 
@@ -62,6 +69,8 @@ struct PackageManifest {
         let libraryCalls: Set<String> = ["library"]
         libraries = ManifestCall.calls(to: libraryCalls, in: tokens)
         targets = ManifestCall.calls(to: Target.kinds, in: tokens).compactMap(Target.init(call:))
+        hidesATargetName = ManifestCall.calls(to: Target.plainKinds, in: tokens)
+            .contains { call in call.text("name").isUnreadable }
     }
 
     /// Whether it declares the library `product`.
@@ -74,10 +83,12 @@ struct PackageManifest {
         library(named: product)?.list("targets").value
     }
 
-    /// The target `name`, as the call that says most about it gives it.
+    /// The target `name`, as the call that says most about it gives it, or none when the manifest
+    /// doesn't show it. A call that may be only a dependency on it is no answer while another
+    /// target hides its name, since that one can be the declaration.
     func target(named name: String) -> Target? {
         let calls = targets.filter { target in target.name == name }
-        return calls.first { target in !target.readsAsDependency } ?? calls.first
+        return calls.first { target in !target.readsAsDependency } ?? (hidesATargetName ? nil : calls.first)
     }
 
     /// Whether the target `name` has no Swift sources to read: a binary or system library target,

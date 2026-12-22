@@ -106,6 +106,57 @@ struct LocalPackageTests {
         #expect(found == expected)
     }
 
+    @Test("A plugin a target uses doesn't hide the target, even under the same name")
+    func usedPluginIsNotTheTarget() throws {
+        let targets = ".target(name: \"Domain\", plugins: [.plugin(name: \"Domain\", package: \"Tools\")])"
+        try project.writePackage(at: "Domain", manifest: manifest(targets: targets), sources: ["Sources/Domain"])
+        project.addPackageReference("../Domain")
+
+        let found = try project.moduleList()
+        let expected = ["Domain: Domain/Sources/Domain/Placeholder.swift"]
+        #expect(found == expected)
+    }
+
+    @Test("A plugin target a product holds is left out, with no warning")
+    func pluginTargetIsLeftOut() throws {
+        let targets = ".target(name: \"Domain\"), .plugin(name: \"Lint\", capability: .buildTool())"
+        try project.writePackage(
+            at: "Domain",
+            manifest: manifest(libraryTargets: "[\"Domain\", \"Lint\"]", targets: targets),
+            sources: ["Sources/Domain"]
+        )
+        project.addPackageReference("../Domain")
+
+        let tested = try project.testedModules()
+
+        let modules = ["Domain: Domain/Sources/Domain/Placeholder.swift"]
+        #expect(tested.list(from: project.root) == modules)
+        #expect(tested.warnings.isEmpty)
+    }
+
+    @Test(
+        "A text with quotes, brackets or `#`s in it doesn't change how what follows it is read",
+        arguments: [
+            "#\"one \" quote\"#",
+            "##\"a \"# b\"##",
+            "#\"\"\"#",
+            "\"\"\"\n  one \" quote (\n  \"\"\"",
+            "#\"\"\"\n  \"\"\" \\(\n  \"\"\"#",
+            "\"an \\\" escape\"",
+            "\"\\(folder(\") \\\" (\"))\"",
+            "#\"\\#(folder(#\"\"\"#))\"#",
+        ]
+    )
+    func otherTextsAreReadWhole(text: String) throws {
+        let targets = ".target(name: \"Notes\", path: \(text)), .target(name: #\"Domain\"#, path: #\"Code\"#)"
+        try project.writePackage(at: "Domain", manifest: manifest(targets: targets), sources: ["Code"])
+        project.addPackageReference("../Domain")
+
+        let found = try project.moduleList()
+        let expected = ["Domain: Domain/Code/Placeholder.swift"]
+        #expect(found == expected)
+    }
+
     @Test(
         "Only the files a target takes are read: what `sources` names, without what `exclude` names",
         arguments: [
@@ -262,6 +313,28 @@ struct LocalPackageTests {
     )
     func hiddenFolderIsAWarning(target: String) throws {
         try project.writePackage(at: "Domain", manifest: manifest(targets: target), sources: ["Elsewhere"])
+        project.addPackageReference("../Domain")
+
+        let tested = try project.testedModules()
+
+        #expect(tested.modules.isEmpty)
+        let expected = [domainWarning]
+        #expect(tested.warnings == expected)
+    }
+
+    @Test(
+        "A target the manifest hides behind a variable is a warning, even with files in SwiftPM's usual folder",
+        arguments: [
+            ".target(name: domainName, path: \"Code\")",
+            """
+            .target(name: domainName, path: "Code"),
+            .testTarget(name: "DomainTests", dependencies: [.target(name: "Domain")])
+            """,
+        ]
+    )
+    func hiddenTargetIsNotGuessed(targets: String) throws {
+        let sources = ["Code", "Sources/Domain"]
+        try project.writePackage(at: "Domain", manifest: manifest(targets: targets), sources: sources)
         project.addPackageReference("../Domain")
 
         let tested = try project.testedModules()

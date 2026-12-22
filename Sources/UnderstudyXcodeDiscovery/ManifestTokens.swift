@@ -12,7 +12,7 @@
 enum ManifestToken: Equatable {
     /// A name or number, such as `target`.
     case word(String)
-    /// A text in plain quotes, without them.
+    /// A text in quotes, without them.
     case quoted(String)
     /// Any other character.
     case symbol(Character)
@@ -56,8 +56,8 @@ struct ManifestTokens {
                 rest = Self.afterBlockComment(rest)
             } else if first.isWhitespace {
                 rest.removeFirst()
-            } else if first == "\"" {
-                tokens.append(Self.takeQuoted(from: &rest))
+            } else if let quotes = ManifestQuotes(opening: rest) {
+                tokens.append(quotes.takeText(from: &rest))
             } else if first.isWordCharacter {
                 let word = rest.prefix(while: \.isWordCharacter)
                 tokens.append(.word(String(word)))
@@ -87,25 +87,6 @@ struct ManifestTokens {
             }
         }
         return rest
-    }
-
-    /// Takes the text in quotes that starts `rest`. One with an escape or an interpolation gives a
-    /// symbol instead, so the argument it is in reads as unreadable.
-    private static func takeQuoted(from rest: inout Substring) -> ManifestToken {
-        rest.removeFirst()
-        // `var` because each character read is added.
-        var text = ""
-        // `var` because an escape anywhere in the text decides it.
-        var isPlain = true
-        while let character = rest.popFirst(), character != "\"" {
-            // The character after an escape is part of the text, a quote included.
-            if character == "\\" {
-                isPlain = false
-                _ = rest.popFirst()
-            }
-            text.append(character)
-        }
-        return isPlain ? .quoted(text) : .symbol("\\")
     }
 }
 
