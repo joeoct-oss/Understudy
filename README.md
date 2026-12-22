@@ -17,7 +17,7 @@ It has four tools, in three libraries, and a build plugin:
 - **Test clock** (`Understudy`): `TestClock` moves only when your test moves it, so code that waits can be tested without real time passing.
 - **Sample values** (`UnderstudySamples`): `@Sample` writes `sample(...)` for a struct, a class or an enum, so a test gets a complete value in one call, and `samples(_:)` for a list of structs or objects whose ids and names differ.
 - **Network stubs** (`UnderstudyHTTP`): `StubServer` gives a test a real `URLSession` that talks to scripted routes, with no network. Each route is a spy, so a network layer and its refresh-token logic are tested with the same answers, held calls and expectations.
-- **Spies for your own modules** (`GenerateSpiesPlugin`): a build plugin on a test target writes the spies `@GenerateSpies` would for protocols marked `// understudy:spy` in the modules it tests, in the test target only, so those modules never depend on Understudy.
+- **Spies for your own modules** (`GenerateSpiesPlugin`): a build plugin on a test target writes the spies `@GenerateSpies` would for protocols marked `// understudy:spy` in the modules it tests, in the test target only, so those modules never depend on Understudy. It runs in packages and in Xcode projects.
 
 ## Install
 
