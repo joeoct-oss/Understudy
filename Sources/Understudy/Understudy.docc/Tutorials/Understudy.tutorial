@@ -42,4 +42,12 @@
 
         @TutorialReference(tutorial: "doc:FillTestsWithSampleValues")
     }
+
+    @Chapter(name: "Protocols in your own modules") {
+        Get spies for the protocols of a module that never imports Understudy.
+
+        @Image(source: "understudy-tutorials.png", alt: "Understudy: pure Swift test doubles that stand in for the real thing. A mask with a dashed second mask behind it.")
+
+        @TutorialReference(tutorial: "doc:UseSpiesForAnotherModule")
+    }
 }
