@@ -34,7 +34,7 @@ enum XcodeDiscoveryError: Error, CustomStringConvertible {
         case .unreadableProject(let file):
             "GenerateSpiesPlugin: can't read \(file.path). \(Self.listFileAdvice)"
         case .unknownTarget(let target):
-            "GenerateSpiesPlugin: the project file has no target '\(target)'. \(Self.listFileAdvice)"
+            Self.unknownTargetMessage(target: target)
         case .missingUnderstudy(let target):
             Self.missingUnderstudyMessage(target: target)
         case .unreadableLine(let place):
@@ -42,6 +42,12 @@ enum XcodeDiscoveryError: Error, CustomStringConvertible {
         case .noSwiftFiles(let place, let module, let folder):
             "\(place): GenerateSpiesPlugin: no Swift file for '\(module)' in \(folder.path)."
         }
+    }
+
+    /// What to do when the project file doesn't hold `target`, which Xcode builds.
+    private static func unknownTargetMessage(target: String) -> String {
+        "GenerateSpiesPlugin: the project file has no target '\(target)'. If you just added or renamed it, save the "
+            + "project and build again."
     }
 
     /// What a line of the list file, at `place`, must hold.

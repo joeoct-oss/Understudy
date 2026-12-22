@@ -33,27 +33,52 @@ struct ModuleName {
         return String(characters)
     }
 
-    /// `text` with each setting it uses, such as `$(TARGET_NAME)`, replaced by its value, or none
-    /// when one is unknown or uses itself. A modifier, such as `:c99extidentifier`, is dropped: the
-    /// whole name is made an identifier at the end.
+    /// `text` with each setting it uses, such as `$(TARGET_NAME)` or `${TARGET_NAME}`, replaced by
+    /// its value, or none when one is unknown, uses itself or has a modifier unknown here.
     private static func expand(_ text: String, with settings: [String: String]) -> String? {
-        let parts = text.split(separator: "$(", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
-        guard parts.count == 2, let before = parts.first, let after = parts.last else {
-            return text
-        }
-        guard let end = after.firstIndex(of: ")") else {
+        let pieces = text.split(separator: "$", omittingEmptySubsequences: false).map(String.init)
+        let expanded = pieces.dropFirst().compactMap { piece in expandStart(of: piece, with: settings) }
+        guard expanded.count == pieces.count - 1 else {
             return nil
         }
-        let name = String(after[..<end].prefix { character in character != ":" })
+        return pieces.prefix(1).joined() + expanded.joined()
+    }
+
+    /// `piece`, what follows a `$`, with the setting that starts it, such as `(TARGET_NAME:lower)`,
+    /// replaced by its value. A piece that starts with no setting keeps its `$`.
+    private static func expandStart(of piece: String, with settings: [String: String]) -> String? {
+        let brackets: [Character: Character] = ["(": ")", "{": "}"]
+        guard let closing = piece.first.flatMap({ opening in brackets[opening] }) else {
+            return "$" + piece
+        }
+        guard let end = piece.firstIndex(of: closing) else {
+            return nil
+        }
+        let parts = piece[..<end].dropFirst().split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+        let name = parts.prefix(1).joined()
         // A setting is left out while its own value is expanded, so one that uses itself ends.
         let others = settings.filter { setting, _ in setting != name }
-        guard
-            let setting = settings[name],
-            let value = expand(setting, with: others),
-            let rest = expand(String(after[end...].dropFirst()), with: settings)
-        else {
-            return nil
+        let value = settings[name].flatMap { setting in expand(setting, with: others) }
+        let modified = parts.dropFirst().reduce(value) { value, modifier in
+            value.flatMap { text in apply(modifier, to: text) }
         }
-        return before + value + rest
+        return modified.map { value in value + piece[end...].dropFirst() }
+    }
+
+    /// `value` as the build setting modifier `modifier` changes it, or none for one unknown here.
+    private static func apply(_ modifier: String, to value: String) -> String? {
+        switch modifier {
+        case "c99extidentifier", "identifier":
+            identifier(value)
+        case "rfc1034identifier":
+            // Changes only characters a module's name can't hold, which the whole name loses.
+            value
+        case "lower":
+            value.lowercased()
+        case "upper":
+            value.uppercased()
+        default:
+            nil
+        }
     }
 }

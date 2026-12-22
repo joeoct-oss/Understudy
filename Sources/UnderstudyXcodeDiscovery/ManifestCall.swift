@@ -13,6 +13,11 @@ struct ManifestCall {
     /// The tokens of each labelled argument, by its label.
     private let arguments: [String: [ManifestToken]]
 
+    /// The labels of its arguments.
+    var labels: Set<String> {
+        Set(arguments.keys)
+    }
+
     /// The call to `name` whose arguments start `tokens`.
     private init(name: String, following tokens: ArraySlice<ManifestToken>) {
         self.name = name
@@ -69,14 +74,15 @@ struct ManifestCall {
         return .value(text)
     }
 
-    /// The argument `label`, read as a list of plain texts,
-    /// or none when it is absent or not written as one.
-    func list(_ label: String) -> [String]? {
-        let tokens = arguments[label] ?? []
+    /// The argument `label`, read as a list of plain texts.
+    func list(_ label: String) -> ManifestArgument<[String]> {
+        guard let tokens = arguments[label] else {
+            return .absent
+        }
         let items = tokens.dropFirst().dropLast().filter { token in token != .symbol(",") }
         let texts = items.compactMap { item in item.text }
         let isList = tokens.first == .symbol("[") && tokens.last == .symbol("]")
-        return isList && texts.count == items.count ? texts : nil
+        return isList && texts.count == items.count ? .value(texts) : .unreadable
     }
 }
 
@@ -88,6 +94,14 @@ enum ManifestArgument<Value> {
     case unreadable
     /// What the call gives.
     case value(Value)
+
+    /// Whether the call gives it, but not plainly.
+    var isUnreadable: Bool {
+        guard case .unreadable = self else {
+            return false
+        }
+        return true
+    }
 
     /// The value, when there is one.
     var value: Value? {

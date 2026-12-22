@@ -36,7 +36,7 @@ struct LocalPackages {
     /// declares it. None when no package here declares it.
     func package(of product: PackageProduct) -> LocalPackage? {
         guard let path = product.package?.localPackagePath else {
-            return packages.first { package in package.manifest.targets(ofProduct: product.name) != nil }
+            return packages.first { package in package.manifest.declares(product: product.name) }
         }
         let folder = projectFolder.folder(at: path)
         return packages.first { package in package.folder == folder }
@@ -45,6 +45,14 @@ struct LocalPackages {
 
 /// A package on this machine.
 struct LocalPackage {
+    /// The modules a product brings.
+    struct Contents {
+        /// The modules whose files are found.
+        let modules: [XcodeTestedModules.Module]
+        /// The names of the others.
+        let missing: [String]
+    }
+
     /// The package's folder.
     let folder: URL
     /// What its `Package.swift` says.
@@ -79,20 +87,38 @@ struct LocalPackage {
         }
     }
 
-    /// The modules `product` brings, each with its files, or none for the whole product when the
-    /// manifest doesn't show where one of them is.
-    func modules(ofProduct product: String) -> [XcodeTestedModules.Module]? {
-        let names = manifest.targets(ofProduct: product) ?? [product]
-        let modules = names.filter { name in !manifest.namesNoSources(target: name) }.map(module(named:))
-        return modules.contains { module in module == nil } ? nil : modules.compactMap(\.self)
+    /// The files in `folder` that `target` takes, or none when its manifest doesn't show which.
+    private static func files(of target: PackageManifest.Target?, in folder: URL) -> [URL] {
+        let sources = target?.sources ?? .absent
+        let excluded = target?.excluded ?? .absent
+        if sources.isUnreadable || excluded.isUnreadable {
+            return []
+        }
+        let taken = sources.value.map { paths in paths.map(folder.folder(at:)) } ?? [folder]
+        let left = (excluded.value ?? []).map(folder.folder(at:))
+        return folder.swiftFiles.filter { file in
+            taken.contains(where: file.isInside) && !left.contains(where: file.isInside)
+        }
     }
 
-    /// The module of the target `name`, or none when its folder can't be found.
-    private func module(named name: String) -> XcodeTestedModules.Module? {
-        let target = manifest.targets.first { target in target.name == name }
-        return Self.paths(ofTarget: name, given: target?.path ?? .absent)
-            .map { path in folder.folder(at: path).swiftFiles }
+    /// The modules `product` brings, or none when the manifest doesn't show its targets.
+    func contents(ofProduct product: String) -> Contents? {
+        manifest.targets(ofProduct: product).map { targets in
+            let names = targets.filter { name in !manifest.namesNoSources(target: name) }
+            let modules = names.map(module(named:))
+            return Contents(
+                modules: modules.filter { module in !module.swiftFiles.isEmpty },
+                missing: modules.filter(\.swiftFiles.isEmpty).map(\.name)
+            )
+        }
+    }
+
+    /// The module of the target `name`, with no files when they can't be found.
+    private func module(named name: String) -> XcodeTestedModules.Module {
+        let target = manifest.target(named: name)
+        let files = Self.paths(ofTarget: name, given: target?.path ?? .absent)
+            .map { path in Self.files(of: target, in: folder.folder(at: path)) }
             .first { files in !files.isEmpty }
-            .map { files in XcodeTestedModules.Module(name: ModuleName.identifier(name), swiftFiles: files) }
+        return XcodeTestedModules.Module(name: ModuleName.identifier(name), swiftFiles: files ?? [])
     }
 }

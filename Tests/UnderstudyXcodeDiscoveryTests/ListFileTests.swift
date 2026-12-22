@@ -94,13 +94,13 @@ struct ListFileTests {
         #expect(found == expected)
     }
 
-    @Test("A line for a product, or for a folder in its package, ends the warning about it")
+    @Test("A line for a module, or for a folder in a package that hides its targets, ends the warning about it")
     func listedModuleEndsTheWarning() throws {
         let manifest = """
             let package = Package(
                 name: "Kit",
-                products: [.library(name: "Kit", targets: ["KitCore"])],
-                targets: [.target(name: "KitCore", path: folder)]
+                products: [.library(name: "Kit", targets: kitTargets)],
+                targets: [.target(name: "KitCore", path: "Core")]
             )
             """
         try project.writePackage(at: "Packages/Kit", manifest: manifest, sources: ["Core"])
@@ -115,6 +115,46 @@ struct ListFileTests {
 
         #expect(warnings.count == 1)
         #expect(warnings.first?.contains("the Swift files of 'Forgotten'") == true)
+    }
+
+    @Test("A line for one module of a package doesn't end the warning about another")
+    func listedModuleEndsOnlyItsOwnWarning() throws {
+        let manifest = """
+            let package = Package(
+                name: "Kit",
+                products: [
+                    .library(name: "ReadAPI", targets: ["ReadCore"]),
+                    .library(name: "WriteAPI", targets: ["WriteCore"]),
+                ],
+                targets: [.target(name: "ReadCore", path: read), .target(name: "WriteCore", path: write)]
+            )
+            """
+        try project.writePackage(at: "Packages/Kit", manifest: manifest, sources: ["Write"])
+        project.addPackageReference("../Packages/Kit")
+        project.link("ReadAPI", to: "AppTests")
+        project.link("WriteAPI", to: "AppTests")
+        try project.write("WriteCore ../../Packages/Kit/Write", to: "App/AppTests/understudy-spies.txt")
+
+        let warnings = try project.testedModules().warnings
+
+        #expect(warnings.count == 1)
+        #expect(warnings.first?.contains("the Swift files of 'ReadCore'") == true)
+    }
+
+    @Test("A module named twice is read once, from its first line, even with no project file to read")
+    func moduleNamedTwiceIsReadOnce() throws {
+        try project.write("public protocol Clock {}", to: "Packages/Time/Clock.swift")
+        let lines = "Domain ../../Packages/Domain/Sources\nDomain ../../Packages/Time"
+        try project.write(lines, to: "App/AppTests/understudy-spies.txt")
+        let broken = try project.write("not a project", to: "App/Broken.xcodeproj/project.pbxproj")
+            .deletingLastPathComponent()
+
+        let found = try project.moduleList()
+        let withoutProject = try XcodeTestedModules(of: "AppTests", in: broken, swiftFiles: project.swiftFiles)
+
+        let expected = ["Domain: Packages/Domain/Sources/Store.swift"]
+        #expect(found == expected)
+        #expect(withoutProject.list(from: project.root) == expected)
     }
 
     @Test("A line that isn't a module and a folder stops the build at that line")

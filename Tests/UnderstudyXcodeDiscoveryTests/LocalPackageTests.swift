@@ -91,18 +91,76 @@ struct LocalPackageTests {
         #expect(found == expected)
     }
 
-    @Test("A product whose targets are written with a variable is looked for under its own name")
-    func unreadableTargetsFallBackToTheProductsName() throws {
-        try project.writePackage(
-            at: "Domain",
-            manifest: manifest(libraryTargets: "domainTargets", targets: ".target(name: \"Domain\")"),
-            sources: ["Sources/Domain"]
-        )
+    @Test("A dependency on a target, written before the target, doesn't hide the path the target gives")
+    func dependencyIsNotTheTarget() throws {
+        let targets = """
+            .target(name: "Helpers", dependencies: [.target(name: "Domain", condition: .when(platforms: [.iOS]))]),
+            .target(name: "Domain", path: "Code/Domain")
+            """
+        let sources = ["Sources/Domain", "Code/Domain"]
+        try project.writePackage(at: "Domain", manifest: manifest(targets: targets), sources: sources)
         project.addPackageReference("../Domain")
 
         let found = try project.moduleList()
-        let expected = ["Domain: Domain/Sources/Domain/Placeholder.swift"]
+        let expected = ["Domain: Domain/Code/Domain/Placeholder.swift"]
         #expect(found == expected)
+    }
+
+    @Test(
+        "Only the files a target takes are read: what `sources` names, without what `exclude` names",
+        arguments: [
+            ("exclude: [\"Legacy\"]", ["Live/Clock.swift", "Placeholder.swift"]),
+            ("exclude: [\"Legacy/\", \"Live/Clock.swift\"]", ["Placeholder.swift"]),
+            ("sources: [\"Live\", \"Legacy/Old.swift\"]", ["Legacy/Old.swift", "Live/Clock.swift"]),
+            ("exclude: [\"Live/Clock.swift\"], sources: [\"Live\", \"Legacy\"]", ["Legacy/Old.swift"]),
+        ]
+    )
+    func targetsOwnFilesAreRead(selection: String, files: [String]) throws {
+        let targets = ".target(name: \"Domain\", \(selection))"
+        try project.writePackage(at: "Domain", manifest: manifest(targets: targets), sources: ["Sources/Domain"])
+        for file in ["Legacy/Old.swift", "Live/Clock.swift"] {
+            try project.write("public protocol Placeholder {}", to: "Domain/Sources/Domain/\(file)")
+        }
+        project.addPackageReference("../Domain")
+
+        let found = try project.moduleList()
+        let paths = files.map { file in "Domain/Sources/Domain/\(file)" }
+        let expected = ["Domain: \(paths.joined(separator: ", "))"]
+        #expect(found == expected)
+    }
+
+    @Test(
+        "A product whose targets the manifest doesn't show is a warning, never a guess by the product's name",
+        arguments: ["domainTargets", "[\"Domain\"] + others", "[name]"]
+    )
+    func hiddenTargetsAreAWarning(libraryTargets: String) throws {
+        let manifest = manifest(libraryTargets: libraryTargets, targets: ".target(name: \"Domain\")")
+        try project.writePackage(at: "Domain", manifest: manifest, sources: ["Sources/Domain"])
+        project.link("Domain", to: "AppTests", from: project.addPackageReference("../Domain"))
+
+        let tested = try project.testedModules()
+
+        #expect(tested.modules.isEmpty)
+        let expected = [domainWarning]
+        #expect(tested.warnings == expected)
+    }
+
+    @Test("A product with one target the manifest hides still brings the others, and warns about that one")
+    func hiddenTargetLeavesTheOthers() throws {
+        let targets = ".target(name: \"Models\"), .target(name: \"Domain\", path: sourcesPath)"
+        try project.writePackage(
+            at: "Domain",
+            manifest: manifest(libraryTargets: "[\"Models\", \"Domain\"]", targets: targets),
+            sources: ["Sources/Models", "Sources/Domain"]
+        )
+        project.addPackageReference("../Domain")
+
+        let tested = try project.testedModules()
+
+        let modules = ["Models: Domain/Sources/Models/Placeholder.swift"]
+        #expect(tested.list(from: project.root) == modules)
+        let warnings = [domainWarning]
+        #expect(tested.warnings == warnings)
     }
 
     @Test("The package the project file names is the one read, even when another declares the same product")
@@ -196,6 +254,9 @@ struct LocalPackageTests {
             ".target(name: \"Domain\", path: sourcesPath)",
             ".target(name: \"Domain\", path: \"Code/\\(name)\")",
             ".target(name: \"Domain\", path: \"Missing\")",
+            ".target(name: \"Domain\", path: \"Elsewhere\", exclude: legacyFolders)",
+            ".target(name: \"Domain\", path: \"Elsewhere\", sources: [sourcesFolder])",
+            ".target(name: \"Domain\", path: \"Elsewhere\", exclude: [\"Placeholder.swift\"])",
             ".target(name: domainName, path: \"Elsewhere\")",
         ]
     )

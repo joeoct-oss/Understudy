@@ -82,6 +82,11 @@ extension URL {
             .sorted { left, right in left.path < right.path }
     }
 
+    /// Whether this file or folder is `folder` or somewhere in it.
+    func isInside(_ folder: URL) -> Bool {
+        standardizedFileURL.pathComponents.starts(with: folder.standardizedFileURL.pathComponents)
+    }
+
     /// The folder at `path`, which starts from this folder unless it starts with `/`, with its
     /// `..` resolved, so two ways to write one folder compare as equal.
     func folder(at path: String) -> URL {

@@ -100,16 +100,19 @@ struct ProjectProblemTests {
         #expect(modules == expected)
     }
 
-    @Test("A target the project file doesn't hold stops the build with how to list the modules")
+    @Test("A target the project file doesn't hold stops the build, a list file or not")
     func unknownTargetStopsTheBuild() throws {
         _ = try project.testedModules()
+        try project.write("public protocol Store {}", to: "Domain/Store.swift")
+        try project.write("Domain ../Domain", to: "App/understudy-spies.txt")
         let file = project.projectFolder.appendingPathComponent("App.xcodeproj")
 
         let message = message { try read(file, target: "OtherTests") }
 
         #expect(
             message
-                == "GenerateSpiesPlugin: the project file has no target 'OtherTests'. \(listFileAdvice)"
+                == "GenerateSpiesPlugin: the project file has no target 'OtherTests'. If you just added or renamed it, "
+                + "save the project and build again."
         )
     }
 

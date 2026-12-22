@@ -10,18 +10,19 @@ import Foundation
 
 /// The modules a project file leads to from a test target.
 struct ProjectModules {
-    /// A product whose files can't be found.
-    struct MissingProduct {
-        /// The product's name.
+    /// A module whose files can't be found.
+    struct MissingModule {
+        /// The module's name, or its product's when the package doesn't show what the product
+        /// holds.
         let name: String
-        /// The folder of the package it comes from, when that much is known.
+        /// The folder of the package that doesn't show what the product holds.
         let packageFolder: URL?
     }
 
     /// The modules of the project's own targets, then those of local packages.
     let modules: [XcodeTestedModules.Module]
-    /// The products from packages on this machine whose files can't be found.
-    let missing: [MissingProduct]
+    /// The modules from packages on this machine whose files can't be found.
+    let missing: [MissingModule]
 
     /// The modules `testTarget` tests in `project`, with the Swift files of the project's own
     /// targets from `swiftFiles`.
@@ -42,25 +43,25 @@ struct ProjectModules {
             )
         }
         let products = targets.products(of: target).filter { product in !product.isRemote }
-        let found = products.map { product in
-            (product, packages.package(of: product), Self.modules(of: product, in: packages))
-        }
-        modules = own + found.flatMap { _, _, modules in modules ?? [] }
-        missing = found.filter { _, _, modules in modules == nil }.map { product, package, _ in
-            MissingProduct(name: product.name, packageFolder: package?.folder)
-        }
+        let found = products.map { product in Self.modules(of: product, in: packages) }
+        modules = own + found.flatMap(\.modules)
+        missing = found.flatMap(\.missing)
     }
 
-    /// The modules `product` brings: none for Understudy's own, and nil when its files can't be
-    /// found.
+    /// The modules `product` brings, those whose files are found and the others: none for
+    /// Understudy's own.
     private static func modules(
         of product: PackageProduct,
         in packages: LocalPackages
-    ) -> [XcodeTestedModules.Module]? {
-        guard let package = packages.package(of: product) else {
-            return product.isUnderstudys ? [] : nil
+    ) -> (modules: [XcodeTestedModules.Module], missing: [MissingModule]) {
+        let package = packages.package(of: product)
+        if package?.isUnderstudy ?? product.isUnderstudys {
+            return ([], [])
         }
-        return package.isUnderstudy ? [] : package.modules(ofProduct: product.name)
+        guard let contents = package?.contents(ofProduct: product.name) else {
+            return ([], [MissingModule(name: ModuleName.identifier(product.name), packageFolder: package?.folder)])
+        }
+        return (contents.modules, contents.missing.map { name in MissingModule(name: name, packageFolder: nil) })
     }
 }
 

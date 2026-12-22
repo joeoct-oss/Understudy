@@ -57,8 +57,14 @@ struct ProjectTargetTests {
         arguments: [
             (["PRODUCT_NAME": "My Shop"], "My_Shop"),
             (["PRODUCT_NAME": "2Shops"], "_Shops"),
+            (["PRODUCT_NAME": "Shop$Two"], "Shop_Two"),
             (["PRODUCT_NAME": "$(TARGET_NAME)-Beta"], "Shop_Beta"),
+            (["PRODUCT_NAME": "${TARGET_NAME}-Beta"], "Shop_Beta"),
+            (["PRODUCT_NAME": "${TARGET_NAME}$(TARGET_NAME)"], "ShopShop"),
             (["PRODUCT_NAME": "Store", "PRODUCT_MODULE_NAME": "$(PRODUCT_NAME:c99extidentifier)Kit"], "StoreKit"),
+            (["PRODUCT_NAME": "2Shops", "PRODUCT_MODULE_NAME": "My$(PRODUCT_NAME:c99extidentifier)"], "My_Shops"),
+            (["PRODUCT_NAME": "2Shops", "PRODUCT_MODULE_NAME": "My$(PRODUCT_NAME:rfc1034identifier)"], "My2Shops"),
+            (["PRODUCT_NAME": "$(TARGET_NAME:lower)$(TARGET_NAME:upper:identifier)"], "shopSHOP"),
             (["PRODUCT_MODULE_NAME": "Storefront"], "Storefront"),
         ]
     )
@@ -86,7 +92,7 @@ struct ProjectTargetTests {
 
     @Test(
         "A setting the project file doesn't explain leaves the module with the target's name",
-        arguments: ["$(BRAND)", "$(PRODUCT_NAME)", "$(BRAND"]
+        arguments: ["$(BRAND)", "$(PRODUCT_NAME)", "$(BRAND", "${BRAND}", "$(TARGET_NAME:base)"]
     )
     func unknownSettingGivesTheTargetsName(productName: String) throws {
         let settings = [["PRODUCT_NAME": productName]]

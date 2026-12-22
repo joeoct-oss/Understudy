@@ -17,21 +17,33 @@ struct PackageManifest {
             "target", "executableTarget", "testTarget", "macro", "plugin", "binaryTarget", "systemLibrary",
         ]
 
+        /// The arguments a dependency on a target can have.
+        private static let dependencyLabels: Set<String> = ["name", "condition"]
+
         /// The target's name.
         let name: String
         /// The folder the target gives its files, when it gives one.
         let path: ManifestArgument<String>
+        /// The files and folders in the target's folder it takes, when it doesn't take them all.
+        let sources: ManifestArgument<[String]>
+        /// The files and folders in the target's folder it leaves out.
+        let excluded: ManifestArgument<[String]>
         /// Whether the target is a plain one, whose module other targets import.
         let isPlain: Bool
+        /// Whether the call says no more than a dependency on the target, which has the same
+        /// spelling: `.target(name: "Domain")`.
+        let readsAsDependency: Bool
 
-        /// The target `call` declares, or none when its name can't be read, as in a dependency on
-        /// a target, which has the same spelling.
+        /// The target `call` declares or depends on, or none when its name can't be read.
         init?(call: ManifestCall) {
             guard let name = call.text("name").value else {
                 return nil
             }
             self.name = name
             path = call.text("path")
+            sources = call.list("sources")
+            excluded = call.list("exclude")
+            readsAsDependency = call.labels.isSubset(of: Self.dependencyLabels)
             isPlain = call.name == "target" || call.name == "executableTarget"
         }
     }
@@ -52,11 +64,20 @@ struct PackageManifest {
         targets = ManifestCall.calls(to: Target.kinds, in: tokens).compactMap(Target.init(call:))
     }
 
-    /// The names of the targets the library `product` holds, or none when no library has that
-    /// name. A list of targets it can't read counts as the target named after the product.
+    /// Whether it declares the library `product`.
+    func declares(product: String) -> Bool {
+        library(named: product) != nil
+    }
+
+    /// The names of the targets the library `product` holds, or none when it doesn't show them.
     func targets(ofProduct product: String) -> [String]? {
-        let library = libraries.first { library in library.text("name").value == product }
-        return library.map { library in library.list("targets") ?? [product] }
+        library(named: product)?.list("targets").value
+    }
+
+    /// The target `name`, as the call that says most about it gives it.
+    func target(named name: String) -> Target? {
+        let calls = targets.filter { target in target.name == name }
+        return calls.first { target in !target.readsAsDependency } ?? calls.first
     }
 
     /// Whether the target `name` has no Swift sources to read: a binary or system library target,
@@ -68,5 +89,10 @@ struct PackageManifest {
     /// Whether the manifest names `text` anywhere, such as a product another package brings.
     func names(_ text: String) -> Bool {
         texts.contains(text)
+    }
+
+    /// The library `product`.
+    private func library(named product: String) -> ManifestCall? {
+        libraries.first { library in library.text("name").value == product }
     }
 }
