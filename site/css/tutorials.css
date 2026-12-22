@@ -740,21 +740,27 @@ body:has(.tutorial-bar) .us-top-bar {
     overflow: hidden;
 }
 
-.has-panel .tutorial-panel {
-    display: block;
-}
+/* js/tutorials.js has the same step. */
+@media (width >= 56.25em) {
+    .has-script .tutorial-panel,
+    .has-script .tutorial-step-file {
+        display: block;
+    }
 
-.has-panel .tutorial-snippet {
-    display: none;
-}
-
-.has-panel .tutorial-step-file {
-    display: block;
+    .has-script .tutorial-snippet {
+        display: none;
+    }
 }
 
 /* Without the panel, the steps take the reading width. */
-.tutorial-layout:not(.has-panel) {
+html:not(.has-script) .tutorial-layout {
     grid-template-columns: minmax(0, var(--us-reading-width));
+}
+
+@media (width < 56.25em) {
+    .tutorial-layout {
+        grid-template-columns: minmax(0, var(--us-reading-width));
+    }
 }
 
 /* A line longer than the panel scrolls it sideways. It never scrolls up or down, so the wheel
@@ -796,8 +802,8 @@ body:has(.tutorial-bar) .us-top-bar {
     background: rgb(2 6 23 / 70%);
 }
 
-/* A narrow screen has no panel: the script sets has-panel only from 900 px up, so each step is
-   followed by its own code. The bar keeps the way back and the position. */
+/* From 900 to 1200 px, the panel takes more than half the width, and the bar names only the section
+   on screen. */
 @media (56.25em <= width < 75em) {
     .tutorial-layout {
         grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);

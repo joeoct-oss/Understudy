@@ -674,6 +674,20 @@ h3,
     color: var(--us-product, var(--us-accent));
 }
 
+/* The page for an address the site doesn't have. */
+
+.us-not-found {
+    min-height: 56vh;
+    padding-block: var(--us-space-48);
+}
+
+.us-not-found-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--us-space-12);
+    margin-top: var(--us-space-32);
+}
+
 /* Page footer: the copyright and the DocC credit, on every page the site build frames. */
 
 .us-page-footer {

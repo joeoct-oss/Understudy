@@ -105,8 +105,6 @@ function setUpMenu() {
     if (!topBar || !menuButton || !menuPanel) {
         return;
     }
-    // The links stay in view until the menu works, so the page reads without the script.
-    topBar.classList.add("has-script");
     const isOpen = () => topBar.classList.contains("is-menu-open");
     const menuItems = () => [menuButton, ...menuPanel.querySelectorAll("a, button")]
         .filter((item) => item.getClientRects().length > 0);

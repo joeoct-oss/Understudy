@@ -200,7 +200,7 @@
     color: var(--us-highlight);
 }
 
-.us-top-bar.has-script .us-appearance-switch {
+.has-script .us-top-bar .us-appearance-switch {
     display: inline-flex;
 }
 
@@ -289,21 +289,21 @@
     }
 
     /* Without the script, the links wrap onto their own row under the brand. */
-    .us-top-bar:not(.has-script) .us-top-bar-inner {
+    html:not(.has-script) .us-top-bar .us-top-bar-inner {
         flex-wrap: wrap;
     }
 
-    .us-top-bar:not(.has-script) .us-main-nav {
+    html:not(.has-script) .us-top-bar .us-main-nav {
         flex-basis: 100%;
         flex-wrap: wrap;
         order: 1;
     }
 
-    .us-top-bar:not(.has-script) .us-github-link {
+    html:not(.has-script) .us-top-bar .us-github-link {
         display: none;
     }
 
-    .us-top-bar.has-script .us-menu-button {
+    .has-script .us-top-bar .us-menu-button {
         display: inline-flex;
         border-color: var(--us-border);
         color: var(--us-text);
@@ -323,7 +323,7 @@
     }
 
     /* The menu fills the window under the bar, and scrolls inside itself when it doesn't fit. */
-    .us-top-bar.has-script .us-menu-panel {
+    .has-script .us-top-bar .us-menu-panel {
         position: absolute;
         top: calc(100% + 1px);
         right: 0;
@@ -354,13 +354,13 @@
         top: 0;
     }
 
-    .us-top-bar.has-script .us-main-nav {
+    .has-script .us-top-bar .us-main-nav {
         flex-direction: column;
         align-items: stretch;
         gap: 0;
     }
 
-    .us-top-bar.has-script .us-main-nav a {
+    .has-script .us-top-bar .us-main-nav a {
         gap: var(--us-space-12);
         flex-shrink: 0;
         min-height: 56px;
@@ -374,26 +374,26 @@
         font-weight: 600;
     }
 
-    .us-top-bar.has-script .us-main-nav a:focus-visible {
+    .has-script .us-top-bar .us-main-nav a:focus-visible {
         outline-offset: -4px;
     }
 
-    .us-top-bar.has-script .us-main-nav a[aria-current="page"] {
+    .has-script .us-top-bar .us-main-nav a[aria-current="page"] {
         box-shadow: inset 3px 0 0 var(--us-accent);
     }
 
     /* Each row ends with an arrow: one that points on, or out of the site for GitHub. */
-    .us-top-bar.has-script .us-row-arrow {
+    .has-script .us-top-bar .us-row-arrow {
         display: block;
         margin-left: auto;
         color: var(--us-text-muted);
     }
 
-    .us-top-bar.has-script .us-appearance-switch {
+    .has-script .us-top-bar .us-appearance-switch {
         display: none;
     }
 
-    .us-top-bar.has-script .us-appearance-choice {
+    .has-script .us-top-bar .us-appearance-choice {
         display: flex;
         flex-direction: column;
         gap: 10px;
@@ -434,18 +434,18 @@
         color: var(--us-text);
     }
 
-    .us-top-bar.has-script .us-button-pill {
+    .has-script .us-top-bar .us-button-pill {
         min-height: 52px;
         margin: auto 20px 0;
         border-radius: var(--us-radius-control);
         font-size: 1.0667em;
     }
 
-    .us-top-bar.has-script .us-button-pill .us-menu-only {
+    .has-script .us-top-bar .us-button-pill .us-menu-only {
         display: inline;
     }
 
-    .us-top-bar.has-script .us-menu-note {
+    .has-script .us-top-bar .us-menu-note {
         display: block;
         margin: 14px 20px 20px;
         color: var(--us-text-muted);
@@ -476,7 +476,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .us-top-bar.has-script .us-menu-panel,
+    .has-script .us-top-bar .us-menu-panel,
     .us-top-bar.is-menu-open .us-menu-panel {
         transition: none;
     }

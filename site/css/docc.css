@@ -37,6 +37,10 @@
 /* DocC sets the theme's colours once its script and theme-settings.json have loaded. These are the
    same page colours from the first paint. */
 body {
+    /* DocC reads its fonts from theme-settings.json; these name the scaled fallbacks too. */
+    --typography-html-font: var(--us-font-text) !important;
+    --typography-html-font-mono: var(--us-font-code) !important;
+
     margin: 0;
     /* DocC holds the body to the window's height, and a sticky bar stays only inside its parent. */
     height: auto;
@@ -282,5 +286,145 @@ main .aside.deprecated .label {
     .navigator-card .navigator-card-item .chevron,
     .OnThisPageNav .us-on-this-page-marker {
         transition: none;
+    }
+}
+
+/* The opening of a page (scripts/build-docs-openings.py), which shows until DocC's app puts the whole
+   page in its place. Its sizes and gaps are DocC's, so the words stay where they are when it does. */
+
+.us-opening {
+    box-sizing: border-box;
+    max-width: 692px;
+    margin-inline: auto;
+    padding: 40px 1.1765rem 0;
+    font-family: var(--us-font-text);
+    font-size: 1rem;
+    line-height: 1.4705882;
+}
+
+.us-opening-has-path {
+    padding-top: 80px;
+}
+
+.us-opening > * {
+    margin: 0;
+}
+
+.us-opening .us-opening-kind {
+    margin-bottom: 15px;
+    color: var(--us-highlight);
+    font-size: 1.1176rem;
+    line-height: 1.21;
+}
+
+.us-opening h1 {
+    font-size: 1.6471rem;
+    font-weight: 800;
+    line-height: 1.1429;
+    letter-spacing: -0.025em;
+}
+
+.us-opening .us-opening-summary {
+    color: var(--us-text-soft);
+    font-size: 1.1176rem;
+    line-height: 1.4211;
+}
+
+.us-opening h2,
+.us-opening h3 {
+    margin-top: 1.6em;
+    font-size: 1.4118rem;
+    font-weight: 800;
+    line-height: 1.1667;
+    letter-spacing: -0.015em;
+}
+
+.us-opening h3 {
+    font-size: 1.2353rem;
+    line-height: 1.1905;
+}
+
+.us-opening-summary + h2 {
+    margin-top: 80px;
+}
+
+.us-opening :is(p, ul) + :is(p, ul),
+.us-opening :is(h2, h3) + p {
+    margin-top: 0.8em;
+}
+
+.us-opening .us-opening-summary + pre {
+    margin-top: 40px;
+}
+
+.us-opening pre {
+    overflow: auto hidden;
+    margin-block: 1.6em;
+    padding: 8px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--us-border);
+    background: var(--us-surface);
+    line-height: 1.4706;
+}
+
+.us-opening pre code {
+    font-size: 0.8824rem;
+}
+
+.us-opening pre + h2 {
+    margin-top: 81px;
+}
+
+.us-opening a {
+    color: var(--us-accent);
+    text-decoration: underline;
+}
+
+.us-opening code {
+    font-family: var(--us-font-code);
+}
+
+.us-opening :is(p, li) code {
+    overflow-wrap: anywhere;
+}
+
+@media (width >= 736px) {
+    .us-opening {
+        max-width: 640px;
+        padding-inline: 0;
+    }
+
+    .us-opening .us-opening-kind,
+    .us-opening .us-opening-summary {
+        font-size: 1.2353rem;
+        line-height: 1.381;
+    }
+
+    .us-opening .us-opening-kind {
+        line-height: 1.19;
+    }
+
+    .us-opening h1 {
+        margin-bottom: 12px;
+        font-size: 1.8824rem;
+        line-height: 1.125;
+    }
+
+    .us-opening h2 {
+        font-size: 1.6471rem;
+        line-height: 1.1429;
+    }
+
+    .us-opening h3 {
+        font-size: 1.4118rem;
+        line-height: 1.1667;
+    }
+}
+
+/* From DocC's 1024 px step the navigator takes the left side, so the words would move over when it
+   comes: a wide screen, which loads the page in a moment, waits for the page as DocC draws it. */
+@media (width >= 1024px) {
+    .has-script .us-opening {
+        display: none;
     }
 }
