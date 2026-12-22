@@ -12,10 +12,10 @@
 site/examples/examples.toml lists the examples; each names a test in this repository by its file
 and function. This script reads each test's code from its file, from its @Test line to its
 closing brace, so a page always shows the test as CI runs it, and writes /examples/ (the cards,
-with a filter and a search) and /examples/<slug>/ (the story, the test, the API it uses) into
-the site folder, in the frame site/templates/page.html. It fails, naming the example, when a
-test is gone, when the test no longer holds the card's line or a spotlit line, or when a link
-to the docs leads to no page the docs build made.
+with a filter and a search) and /examples/<slug>/ (the story, the test, the code it tests, the
+API it uses) into the site folder, in the frame site/templates/page.html. It fails, naming the
+example, when a test or a declaration it tests is gone, when the test no longer holds the card's
+line or a spotlit line, or when a link to the docs leads to no page the docs build made.
 
 Usage: python3 -I scripts/build-examples.py <site folder>
 """
@@ -31,10 +31,16 @@ REPOSITORY = Path(__file__).resolve().parent.parent
 MANIFEST = REPOSITORY / "site" / "examples" / "examples.toml"
 FRAME = REPOSITORY / "site" / "templates" / "page.html"
 SOURCE_LINK = "https://github.com/joeoct-oss/Understudy/blob/main/"
+SAMPLE_APP = "https://github.com/joeoct-oss/Understudy/tree/main/Examples/Bookshop"
 FILTERS = ("All", "Spies", "Clock", "Network", "Samples")
 INDEX_LEAD = (
-    "Each example is one whole test that builds and passes. Read the short story of what it checks, then copy the test."
+    "Each example is one whole test that builds and passes, beside the code it tests. Read the short story of what it "
+    "checks, then copy it."
 )
+# Packages of their own in the repository, whose tests run with a path.
+EXAMPLE_PACKAGES = ("Examples/Bookshop",)
+# The file such a package keeps its doubles in, which a page shows apart from the code it tests.
+DOUBLES_FILE = "Doubles.swift"
 PRODUCT_CLASSES = {
     "Understudy": "us-product-core",
     "UnderstudyHTTP": "us-product-http",
@@ -80,11 +86,14 @@ class Example:
 
     Attributes:
         settings: The example's table from examples.toml.
-        code: The test, from its @Test line to its closing brace, dedented.
+        code: The test, from its @Test line to its closing brace, dedented. When the example asks
+            for its suite, the suite's stored values come before it and its helpers after it.
+        subjects: The code the test is for, as (file, declaration) pairs, in the page's order.
     """
 
     settings: dict
     code: str
+    subjects: list[tuple[str, str]]
 
     @property
     def slug(self) -> str:
@@ -96,24 +105,21 @@ class ExampleError(Exception):
     """An example the site can't show as the manifest asks."""
 
 
-def test_code(source: str, function: str) -> str:
-    """Returns one test from a Swift file, from its attributes to its closing brace.
+def declaration_lines(lines: list[str], pattern: re.Pattern[str], name: str) -> range:
+    """Returns where one declaration is, from its attributes to its closing brace.
 
     Args:
-        source: The Swift file's text.
-        function: The test function's name.
-
-    Returns:
-        The test's lines, with the indentation they share removed.
+        lines: The Swift file's lines.
+        pattern: What the declaration's own line matches.
+        name: The declaration's name, for the error.
 
     Raises:
-        ExampleError: The file has no such function, or its braces don't close.
+        ExampleError: The file has no such declaration, or more than one, or its braces don't
+            close.
     """
-    lines = source.splitlines()
-    declaration = re.compile(rf"^\s*(?:@\w+\s+)*func {re.escape(function)}\(")
-    starts = [index for index, line in enumerate(lines) if declaration.match(line)]
+    starts = [index for index, line in enumerate(lines) if pattern.match(line)]
     if len(starts) != 1:
-        message = f"found {len(starts)} functions named {function}, not one"
+        message = f"found {len(starts)} declarations of {name}, not one"
         raise ExampleError(message)
     first = starts[0]
     while first > 0 and lines[first - 1].strip().startswith("@"):
@@ -122,9 +128,79 @@ def test_code(source: str, function: str) -> str:
     for index in range(starts[0], len(lines)):
         depth += lines[index].count("{") - lines[index].count("}")
         if depth == 0 and "{" in "".join(lines[starts[0] : index + 1]):
-            return dedent(lines[first : index + 1])
-    message = f"the braces of {function} never close"
+            return range(first, index + 1)
+    message = f"the braces of {name} never close"
     raise ExampleError(message)
+
+
+def test_code(source: str, function: str, *, with_suite: bool = False) -> str:
+    """Returns one test from a Swift file, from its attributes to its closing brace.
+
+    Args:
+        source: The Swift file's text.
+        function: The test function's name.
+        with_suite: Whether to put the test in its suite, after the suite's stored values and
+            init, which are the lines before the suite's first test, and before the suite's
+            private functions the test calls.
+
+    Returns:
+        The test's lines, with the indentation they share removed.
+
+    Raises:
+        ExampleError: The file has no such function, its braces don't close, or it is in no suite.
+    """
+    lines = source.splitlines()
+    pattern = re.compile(rf"^\s*(?:@\w+\s+)*func {re.escape(function)}\(")
+    test = declaration_lines(lines, pattern, function)
+    test_lines = lines[test.start : test.stop]
+    if not with_suite:
+        return dedent(test_lines)
+    suites = [index for index in range(test.start) if re.match(r"^\s*(?:\w+ )*struct \w+ \{$", lines[index])]
+    if not suites:
+        message = f"{function} is in no suite"
+        raise ExampleError(message)
+    opening = suites[-1]
+    first = opening
+    while first > 0 and lines[first - 1].strip().startswith("@"):
+        first -= 1
+    first_test = next(index for index in range(opening, test.stop) if lines[index].strip().startswith("@Test"))
+    closing = lines[opening][: len(lines[opening]) - len(lines[opening].lstrip())] + "}"
+    helpers = []
+    for index in range(opening, len(lines)):
+        helper = re.match(r"^\s*private func (\w+)\(", lines[index])
+        if helper and re.search(rf"\b{helper[1]}\(", "\n".join(test_lines)):
+            helper_pattern = re.compile(rf"^\s*private func {helper[1]}\(")
+            found = declaration_lines(lines, helper_pattern, helper[1])
+            start = found.start
+            while lines[start - 1].strip().startswith("//"):
+                start -= 1
+            helpers += ["", *lines[start : found.stop]]
+    return dedent([*lines[first:first_test], *test_lines, *helpers, closing])
+
+
+def subject_code(source: str, name: str) -> str:
+    """Returns the code of one type or function from a Swift file, doc comments included.
+
+    Args:
+        source: The Swift file's text.
+        name: The type's or the function's name.
+
+    Returns:
+        Its lines, with the indentation they share removed. A top-level `private` is left out,
+        since only the test's file needs it.
+
+    Raises:
+        ExampleError: The file has no such declaration, or its braces don't close.
+    """
+    lines = source.splitlines()
+    pattern = re.compile(
+        rf"^\s*(?:[\w()]+ )*(?:struct|class|enum|protocol|actor|func) {re.escape(name)}\b",
+    )
+    found = declaration_lines(lines, pattern, name)
+    first = found.start
+    while first > 0 and lines[first - 1].strip().startswith("///"):
+        first -= 1
+    return re.sub(r"^private ", "", dedent(lines[first : found.stop]), flags=re.MULTILINE)
 
 
 def is_word_character(character: str) -> bool:
@@ -251,9 +327,13 @@ def code_block(example: Example) -> str:
     Returns:
         The lines of the test, highlighted, joined with newlines.
     """
-    spotlights = example.settings.get("spotlight", [])
+    return marked_code(example.code, example.settings.get("spotlight", []))
+
+
+def marked_code(code: str, spotlights: list[str]) -> str:
+    """Returns Swift code as HTML, each line that holds a spotlit piece marked."""
     marked = []
-    for line in example.code.split("\n"):
+    for line in code.split("\n"):
         coloured = highlight(line)
         if any(piece in line for piece in spotlights):
             # The newline goes inside the block, so it adds no blank line on screen and the
@@ -279,9 +359,13 @@ def load_examples() -> list[Example]:
     for settings in tables:
         source = (REPOSITORY / settings["file"]).read_text(encoding="utf-8")
         try:
-            code = test_code(source, settings["function"])
+            code = test_code(source, settings["function"], with_suite=settings.get("suite", False))
+            subjects = [
+                (file, subject_code((REPOSITORY / file).read_text(encoding="utf-8"), name))
+                for file, name in settings.get("tests", [])
+            ]
         except ExampleError as error:
-            message = f"{settings['slug']}: {error} in {settings['file']}"
+            message = f"{settings['slug']}: {error}, for the test in {settings['file']}"
             raise ExampleError(message) from error
         # The card's code is split by hand for the card, so it may break lines where the test
         # doesn't: it only has to match the test word for word. A spotlight marks one line of
@@ -295,7 +379,7 @@ def load_examples() -> list[Example]:
             if not found:
                 message = f"{settings['slug']}: {settings['function']} no longer holds {piece!r}"
                 raise ExampleError(message)
-        examples.append(Example(settings, code))
+        examples.append(Example(settings, code, subjects))
     return examples
 
 
@@ -337,6 +421,7 @@ def index_page(examples: list[Example]) -> str:
         <p class="us-eyebrow">Examples</p>
         <h1 id="examples-heading">Real tests, start to finish</h1>
         <p class="us-lead">{INDEX_LEAD}</p>
+        <p><a class="us-more-link" href="{SAMPLE_APP}">Read a whole sample app with its tests</a></p>
       </section>
       <section class="us-container examples-tools" aria-label="Filter examples">
         <div class="examples-filters" role="group" aria-label="Tool">
@@ -354,6 +439,41 @@ def index_page(examples: list[Example]) -> str:
       </section>"""
 
 
+def code_panel(identifier: str, heading: str, copy_label: str, code: str) -> str:
+    """Returns one part of an example's code block: its heading, copy button and code.
+
+    Args:
+        identifier: The code's id, which the copy button names.
+        heading: The words over the code.
+        copy_label: The copy button's accessible name.
+        code: The code, as HTML.
+    """
+    return f"""          <div class="us-code-tabs">
+            <span class="us-code-file-name">{html.escape(heading)}</span>
+            <button class="us-copy-button" type="button" data-copy-target="{identifier}" aria-label="{copy_label}">
+              <span class="us-copy-icons" aria-hidden="true">{COPY_ICON}{COPIED_ICON}</span>
+              <span class="us-copy-label" aria-live="polite"></span>
+            </button>
+          </div>
+<pre class="us-code" id="{identifier}" tabindex="0">{code}</pre>"""
+
+
+def subject_panels(example: Example) -> list[str]:
+    """Returns a panel for each file the test's subjects are in, their code one after another."""
+    files: dict[str, list[str]] = {}
+    for file, code in example.subjects:
+        files.setdefault(file, []).append(code)
+    return [
+        code_panel(
+            f"tested-code-{number}",
+            f"{'The doubles' if Path(file).name == DOUBLES_FILE else 'The code it tests'} · {Path(file).name}",
+            "Copy the doubles" if Path(file).name == DOUBLES_FILE else "Copy the code it tests",
+            marked_code("\n\n".join(codes), []),
+        )
+        for number, (file, codes) in enumerate(files.items(), start=1)
+    ]
+
+
 def detail_page(example: Example, examples: list[Example]) -> str:
     """Returns the content of /examples/<slug>/: the story, the test and its neighbours."""
     settings = example.settings
@@ -364,7 +484,16 @@ def detail_page(example: Example, examples: list[Example]) -> str:
     )
     steps_list = f'<ol class="examples-steps">{steps}</ol>' if steps else ""
     uses = "".join(f'<a class="us-badge" href="{escape(href)}">{escape(name)}</a>' for name, href in settings["uses"])
-    file_name = Path(settings["file"]).name
+    panels = "\n".join(
+        [
+            code_panel(
+                "example-code", f"The test · {Path(settings['file']).name}", "Copy the test", code_block(example)
+            ),
+            *subject_panels(example),
+        ]
+    )
+    package = next((part for part in EXAMPLE_PACKAGES if settings["file"].startswith(f"{part}/")), None)
+    run = f"swift test --package-path {package}" if package else "swift test"
     related = [other for other in examples if other.settings["tool"] == settings["tool"] and other is not example]
     related_cards = "\n".join(card(other) for other in related[:2])
     related_section = (
@@ -393,19 +522,12 @@ def detail_page(example: Example, examples: list[Example]) -> str:
           </div>
           <div class="examples-detail-group">
             <p class="examples-detail-label">Run it</p>
-            <code class="examples-run">swift test --filter {escape(settings["function"])}</code>
+            <code class="examples-run">{run} --filter {escape(settings["function"])}</code>
           </div>
           <a class="us-more-link" href="{SOURCE_LINK}{escape(settings["file"])}">The whole file on GitHub</a>
         </div>
         <div class="us-code-block examples-code">
-          <div class="us-code-tabs">
-            <span class="us-code-file-name">{escape(file_name)}</span>
-            <button class="us-copy-button" type="button" data-copy-target="example-code" aria-label="Copy the test">
-              <span class="us-copy-icons" aria-hidden="true">{COPY_ICON}{COPIED_ICON}</span>
-              <span class="us-copy-label" aria-live="polite"></span>
-            </button>
-          </div>
-<pre class="us-code" id="example-code" tabindex="0">{code_block(example)}</pre>
+{panels}
         </div>
       </section>
 {related_section}"""

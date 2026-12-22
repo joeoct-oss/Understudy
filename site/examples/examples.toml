@@ -17,6 +17,9 @@
 #   the card; the test must hold it word for word, wherever either breaks its lines.
 # - spotlight: lines the page marks, each a piece of the line's code. steps: optional, the
 #   story in steps. uses: the API it uses, each a name and a link.
+# - tests: optional, the code the test is for, each a file and the name of a type or function in
+#   it, which the page shows under the test. suite: optional, true to show the test inside its
+#   suite, with the suite's stored values and the private functions the test calls.
 
 [[examples]]
 slug = "refresh-token-race"
@@ -27,6 +30,10 @@ text = "Hold the token refresh, let three 401s arrive, then check each request r
 story = "A refresh-token race reads as the flow it tests: three requests get a 401, one refresh is held while they wait, and each retries with the new token."
 file = "Tests/UnderstudyHTTPTests/RefreshTokenTests.swift"
 function = "refreshTokenRace"
+tests = [
+    ["Tests/UnderstudyHTTPTests/Fixtures/APIClient.swift", "currentUser"],
+    ["Tests/UnderstudyHTTPTests/Fixtures/APIClient.swift", "refresh"],
+]
 line = """
 let heldRefresh = tokenRoute
     .holdNextCall()"""
@@ -56,6 +63,7 @@ text = "A 503 from /me becomes APIError.serviceUnavailable in the app."
 story = "Script a status code on a route and check the error the app's own client turns it into, with no network."
 file = "Tests/UnderstudyHTTPTests/RefreshTokenTests.swift"
 function = "mapsAServerErrorToAppError"
+tests = [["Tests/UnderstudyHTTPTests/Fixtures/APIClient.swift", "error"]]
 line = """
 server.route(.get, "/me")
     .willReturn(.status(503))"""
@@ -74,6 +82,7 @@ text = "Call the double twice, then read what it was called with."
 story = "A spy records each call's arguments, so the test reads what the code asked for instead of guessing from the result."
 file = "Tests/UnderstudyTests/Guides/ScriptASpyAndReadItsCallsGuide.swift"
 function = "spyKeepsEveryCall"
+tests = [["Tests/UnderstudyTests/Guides/ScriptASpyAndReadItsCallsGuide.swift", "Catalog"], ["Tests/UnderstudyTests/Guides/ScriptASpyAndReadItsCallsGuide.swift", "SpyCatalog"]]
 line = """
 #expect(
     catalog.productSpy.calls
@@ -94,6 +103,7 @@ text = "A lamp for id 1, a chair for anything over 100, nil for the rest."
 story = "A stub that looks things up is one answer per argument. Script each one on the spy instead of writing a closure that looks the argument up."
 file = "Tests/UnderstudyTests/Guides/ScriptAnswersByArgumentGuide.swift"
 function = "catalogAnswersByProductID"
+tests = [["Tests/UnderstudyTests/Guides/ScriptAnswersByArgumentGuide.swift", "Catalog"]]
 line = """
 catalog.productSpy
     .willReturn(
@@ -113,6 +123,11 @@ text = "Watch two doubles with one CallOrder and check the order the code called
 story = "Some code is right only in one order. CallOrder watches several spies at once and names the calls in the order they came."
 file = "Tests/UnderstudyTests/Guides/CheckCallsAcrossDoublesGuide.swift"
 function = "checkoutSavesBeforeItSends"
+tests = [
+    ["Tests/UnderstudyTests/Guides/CheckCallsAcrossDoublesGuide.swift", "CartStore"],
+    ["Tests/UnderstudyTests/Guides/CheckCallsAcrossDoublesGuide.swift", "CartSync"],
+    ["Tests/UnderstudyTests/Guides/CheckCallsAcrossDoublesGuide.swift", "OrderingCheckout"],
+]
 line = """
 #expect(
     order.names
@@ -133,6 +148,10 @@ text = "Give the analytics spy expectations and the test fails on a missing or e
 story = "An expectation turns a spy into a strict mock: verify() fails the test for an event that never came or one nobody expected."
 file = "Tests/UnderstudyTests/Guides/CheckThatAMockWasUsedGuide.swift"
 function = "checkoutTracksItsEvents"
+tests = [
+    ["Tests/UnderstudyTests/Guides/CheckThatAMockWasUsedGuide.swift", "Analytics"],
+    ["Tests/UnderstudyTests/Guides/CheckThatAMockWasUsedGuide.swift", "TrackedCheckout"],
+]
 line = """
 analytics.trackSpy
     .expect("checkout")"""
@@ -151,6 +170,7 @@ text = "A 400 ms sleep passes in no real time with TestClock."
 story = "Code that sleeps takes a clock. The test passes a TestClock and advances it, so the delay passes in no real time and the test never waits."
 file = "Tests/UnderstudyTests/Guides/TestCodeThatWaitsGuide.swift"
 function = "greetsAfterTheDelay"
+tests = [["Tests/UnderstudyTests/Guides/TestCodeThatWaitsGuide.swift", "Greeter"]]
 line = """
 await clock.advance(
     by: .milliseconds(400)
@@ -170,6 +190,7 @@ text = "The test names the price and its tags, and nothing else."
 story = "@Sample writes sample(...) for a struct, so a test passes only the values it is about and every other property gets its default. A class's sample(...) takes the parameters of the init it declares, and an enum gets a sample() that picks one of its cases."
 file = "Tests/UnderstudySamplesTests/SampleTests.swift"
 function = "sampleOverridesOnlyTheGivenProperties"
+tests = [["Tests/UnderstudySamplesTests/SampleTests.swift", "Product"]]
 line = """
 let free = Product.sample(
     price: 0,
@@ -198,4 +219,166 @@ let product = Product.sample(
 spotlight = ["seller: .sample(name: \"Ada\")"]
 uses = [
     ["UnderstudySamples", "/documentation/understudysamples"],
+]
+
+[[examples]]
+slug = "newest-answer-wins"
+product = "Understudy"
+tool = "Clock"
+title = "An old answer never replaces a newer one"
+text = "The first search answers last, and the list keeps the second one's books."
+story = "A search box has a race: the answer for the first text can come after the answer for the second. The test holds the first answer, lets the second search finish, and only then lets the first one in."
+file = "Examples/Bookshop/Tests/BookshopTests/SearchScreenTests.swift"
+function = "keepsTheNewestAnswer"
+suite = true
+tests = [
+    ["Examples/Bookshop/Sources/Bookshop/SearchScreen.swift", "SearchScreen"],
+    ["Examples/Bookshop/Tests/BookshopTests/Doubles.swift", "SpySearch"],
+]
+line = """
+oldAnswer.resume(
+    returning: oldBooks
+)"""
+spotlight = [
+    "let oldAnswer = search.booksSpy.holdNextCall()",
+    "oldAnswer.resume(returning: oldBooks)",
+]
+uses = [
+    ["holdNextCall()", "/documentation/understudy/testcodethatwaits"],
+    ["TestClock", "/documentation/understudy/testclock"],
+]
+
+[[examples]]
+slug = "typing-searches-once"
+product = "Understudy"
+tool = "Clock"
+title = "Typing fast searches once"
+text = "A new text within 300 milliseconds replaces the last one, with no real wait."
+story = "A search box waits for the reader to stop typing. The test types twice, 200 milliseconds apart on a test clock, and only the last text is searched."
+file = "Examples/Bookshop/Tests/BookshopTests/SearchScreenTests.swift"
+function = "searchesOnceForTheLastText"
+suite = true
+tests = [
+    ["Examples/Bookshop/Sources/Bookshop/SearchScreen.swift", "SearchScreen"],
+    ["Examples/Bookshop/Tests/BookshopTests/Doubles.swift", "SpySearch"],
+]
+line = """
+await clock.advance(
+    by: .milliseconds(200)
+)"""
+spotlight = [
+    "await clock.advance(by: .milliseconds(200))",
+    "#expect(search.booksSpy.calls == expectedTexts)",
+]
+uses = [
+    ["TestClock", "/documentation/understudy/testclock"],
+    ["Test code that waits", "/documentation/understudy/testcodethatwaits"],
+]
+
+[[examples]]
+slug = "declined-payment"
+product = "Understudy"
+tool = "Spies"
+title = "A declined payment changes nothing"
+text = "The till throws, and the test fails if anything reaches the shelf or the analytics."
+story = "When a payment fails, what must not happen matters most. The till throws the app's own typed error, and the two doubles after it expect no calls at all."
+file = "Examples/Bookshop/Tests/BookshopTests/CheckoutTests.swift"
+function = "keepsTheBasketWhenDeclined"
+suite = true
+tests = [
+    ["Examples/Bookshop/Sources/Bookshop/Checkout.swift", "Checkout"],
+    ["Examples/Bookshop/Tests/BookshopTests/Doubles.swift", "SpyTill"],
+    ["Examples/Bookshop/Tests/BookshopTests/Doubles.swift", "SpyShelf"],
+    ["Examples/Bookshop/Tests/BookshopTests/Doubles.swift", "SpyAnalytics"],
+]
+line = """
+shelf.addSpy
+    .expectNoCalls()"""
+spotlight = [
+    "till.chargeSpy.willThrow(PaymentError.declined)",
+    "shelf.addSpy.expectNoCalls()",
+    "analytics.trackSpy.expectNoCalls()",
+]
+uses = [
+    ["Check that a mock was used", "/documentation/understudy/checkthatamockwasused"],
+    ["Typed throws", "/documentation/understudy/scriptaspyandreaditscalls"],
+]
+
+[[examples]]
+slug = "saved-once"
+product = "Understudy"
+tool = "Spies"
+title = "A setting is saved only when it changes"
+text = "Double a property and count its sets."
+story = "A property in a protocol gets a spy too. Choosing the same currency twice saves it once, and the price tag reads the new one from then on."
+file = "Examples/Bookshop/Tests/BookshopTests/PriceTagTests.swift"
+function = "savesANewCurrency"
+suite = true
+tests = [
+    ["Examples/Bookshop/Sources/Bookshop/PriceTag.swift", "Settings"],
+    ["Examples/Bookshop/Sources/Bookshop/PriceTag.swift", "PriceTag"],
+    ["Examples/Bookshop/Tests/BookshopTests/Doubles.swift", "SpySettings"],
+]
+line = """
+#expect(
+    settings.currencySpy.sets
+        == expectedSets
+)"""
+spotlight = [
+    "#expect(settings.currencySpy.sets == expectedSets)",
+]
+uses = [
+    ["Double properties and subscripts", "/documentation/understudy/doublepropertiesandsubscripts"],
+    ["PropertySpy", "/documentation/understudy/propertyspy"],
+]
+
+[[examples]]
+slug = "busy-server"
+product = "UnderstudyHTTP"
+tool = "Network"
+title = "Ask a busy server again after a second"
+text = "A 503, then the books, with the wait on a test clock."
+story = "The route answers 503 once and then sends the books. The client waits a second between the two on the test's clock, so the test takes no time."
+file = "Examples/Bookshop/Tests/BookshopTests/BookshopClientTests.swift"
+function = "triesAgainWhenBusy"
+suite = true
+tests = [
+    ["Examples/Bookshop/Sources/Bookshop/BookshopClient.swift", "BookshopClient"],
+]
+line = """
+searchRoute.willGiveNext(
+    .success(.status(503)),"""
+spotlight = [
+    ".success(.status(503)),",
+    "await clock.advance(by: .seconds(1))",
+]
+uses = [
+    ["Test retries and timeouts", "/documentation/understudy/testretriesandtimeouts"],
+    ["StubServer", "/documentation/understudyhttp/stubserver"],
+]
+
+[[examples]]
+slug = "recorded-answer"
+product = "UnderstudyHTTP"
+tool = "Network"
+title = "Decode what the server really sends"
+text = "Serve a JSON file from the test target, and check the request too."
+story = "A value your own code encodes proves little about the server's JSON. The test answers with a file kept from a real response, and checks how the search text was written in the address."
+file = "Examples/Bookshop/Tests/BookshopTests/BookshopClientTests.swift"
+function = "readsARecordedAnswer"
+suite = true
+tests = [
+    ["Examples/Bookshop/Sources/Bookshop/BookshopClient.swift", "BookshopClient"],
+]
+line = """
+try .fixture(
+    named: "books", in: .module
+)"""
+spotlight = [
+    "try .fixture(named: \"books\", in: .module)",
+    "#expect(request.url.query == \"search=cairo%20%26%20emma\")",
+]
+uses = [
+    ["Decode and serve recorded JSON", "/documentation/understudy/decodeandserverecordedjson"],
+    ["StubServer", "/documentation/understudyhttp/stubserver"],
 ]
