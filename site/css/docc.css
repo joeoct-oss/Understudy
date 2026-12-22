@@ -56,6 +56,11 @@ body {
     display: none !important;
 }
 
+/* Without docc.js nothing presses DocC's button, so DocC's bar shows (finish-site.py sets this). */
+.docc-script-failed .nav.documentation-nav {
+    display: block !important;
+}
+
 .us-top-bar {
     z-index: 9997;
 }
@@ -79,9 +84,11 @@ html {
     scroll-padding-top: calc(var(--us-docs-bar-space) + var(--us-space-16));
 }
 
-.sidebar .navigator-card {
-    top: var(--us-docs-bar-space) !important;
-    height: calc(100vh - var(--us-docs-bar-space)) !important;
+@media (width >= 1024px) {
+    .sidebar .navigator-card {
+        top: var(--us-docs-bar-space) !important;
+        height: calc(100vh - var(--us-docs-bar-space)) !important;
+    }
 }
 
 .OnThisPageStickyContainer {

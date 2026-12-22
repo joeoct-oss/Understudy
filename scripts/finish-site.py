@@ -35,7 +35,8 @@ DOCC_APP = '<div id="app">'
 DOCC_HEAD = (
     '<link rel="preload" href="/fonts/inter-latin-variable.woff2" as="font" type="font/woff2" crossorigin>'
     '<link rel="stylesheet" href="/css/docc.css">'
-    '<script defer src="/js/top-bar.js"></script><script defer src="/js/docc.js"></script>'
+    '<script defer src="/js/top-bar.js"></script><script defer src="/js/docc.js" '
+    "onerror=\"document.documentElement.classList.add('docc-script-failed')\"></script>"
 )
 SKIP_LINK = '<a class="us-skip-link" href="#app-main">Skip to content</a>'
 SECTIONS = ("documentation", "tutorials", "examples")
