@@ -122,7 +122,7 @@ When Understudy is a remote package, Xcode asks once to trust `GenerateSpiesPlug
 
 A CI machine can't answer the prompt. Xcode keeps the plugins and macros you trusted in `plugins.json` and `macros.json` in `~/Library/org.swift.swiftpm/security/`, each entry tied to the package's revision. Copying those two files from a Mac where you trusted Understudy into the same folder on the CI machine, before `xcodebuild` runs, trusts exactly what you trusted: a plugin or macro another package brings, or an Understudy update, stops the build until you trust it on your Mac and copy the files again.
 
-`xcodebuild` also takes `-skipPackagePluginValidation` and `-skipMacroValidation`. Each skips the prompt for every package plugin or macro in the build, not only Understudy's, including ones a later dependency update adds, without any review. Prefer the copied files; use the flags only for builds whose packages you trust, and review the plugins and macros each new or updated package brings.
+Don't pass `-skipPackagePluginValidation` to `xcodebuild` for the plugin: it trusts every package build plugin in the build, not only Understudy's, including ones a later dependency update adds, without any review. For the macros alone, `-skipMacroValidation` also works, with the same reach over every macro in the build.
 
 ## See Also
 
