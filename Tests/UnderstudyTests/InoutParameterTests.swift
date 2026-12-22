@@ -248,6 +248,22 @@ struct InoutParameterTests {
         }
     }
 
+    @Test("A CallOrder sees calls of functions with inout parameters in order")
+    func callOrderSeesInoutCalls() async {
+        let order = CallOrder {
+            Watched(editor.normalizeSpy, as: "normalize")
+            Watched(editor.fetchSpy, as: "fetch")
+        }
+        // `var` because the calls take it `inout`.
+        var text = "Hello"
+
+        await editor.fetch(&text)
+        editor.normalize(&text)
+
+        let expected = ["fetch", "normalize"]
+        #expect(order.names == expected)
+    }
+
     @Test("A child protocol's spy writes the argument back through its parent's spy")
     func forwardedCallWritesBack() {
         let child = SpellerSpy(editor: editor)
