@@ -777,9 +777,10 @@ def navigator(docs: Docs, current: Entry | None) -> str:
         title = html.escape(module.title)
         link = page_link(module.path)
         rows = navigator_rows(module.children, current)
+        current_mark = ' aria-current="true"'
         pills = "".join(
             f'<a class="{PRODUCT_CLASSES[item.module]}" href="{page_link(item.path)}"'
-            f"{' aria-current="true"' if item is module else ''}>"
+            f"{current_mark if item is module else ''}>"
             f"{html.escape(docs.words['products'][item.module]['short'])}</a>"
             for item in docs.modules
         )

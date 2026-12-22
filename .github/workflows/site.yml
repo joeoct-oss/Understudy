@@ -222,7 +222,8 @@ jobs:
           npx --yes "wrangler@$WRANGLER_VERSION" pages deploy built-site \
             --project-name "$PAGES_PROJECT" --branch "$DEPLOY_BRANCH" \
             --commit-hash "$DEPLOY_COMMIT" --commit-dirty=true | tee "$RUNNER_TEMP/deploy.log"
-          # The link only feeds the summary and the deployment record, so a log without one still passes.
+          # The upload has succeeded by now, so a log without a link passes here; the speed job, which
+          # needs the link, then fails and says so.
           url=$(grep --only-matching --max-count 1 'https://[A-Za-z0-9.-]*\.pages\.dev' "$RUNNER_TEMP/deploy.log" || true)
           echo "url=$url" >> "$GITHUB_OUTPUT"
           {
@@ -234,7 +235,6 @@ jobs:
   speed:
     name: Check the website's speed
     needs: deploy
-    if: needs.deploy.outputs.url != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

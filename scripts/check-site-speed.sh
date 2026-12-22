@@ -16,7 +16,8 @@
 # "Looks complete" is Lighthouse's Speed Index, taken from pictures of the screen, so it counts all
 # of the first screen, not only its largest part.
 #
-# Needs npx, jq and Chrome; CHROME_PATH names a Chrome that isn't in the usual place.
+# Needs npx, jq and Chrome; CHROME_PATH names a Chrome that isn't in the usual place, and
+# CHROME_FLAGS adds to its flags, such as --no-sandbox where it runs as root in a container.
 #
 # Usage: scripts/check-site-speed.sh <address of the site>
 
@@ -27,6 +28,10 @@ if [[ $# -ne 1 ]]; then
     exit 2
 fi
 site="${1%/}"
+if [[ -z "$site" ]]; then
+    echo "::error::The site is deployed, but its log held no address, so its speed wasn't checked."
+    exit 1
+fi
 lighthouse_version=13.9.1
 most_tries=3
 reports="$(mktemp -d)"
@@ -45,7 +50,7 @@ check_page() {
             --throttling-method=devtools --throttling.cpuSlowdownMultiplier=4 \
             --throttling.requestLatencyMs=150 --throttling.downloadThroughputKbps=1600 \
             --throttling.uploadThroughputKbps=750 \
-            --chrome-flags="--headless=new --no-sandbox${CHROME_FLAGS:+ $CHROME_FLAGS}" \
+            --chrome-flags="--headless=new${CHROME_FLAGS:+ $CHROME_FLAGS}" \
             --output=json --output-path="$report" --quiet; then
             verdict="failed" size="?" shown="?" moved="?"
             echo "$path: Lighthouse didn't finish on try $attempt"

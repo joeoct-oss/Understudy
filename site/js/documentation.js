@@ -146,12 +146,15 @@ function setUpFilter(showNavigator) {
         results.replaceChildren(row);
         status.textContent = message;
     };
+    // The words the shown results answer: Return opens a result only while the field still holds them.
+    let answeredWords = "";
     const showResults = async () => {
         const wanted = field.value;
         const words = wanted.toLowerCase().split(/\s+/).filter(Boolean);
         list.hidden = words.length > 0;
         results.hidden = words.length === 0;
         if (words.length === 0) {
+            results.replaceChildren();
             status.textContent = "";
             return;
         }
@@ -175,6 +178,7 @@ function setUpFilter(showNavigator) {
             return;
         }
         results.replaceChildren(...found.slice(0, resultLimit).map(resultRow));
+        answeredWords = wanted;
         results.scrollTop = 0;
         status.textContent = found.length === 1 ? "1 page found" : `${found.length} pages found`;
     };
@@ -185,7 +189,7 @@ function setUpFilter(showNavigator) {
             event.preventDefault();
             field.value = "";
             showResults();
-        } else if (event.key === "Enter") {
+        } else if (event.key === "Enter" && field.value === answeredWords) {
             results.querySelector("a")?.click();
         }
     });
@@ -204,4 +208,7 @@ function setUpFilter(showNavigator) {
     }
 }
 
-setUpFilter(setUpNavigator());
+// When top-bar.js didn't load, the page has gone back to its plain form, which this must not touch.
+if (document.documentElement.classList.contains("has-script")) {
+    setUpFilter(setUpNavigator());
+}

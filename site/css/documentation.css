@@ -837,11 +837,11 @@
         height: 100dvh;
     }
 
-    .is-navigator-folded .docs-layout {
+    .has-script.is-navigator-folded .docs-layout {
         grid-template-columns: minmax(0, 1fr);
     }
 
-    .is-navigator-folded .docs-navigator {
+    .has-script.is-navigator-folded .docs-navigator {
         display: none;
     }
 }
