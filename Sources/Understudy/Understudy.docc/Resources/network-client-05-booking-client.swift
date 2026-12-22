@@ -45,6 +45,10 @@ public struct BookingClient {
             "Bearer \(token)",
             forHTTPHeaderField: "Authorization"
         )
+        request.setValue(
+            "application/json",
+            forHTTPHeaderField: "Content-Type"
+        )
         request.httpBody = try JSONEncoder().encode(booking)
         _ = try await send(request)
     }
