@@ -20,28 +20,29 @@ import UnderstudyHTTP
 ///
 /// Conformances:
 /// - `URLSessionDataDelegate`, so the session hands it each part of the body as it comes.
-/// - `Sendable`, as the session calls it on its own queue: it holds only a stream and its
-///   continuation, which are `Sendable`.
-private final class PriceTicker: NSObject, URLSessionDataDelegate, Sendable {
+/// - `@unchecked Sendable`, as the session calls it on its own queue: `lock` guards
+///   `unfinishedLine`, and the stream and its continuation are `Sendable`.
+private final class PriceTicker: NSObject, URLSessionDataDelegate,
+    @unchecked Sendable
+{
     let prices: AsyncThrowingStream<Int, any Error>
     private let newPrice: AsyncThrowingStream<Int, any Error>.Continuation
+    private let lock = NSLock()
+    // `var` because each part adds to it, and a finished line leaves it.
+    private var unfinishedLine = Data()
 
     override init() {
         (prices, newPrice) = AsyncThrowingStream.makeStream()
         super.init()
     }
 
-    // The server sends whole lines, one price in each.
     func urlSession(
         _ session: URLSession,
         dataTask: URLSessionDataTask,
         didReceive data: Data
     ) {
-        for line in data.split(separator: UInt8(ascii: "\n")) {
-            let text = String(bytes: line, encoding: .utf8)
-            if let price = text.flatMap(Int.init) {
-                newPrice.yield(price)
-            }
+        for price in finishedPrices(adding: data) {
+            newPrice.yield(price)
         }
     }
 
@@ -52,6 +53,25 @@ private final class PriceTicker: NSObject, URLSessionDataDelegate, Sendable {
     ) {
         newPrice.finish(throwing: error)
     }
+
+    // A part can end in the middle of a line, so the rest of that
+    // line waits here for the next part.
+    private func finishedPrices(adding part: Data) -> [Int] {
+        lock.lock()
+        defer {
+            lock.unlock()
+        }
+        unfinishedLine.append(part)
+        let newline = UInt8(ascii: "\n")
+        let lines = unfinishedLine.split(
+            separator: newline,
+            omittingEmptySubsequences: false
+        )
+        unfinishedLine = Data(lines.last ?? Data())
+        return lines.dropLast().compactMap { line in
+            String(bytes: line, encoding: .utf8).flatMap(Int.init)
+        }
+    }
 }
 
 /// The examples of the "Test a body that arrives in parts" guide, as the guide shows them.
@@ -61,6 +81,7 @@ struct TestABodyThatArrivesInPartsGuide {
 
     @Test("Shows each price as it arrives, then the lost connection", .timeLimit(.minutes(1)))
     func showsEachPriceAsItArrives() async throws {
+        let pricesAddress = testURL("https://api.example.com/prices")
         let priceStream = StubBodyStream()
         server.route(.get, "/prices")
             .willReturn(.stream(priceStream))
@@ -70,17 +91,18 @@ struct TestABodyThatArrivesInPartsGuide {
             delegate: ticker,
             delegateQueue: nil
         )
-        session.dataTask(
-            with: testURL("https://api.example.com/prices")
-        )
-        .resume()
+        defer {
+            session.invalidateAndCancel()
+        }
+        session.dataTask(with: pricesAddress).resume()
         // `var` because reading moves it on.
         var prices = ticker.prices.makeAsyncIterator()
 
         try await priceStream.send(line: "10", within: 10)
         #expect(try await prices.next() == 10)
 
-        try await priceStream.send(line: "12", within: 10)
+        try await priceStream.send(Data("1".utf8), within: 10)
+        try await priceStream.send(line: "2", within: 10)
         #expect(try await prices.next() == 12)
 
         priceStream.fail(with: URLError(.networkConnectionLost))

@@ -13,13 +13,17 @@ struct WeatherClient {
     func forecast(for city: String) async throws -> Forecast {
         guard
             let address = URL(
-                string: "https://api.example.com/forecast?city=\(city)"
+                string: "https://api.example.com/forecast"
             )
         else {
             throw URLError(.badURL)
         }
+        let query = [URLQueryItem(name: "city", value: city)]
+        let forecastAddress = address.appending(
+            queryItems: query
+        )
         let (body, response) = try await session.data(
-            from: address
+            from: forecastAddress
         )
         let status = (response as? HTTPURLResponse)?.statusCode
         guard status == 200 else {
