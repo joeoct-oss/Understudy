@@ -32,8 +32,8 @@ public final class Checkout {
         self.analytics = analytics
     }
 
-    /// Pays for the basket. A declined payment leaves everything as it was, and a second tap while
-    /// the first payment runs does nothing.
+    /// Pays for the basket. A declined payment leaves everything as it was,
+    /// and a second tap during a payment does nothing.
     public func pay() async throws(PaymentError) {
         guard !isPaying else {
             return
