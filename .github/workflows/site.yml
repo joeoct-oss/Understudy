@@ -24,7 +24,7 @@
 #   and this gates nothing, so .github/ci-legs.toml lists site/, the site scripts and this file
 #   as read by no leg.
 # Uses actions/checkout, upload-artifact and download-artifact (pinned to commit SHAs), the Swift
-# container, the runner's Python, Chrome, curl, jq and npx, on free GitHub-hosted runners.
+# container, the runner's Python, Chrome, curl, jq, npm and npx, on free GitHub-hosted runners.
 name: Website
 
 on:
@@ -40,6 +40,7 @@ on:
       - "scripts/build-docs-pages.py"
       - "scripts/finish-site.py"
       - "scripts/check-site-speed.sh"
+      - "scripts/site-speed/**"
       - "scripts/build-docs.sh"
       - "Package.swift"
       - "Package.resolved"
@@ -56,6 +57,7 @@ on:
       - "scripts/build-docs-pages.py"
       - "scripts/finish-site.py"
       - "scripts/check-site-speed.sh"
+      - "scripts/site-speed/**"
       - "scripts/build-docs.sh"
       - "Package.swift"
       - "Package.resolved"
@@ -68,10 +70,11 @@ defaults:
   run:
     shell: bash # with pipefail, so a failed upload fails the step even through tee
 
-# One deployment at a time per pull request or branch; a newer push replaces a running one.
+# One deployment at a time per pull request or branch. A newer push replaces a pull request's
+# running one, but on main the running one finishes, so what it published has its speed checked.
 concurrency:
   group: website-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   docs:

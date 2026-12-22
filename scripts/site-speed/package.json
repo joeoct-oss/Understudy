@@ -1,0 +1,9 @@
+{
+  "name": "understudy-site-speed",
+  "description": "Lighthouse for scripts/check-site-speed.sh, at the versions package-lock.json pins.",
+  "private": true,
+  "license": "MIT",
+  "dependencies": {
+    "lighthouse": "13.9.1"
+  }
+}

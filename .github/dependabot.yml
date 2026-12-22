@@ -1,9 +1,9 @@
-# Keeps the pinned actions and swift-syntax current. Each ecosystem gets one grouped pull request a
-# month, at 3:00 AM Cairo time. The swift images in ci.yml are pinned by digest and bumped by hand
-# in the actions PR. Dependabot's pull requests read SONAR_TOKEN from the repo's Dependabot
-# secrets, since their pull_request runs get none of its Actions secrets (only the Auto-merge
-# workflow, which runs from main, uses one for them: auto-merge.yml). Patch and minor updates
-# merge on their own once green and approved by both review bots; a major one waits
+# Keeps the pinned actions, swift-syntax and the website speed check's Lighthouse current. Each
+# ecosystem gets one grouped pull request a month, at 3:00 AM Cairo time. The swift images in
+# ci.yml are pinned by digest and bumped by hand in the actions PR. Dependabot's pull requests
+# read SONAR_TOKEN from the repo's Dependabot secrets, since their pull_request runs get none of
+# its Actions secrets (only the Auto-merge workflow, which runs from main, uses one for them:
+# auto-merge.yml). Patch and minor updates merge on their own once green and approved by both review bots; a major one waits
 # (.github/workflows/auto-merge.yml). Their titles stay
 # Dependabot's own: a grouped title can't be changed, and a commit-message prefix would only add
 # one. CodeRabbit's title check passes dependabot/ branches instead
@@ -39,4 +39,18 @@ updates:
     labels: ["dependencies"]
     groups:
       swift-packages:
+        patterns: ["*"]
+
+  # Lighthouse, for the website's speed check.
+  - package-ecosystem: npm
+    directory: /scripts/site-speed
+    schedule:
+      interval: monthly
+      time: "03:00"
+      timezone: Africa/Cairo
+    cooldown:
+      default-days: 7
+    labels: ["dependencies"]
+    groups:
+      site-speed:
         patterns: ["*"]
