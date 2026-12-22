@@ -29,6 +29,9 @@
 #   other jobs stay plain.
 # - Oldest Xcode: Xcode 16.0, the first with Swift 6.0, the tools version in Package.swift, and
 #   the lowest swift-syntax Package.swift allows, as the Linux lowest versions job does.
+# - Spy plugin sample: the newest and the oldest Xcode jobs also build and test the app in
+#   PluginSample/ (scripts/test-plugin-sample.sh), since only Xcode runs GenerateSpiesPlugin on an
+#   Xcode project. A step in each rather than a job, so a run stays at 5 macOS jobs.
 # - CodeQL's Swift scan isn't here: codeql-swift.yml runs it when a pull request or push to main
 #   changes the Swift it reads (its header says which files count), another pull request reuses
 #   main's result, and its required CodeQL Swift gate judges it (Yousef, 2026-12-04).
@@ -81,6 +84,9 @@ jobs:
           swift --version
           swift test -Xswiftc -warnings-as-errors
 
+      - name: Test the spy plugin's sample app
+        run: scripts/test-plugin-sample.sh
+
   macos-lowest:
     name: Tests on macOS (Xcode 16.0)
     if: ${{ !inputs.skip-tests }}
@@ -111,6 +117,9 @@ jobs:
         run: |
           swift --version
           swift test -Xswiftc -warnings-as-errors
+
+      - name: Test the spy plugin's sample app
+        run: scripts/test-plugin-sample.sh
 
   ios:
     name: Tests on an iOS simulator (Xcode 26.6)
