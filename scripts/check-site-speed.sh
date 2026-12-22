@@ -44,7 +44,13 @@ failed=0
 tools="$reports/tools"
 mkdir "$tools"
 cp -- "$(dirname "${BASH_SOURCE[0]}")"/site-speed/package*.json "$tools"
-npm ci --prefix "$tools" --ignore-scripts --no-audit --no-fund
+for ((attempt = 1; ; attempt++)); do
+    ! npm ci --prefix "$tools" --ignore-scripts --no-audit --no-fund || break
+    if [[ "$attempt" -eq "$most_tries" ]]; then
+        echo "::error::Lighthouse couldn't be installed in $most_tries tries, so the site's speed wasn't checked."
+        exit 1
+    fi
+done
 lighthouse="$tools/node_modules/.bin/lighthouse"
 
 # check_page <path> <most kilobytes> <most ms until it looks complete>
