@@ -10,27 +10,17 @@
   the HTML. It comes after understudy.css, whose tokens, code colours and asides it uses.
 */
 
-/* The boards' few colours that aren't tokens. */
+/* This page's own names for shared colours, where night and day pick different ones. */
 
 .docs-page {
-    --docs-navigator-bg: var(--us-bg);
     --docs-navigator-line: var(--us-surface);
     --docs-row-bg: var(--us-surface);
     --docs-gap: 20px;
 }
 
 :root[data-theme="day"] .docs-page {
-    --docs-navigator-bg: #f8fafc;
     --docs-navigator-line: var(--us-border);
     --docs-row-bg: var(--us-border);
-}
-
-@media (prefers-color-scheme: light) {
-    :root[data-theme="auto"] .docs-page {
-        --docs-navigator-bg: #f8fafc;
-        --docs-navigator-line: var(--us-border);
-        --docs-row-bg: var(--us-border);
-    }
 }
 
 /* Layout: the navigator beside the page's column. The page is the one thing that scrolls; the
@@ -38,7 +28,7 @@
 
 .docs-layout {
     display: grid;
-    grid-template-columns: 300px minmax(0, 1fr);
+    grid-template-columns: var(--us-navigator-width) minmax(0, 1fr);
     min-height: calc(100vh - var(--us-top-bar-height) - 1px);
 }
 
@@ -63,8 +53,8 @@
     flex-direction: column;
     padding: var(--us-space-16) var(--us-space-12);
     border-right: 1px solid var(--docs-navigator-line);
-    background: var(--docs-navigator-bg);
-    font-size: 0.875rem;
+    background: var(--us-surface-soft);
+    font-size: var(--us-size-small);
     line-height: 1.4;
 }
 
@@ -78,7 +68,7 @@
     gap: var(--us-space-8);
     padding: 4px 10px 6px;
     color: var(--us-text);
-    font-size: 0.9375rem;
+    font-size: var(--us-size-note);
     font-weight: 800;
     line-height: 1.5;
     text-decoration: none;
@@ -113,6 +103,31 @@
     overscroll-behavior: contain;
     scrollbar-width: thin;
     scrollbar-color: var(--us-border) transparent;
+    scroll-padding-block: var(--us-fade-height);
+}
+
+/* Rows fade out where they scroll under what is above and below the list. Both fades stay at the
+   list's edges, over space of their own, so the first and the last row show in full. */
+.docs-navigator-list::before,
+.docs-navigator-list::after {
+    content: "";
+    position: sticky;
+    z-index: 1;
+    display: block;
+    pointer-events: none;
+}
+
+.docs-navigator-list::before {
+    top: 0;
+    height: var(--us-fade-height);
+    margin-bottom: -16px;
+    background: linear-gradient(var(--us-surface-soft), transparent);
+}
+
+.docs-navigator-list::after {
+    bottom: 0;
+    height: var(--us-fade-height);
+    background: linear-gradient(transparent, var(--us-surface-soft));
 }
 
 .docs-navigator-list li:not(:last-child) {
@@ -122,7 +137,7 @@
 .docs-navigator-group {
     padding: 14px 10px 4px;
     color: var(--us-text-muted);
-    font-size: 0.75rem;
+    font-size: var(--us-size-caption);
     font-weight: 600;
     letter-spacing: 0.04em;
     line-height: 1.5;
@@ -188,11 +203,11 @@
     justify-content: center;
     width: 18px;
     height: 18px;
-    border-radius: 5px;
+    border-radius: var(--us-radius-tag);
     background: var(--us-product);
     color: var(--us-on-accent);
     font-family: var(--us-font-code);
-    font-size: 0.6875rem;
+    font-size: var(--us-size-micro);
     font-weight: 700;
     line-height: 1;
 }
@@ -200,7 +215,7 @@
 .docs-navigator-where {
     display: block;
     color: var(--us-text-muted);
-    font-size: 0.75rem;
+    font-size: var(--us-size-caption);
 }
 
 .docs-navigator-empty {
@@ -215,7 +230,6 @@
     align-items: center;
     gap: var(--us-space-8);
     min-height: 42px;
-    margin-top: 18px;
     padding: 0 var(--us-space-12);
     border: 1px solid var(--us-border);
     border-radius: var(--us-radius-control);
@@ -257,15 +271,15 @@
 .docs-navigator-filter kbd {
     padding: 1px 6px;
     border: 1px solid var(--us-border);
-    border-radius: 6px;
-    font-size: 0.75rem;
+    border-radius: var(--us-radius-tag);
+    font-size: var(--us-size-caption);
 }
 
 /* The top of a page */
 
 .docs-breadcrumbs {
     color: var(--us-text-muted);
-    font-size: 0.875rem;
+    font-size: var(--us-size-small);
     line-height: 1.35;
     overflow-wrap: anywhere;
 }
@@ -278,7 +292,7 @@
 .docs-kind {
     margin: 0;
     color: var(--us-highlight);
-    font-size: 0.875rem;
+    font-size: var(--us-size-small);
     font-weight: 600;
     line-height: 1.25;
 }
@@ -310,7 +324,7 @@
 .docs-platforms {
     margin: 0;
     color: var(--us-text-muted);
-    font-size: 0.8438rem;
+    font-size: var(--us-size-code);
     line-height: 1.5;
 }
 
@@ -329,7 +343,7 @@
     gap: var(--us-space-24);
     padding: 28px 30px;
     border: 1px solid var(--us-border);
-    border-radius: 20px;
+    border-radius: var(--us-radius-panel);
     background: var(--us-bg);
     box-shadow: inset 0 -3px 0 var(--us-product);
 }
@@ -397,7 +411,7 @@
 .docs-main :is(p, li, dt, dd, th, td, .docs-topic-text) code {
     padding: 1px 6px;
     border: 1px solid var(--us-border);
-    border-radius: 6px;
+    border-radius: var(--us-radius-tag);
     background: var(--us-surface);
     font-size: 0.88em;
     -webkit-box-decoration-break: clone;
@@ -415,7 +429,7 @@
 
 .docs-main .us-aside {
     padding: 14px 16px;
-    font-size: 0.9688rem;
+    font-size: var(--us-size-note);
     line-height: 1.55;
 }
 
@@ -427,7 +441,7 @@
 }
 
 .docs-mentions {
-    font-size: 0.9375rem;
+    font-size: var(--us-size-note);
 }
 
 .docs-parameters {
@@ -454,7 +468,7 @@
 .docs-table table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.9375rem;
+    font-size: var(--us-size-note);
     line-height: 1.55;
 }
 
@@ -481,7 +495,7 @@
     position: relative;
     overflow: hidden;
     border: 1px solid var(--us-border);
-    border-radius: 14px;
+    border-radius: var(--us-radius-box);
     background: var(--us-surface);
 }
 
@@ -491,18 +505,20 @@
     border-bottom: 1px solid var(--us-border);
     color: var(--us-text-muted);
     font-family: var(--us-font-code);
-    font-size: 0.75rem;
+    font-size: var(--us-size-caption);
     line-height: 1.4;
 }
 
+/* A long line fades before it reaches the copy button. */
 .docs-code .us-code {
     padding-right: 48px;
-    font-size: 0.8438rem;
+    mask-image: linear-gradient(to left, transparent 8px, #000 48px);
+    font-size: var(--us-size-code);
 }
 
 .docs-code .us-code:focus-visible {
     outline-offset: -2px;
-    border-radius: 14px;
+    border-radius: var(--us-radius-box);
 }
 
 .docs-code .us-code code {
@@ -591,14 +607,14 @@
     padding: 0;
     border: 0;
     background: none;
-    font-size: 0.9062rem;
+    font-size: var(--us-size-note);
     font-weight: 400;
 }
 
 .docs-topic-text {
     margin-top: 3px;
     color: var(--us-text-soft);
-    font-size: 0.9375rem;
+    font-size: var(--us-size-note);
     line-height: 1.5;
 }
 
@@ -618,7 +634,7 @@
     border: 1px solid var(--us-border);
     border-radius: var(--us-radius-badge);
     color: var(--us-highlight);
-    font-size: 0.75rem;
+    font-size: var(--us-size-caption);
     font-weight: 600;
 }
 
@@ -641,7 +657,7 @@
     flex-direction: column;
     gap: 2px;
     min-height: var(--us-target-size);
-    font-size: 0.9375rem;
+    font-size: var(--us-size-note);
     font-weight: 600;
     line-height: 1.35;
     text-decoration: none;
@@ -654,7 +670,7 @@
 
 .docs-neighbours span {
     color: var(--us-text-muted);
-    font-size: 0.8125rem;
+    font-size: var(--us-size-label);
     font-weight: 400;
 }
 
@@ -692,7 +708,7 @@
     border-radius: var(--us-radius-badge);
     background: var(--us-highlight);
     color: var(--us-on-accent);
-    font-size: 0.8125rem;
+    font-size: var(--us-size-label);
     font-weight: 600;
     line-height: 1.25;
 }
@@ -704,7 +720,7 @@
 
 .docs-start-note {
     color: var(--us-text-muted);
-    font-size: 0.875rem;
+    font-size: var(--us-size-small);
 }
 
 .docs-start-more {
@@ -754,7 +770,7 @@
 
 .docs-product-body code {
     color: var(--us-text-muted);
-    font-size: 0.7812rem;
+    font-size: var(--us-size-code-compact);
     line-height: 1.35;
 }
 
@@ -767,13 +783,13 @@
 
 .docs-product-text {
     color: var(--us-text-soft);
-    font-size: 0.9375rem;
+    font-size: var(--us-size-note);
 }
 
 .docs-product-more {
     padding-top: 4px;
     color: var(--us-product);
-    font-size: 0.875rem;
+    font-size: var(--us-size-small);
     font-weight: 600;
 }
 
@@ -791,7 +807,7 @@
     align-items: center;
     min-height: var(--us-target-size);
     color: var(--us-text-soft);
-    font-size: 0.875rem;
+    font-size: var(--us-size-small);
     font-weight: 600;
     cursor: pointer;
 }
@@ -806,7 +822,7 @@
     display: flex;
     align-items: center;
     min-height: var(--us-target-size);
-    font-size: 0.9375rem;
+    font-size: var(--us-size-note);
     line-height: 1.35;
     text-decoration: none;
 }
@@ -829,9 +845,11 @@
         margin-bottom: var(--us-space-16);
     }
 
+    /* Above the top bar's fade, which is the page's colour rather than the navigator's. */
     .docs-navigator {
         position: sticky;
         top: 0;
+        z-index: 21;
         align-self: start;
         height: 100vh;
         height: 100dvh;
@@ -905,7 +923,7 @@
         inset: 0;
         z-index: 30;
         display: block;
-        background: rgb(2 6 23 / 60%);
+        background: var(--us-backdrop);
     }
 
     /* The page under the open navigator stays where it was. */
@@ -953,7 +971,7 @@
         border: 1px solid var(--us-border);
         border-radius: var(--us-radius-badge);
         color: var(--us-product);
-        font-size: 0.8125rem;
+        font-size: var(--us-size-label);
         font-weight: 600;
         text-decoration: none;
     }
@@ -973,7 +991,7 @@
 
     .docs-navigator .docs-navigator-list {
         flex: 1;
-        padding: 4px 8px;
+        padding: 0 8px;
     }
 
     .docs-navigator-list li:not(:last-child) {
@@ -987,15 +1005,15 @@
     .docs-navigator-list a {
         min-height: var(--us-target-size);
         padding-inline: 12px;
-        border-radius: 10px;
-        font-size: 0.9375rem;
+        border-radius: var(--us-radius-button);
+        font-size: var(--us-size-note);
     }
 
     .docs-navigator-filter {
         min-height: 46px;
-        margin: 12px;
+        margin: 0 12px 12px;
         background: var(--us-surface);
-        font-size: 0.9375rem;
+        font-size: var(--us-size-note);
     }
 
     .docs-navigator-filter input {
@@ -1017,7 +1035,7 @@
 
     .docs-breadcrumbs,
     .docs-kind {
-        font-size: 0.8125rem;
+        font-size: var(--us-size-label);
     }
 
     .docs-main h1 {
@@ -1055,11 +1073,11 @@
 
     .docs-main .us-aside {
         padding: 12px 14px;
-        font-size: 0.9375rem;
+        font-size: var(--us-size-note);
     }
 
     .docs-code .us-code {
-        font-size: 0.7188rem;
+        font-size: var(--us-size-code-phone);
     }
 
     .docs-intro {
