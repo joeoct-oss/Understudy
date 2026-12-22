@@ -53,7 +53,7 @@ The build writes the spies again whenever a module they come from changes, so a 
 
 ### Which modules the plugin reads
 
-The plugin reads the modules the test target depends on directly, from the same package or from a local package (one added with `.package(path:)`). It never reads a remote package, whatever its name, so a dependency's protocols get no spies from your test target.
+The plugin reads the modules the test target depends on directly, from the same package or from a local package (one added with `.package(path:)`). It never reads a remote package, whatever its name, so a dependency's protocols get no spies from your test target. In each module it reads the Swift files in the module's own folder, not the ones another build plugin writes into that module, so a protocol another plugin generates gets no spy: write that spy by hand in the test target.
 
 Each module's spies belong in one target. When several test targets need them, run the plugin on a test-support target and import that target from each test target: a public protocol's spy is public.
 
@@ -118,7 +118,11 @@ The plugin checks every module's protocols before the compiler sees the spies, s
 
 ### Trusting the plugin in Xcode
 
-When Understudy is a remote package, Xcode asks once to trust `GenerateSpiesPlugin` and the Understudy macros before it builds them. On CI, `xcodebuild` takes `-skipPackagePluginValidation` and `-skipMacroValidation` instead. Each skips the trust prompt for every package plugin or macro in the build, not only Understudy's, including ones a later dependency update adds, so use them only for builds whose packages you trust, and review the plugins and macros each new or updated package brings. `swift build` and `swift test` never ask, so a package that runs its tests with `swift test` on CI needs neither flag.
+When Understudy is a remote package, Xcode asks once to trust `GenerateSpiesPlugin` and the Understudy macros before it builds them. `swift build` and `swift test` never ask, so a package that runs its tests with `swift test` on CI needs nothing.
+
+A CI machine can't answer the prompt. Xcode keeps the plugins and macros you trusted in `plugins.json` and `macros.json` in `~/Library/org.swift.swiftpm/security/`, each entry tied to the package's revision. Copying those two files from a Mac where you trusted Understudy into the same folder on the CI machine, before `xcodebuild` runs, trusts exactly what you trusted: a plugin or macro another package brings, or an Understudy update, stops the build until you trust it on your Mac and copy the files again.
+
+`xcodebuild` also takes `-skipPackagePluginValidation` and `-skipMacroValidation`. Each skips the prompt for every package plugin or macro in the build, not only Understudy's, including ones a later dependency update adds, without any review. Prefer the copied files; use the flags only for builds whose packages you trust, and review the plugins and macros each new or updated package brings.
 
 ## See Also
 

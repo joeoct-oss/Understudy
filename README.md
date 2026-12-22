@@ -42,7 +42,7 @@ targets: [
 
 ### Building with xcodebuild
 
-Understudy's spies come from Swift macros, and Xcode builds a package's macros only once someone trusts them. `GenerateSpiesPlugin` is a package build plugin, which Xcode also builds only once someone trusts it. On your own Mac, Xcode asks once for each: choose **Trust & Enable**. A CI machine can't answer that prompt, so `xcodebuild` stops with "Macro ... must be enabled before it can be used". In CI, pass `-skipMacroValidation`:
+Understudy's spies come from Swift macros, and Xcode builds a package's macros only once someone trusts them. `GenerateSpiesPlugin` is a package build plugin, which Xcode also builds only once someone trusts it. On your own Mac, Xcode asks once for each: choose **Trust & Enable**. A CI machine can't answer that prompt, so `xcodebuild` stops with "Macro ... must be enabled before it can be used". Xcode keeps what you trusted in `macros.json` and `plugins.json` in `~/Library/org.swift.swiftpm/security/`, each entry tied to the package's revision. Copy those files from a Mac where you trusted Understudy into the same folder on the CI machine before `xcodebuild` runs, and CI trusts exactly what you did: anything another package brings, or an Understudy update, stops the build until you trust it and copy the files again. Otherwise, pass `-skipMacroValidation`:
 
 ```sh
 xcodebuild test -scheme App -destination 'platform=iOS Simulator,name=iPhone 16' -skipMacroValidation
@@ -54,7 +54,7 @@ When a test target uses `GenerateSpiesPlugin`, pass `-skipPackagePluginValidatio
 xcodebuild test -scheme App -destination 'platform=iOS Simulator,name=iPhone 16' -skipMacroValidation -skipPackagePluginValidation
 ```
 
-With Tuist, pass them after `--`, as in `tuist test -- -skipMacroValidation`. Each flag trusts every macro, or every package build plugin, in the build, not only Understudy's, without asking. That includes ones a later dependency update adds, so use the flags only for builds whose packages you trust, and review the macros and plugins each new or updated package brings. Your code is still compiled and tested as usual. `swift build` and `swift test` never ask, so SwiftPM and Linux builds need neither flag, and a package that runs its tests with `swift test` on CI keeps Xcode's approval for everything else.
+With Tuist, pass them after `--`, as in `tuist test -- -skipMacroValidation`. Each flag trusts every macro, or every package build plugin, in the build, not only Understudy's, without asking. That includes ones a later dependency update adds, so prefer the copied files, use the flags only for builds whose packages you trust, and review the macros and plugins each new or updated package brings. Your code is still compiled and tested as usual. `swift build` and `swift test` never ask, so SwiftPM and Linux builds need neither flag, and a package that runs its tests with `swift test` on CI keeps Xcode's approval for everything else.
 
 To use `@Sample`, add `UnderstudySamples` to the target that declares your structs, classes and enums, even an app target. See [Documentation](#documentation).
 
