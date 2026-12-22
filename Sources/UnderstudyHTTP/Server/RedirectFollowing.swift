@@ -101,11 +101,10 @@ extension URLRequest {
     /// The same request with each of `headers` it doesn't have, as Apple's session adds its own
     /// headers to the request a redirect sends, whether the redirect or a delegate made it.
     func adding(_ headers: [String: String]) -> Self {
+        let missing = headers.filter { header in value(forHTTPHeaderField: header.key) == nil }
         // `var` because the missing headers are set after it is copied.
         var completed = self
-        for (name, header) in headers where value(forHTTPHeaderField: name) == nil {
-            completed.setValue(header, forHTTPHeaderField: name)
-        }
+        completed.allHTTPHeaderFields = (allHTTPHeaderFields ?? [:]).merging(missing) { given, _ in given }
         return completed
     }
 }
