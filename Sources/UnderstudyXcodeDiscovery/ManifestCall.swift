@@ -1,0 +1,99 @@
+//
+//  ManifestCall.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+/// A call in a manifest, such as `.target(name: "Domain", path: "Code/Domain")`.
+struct ManifestCall {
+    /// The function called, such as `target`.
+    let name: String
+    /// The tokens of each labelled argument, by its label.
+    private let arguments: [String: [ManifestToken]]
+
+    /// The call to `name` whose arguments start `tokens`.
+    private init(name: String, following tokens: ArraySlice<ManifestToken>) {
+        self.name = name
+        // `var` because each argument is added as it ends.
+        var arguments: [String: [ManifestToken]] = [:]
+        // `var` because each token is added until the argument ends.
+        var argument: [ManifestToken] = []
+        // `var` because each bracket goes one deeper or comes back.
+        var depth = 0
+        for token in tokens {
+            if depth == 0, token == .symbol(",") || token == .symbol(")") {
+                Self.add(argument, to: &arguments)
+                argument = []
+                if token == .symbol(")") {
+                    break
+                }
+                continue
+            }
+            depth += token.depthChange
+            argument.append(token)
+        }
+        self.arguments = arguments
+    }
+
+    /// Every call in `tokens` to a function in `names`, in order, those inside another included.
+    static func calls(to names: Set<String>, in tokens: [ManifestToken]) -> [Self] {
+        tokens.indices.compactMap { index in
+            guard
+                case .word(let name) = tokens[index],
+                names.contains(name),
+                tokens.dropFirst(index + 1).first == .symbol("(")
+            else {
+                return nil
+            }
+            return Self(name: name, following: tokens[(index + 2)...])
+        }
+    }
+
+    /// Adds `argument`, written `label: value`, to `arguments`. One with no label is left out.
+    private static func add(_ argument: [ManifestToken], to arguments: inout [String: [ManifestToken]]) {
+        if case .word(let label) = argument.first, argument.dropFirst().first == .symbol(":") {
+            arguments[label] = Array(argument.dropFirst(2))
+        }
+    }
+
+    /// The argument `label`, read as one plain text.
+    func text(_ label: String) -> ManifestArgument<String> {
+        guard let tokens = arguments[label] else {
+            return .absent
+        }
+        guard tokens.count == 1, let text = tokens.first?.text else {
+            return .unreadable
+        }
+        return .value(text)
+    }
+
+    /// The argument `label`, read as a list of plain texts,
+    /// or none when it is absent or not written as one.
+    func list(_ label: String) -> [String]? {
+        let tokens = arguments[label] ?? []
+        let items = tokens.dropFirst().dropLast().filter { token in token != .symbol(",") }
+        let texts = items.compactMap { item in item.text }
+        let isList = tokens.first == .symbol("[") && tokens.last == .symbol("]")
+        return isList && texts.count == items.count ? texts : nil
+    }
+}
+
+/// An argument read from a manifest's text.
+enum ManifestArgument<Value> {
+    /// The call doesn't give it.
+    case absent
+    /// The call gives it, but not plainly, such as with a variable.
+    case unreadable
+    /// What the call gives.
+    case value(Value)
+
+    /// The value, when there is one.
+    var value: Value? {
+        guard case .value(let value) = self else {
+            return nil
+        }
+        return value
+    }
+}

@@ -1,0 +1,100 @@
+//
+//  ProjectTargetTests.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import Testing
+import UnderstudyXcodeDiscovery
+
+/// The project's own targets a test target tests, and the names their modules are imported by.
+@Suite("The project's own targets are found by what the test target links and depends on")
+struct ProjectTargetTests {
+    let project: ProjectOnDisk
+
+    init() throws {
+        project = try ProjectOnDisk()
+        try project.addTarget("Shop", files: ["Shop/Cart.swift"])
+    }
+
+    @Test("A framework the test target links is tested")
+    func linkedFrameworkIsTested() throws {
+        project.linkTarget("Shop", to: "AppTests")
+
+        let found = try project.moduleList()
+        let expected = ["Shop: App/Shop/Cart.swift"]
+        #expect(found == expected)
+    }
+
+    @Test("The app a test target runs in, which it depends on without linking, is tested")
+    func hostAppIsTested() throws {
+        project.depend(on: "Shop", from: "AppTests")
+
+        let found = try project.moduleList()
+        let expected = ["Shop: App/Shop/Cart.swift"]
+        #expect(found == expected)
+    }
+
+    @Test("A framework both linked and depended on is one module")
+    func linkedAndDependedOnIsOneModule() throws {
+        project.linkTarget("Shop", to: "AppTests")
+        project.depend(on: "Shop", from: "AppTests")
+
+        let found = try project.moduleList()
+        let expected = ["Shop: App/Shop/Cart.swift"]
+        #expect(found == expected)
+    }
+
+    @Test("A target the test target neither links nor depends on isn't tested")
+    func unrelatedTargetIsLeftOut() throws {
+        #expect(try project.moduleList().isEmpty)
+    }
+
+    @Test(
+        "A module has the name its build settings give, made an identifier",
+        arguments: [
+            (["PRODUCT_NAME": "My Shop"], "My_Shop"),
+            (["PRODUCT_NAME": "2Shops"], "_Shops"),
+            (["PRODUCT_NAME": "$(TARGET_NAME)-Beta"], "Shop_Beta"),
+            (["PRODUCT_NAME": "Store", "PRODUCT_MODULE_NAME": "$(PRODUCT_NAME:c99extidentifier)Kit"], "StoreKit"),
+            (["PRODUCT_MODULE_NAME": "Storefront"], "Storefront"),
+        ]
+    )
+    func moduleNameComesFromSettings(settings: [String: String], module: String) throws {
+        try project.addTarget("Shop", files: ["Shop/Cart.swift"], settings: [["PRODUCT_NAME": "Released"], settings])
+        project.linkTarget("Shop", to: "AppTests")
+
+        let names = try project.testedModules().modules.map(\.name)
+        let expected = [module]
+        #expect(names == expected)
+    }
+
+    @Test("A target takes the project's settings, and its own win")
+    func projectSettingsApply() throws {
+        try project.addTarget("Vault", files: ["Vault/Lock.swift"], settings: [["PRODUCT_NAME": "Safe"]])
+        let settings = ["PRODUCT_NAME": "$(TARGET_NAME)Kit"]
+        project.setProjectSettings(settings)
+        project.linkTarget("Shop", to: "AppTests")
+        project.linkTarget("Vault", to: "AppTests")
+
+        let names = try project.testedModules().modules.map(\.name)
+        let expected = ["ShopKit", "Safe"]
+        #expect(names == expected)
+    }
+
+    @Test(
+        "A setting the project file doesn't explain leaves the module with the target's name",
+        arguments: ["$(BRAND)", "$(PRODUCT_NAME)", "$(BRAND"]
+    )
+    func unknownSettingGivesTheTargetsName(productName: String) throws {
+        let settings = [["PRODUCT_NAME": productName]]
+        try project.addTarget("Shop", files: ["Shop/Cart.swift"], settings: settings)
+        project.linkTarget("Shop", to: "AppTests")
+
+        let names = try project.testedModules().modules.map(\.name)
+        let expected = ["Shop"]
+        #expect(names == expected)
+    }
+}

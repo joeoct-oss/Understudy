@@ -62,6 +62,17 @@ let package = Package(
             dependencies: ["UnderstudySpiesTool"],
             swiftSettings: compilerChecks
         ),
+        // Finds the modules a test target tests in an Xcode project. `GenerateSpiesPlugin` can't
+        // link a library, so it compiles this folder itself, through a link; the target is here
+        // for its tests.
+        .target(name: "UnderstudyXcodeDiscovery", swiftSettings: compilerChecks),
+        // Its sample projects are copied with their folders, to be read as a project on disk is.
+        .testTarget(
+            name: "UnderstudyXcodeDiscoveryTests",
+            dependencies: ["UnderstudyXcodeDiscovery"],
+            resources: [.copy("Samples")],
+            swiftSettings: compilerChecks
+        ),
         .plugin(
             name: "GenerateSpiesPlugin",
             capability: .buildTool(),

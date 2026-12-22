@@ -1,0 +1,141 @@
+//
+//  ListFileTests.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import Foundation
+import Testing
+import UnderstudyXcodeDiscovery
+
+/// `understudy-spies.txt`, which names modules a project file doesn't lead to and replaces those
+/// found another way.
+@Suite("The list file names the modules to read")
+struct ListFileTests {
+    let project: ProjectOnDisk
+
+    init() throws {
+        project = try ProjectOnDisk()
+        try project.write("public protocol Store {}", to: "Packages/Domain/Sources/Store.swift")
+    }
+
+    @Test("A module it names is read from the folder it gives, spaces in the path included")
+    func listedModuleIsRead() throws {
+        try project.write("public protocol Clock {}", to: "Packages/Time Kit/Clock.swift")
+        let list =
+            "# Modules in the workspace\n\nDomain ../../Packages/Domain/Sources\n  Clocks\t../../Packages/Time Kit \n"
+        try project.write(list, to: "App/AppTests/understudy-spies.txt")
+
+        let modules = try project.moduleList()
+
+        let expected = ["Domain: Packages/Domain/Sources/Store.swift", "Clocks: Packages/Time Kit/Clock.swift"]
+        #expect(modules == expected)
+    }
+
+    @Test(
+        "It is found in the folder the test files share or any above it in the project, the nearest first",
+        arguments: ["App/AppTests/Unit", "App/AppTests", "App"]
+    )
+    func listIsFoundAboveTheTests(folder: String) throws {
+        try project.addTarget("AppTests", files: ["AppTests/Unit/Cart/Cart.swift", "AppTests/Unit/Login.swift"])
+        project.link("Understudy", to: "AppTests", from: "remote")
+        let path = "\(project.root.path)/Packages/Domain/Sources"
+        try project.write("Wrong \(path)", to: "understudy-spies.txt")
+        try project.write("Domain \(path)", to: "\(folder)/understudy-spies.txt")
+
+        let found = try project.moduleList()
+        let expected = ["Domain: Packages/Domain/Sources/Store.swift"]
+        #expect(found == expected)
+    }
+
+    @Test("Tests kept outside the project's folder have it beside them")
+    func testsOutsideTheProjectHaveTheirOwnList() throws {
+        try project.addTarget("AppTests", files: ["../Tests/CartTests.swift"])
+        project.link("Understudy", to: "AppTests", from: "remote")
+        try project.write("Domain ../Packages/Domain/Sources", to: "Tests/understudy-spies.txt")
+
+        let found = try project.moduleList()
+        let expected = ["Domain: Packages/Domain/Sources/Store.swift"]
+        #expect(found == expected)
+    }
+
+    @Test("A test target with no Swift file yet finds it in the project's folder")
+    func emptyTestTargetFindsTheProjectsList() throws {
+        try project.addTarget("AppTests", files: [])
+        project.link("Understudy", to: "AppTests", from: "remote")
+        try project.write("Domain ../Packages/Domain/Sources", to: "App/understudy-spies.txt")
+
+        let found = try project.moduleList()
+        let expected = ["Domain: Packages/Domain/Sources/Store.swift"]
+        #expect(found == expected)
+    }
+
+    @Test("A module it names replaces the one found under that name")
+    func listedModuleReplacesTheFoundOne() throws {
+        try project.addTarget("Domain", files: ["Domain/Old.swift"])
+        project.linkTarget("Domain", to: "AppTests")
+        try project.write("Domain ../../Packages/Domain/Sources", to: "App/AppTests/understudy-spies.txt")
+
+        let found = try project.moduleList()
+        let expected = ["Domain: Packages/Domain/Sources/Store.swift"]
+        #expect(found == expected)
+    }
+
+    @Test("A module found under a wrong name is put right by naming its folder")
+    func listedFolderRenamesTheFoundModule() throws {
+        try project.addTarget("Shop", files: ["Shop/Cart.swift"])
+        project.linkTarget("Shop", to: "AppTests")
+        try project.write("Storefront ../Shop", to: "App/AppTests/understudy-spies.txt")
+
+        let found = try project.moduleList()
+        let expected = ["Storefront: App/Shop/Cart.swift"]
+        #expect(found == expected)
+    }
+
+    @Test("A line for a product, or for a folder in its package, ends the warning about it")
+    func listedModuleEndsTheWarning() throws {
+        let manifest = """
+            let package = Package(
+                name: "Kit",
+                products: [.library(name: "Kit", targets: ["KitCore"])],
+                targets: [.target(name: "KitCore", path: folder)]
+            )
+            """
+        try project.writePackage(at: "Packages/Kit", manifest: manifest, sources: ["Core"])
+        project.addPackageReference("../Packages/Kit")
+        project.link("Kit", to: "AppTests")
+        project.link("Domain", to: "AppTests")
+        project.link("Forgotten", to: "AppTests")
+        let list = "Domain ../../Packages/Domain/Sources\nKitCore ../../Packages/Kit/Core"
+        try project.write(list, to: "App/AppTests/understudy-spies.txt")
+
+        let warnings = try project.testedModules().warnings
+
+        #expect(warnings.count == 1)
+        #expect(warnings.first?.contains("the Swift files of 'Forgotten'") == true)
+    }
+
+    @Test("A line that isn't a module and a folder stops the build at that line")
+    func wrongLineStopsTheBuild() throws {
+        try project.write("# Modules\nDomain\n", to: "App/AppTests/understudy-spies.txt")
+
+        #expect(
+            project.failure()
+                == "/App/AppTests/understudy-spies.txt:2: GenerateSpiesPlugin: expected a module and the folder of its "
+                + "Swift files, such as 'Domain ../Packages/Domain/Sources/Domain'."
+        )
+    }
+
+    @Test("A folder with no Swift file stops the build at its line")
+    func emptyFolderStopsTheBuild() throws {
+        try project.write("Domain ../../Packages/Domian", to: "App/AppTests/understudy-spies.txt")
+
+        #expect(
+            project.failure()
+                == "/App/AppTests/understudy-spies.txt:1: GenerateSpiesPlugin: no Swift file for 'Domain' in "
+                + "/Packages/Domian."
+        )
+    }
+}

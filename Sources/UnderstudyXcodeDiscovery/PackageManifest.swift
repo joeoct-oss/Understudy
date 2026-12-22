@@ -1,0 +1,72 @@
+//
+//  PackageManifest.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+/// The products and targets a `Package.swift` declares, read from its text: a build plugin can't
+/// run another package's manifest. A name, list or path written any way but plainly, such as with
+/// a variable, reads as unreadable, never as a guess.
+struct PackageManifest {
+    /// A target a manifest declares.
+    struct Target {
+        /// The calls that declare a target.
+        static let kinds: Set<String> = [
+            "target", "executableTarget", "testTarget", "macro", "plugin", "binaryTarget", "systemLibrary",
+        ]
+
+        /// The target's name.
+        let name: String
+        /// The folder the target gives its files, when it gives one.
+        let path: ManifestArgument<String>
+        /// Whether the target is a plain one, whose module other targets import.
+        let isPlain: Bool
+
+        /// The target `call` declares, or none when its name can't be read, as in a dependency on
+        /// a target, which has the same spelling.
+        init?(call: ManifestCall) {
+            guard let name = call.text("name").value else {
+                return nil
+            }
+            self.name = name
+            path = call.text("path")
+            isPlain = call.name == "target" || call.name == "executableTarget"
+        }
+    }
+
+    /// The targets it declares, those with no Swift module, such as a binary target, included.
+    let targets: [Target]
+    /// The library products it declares.
+    private let libraries: [ManifestCall]
+    /// Every text it holds.
+    private let texts: Set<String>
+
+    /// What the manifest `text` declares.
+    init(text: String) {
+        let tokens = ManifestTokens(text: text).tokens
+        texts = Set(tokens.compactMap { token in token.text })
+        let libraryCalls: Set<String> = ["library"]
+        libraries = ManifestCall.calls(to: libraryCalls, in: tokens)
+        targets = ManifestCall.calls(to: Target.kinds, in: tokens).compactMap(Target.init(call:))
+    }
+
+    /// The names of the targets the library `product` holds, or none when no library has that
+    /// name. A list of targets it can't read counts as the target named after the product.
+    func targets(ofProduct product: String) -> [String]? {
+        let library = libraries.first { library in library.text("name").value == product }
+        return library.map { library in library.list("targets") ?? [product] }
+    }
+
+    /// Whether the target `name` has no Swift sources to read: a binary or system library target,
+    /// a macro or a plugin.
+    func namesNoSources(target name: String) -> Bool {
+        targets.contains { target in target.name == name && !target.isPlain }
+    }
+
+    /// Whether the manifest names `text` anywhere, such as a product another package brings.
+    func names(_ text: String) -> Bool {
+        texts.contains(text)
+    }
+}
