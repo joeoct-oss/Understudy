@@ -10,6 +10,8 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 - `GenerateSpiesPlugin` also runs on a test target in an Xcode project, from Build Phases, Run Build Tool Plug-ins. It reads the project's own targets the test target links or depends on, the app the tests run in included, and the products it links from local packages. A module it can't find can be named in an `understudy-spies.txt` file in the test target's folder, or in one above it up to the project's folder ([`GenerateSpiesForProtocolsInOtherModules.md`](Sources/Understudy/Understudy.docc/Articles/GenerateSpiesForProtocolsInOtherModules.md)).
 
+- A sample app, [`PluginSample`](PluginSample), that shows `GenerateSpiesPlugin` in an Xcode project: its tests use spies of protocols marked in the app, in a framework and in a local package, and none of the three depends on Understudy.
+
 ### Changed
 
 - For contributors: a new target, `UnderstudyXcodeDiscovery`, finds the modules a test target in an Xcode project tests, with their Swift files, so the spy plugin can run there next. Xcode tells a plugin nothing about what a target depends on, so it reads the project file, the `Package.swift` of each local package the target links, and an `understudy-spies.txt` file that names any module the others don't lead to. The target is not a product; `GenerateSpiesPlugin` compiles its files through a link, since a build plugin can't link a library ([`Sources/UnderstudyXcodeDiscovery`](Sources/UnderstudyXcodeDiscovery)).
