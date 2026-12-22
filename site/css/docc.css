@@ -65,6 +65,11 @@ body {
     display: block !important;
 }
 
+/* The site's bar then scrolls away, so DocC's stays in view instead of sliding under it. */
+.docc-script-failed .us-top-bar {
+    position: relative;
+}
+
 .us-top-bar {
     z-index: 9997;
 }
