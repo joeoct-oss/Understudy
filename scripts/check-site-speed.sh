@@ -16,7 +16,10 @@
 # "Looks complete" is Lighthouse's Speed Index, taken from pictures of the screen, so it counts all
 # of the first screen, not only its largest part.
 #
-# Needs npx, jq and Chrome; CHROME_PATH names a Chrome that isn't in the usual place, and
+# Lighthouse and all it needs come from npm at the versions scripts/site-speed/package-lock.json pins,
+# each checked against its recorded hash, with no install script run.
+#
+# Needs npm, jq and Chrome; CHROME_PATH names a Chrome that isn't in the usual place, and
 # CHROME_FLAGS adds to its flags, such as --no-sandbox where it runs as root in a container.
 #
 # Usage: scripts/check-site-speed.sh <address of the site>
@@ -32,12 +35,17 @@ if [[ -z "$site" ]]; then
     echo "::error::The site is deployed, but its log held no address, so its speed wasn't checked."
     exit 1
 fi
-lighthouse_version=13.9.1
 most_tries=3
 reports="$(mktemp -d)"
 trap 'rm -rf -- "${reports:?}"' EXIT
 summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
 failed=0
+
+tools="$reports/tools"
+mkdir "$tools"
+cp -- "$(dirname "${BASH_SOURCE[0]}")"/site-speed/package*.json "$tools"
+npm ci --prefix "$tools" --ignore-scripts --no-audit --no-fund
+lighthouse="$tools/node_modules/.bin/lighthouse"
 
 # check_page <path> <most kilobytes> <most ms until it looks complete>
 check_page() {
@@ -45,7 +53,7 @@ check_page() {
     local report="$reports/report.json" attempt figures verdict size shown moved
     for ((attempt = 1; attempt <= most_tries; attempt++)); do
         # Throttled for real, rather than estimated from a fast load.
-        if ! npx --yes "lighthouse@$lighthouse_version" "$site$path" \
+        if ! "$lighthouse" "$site$path" \
             --only-audits=speed-index,cumulative-layout-shift,total-byte-weight \
             --throttling-method=devtools --throttling.cpuSlowdownMultiplier=4 \
             --throttling.requestLatencyMs=150 --throttling.downloadThroughputKbps=1600 \
@@ -56,19 +64,18 @@ check_page() {
             echo "$path: Lighthouse didn't finish on try $attempt"
             continue
         fi
-        figures="$(jq --raw-output '
-            .audits
-            | [
-                (."total-byte-weight".numericValue / 1024 | round),
-                (."speed-index".numericValue | round),
-                (."cumulative-layout-shift".numericValue * 1000 | round / 1000)
-              ]
-            | map(tostring) | join(" ")' "$report")"
-        verdict="$(jq --null-input --raw-output --arg figures "$figures" \
+        # Judged on the figures as measured; the ones it prints are rounded up, so that a page a
+        # little over its budget never reads as one that keeps to it.
+        figures="$(jq --raw-output \
             --argjson kilobytes "$most_kilobytes" --argjson milliseconds "$most_milliseconds" '
-            ($figures | split(" ") | map(tonumber)) as [$size, $shown, $moved]
-            | if $size <= $kilobytes and $shown <= $milliseconds and $moved <= 0.05 then "passed" else "over" end')"
-        read -r size shown moved <<< "$figures"
+            .audits
+            | (."total-byte-weight".numericValue / 1024) as $size
+            | ."speed-index".numericValue as $shown
+            | ."cumulative-layout-shift".numericValue as $moved
+            | (if $size <= $kilobytes and $shown <= $milliseconds and $moved <= 0.05 then "passed" else "over" end) as $verdict
+            | [($size | ceil), ($shown | ceil), ($moved * 1000 | ceil / 1000), $verdict]
+            | map(tostring) | join(" ")' "$report")"
+        read -r size shown moved verdict <<< "$figures"
         echo "$path: $size KB, looks complete at $shown ms, movement $moved: $verdict on try $attempt"
         [[ "$verdict" != "passed" ]] || break
     done
