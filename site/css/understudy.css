@@ -6,152 +6,15 @@
   Copyright © 2026 Yousef Mohamed. MIT License.
 
   The site's design system, built from the approved "Foundations" and "Components" boards of
-  the site design canvas: the identity's --us-* colour tokens, the type scale, space and shape,
-  layout widths, and the parts every page is built from. Motion follows the approved "Motion"
+  the site design canvas: the type scale, layout widths, and the parts every page is built from.
+  The --us-* tokens and the top bar are in parts/, since the DocC pages share them; the site
+  build (scripts/finish-site.py) puts each @import's file in its place. Motion follows the approved "Motion"
   boards: four durations, two curves, and only opacity and transform ever animate. The hero
   entrance alone adds timings of its own, listed in the design system page's Motion section.
-
-  Schemes: night is the default and the landing page always uses it. A docs page sets
-  data-theme on <html>: "day" or "night" when the reader picked one, "auto" to follow the
-  system setting.
 */
 
-/* Fonts: self-hosted variable fonts, latin subset, SIL Open Font License (see site/fonts). */
-
-@font-face {
-    font-family: "Inter";
-    font-style: normal;
-    font-weight: 100 900;
-    font-display: swap;
-    src: url("../fonts/inter-latin-variable.woff2") format("woff2");
-}
-
-@font-face {
-    font-family: "JetBrains Mono";
-    font-style: normal;
-    font-weight: 100 800;
-    font-display: swap;
-    src: url("../fonts/jetbrains-mono-latin-variable.woff2") format("woff2");
-}
-
-/* Tokens */
-
-:root {
-    /* Night colours (Backstage). */
-    --us-bg: #0f172a;
-    --us-surface: #1e293b;
-    --us-border: #334155;
-    --us-text: #f1f5f9;
-    --us-text-soft: #cbd5e1;
-    --us-text-muted: #94a3b8;
-    --us-accent: #38bdf8;
-    --us-accent-hover: #7dd3fc;
-    --us-on-accent: #0f172a;
-    --us-highlight: #fbbf24;
-    --us-http: #2dd4bf;
-    --us-samples: #a78bfa;
-    --us-pass: #4ade80;
-    --us-fail: #f87171;
-    --us-code-text: #e2e8f0;
-    --us-code-keyword: #7dd3fc;
-    --us-code-call: #fcd34d;
-    --us-code-string: #a7f3d0;
-    --us-code-comment: #94a3b8;
-    --us-spotlight-line: rgb(251 191 36 / 12%);
-
-    /* Type. */
-    --us-font-text: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
-    --us-font-code: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
-
-    /* Space: steps of 4. */
-    --us-space-4: 4px;
-    --us-space-8: 8px;
-    --us-space-12: 12px;
-    --us-space-16: 16px;
-    --us-space-24: 24px;
-    --us-space-32: 32px;
-    --us-space-48: 48px;
-    --us-space-72: 72px;
-    --us-space-96: 96px;
-
-    /* Shape. Depth comes from a border line and a lighter surface, never shadows. */
-    --us-radius-chip: 8px;
-    --us-radius-control: 12px;
-    --us-radius-card: 16px;
-    --us-radius-badge: 999px;
-
-    /* Layout. */
-    --us-content-width: 1120px;
-    --us-side-padding: 24px;
-    --us-navigator-width: 280px;
-    --us-reading-width: 760px;
-    --us-code-width: 920px;
-    --us-top-bar-height: 64px;
-    --us-target-size: 44px;
-
-    /* Motion: four durations and two curves. Only the hero entrance adds timings of its own. */
-    --us-motion-quick: 120ms;
-    --us-motion-base: 200ms;
-    --us-motion-reveal: 400ms;
-    --us-motion-entrance: 1900ms;
-    --us-ease-enter: cubic-bezier(0.2, 0.8, 0.2, 1);
-    --us-ease-move: cubic-bezier(0.4, 0, 0.2, 1);
-
-    color-scheme: dark;
-}
-
-/* Day colours (House lights): only the token values change. */
-:root[data-theme="day"] {
-    --us-bg: #fff;
-    --us-surface: #f1f5f9;
-    --us-border: #e2e8f0;
-    --us-text: #0f172a;
-    --us-text-soft: #334155;
-    --us-text-muted: #475569;
-    --us-accent: #0369a1;
-    --us-accent-hover: #075985;
-    --us-on-accent: #fff;
-    --us-highlight: #b45309;
-    --us-http: #0f766e;
-    --us-samples: #6d28d9;
-    --us-pass: #15803d;
-    --us-fail: #b91c1c;
-    --us-code-text: #0f172a;
-    --us-code-keyword: #0369a1;
-    --us-code-call: #92400e;
-    --us-code-string: #047857;
-    --us-code-comment: #475569;
-    --us-spotlight-line: rgb(180 83 9 / 10%);
-
-    color-scheme: light;
-}
-
-@media (prefers-color-scheme: light) {
-    :root[data-theme="auto"] {
-        --us-bg: #fff;
-        --us-surface: #f1f5f9;
-        --us-border: #e2e8f0;
-        --us-text: #0f172a;
-        --us-text-soft: #334155;
-        --us-text-muted: #475569;
-        --us-accent: #0369a1;
-        --us-accent-hover: #075985;
-        --us-on-accent: #fff;
-        --us-highlight: #b45309;
-        --us-http: #0f766e;
-        --us-samples: #6d28d9;
-        --us-pass: #15803d;
-        --us-fail: #b91c1c;
-        --us-code-text: #0f172a;
-        --us-code-keyword: #0369a1;
-        --us-code-call: #92400e;
-        --us-code-string: #047857;
-        --us-code-comment: #475569;
-        --us-spotlight-line: rgb(180 83 9 / 10%);
-
-        color-scheme: light;
-    }
-}
+@import "parts/tokens.css";
+@import "parts/top-bar.css";
 
 /* Base */
 
@@ -216,23 +79,6 @@ code,
 kbd,
 pre {
     font-family: var(--us-font-code);
-}
-
-.us-skip-link {
-    position: absolute;
-    top: var(--us-space-8);
-    left: var(--us-space-8);
-    z-index: 20;
-    padding: var(--us-space-8) var(--us-space-16);
-    border-radius: var(--us-radius-control);
-    background: var(--us-accent);
-    color: var(--us-on-accent);
-    font-weight: 600;
-    transform: translateY(-200%);
-}
-
-.us-skip-link:focus {
-    transform: none;
 }
 
 .us-visually-hidden {
@@ -312,120 +158,6 @@ h3,
     padding-inline: var(--us-side-padding);
 }
 
-/* Top bar: 64 px, sticky, on a solid background. No blur: a backdrop filter repaints the page
-   under the bar on every scroll frame. */
-
-.us-top-bar {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    border-bottom: 1px solid var(--us-border);
-    background: var(--us-bg);
-}
-
-.us-top-bar-inner {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--us-space-12);
-    min-height: var(--us-top-bar-height);
-}
-
-.us-brand {
-    display: flex;
-    flex-grow: 1;
-    align-items: center;
-    gap: 10px;
-    min-height: var(--us-target-size);
-    color: var(--us-text);
-    font-size: 19px;
-    font-weight: 800;
-    letter-spacing: -0.02em;
-    text-decoration: none;
-}
-
-.us-brand:hover {
-    color: var(--us-text);
-}
-
-.us-main-nav {
-    display: flex;
-    gap: var(--us-space-4);
-    font-size: 15px;
-}
-
-.us-main-nav a {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--us-target-size);
-    padding-inline: var(--us-space-12);
-    color: var(--us-text-soft);
-    text-decoration: none;
-}
-
-.us-main-nav a:hover {
-    color: var(--us-text);
-}
-
-.us-main-nav a[aria-current="page"] {
-    color: var(--us-text);
-    box-shadow: inset 0 -2px 0 var(--us-accent);
-}
-
-.us-icon-link {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: var(--us-target-size);
-    height: var(--us-target-size);
-    color: var(--us-text-soft);
-}
-
-.us-icon-link:hover {
-    color: var(--us-text);
-}
-
-/* On a wide screen the menu panel is only a wrapper: its links and button sit in the top bar. */
-.us-menu-panel {
-    display: contents;
-}
-
-.us-menu-scrim {
-    display: none;
-}
-
-/* The menu button only shows on a phone, where it opens the top bar's links in a drawer. */
-.us-menu-button {
-    display: none;
-    align-items: center;
-    justify-content: center;
-    width: var(--us-target-size);
-    height: var(--us-target-size);
-    border: 1px solid var(--us-border);
-    border-radius: 10px;
-    background: transparent;
-    color: var(--us-text);
-    cursor: pointer;
-}
-
-/* The mark: its dashed outline drifts, off with reduced motion. */
-
-.us-mark-outline {
-    animation: us-outline-drift 4s linear infinite;
-}
-
-@keyframes us-outline-drift {
-    to {
-        stroke-dashoffset: -1;
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .us-mark-outline {
-        animation: none;
-    }
-}
-
 /* Buttons and links */
 
 .us-button {
@@ -474,14 +206,6 @@ h3,
 .us-button-secondary:hover {
     border-color: var(--us-accent);
     color: var(--us-text);
-}
-
-/* The "Get started" pill in the top bar. */
-.us-button-pill {
-    min-height: var(--us-target-size);
-    padding: 0 18px;
-    border-radius: var(--us-radius-badge);
-    font-size: 15px;
 }
 
 /* A link that goes somewhere: bold, no underline, a chevron after it. */
@@ -1088,78 +812,7 @@ h3,
         font-size: 17px;
     }
 
-    .us-button:not(.us-button-pill) {
+    .us-button {
         width: 100%;
-    }
-
-    /* Without the script, the links wrap onto their own row under the brand. */
-    .us-top-bar:not(.has-menu) .us-main-nav {
-        flex-basis: 100%;
-        flex-wrap: wrap;
-        order: 1;
-    }
-
-    /* Once the script sets up the menu, the top bar keeps the brand and the menu button, and the
-       menu is a drawer that slides in from the left over the dimmed page. */
-    .us-top-bar.has-menu .us-menu-button {
-        display: inline-flex;
-    }
-
-    .us-top-bar.has-menu .us-menu-panel {
-        position: fixed;
-        inset: 0 auto 0 0;
-        z-index: 2;
-        display: flex;
-        flex-direction: column;
-        gap: var(--us-space-16);
-        width: min(320px, 85vw);
-        padding: var(--us-space-16);
-        overflow-y: auto;
-        border-right: 1px solid var(--us-border);
-        background: var(--us-bg);
-        visibility: hidden;
-        transform: translateX(-100%);
-        transition:
-            transform var(--us-motion-base) var(--us-ease-move),
-            visibility 0s var(--us-motion-base);
-    }
-
-    .us-top-bar.has-menu .us-main-nav {
-        flex-direction: column;
-    }
-
-    .us-top-bar.has-menu .us-button-pill {
-        width: 100%;
-    }
-
-    .us-top-bar.has-menu .us-menu-scrim {
-        position: fixed;
-        inset: 0;
-        z-index: 1;
-        display: block;
-        background: rgb(2 6 23 / 40%);
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity var(--us-motion-base) var(--us-ease-move);
-    }
-
-    .us-top-bar.is-menu-open .us-menu-panel {
-        visibility: visible;
-        transform: none;
-        transition: transform var(--us-motion-base) var(--us-ease-move);
-    }
-
-    .us-top-bar.is-menu-open .us-menu-scrim {
-        opacity: 1;
-        pointer-events: auto;
-    }
-}
-
-/* Reduced motion: the drawer shows and hides at once. This comes after the phone rules, whose
-   selectors it matches, so it wins on source order. */
-@media (prefers-reduced-motion: reduce) {
-    .us-top-bar.has-menu .us-menu-panel,
-    .us-top-bar.is-menu-open .us-menu-panel {
-        transition: none;
     }
 }

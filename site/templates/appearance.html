@@ -1,0 +1,36 @@
+<!--
+  appearance.html
+  Understudy website
+
+  Created by Yousef Mohamed youseef.elserwey@gmail.com.
+  Copyright © 2026 Yousef Mohamed. MIT License.
+
+  Sets the reader's appearance before the first paint, in the <head> of every page: night until
+  they pick another, then their pick. DocC keeps its own appearance under this storage key and in
+  these words, so the site shares it and one switch covers both; a DocC page stores the default,
+  since DocC would otherwise follow the system. js/top-bar.js holds the switch itself. The site
+  build (scripts/finish-site.py) puts this in place of each site:appearance comment.
+-->
+<script>
+  (() => {
+    const storageKey = "developer.setting.preferredColorScheme";
+    const themes = { dark: "night", light: "day", auto: "auto" };
+    let scheme = null;
+    try {
+      scheme = window.localStorage.getItem(storageKey);
+    } catch {
+      // Storage is blocked: the page keeps the default.
+    }
+    if (!Object.hasOwn(themes, scheme)) {
+      scheme = "dark";
+    }
+    document.documentElement.dataset.theme = themes[scheme];
+    if (document.documentElement.hasAttribute("data-docc")) {
+      try {
+        window.localStorage.setItem(storageKey, scheme);
+      } catch {
+        // As above.
+      }
+    }
+  })();
+</script>

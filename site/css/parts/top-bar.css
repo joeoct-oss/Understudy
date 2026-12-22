@@ -1,0 +1,473 @@
+/*
+  top-bar.css
+  Understudy website
+
+  Created by Yousef Mohamed youseef.elserwey@gmail.com.
+  Copyright © 2026 Yousef Mohamed. MIT License.
+
+  The one top bar every page has, from the approved round 5 boards ("Components", "Site menu open
+  on a phone" and the docs boards). Its HTML is site/templates/top-bar.html and its behaviour
+  site/js/top-bar.js. The DocC pages load it without understudy.css, so it needs only tokens.css.
+*/
+
+.us-skip-link {
+    position: absolute;
+    top: var(--us-space-8);
+    left: var(--us-space-8);
+    z-index: 10000;
+    padding: var(--us-space-8) var(--us-space-16);
+    border-radius: var(--us-radius-control);
+    background: var(--us-accent);
+    color: var(--us-on-accent);
+    font-weight: 600;
+    transform: translateY(-200%);
+}
+
+.us-skip-link:focus {
+    transform: none;
+}
+
+/* 64 px on a solid background. No blur: a backdrop filter repaints the page under the bar on
+   every scroll frame. It stays in view in windows 500 px tall or more; in a shorter one, such as
+   a phone on its side, it scrolls away with the page. */
+
+.us-top-bar {
+    position: relative;
+    z-index: 20;
+    border-bottom: 1px solid var(--us-border);
+    background: var(--us-bg);
+    color: var(--us-text);
+    font-family: var(--us-font-text);
+    font-size: 15px;
+    line-height: 1.5;
+}
+
+.us-top-bar,
+.us-top-bar * {
+    box-sizing: border-box;
+}
+
+@media (height >= 500px) {
+    .us-top-bar {
+        position: sticky;
+        top: 0;
+    }
+}
+
+.us-top-bar-inner {
+    display: flex;
+    align-items: center;
+    gap: var(--us-space-8);
+    max-width: calc(var(--us-content-width) + 2 * var(--us-side-padding));
+    min-height: var(--us-top-bar-height);
+    margin-inline: auto;
+    padding-inline: var(--us-side-padding);
+}
+
+.us-top-bar a,
+.us-top-bar button {
+    font-family: inherit;
+    text-decoration: none;
+}
+
+.us-top-bar svg {
+    flex-shrink: 0;
+}
+
+/* DocC's own rules set buttons and links apart; the bar's look the same on every page. */
+.us-top-bar button {
+    margin: 0;
+    text-align: center;
+}
+
+.us-top-bar a:focus,
+.us-top-bar button:focus {
+    box-shadow: none;
+}
+
+.us-top-bar :focus-visible {
+    outline: 2px solid var(--us-accent);
+    outline-offset: 2px;
+}
+
+.us-top-bar .us-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: var(--us-target-size);
+    margin-right: auto;
+    color: var(--us-text);
+    font-size: 19px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+}
+
+/* The mark: its dashed outline drifts, off with reduced motion. */
+
+.us-mark-outline {
+    animation: us-outline-drift 4s linear infinite;
+}
+
+@keyframes us-outline-drift {
+    to {
+        stroke-dashoffset: -1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .us-mark-outline {
+        animation: none;
+    }
+}
+
+/* The menu panel is only a wrapper on a wide screen: its links and buttons sit in the bar. */
+
+.us-menu-panel {
+    display: contents;
+}
+
+.us-main-nav {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.us-main-nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--us-target-size);
+    padding-inline: var(--us-space-12);
+    color: var(--us-text-soft);
+    font-size: 15px;
+}
+
+.us-main-nav a:hover {
+    color: var(--us-text);
+}
+
+.us-main-nav a[aria-current="page"] {
+    color: var(--us-text);
+    font-weight: 600;
+    box-shadow: inset 0 -2px 0 var(--us-accent);
+}
+
+/* The GitHub button. On a phone the bar shows .us-github-icon, and this one is a row of the
+   menu. */
+.us-main-nav .us-github-link {
+    gap: var(--us-space-8);
+    margin-left: 6px;
+    padding-inline: 14px;
+    border: 1px solid var(--us-border);
+    border-radius: var(--us-radius-badge);
+    color: var(--us-text);
+    font-weight: 600;
+    transition: border-color var(--us-motion-quick);
+}
+
+.us-main-nav .us-github-link:hover {
+    border-color: var(--us-accent);
+}
+
+.us-bar-button,
+.us-github-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: var(--us-target-size);
+    height: var(--us-target-size);
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--us-text-soft);
+    cursor: pointer;
+}
+
+.us-bar-button:hover,
+.us-github-icon:hover {
+    color: var(--us-text);
+}
+
+/* The appearance switch shows the appearance the page has now: a moon at night, a sun by day.
+   It works only with the script, so it shows only once the script is there. */
+.us-top-bar .us-appearance-switch {
+    display: none;
+    border-color: var(--us-border);
+    border-radius: var(--us-radius-badge);
+    color: var(--us-highlight);
+}
+
+.us-top-bar.has-script .us-appearance-switch {
+    display: inline-flex;
+}
+
+.us-appearance-switch:hover {
+    border-color: var(--us-accent);
+}
+
+.us-appearance-switch .us-icon-sun,
+:root[data-theme="day"] .us-appearance-switch .us-icon-moon {
+    display: none;
+}
+
+:root[data-theme="day"] .us-appearance-switch .us-icon-sun {
+    display: block;
+}
+
+@media (prefers-color-scheme: light) {
+    :root[data-theme="auto"] .us-appearance-switch .us-icon-moon {
+        display: none;
+    }
+
+    :root[data-theme="auto"] .us-appearance-switch .us-icon-sun {
+        display: block;
+    }
+}
+
+/* The "Get started" pill keeps the night colours by day too, as on the docs boards. */
+.us-top-bar .us-button-pill {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    gap: var(--us-space-8);
+    min-height: var(--us-target-size);
+    padding: 0 18px;
+    border-radius: var(--us-radius-badge);
+    background: var(--us-mark);
+    color: var(--us-on-mark);
+    font-size: 15px;
+    font-weight: 600;
+    transition: background-color var(--us-motion-quick);
+}
+
+.us-top-bar .us-button-pill:hover {
+    background: var(--us-mark-hover);
+}
+
+.us-menu-button,
+.us-github-icon,
+.us-navigator-button,
+.us-appearance-choice,
+.us-top-bar .us-menu-only {
+    display: none;
+}
+
+/* The navigator button is only on the DocC pages, whose bar spans the window. It keeps its place
+   while DocC loads, so the brand never moves. */
+.us-top-bar-docs .us-top-bar-inner {
+    max-width: none;
+    padding-inline: var(--us-space-16);
+}
+
+.us-top-bar-docs .us-navigator-button {
+    display: inline-flex;
+}
+
+.us-navigator-button[disabled] {
+    visibility: hidden;
+}
+
+/* Under 900 px the bar keeps the brand, a GitHub icon and the menu button. The step is in em, so
+   a larger text size in the browser moves to it sooner; js/top-bar.js has the same step. */
+
+@media (width < 56.25em) {
+    .us-top-bar-inner {
+        gap: var(--us-space-4);
+        padding-inline: var(--us-space-16) 10px;
+    }
+
+    .us-top-bar-docs .us-top-bar-inner {
+        padding-inline: var(--us-space-8) 10px;
+    }
+
+    .us-top-bar .us-github-icon {
+        display: inline-flex;
+    }
+
+    /* Without the script, the links wrap onto their own row under the brand. */
+    .us-top-bar:not(.has-script) .us-top-bar-inner {
+        flex-wrap: wrap;
+    }
+
+    .us-top-bar:not(.has-script) .us-main-nav {
+        flex-basis: 100%;
+        flex-wrap: wrap;
+        order: 1;
+    }
+
+    .us-top-bar:not(.has-script) .us-github-link {
+        display: none;
+    }
+
+    .us-top-bar.has-script .us-menu-button {
+        display: inline-flex;
+        border-color: var(--us-border);
+        color: var(--us-text);
+    }
+
+    .us-menu-button .us-icon-close,
+    .us-menu-button[aria-expanded="true"] .us-icon-menu {
+        display: none;
+    }
+
+    .us-menu-button[aria-expanded="true"] .us-icon-close {
+        display: block;
+    }
+
+    .us-menu-button[aria-expanded="true"] {
+        background: var(--us-surface);
+    }
+
+    /* The menu fills the window under the bar, and scrolls inside itself when it doesn't fit. */
+    .us-top-bar.has-script .us-menu-panel {
+        position: absolute;
+        top: calc(100% + 1px);
+        right: 0;
+        left: 0;
+        display: flex;
+        flex-direction: column;
+        height: calc(100vh - var(--us-top-bar-height) - 1px);
+        height: calc(100dvh - var(--us-top-bar-height) - 1px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        background: var(--us-bg);
+        visibility: hidden;
+        opacity: 0;
+        transition:
+            opacity var(--us-motion-base) var(--us-ease-move),
+            visibility 0s var(--us-motion-base);
+    }
+
+    .us-top-bar.is-menu-open .us-menu-panel {
+        visibility: visible;
+        opacity: 1;
+        transition: opacity var(--us-motion-base) var(--us-ease-move);
+    }
+
+    /* The bar holds its place while its menu is open, also where it scrolls away otherwise. */
+    .us-top-bar.is-menu-open {
+        position: sticky;
+        top: 0;
+    }
+
+    .us-top-bar.has-script .us-main-nav {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0;
+    }
+
+    .us-top-bar.has-script .us-main-nav a {
+        gap: var(--us-space-12);
+        flex-shrink: 0;
+        min-height: 56px;
+        margin: 0;
+        padding-inline: 20px;
+        border: 0;
+        border-bottom: 1px solid var(--us-border);
+        border-radius: 0;
+        color: var(--us-text);
+        font-size: 17px;
+        font-weight: 600;
+    }
+
+    .us-top-bar.has-script .us-main-nav a:focus-visible {
+        outline-offset: -4px;
+    }
+
+    .us-top-bar.has-script .us-main-nav a[aria-current="page"] {
+        box-shadow: inset 3px 0 0 var(--us-accent);
+    }
+
+    /* Each row ends with an arrow: one that points on, or out of the site for GitHub. */
+    .us-top-bar.has-script .us-row-arrow {
+        display: block;
+        margin-left: auto;
+        color: var(--us-text-muted);
+    }
+
+    .us-top-bar.has-script .us-appearance-switch {
+        display: none;
+    }
+
+    .us-top-bar.has-script .us-appearance-choice {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 20px;
+    }
+
+    .us-appearance-label {
+        color: var(--us-text-muted);
+        font-family: var(--us-font-code);
+        font-size: 12px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+    }
+
+    .us-appearance-options {
+        display: flex;
+        gap: var(--us-space-4);
+        padding: var(--us-space-4);
+        border: 1px solid var(--us-border);
+        border-radius: var(--us-radius-control);
+        background: var(--us-surface);
+    }
+
+    .us-appearance-options button {
+        flex: 1 1 0;
+        min-height: var(--us-target-size);
+        border: 0;
+        border-radius: 9px;
+        background: transparent;
+        color: var(--us-text-soft);
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .us-appearance-options button[aria-pressed="true"] {
+        background: var(--us-bg);
+        color: var(--us-text);
+    }
+
+    .us-top-bar.has-script .us-button-pill {
+        min-height: 52px;
+        margin: auto 20px 0;
+        border-radius: var(--us-radius-control);
+        font-size: 16px;
+    }
+
+    .us-top-bar.has-script .us-button-pill .us-menu-only {
+        display: inline;
+    }
+
+    .us-top-bar.has-script .us-menu-note {
+        display: block;
+        margin: 14px 20px 20px;
+        color: var(--us-text-muted);
+        font-size: 13px;
+        text-align: center;
+    }
+
+    /* The page under an open menu stays where it was. */
+    :root:has(.us-top-bar.is-menu-open) {
+        overflow: hidden;
+    }
+}
+
+/* On the narrowest phones the brand gives way before a button does. */
+@media (width < 22.5em) {
+    .us-top-bar .us-brand {
+        gap: var(--us-space-8);
+        font-size: 17px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .us-top-bar.has-script .us-menu-panel,
+    .us-top-bar.is-menu-open .us-menu-panel {
+        transition: none;
+    }
+}

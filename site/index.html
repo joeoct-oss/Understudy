@@ -22,10 +22,11 @@
     <meta property="og:description" content="Mocks and fakes for your Swift tests, written for you.">
     <meta property="og:url" content="https://understudy.yousefmohamed.com/">
     <link rel="canonical" href="https://understudy.yousefmohamed.com/">
-    <link rel="icon" href="favicon.svg" type="image/svg+xml">
-    <link rel="preload" href="fonts/inter-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="css/understudy.css">
-    <link rel="stylesheet" href="css/landing.css">
+    <!-- site:appearance -->
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="preload" href="/fonts/inter-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/css/understudy.css">
+    <link rel="stylesheet" href="/css/landing.css">
     <script>
       // The hero plays once per visit, unless the reader asked for less motion. This runs before
       // the first paint, so the page never shows its final frame and then jumps back.
@@ -50,31 +51,7 @@
   <body>
     <a class="us-skip-link" href="#content">Skip to content</a>
 
-    <header class="us-top-bar">
-      <div class="us-container us-top-bar-inner">
-        <a class="us-brand" href="/">
-          <svg width="28" height="30" viewBox="104 100 304 320" aria-hidden="true">
-            <path class="us-mark-outline" d="M206 120 H386 V250 C386 330 336 380 296 380 C256 380 206 330 206 250 Z" fill="none" stroke="var(--us-accent)" stroke-width="22" stroke-linejoin="round" pathLength="9" stroke-dasharray="0.6 0.4"></path>
-            <path d="M126 150 H306 V280 C306 360 256 410 216 410 C176 410 126 360 126 280 Z" fill="var(--us-accent)" stroke="var(--us-bg)" stroke-width="18" paint-order="stroke"></path>
-            <ellipse cx="180" cy="232" rx="26" ry="17" fill="var(--us-bg)"></ellipse>
-            <ellipse cx="252" cy="232" rx="26" ry="17" fill="var(--us-bg)"></ellipse>
-          </svg>
-          Understudy
-        </a>
-        <button class="us-menu-button" type="button" aria-expanded="false" aria-controls="main-menu" aria-label="Open the menu">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
-        </button>
-        <div id="main-menu" class="us-menu-panel">
-          <nav id="main-nav" class="us-main-nav" aria-label="Main">
-            <a href="#features">Features</a>
-            <a href="#products">Products</a>
-            <a href="/examples/">Examples</a>
-            <a href="/documentation/understudy">Documentation</a>
-          </nav>
-          <a class="us-button us-button-primary us-button-pill" href="/tutorials/understudy">Get started</a>
-        </div>
-      </div>
-    </header>
+    <!-- site:top-bar -->
 
     <main id="content">
       <div class="landing-screen landing-screen-first">
@@ -84,8 +61,8 @@
           <h1 id="hero-heading"><span class="landing-hero-line" data-entrance="first">Plays the part.</span> <span class="landing-hero-line landing-hero-accent" data-entrance="second">Remembers every line.</span></h1>
           <p class="us-lead" data-entrance="third">Mocks and fakes for your Swift tests, written for you. Mark what your double stands in for, and Understudy's macros record every call<span class="landing-wide-text"> and answer the way your test says</span>.</p>
           <div class="landing-actions" data-entrance="fourth">
-            <a class="us-button us-button-primary" href="/tutorials/understudy">Write your first double <span aria-hidden="true">→</span></a>
-            <a class="us-button us-button-secondary" href="/documentation/understudy">Read the documentation</a>
+            <a class="us-button us-button-primary" href="/tutorials/understudy/">Write your first double <span aria-hidden="true">→</span></a>
+            <a class="us-button us-button-secondary" href="/documentation/understudy/">Read the documentation</a>
           </div>
           <div class="us-install-box landing-install-box" data-entrance="fifth">
             <span class="us-install-text landing-install-text">
@@ -111,13 +88,13 @@
                 <path data-entrance="outline" d="M206 136 A16 16 0 0 1 222 120 H370 A16 16 0 0 1 386 136 V250 C386 330 336 380 296 380 C256 380 206 330 206 250 Z" fill="none" stroke="#fff" stroke-width="20" pathLength="33" stroke-dasharray="33 33" stroke-dashoffset="0"></path>
               </mask>
             </defs>
-            <g fill="none" stroke="var(--us-accent)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="0.3 0.7" stroke-dashoffset="0.15" mask="url(#landing-outline-reveal)">
+            <g fill="none" stroke="var(--us-mark)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="0.3 0.7" stroke-dashoffset="0.15" mask="url(#landing-outline-reveal)">
               <path d="M210.686 124.686 A16 16 0 0 1 222 120 H370 A16 16 0 0 1 381.314 124.686" pathLength="8"></path>
               <path d="M381.314 124.686 A16 16 0 0 1 386 136 V250 C386 330 336 380 296 380 C256 380 206 330 206 250 V136 A16 16 0 0 1 210.686 124.686" pathLength="26"></path>
             </g>
             <g class="landing-mask-lean">
               <g data-entrance="mask">
-                <path d="M126 150 H306 V280 C306 360 256 410 216 410 C176 410 126 360 126 280 Z" fill="var(--us-accent)" stroke="var(--us-bg)" stroke-width="10" paint-order="stroke"></path>
+                <path d="M126 150 H306 V280 C306 360 256 410 216 410 C176 410 126 360 126 280 Z" fill="var(--us-mark)" stroke="var(--us-bg)" stroke-width="10" paint-order="stroke"></path>
                 <g class="landing-mask-eyes" data-entrance="blink">
                   <ellipse cx="180" cy="232" rx="24" ry="15" fill="var(--us-bg)"></ellipse>
                   <ellipse cx="252" cy="232" rx="24" ry="15" fill="var(--us-bg)"></ellipse>
@@ -147,32 +124,32 @@
         <div class="landing-card-grid">
           <article data-reveal class="us-feature-card landing-feature">
             <span class="us-icon-tile" aria-hidden="true">@</span>
-            <h3><a href="/documentation/understudy/scriptaspyandreaditscalls">Spies, written for you</a></h3>
+            <h3><a href="/documentation/understudy/scriptaspyandreaditscalls/">Spies, written for you</a></h3>
             <p><span class="landing-wide-text">@GenerateSpies writes a double for your protocol: functions, properties, subscripts, async and throwing calls, generics and actors.</span><span class="landing-phone-text">A double for your protocol from one macro.</span></p>
           </article>
           <article data-reveal class="us-feature-card landing-feature">
             <span class="us-icon-tile" aria-hidden="true">→</span>
-            <h3><a href="/documentation/understudy/scriptanswersbyargument">Answers you script</a></h3>
+            <h3><a href="/documentation/understudy/scriptanswersbyargument/">Answers you script</a></h3>
             <p><span class="landing-wide-text">willReturn, willThrow, willGiveNext, and answers by argument with when:. Give a spy an expectation and it becomes a strict mock.</span><span class="landing-phone-text">willReturn, willThrow and answers by argument.</span></p>
           </article>
           <article data-reveal class="us-feature-card landing-feature">
             <span class="us-icon-tile" aria-hidden="true">✓</span>
-            <h3><a href="/documentation/understudy/checkcallsacrossdoubles">Calls you can check</a></h3>
+            <h3><a href="/documentation/understudy/checkcallsacrossdoubles/">Calls you can check</a></h3>
             <p><span class="landing-wide-text">Read calls, expect a count or a range, and check order across doubles with CallOrder. Failures point at the line.</span><span class="landing-phone-text">Counts, ranges and order across doubles.</span></p>
           </article>
           <article data-reveal class="us-feature-card landing-feature landing-feature-wait">
             <span class="us-icon-tile" aria-hidden="true">⏸</span>
-            <h3><a href="/documentation/understudy/testcodethatwaits">Code that waits</a></h3>
+            <h3><a href="/documentation/understudy/testcodethatwaits/">Code that waits</a></h3>
             <p><span class="landing-wide-text">Hold a call and release it when the test is ready. TestClock moves time only when the test moves it.</span><span class="landing-phone-text">Held calls and a clock your test moves.</span></p>
           </article>
           <article data-reveal class="us-feature-card landing-feature landing-feature-network">
             <span class="us-icon-tile" aria-hidden="true">⇄</span>
-            <h3><a href="/documentation/understudyhttp">A network with no network</a></h3>
+            <h3><a href="/documentation/understudyhttp/">A network with no network</a></h3>
             <p><span class="landing-wide-text">StubServer gives a real URLSession scripted routes. Tests run in parallel, and a credential never reaches a report.</span><span class="landing-phone-text">A real URLSession with scripted routes.</span></p>
           </article>
           <article data-reveal class="us-feature-card landing-feature landing-feature-samples">
             <span class="us-icon-tile" aria-hidden="true">{}</span>
-            <h3><a href="/documentation/understudysamples">Complete sample values</a></h3>
+            <h3><a href="/documentation/understudysamples/">Complete sample values</a></h3>
             <p><span class="landing-wide-text">@Sample writes sample(...) for structs, classes and enums, so a test gets a complete value in one call.</span><span class="landing-phone-text">@Sample writes sample(...) for structs, classes and enums.</span></p>
           </article>
         </div>
@@ -193,7 +170,7 @@
               <h3>Understudy</h3>
               <span class="landing-product-subtitle">Spies and the clock</span>
               <p>@GenerateSpies writes a spy for each function and property of your protocol. TestClock moves only when your test moves it.</p>
-              <a class="us-more-link us-product-core" href="/documentation/understudy">Spies and the clock</a>
+              <a class="us-more-link us-product-core" href="/documentation/understudy/">Spies and the clock</a>
             </div>
           </article>
           <article data-reveal class="us-product-card landing-product-card us-product-http">
@@ -202,7 +179,7 @@
               <h3>Understudy<span class="us-product-name">HTTP</span></h3>
               <span class="landing-product-subtitle">Stub the network</span>
               <p>StubServer gives a test a real URLSession that talks to scripted routes, with no network. Each route is a spy.</p>
-              <a class="us-more-link us-product-http" href="/documentation/understudyhttp/stubserver">Stub the network</a>
+              <a class="us-more-link us-product-http" href="/documentation/understudyhttp/stubserver/">Stub the network</a>
             </div>
           </article>
           <article data-reveal class="us-product-card landing-product-card us-product-samples">
@@ -211,7 +188,7 @@
               <h3>Understudy<span class="us-product-name">Samples</span></h3>
               <span class="landing-product-subtitle">Make sample values</span>
               <p>@Sample writes sample(...) for a struct, so a test gets a complete value in one call and names only what it's about. A class's sample(...) takes the parameters of the init it declares, and an enum gets a sample() that picks one of its cases.</p>
-              <a class="us-more-link us-product-samples" href="/documentation/understudysamples">Make sample values</a>
+              <a class="us-more-link us-product-samples" href="/documentation/understudysamples/">Make sample values</a>
             </div>
           </article>
         </div>
@@ -371,7 +348,7 @@ catalog.productSpy
         <h2 id="call-to-action-heading">Write your first double</h2>
         <p><span class="landing-wide-text">Add the package, mark a class, script one answer and check one call. </span>The tutorial takes about ten minutes.</p>
         <div class="landing-actions">
-          <a class="us-button us-button-primary" href="/tutorials/understudy">Start the tutorial <span aria-hidden="true">→</span></a>
+          <a class="us-button us-button-primary" href="/tutorials/understudy/">Start the tutorial <span aria-hidden="true">→</span></a>
           <a class="us-button us-button-secondary" href="/examples/">Browse examples</a>
         </div>
       </div>
@@ -386,15 +363,15 @@ catalog.productSpy
         </div>
         <nav aria-label="Products">
           <p class="landing-footer-heading">Products</p>
-          <a href="/documentation/understudy">Understudy</a>
-          <a href="/documentation/understudyhttp">UnderstudyHTTP</a>
-          <a href="/documentation/understudysamples">UnderstudySamples</a>
+          <a href="/documentation/understudy/">Understudy</a>
+          <a href="/documentation/understudyhttp/">UnderstudyHTTP</a>
+          <a href="/documentation/understudysamples/">UnderstudySamples</a>
         </nav>
         <nav aria-label="Guides">
           <p class="landing-footer-heading">Guides</p>
-          <a href="/documentation/understudy/scriptanswersbyargument">Script answers by argument</a>
-          <a href="/documentation/understudy/testcodethatwaits">Test code that waits</a>
-          <a href="/documentation/understudy/checkthatamockwasused">Check that a mock was used</a>
+          <a href="/documentation/understudy/scriptanswersbyargument/">Script answers by argument</a>
+          <a href="/documentation/understudy/testcodethatwaits/">Test code that waits</a>
+          <a href="/documentation/understudy/checkthatamockwasused/">Check that a mock was used</a>
         </nav>
         <nav aria-label="More">
           <p class="landing-footer-heading">More</p>
@@ -410,6 +387,7 @@ catalog.productSpy
     </footer>
     </div>
 
-    <script src="js/understudy.js" defer></script>
+    <script src="/js/top-bar.js" defer></script>
+    <script src="/js/understudy.js" defer></script>
   </body>
 </html>

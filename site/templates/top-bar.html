@@ -1,0 +1,52 @@
+<!--
+  top-bar.html
+  Understudy website
+
+  Created by Yousef Mohamed youseef.elserwey@gmail.com.
+  Copyright © 2026 Yousef Mohamed. MIT License.
+
+  The one top bar of every page, from the approved round 5 boards. The site build
+  (scripts/finish-site.py) puts it in place of each site:top-bar comment and at the start of every
+  DocC page, and marks the link of the section the page is in. The styles are
+  css/parts/top-bar.css and the behaviour js/top-bar.js.
+-->
+<header class="us-top-bar">
+  <div class="us-top-bar-inner">
+    <button class="us-bar-button us-navigator-button" type="button" aria-label="Show or hide the navigator" disabled>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M9 4v16"></path></svg>
+    </button>
+    <a class="us-brand" href="/">
+      <svg width="28" height="30" viewBox="104 100 304 320" aria-hidden="true"><path class="us-mark-outline" d="M206 136 A16 16 0 0 1 222 120 H370 A16 16 0 0 1 386 136 V250 C386 330 336 380 296 380 C256 380 206 330 206 250 Z" fill="none" stroke="var(--us-mark)" stroke-width="22" stroke-linejoin="round" pathLength="9" stroke-dasharray="0.6 0.4"></path><path d="M126 150 H306 V280 C306 360 256 410 216 410 C176 410 126 360 126 280 Z" fill="var(--us-mark)" stroke="var(--us-bg)" stroke-width="18" paint-order="stroke"></path><ellipse cx="180" cy="232" rx="26" ry="17" fill="var(--us-bg)"></ellipse><ellipse cx="252" cy="232" rx="26" ry="17" fill="var(--us-bg)"></ellipse></svg>
+      Understudy
+    </a>
+    <a class="us-github-icon" href="https://github.com/joeoct-oss/Understudy" aria-label="Understudy on GitHub">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-4 1.5-4-2-6-2.5M15 21v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12 12 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"></path></svg>
+    </a>
+    <button class="us-bar-button us-menu-button" type="button" aria-expanded="false" aria-controls="main-menu" aria-label="Open the menu">
+      <svg class="us-icon-menu" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
+      <svg class="us-icon-close" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+    </button>
+    <div id="main-menu" class="us-menu-panel">
+      <nav class="us-main-nav" aria-label="Main">
+        <a href="/documentation/">Documentation<svg class="us-menu-only us-row-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a>
+        <a href="/tutorials/understudy/">Tutorials<svg class="us-menu-only us-row-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a>
+        <a href="/examples/">Examples<svg class="us-menu-only us-row-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a>
+        <a class="us-github-link" href="https://github.com/joeoct-oss/Understudy"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-4 1.5-4-2-6-2.5M15 21v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12 12 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"></path></svg>GitHub<svg class="us-menu-only us-row-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"></path></svg></a>
+      </nav>
+      <button class="us-bar-button us-appearance-switch" type="button" aria-label="Switch to light appearance">
+        <svg class="us-icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"></path></svg>
+        <svg class="us-icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg>
+      </button>
+      <div class="us-appearance-choice" role="group" aria-labelledby="appearance-label">
+        <span class="us-appearance-label" id="appearance-label">Appearance</span>
+        <div class="us-appearance-options">
+          <button type="button" data-appearance="dark" aria-pressed="true">Night</button>
+          <button type="button" data-appearance="light" aria-pressed="false">Day</button>
+          <button type="button" data-appearance="auto" aria-pressed="false">Auto</button>
+        </div>
+      </div>
+      <a class="us-button-pill" href="/tutorials/understudy/">Get started<span class="us-menu-only" aria-hidden="true">→</span></a>
+      <p class="us-menu-only us-menu-note">The tutorial takes about ten minutes.</p>
+    </div>
+  </div>
+</header>

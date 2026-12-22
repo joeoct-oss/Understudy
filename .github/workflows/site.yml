@@ -23,7 +23,7 @@
 #   and this gates nothing, so .github/ci-legs.toml lists site/, the site scripts and this file
 #   as read by no leg.
 # Uses actions/checkout, upload-artifact and download-artifact (pinned to commit SHAs), the Swift
-# container, the runner's Python, perl, curl, jq and npx, on free GitHub-hosted runners.
+# container, the runner's Python, curl, jq and npx, on free GitHub-hosted runners.
 name: Website
 
 on:
@@ -36,6 +36,7 @@ on:
       - "scripts/build-site.sh"
       - "scripts/build-examples.py"
       - "scripts/build-tutorials.py"
+      - "scripts/finish-site.py"
       - "scripts/build-docs.sh"
       - "Package.swift"
       - "Package.resolved"
@@ -49,6 +50,7 @@ on:
       - "scripts/build-site.sh"
       - "scripts/build-examples.py"
       - "scripts/build-tutorials.py"
+      - "scripts/finish-site.py"
       - "scripts/build-docs.sh"
       - "Package.swift"
       - "Package.resolved"
