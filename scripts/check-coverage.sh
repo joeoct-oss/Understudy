@@ -10,7 +10,8 @@
 # Runs the tests with code coverage and fails on any line of the package's sources that no test ran.
 # The spies are measured in the runtime's tests, each set of macros in its own macro tests, which
 # run them in process, the spy writer the spy macros hand their work to in the spy macros' tests and
-# its own, which also run the spy tool's commands, and the network stubs in their own tests.
+# its own, which also run the spy tool's commands, and the network stubs and the spy plugin's reading
+# of Xcode projects in their own tests.
 # `UnderstudySamples` holds only macro declarations, so it has no lines to measure. The entry points
 # only the system starts, the compiler plugins' `Plugin.swift` and the spy tool's `Main.swift`, are
 # left out, as `ignored` below says. Extra arguments go to `swift test`.
@@ -115,6 +116,7 @@ bundle_for() {
 for pair in "UnderstudyTests Sources/Understudy/" "UnderstudyMacrosTests Sources/UnderstudyMacros/" \
     "UnderstudyMacrosTests+UnderstudySpyWritingTests Sources/UnderstudySpyWriting/" \
     "UnderstudySpyWritingTests Sources/UnderstudySpiesTool/" \
+    "UnderstudyXcodeDiscoveryTests Sources/UnderstudyXcodeDiscovery/" \
     "UnderstudySamplesMacrosTests Sources/UnderstudySamplesMacros/" "UnderstudyHTTPTests Sources/UnderstudyHTTP/"; do
     read -r name sources <<< "$pair"
     bundles=""
