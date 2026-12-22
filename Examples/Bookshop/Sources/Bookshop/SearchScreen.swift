@@ -24,6 +24,9 @@ public final class SearchScreen {
         case failed
     }
 
+    // `var` because typing changes it.
+    /// What the reader typed last.
+    public private(set) var text = ""
     // `var` because each search changes it.
     /// What the list shows now.
     public private(set) var state = State.empty
@@ -42,6 +45,7 @@ public final class SearchScreen {
     /// Searches once the reader stops typing for 300 milliseconds. A newer text replaces this
     /// one, even when this one's answer comes later.
     public func type(_ text: String) async {
+        self.text = text
         latestSearch += 1
         let number = latestSearch
         do {
