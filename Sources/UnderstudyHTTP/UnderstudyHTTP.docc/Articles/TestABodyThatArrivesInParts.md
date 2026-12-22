@@ -23,26 +23,28 @@ Add `.failing(with: URLError(.networkConnectionLost))` to drop the connection af
 This ticker publishes a price as each line arrives. It reads through a delegate, since `bytes(for:)` doesn't exist on Linux:
 
 ```swift
-final class PriceTicker: NSObject, URLSessionDataDelegate, Sendable {
+// `@unchecked Sendable`, as `lock` guards `unfinishedLine`.
+final class PriceTicker: NSObject, URLSessionDataDelegate,
+    @unchecked Sendable
+{
     let prices: AsyncThrowingStream<Int, any Error>
     private let newPrice: AsyncThrowingStream<Int, any Error>.Continuation
+    private let lock = NSLock()
+    // `var` because each part adds to it, and a finished line leaves it.
+    private var unfinishedLine = Data()
 
     override init() {
         (prices, newPrice) = AsyncThrowingStream.makeStream()
         super.init()
     }
 
-    // The server sends whole lines, one price in each.
     func urlSession(
         _ session: URLSession,
         dataTask: URLSessionDataTask,
         didReceive data: Data
     ) {
-        for line in data.split(separator: UInt8(ascii: "\n")) {
-            let text = String(bytes: line, encoding: .utf8)
-            if let price = text.flatMap(Int.init) {
-                newPrice.yield(price)
-            }
+        for price in finishedPrices(adding: data) {
+            newPrice.yield(price)
         }
     }
 
@@ -52,6 +54,25 @@ final class PriceTicker: NSObject, URLSessionDataDelegate, Sendable {
         didCompleteWithError error: (any Error)?
     ) {
         newPrice.finish(throwing: error)
+    }
+
+    // A part can end in the middle of a line, so the rest of that
+    // line waits here for the next part.
+    private func finishedPrices(adding part: Data) -> [Int] {
+        lock.lock()
+        defer {
+            lock.unlock()
+        }
+        unfinishedLine.append(part)
+        let newline = UInt8(ascii: "\n")
+        let lines = unfinishedLine.split(
+            separator: newline,
+            omittingEmptySubsequences: false
+        )
+        unfinishedLine = Data(lines.last ?? Data())
+        return lines.dropLast().compactMap { line in
+            String(bytes: line, encoding: .utf8).flatMap(Int.init)
+        }
     }
 }
 ```
@@ -68,21 +89,26 @@ let session = URLSession(
     delegate: ticker,
     delegateQueue: nil
 )
+defer {
+    session.invalidateAndCancel()
+}
+session.dataTask(with: pricesAddress).resume()
 ```
 
-Then send a part, check what the ticker did, and send the next:
+Then send a part, check what the ticker did, and send the next. The second price arrives in two parts, as a real connection may cut it:
 
 ```swift
 try await priceStream.send(line: "10", within: 10)
 #expect(try await prices.next() == 10)
 
-try await priceStream.send(line: "12", within: 10)
+try await priceStream.send(Data("1".utf8), within: 10)
+try await priceStream.send(line: "2", within: 10)
 #expect(try await prices.next() == 12)
 
 priceStream.fail(with: URLError(.networkConnectionLost))
 ```
 
-`prices` is the iterator of `ticker.prices`. Waiting for the next price is what makes the test safe: a `send` returns once the session has the part, not once your code has read it.
+`pricesAddress` is the address the app asks, and `prices` is the iterator of `ticker.prices`. Waiting for the next price is what makes the test safe: a `send` returns once the session has the part, not once your code has read it.
 
 ### What a stream promises
 
