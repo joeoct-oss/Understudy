@@ -40,13 +40,17 @@ check_page() {
     local report="$reports/report.json" attempt figures verdict size shown moved
     for ((attempt = 1; attempt <= most_tries; attempt++)); do
         # Throttled for real, rather than estimated from a fast load.
-        npx --yes "lighthouse@$lighthouse_version" "$site$path" \
+        if ! npx --yes "lighthouse@$lighthouse_version" "$site$path" \
             --only-audits=speed-index,cumulative-layout-shift,total-byte-weight \
             --throttling-method=devtools --throttling.cpuSlowdownMultiplier=4 \
             --throttling.requestLatencyMs=150 --throttling.downloadThroughputKbps=1600 \
             --throttling.uploadThroughputKbps=750 \
             --chrome-flags="--headless=new --no-sandbox${CHROME_FLAGS:+ $CHROME_FLAGS}" \
-            --output=json --output-path="$report" --quiet
+            --output=json --output-path="$report" --quiet; then
+            verdict="failed" size="?" shown="?" moved="?"
+            echo "$path: Lighthouse didn't finish on try $attempt"
+            continue
+        fi
         figures="$(jq --raw-output '
             .audits
             | [
@@ -61,11 +65,14 @@ check_page() {
             | if $size <= $kilobytes and $shown <= $milliseconds and $moved <= 0.05 then "passed" else "over" end')"
         read -r size shown moved <<< "$figures"
         echo "$path: $size KB, looks complete at $shown ms, movement $moved: $verdict on try $attempt"
-        [[ "$verdict" == "over" ]] || break
+        [[ "$verdict" != "passed" ]] || break
     done
     echo "| $path | $size of $most_kilobytes KB | $shown of $most_milliseconds ms | $moved of 0.05 | $verdict |" >> "$summary"
     if [[ "$verdict" == "over" ]]; then
         echo "::error::$path is over its budget of $most_kilobytes KB, $most_milliseconds ms and 0.05 of movement."
+        failed=1
+    elif [[ "$verdict" == "failed" ]]; then
+        echo "::error::Lighthouse didn't finish on $path in $most_tries tries."
         failed=1
     fi
 }

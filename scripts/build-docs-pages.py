@@ -61,7 +61,10 @@ OPENING = "([{"
 CLOSING = ")]}"
 # What a browser leaves as it is in the path of an address, besides letters and digits.
 URL_PATH_SAFE = "/:@!$&'()*+,;=-._~"
-ICON = '<svg width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="{width}" aria-hidden="true">{shape}</svg>'  # noqa: E501
+ICON = (
+    '<svg width="{size}" height="{size}" viewBox="0 0 24 24" fill="none"'
+    ' stroke="currentColor" stroke-width="{width}" aria-hidden="true">{shape}</svg>'
+)
 FILTER_ICON = ICON.format(size=16, width=2, shape='<path d="M4 6h16M7 12h10M10 18h4"></path>')
 CLOSE_ICON = ICON.format(size=22, width=1.8, shape='<path d="M6 6l12 12M18 6 6 18"></path>')
 ARTICLE_ICON = ICON.format(size=20, width=1.6, shape='<path d="M7 3h7l5 5v13H7zM14 3v5h5"></path>')
