@@ -102,6 +102,7 @@ FEATURE_TESTS = [
     ("Sources/UnderstudySpyWriting/Scanning/", ["--filter", "UnderstudySpyWritingTests"]),
     ("Sources/UnderstudySpyWriting/", ["--filter", "UnderstudyMacrosTests"]),
     ("Sources/UnderstudySpiesTool/", ["--filter", "UnderstudySpyWritingTests"]),
+    ("Sources/UnderstudyXcodeDiscovery/", ["--filter", "UnderstudyXcodeDiscoveryTests"]),
     ("Sources/UnderstudySamplesMacros/", ["--filter", "UnderstudySamplesMacrosTests"]),
     ("Sources/UnderstudySamples/", ["--filter", "UnderstudySamplesTests"]),
     ("Sources/UnderstudyHTTP/", ["--filter", "UnderstudyHTTPTests"]),
