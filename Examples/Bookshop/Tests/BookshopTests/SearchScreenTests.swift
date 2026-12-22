@@ -29,8 +29,14 @@ struct SearchScreenTests {
         try #require(await clock.waitForSleep(endingWithin: .milliseconds(300), within: 10))
         await clock.advance(by: .milliseconds(200))
         async let second: Void = screen.type("cairo")
-        await clock.advance(by: .milliseconds(300))
-        _ = await (first, second)
+        while screen.text != "cairo" {
+            await Task.yield()
+        }
+        // The first text's 300 milliseconds end here, and it isn't searched.
+        await clock.advance(by: .milliseconds(100))
+        await first
+        try await stopTyping()
+        await second
 
         let expectedTexts = ["cairo"]
         #expect(search.booksSpy.calls == expectedTexts)
