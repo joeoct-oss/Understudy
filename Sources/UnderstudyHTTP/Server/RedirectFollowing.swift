@@ -166,7 +166,7 @@ private func redirectDelegate(
         return task?.delegate
     #else
         let decision = #selector(
-            URLSessionTaskDelegate.urlSession(_:task:willPerformHTTPRedirection:newRequest:completionHandler:)
+            (any URLSessionTaskDelegate).urlSession(_:task:willPerformHTTPRedirection:newRequest:completionHandler:)
         )
         let delegates = [task?.delegate, session?.delegate as? any URLSessionTaskDelegate]
         return delegates.compactMap(\.self).first { delegate in delegate.responds(to: decision) }

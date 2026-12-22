@@ -186,6 +186,7 @@ struct RedirectTests {
 
     @Test("Every one of many redirects at once is followed, with no delegate or one that follows")
     func manyRedirectsAtOnceAreFollowed() async throws {
+        // Enough to catch a redirect that goes wrong a few times in a thousand.
         let redirectCount = 200
         server.route(.get, "/old").willReturn(.redirect(to: "/new"))
         let newRoute = server.route(.get, "/new")
@@ -193,19 +194,21 @@ struct RedirectTests {
         let plainSession = server.session()
         let chooser = RedirectChooser(.follow)
         let askingSession = URLSession(configuration: server.configuration(), delegate: chooser, delegateQueue: nil)
+        let sessions = [plainSession, askingSession]
 
         let statuses = try await withThrowingTaskGroup(of: Int.self) { group in
-            for session in [plainSession, askingSession] {
+            for session in sessions {
                 for _ in 0..<redirectCount {
                     group.addTask {
                         try await fetch("https://api.example.com/old", through: session).status
                     }
                 }
             }
-            return try await group.reduce(into: []) { seen, status in seen.append(status) }
+            return try await group.reduce(into: Set()) { seen, status in seen.insert(status) }
         }
 
-        #expect(statuses == Array(repeating: 200, count: redirectCount * 2))
+        let followedStatus: Set = [200]
+        #expect(statuses == followedStatus)
         #expect(newRoute.callCount == redirectCount * 2)
         #expect(chooser.asked.count == redirectCount)
     }
