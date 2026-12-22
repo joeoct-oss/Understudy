@@ -24,7 +24,8 @@ Understudy's own rules, each an inline should-fix finding (major severity):
   swift-syntax's modules, the package's one dependency, except that `UnderstudyMacros` also
   imports `UnderstudySpyWriting`, which writes its expansions; `UnderstudySpiesTool`, the spy
   tool's commands, imports Foundation and `UnderstudySpyWriting`, and the `understudy-spies` tool
-  Foundation and `UnderstudySpiesTool`. Flag any other import, except in the DocC catalogs'
+  Foundation and `UnderstudySpiesTool`; `UnderstudyXcodeDiscovery` imports only Foundation, since
+  `GenerateSpiesPlugin` compiles it too. Flag any other import, except in the DocC catalogs'
   example files, and except `@_spi(Reflection) import Swift` on Linux in
   `Sources/UnderstudyHTTP/Server/TemporaryFileRecord.swift` alone: it finds the internal property
   where Linux's Foundation looks for a finished download's file (plan 274).
@@ -48,6 +49,10 @@ Understudy's own rules, each an inline should-fix finding (major severity):
     files they read and write, which tests reach as a library.
   - `Sources/understudy-spies/`: the tool a build plugin runs, only `Main.swift`, a thin entry
     point over `UnderstudySpiesTool` that only the system starts.
+  - `Sources/UnderstudyXcodeDiscovery/`, with no folders (not a product): finding the modules a test
+    target tests in an Xcode project, from the project file, the manifests of local packages and
+    `understudy-spies.txt`. `Plugins/GenerateSpiesPlugin/` compiles it through a link, since a build
+    plugin can't link a library.
   - `Sources/UnderstudySamples/` and `Sources/UnderstudySamplesMacros/`: `@Sample` and its macro,
     one file per type, with no folders while they stay this small.
   - `Sources/UnderstudyHTTP/`: `Server/` (`StubServer`, its protocol class, its slots, its
