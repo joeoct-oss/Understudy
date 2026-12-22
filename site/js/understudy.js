@@ -88,7 +88,7 @@ function selectTab(tabList, chosenTab) {
 }
 
 function setUpCodeTabs() {
-    for (const tabList of document.querySelectorAll('.us-code-tabs[role="tablist"]')) {
+    for (const tabList of document.querySelectorAll('.us-code-tabs:has([role="tablist"])')) {
         const tabs = [...tabList.querySelectorAll('[role="tab"]')];
         const marker = document.createElement("span");
         marker.className = "us-code-tab-marker";

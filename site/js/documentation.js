@@ -26,7 +26,11 @@ function setUpNavigator() {
     }
     const root = document.documentElement;
     // While the navigator covers the page, only it takes focus and presses.
-    const covered = [document.querySelector(".us-top-bar"), layout.querySelector(".docs-main")];
+    const covered = [
+        document.querySelector(".us-skip-link"),
+        document.querySelector(".us-top-bar"),
+        layout.querySelector(".docs-main"),
+    ];
     const isOpen = () => layout.classList.contains("is-navigator-open");
     const showButton = () => {
         const isShown = columnWidth.matches ? !root.classList.contains("is-navigator-folded") : isOpen();

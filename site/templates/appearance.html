@@ -18,17 +18,18 @@
 <script>
   (() => {
     const storageKey = "developer.setting.preferredColorScheme";
-    const themes = { dark: "night", light: "day", auto: "auto" };
     let scheme = null;
     try {
       scheme = window.localStorage.getItem(storageKey);
     } catch {
       // Storage is blocked: the page keeps the default.
     }
-    if (!Object.hasOwn(themes, scheme)) {
+    if (!["dark", "light", "auto"].includes(scheme)) {
       scheme = "dark";
     }
     document.documentElement.classList.add("has-script");
-    document.documentElement.dataset.theme = themes[scheme];
+    const isDay = scheme === "light" || (scheme === "auto" && window.matchMedia("(prefers-color-scheme: light)").matches);
+    document.documentElement.dataset.scheme = scheme;
+    document.documentElement.dataset.theme = isDay ? "day" : "night";
   })();
 </script>

@@ -13,6 +13,7 @@
   site/templates/<name>.html, so the top bar and the appearance script have one home.
 - The top bar marks the link of the section the page is in.
 - Each stylesheet's `@import "parts/..."` line gives way to that file, so a page loads one file.
+- Stylesheets lose their comments and spare spaces, a third of what a reader would download.
 - The site's own fonts, stylesheets and scripts get a hash of their content in their name, so
   browsers can keep them for good (site/_headers).
 
@@ -32,6 +33,9 @@ MARKER = re.compile(r"<!-- site:([a-z-]+) -->")
 CSS_IMPORT = re.compile(r'^@import "(parts/[a-z-]+\.css)";\n', re.MULTILINE)
 FILE_COMMENT = re.compile(r"\A\s*(?:<!--.*?-->|/\*.*?\*/)\s*", re.DOTALL)
 BODY_TAG = re.compile(r"<body\b[^>]*>")
+# A quoted string, which stays as it is, a comment, or space around punctuation that needs none. The
+# space before a colon stays: "a :hover" and "a:hover" aren't the same selector.
+CSS_SPARE = re.compile(r"""("[^"]*"|'[^']*')|/\*.*?\*/|\s*([{};,])\s*|(:)\s+|(\s+)""", re.DOTALL)
 OWN_FILE = re.compile(r'(?<=")/(?:fonts|css|js)/[^"]+(?=")')
 SECTIONS = ("documentation", "tutorials", "examples")
 
@@ -133,6 +137,17 @@ def join_stylesheets(site: Path) -> None:
     shutil.rmtree(folder / "parts")
 
 
+def shrink_stylesheets(site: Path) -> None:
+    """Takes the comments and the spare spaces out of every stylesheet."""
+
+    def kept(piece: re.Match[str]) -> str:
+        return piece[1] or piece[2] or piece[3] or (" " if piece[4] else "")
+
+    for path in site.glob("css/*.css"):
+        styles = CSS_SPARE.sub(kept, path.read_text(encoding="utf-8"))
+        path.write_text(styles.replace(";}", "}").strip() + "\n", encoding="utf-8")
+
+
 def hash_names(site: Path) -> int:
     """Renames the site's own fonts, stylesheets and scripts after their content, in every link too.
 
@@ -172,6 +187,7 @@ def main() -> int:
     try:
         page_count = finish_pages(site)
         join_stylesheets(site)
+        shrink_stylesheets(site)
         hashed_count = hash_names(site)
     except SiteError as error:
         print(f"error: {error}", file=sys.stderr)
