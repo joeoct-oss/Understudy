@@ -149,8 +149,8 @@ struct AnswersByArgumentTests {
         let throwingTask = Task {
             try await throwingSpy.respond(to: 7)
         }
-        let heldInput = await held.arrived()
-        let heldThrowingInput = await heldThrowing.arrived()
+        let heldInput = await held.arrived(within: callWindow)
+        let heldThrowingInput = await heldThrowing.arrived(within: callWindow)
         held.resumeWithScriptedAnswer()
         heldThrowing.resumeWithScriptedAnswer()
 
@@ -177,8 +177,8 @@ struct AnswersByArgumentTests {
         let throwingTask = Task {
             try await throwingSpy.respond(to: 8)
         }
-        let heldInput = await held.arrived()
-        let heldThrowingInput = await heldThrowing.arrived()
+        let heldInput = await held.arrived(within: callWindow)
+        let heldThrowingInput = await heldThrowing.arrived(within: callWindow)
         held.resumeWithScriptedAnswer()
         heldThrowing.resumeWithScriptedAnswer()
 
