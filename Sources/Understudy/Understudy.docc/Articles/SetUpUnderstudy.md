@@ -13,7 +13,7 @@ Understudy needs Swift 6.0 or later. It runs on iOS 16, macOS 13, tvOS 16, watch
 | Write spies, or move time with a test clock | `Understudy` | Your test target |
 | Stub the network | `UnderstudyHTTP`, next to `Understudy` | Your test target |
 | Make sample values with `@Sample` | `UnderstudySamples` | The target that declares the types, even an app |
-| Write spies for protocols in your own modules | `GenerateSpiesPlugin`, next to `Understudy` | Your test target's plugins |
+| Write spies for protocols in your own modules | `GenerateSpiesPlugin` in `plugins`, and `Understudy` in `dependencies` | Your test target |
 
 Your shipped code never depends on `Understudy`. What `UnderstudySamples` writes sits inside `#if DEBUG`, so a release build carries none of it.
 
