@@ -118,7 +118,7 @@ The plugin checks every module's protocols before the compiler sees the spies, s
 
 ### Trusting the plugin in Xcode
 
-When Understudy is a remote package, Xcode asks once to trust `GenerateSpiesPlugin` and the Understudy macros before it builds them. On CI, `xcodebuild` takes `-skipPackagePluginValidation` and `-skipMacroValidation` instead. Each skips the trust prompt for every package plugin or macro in the build, not only Understudy's, so use them only for builds whose packages you trust, and review the plugins and macros a new or updated package brings. `swift build` and `swift test` never ask.
+When Understudy is a remote package, Xcode asks once to trust `GenerateSpiesPlugin` and the Understudy macros before it builds them. On CI, `xcodebuild` takes `-skipPackagePluginValidation` and `-skipMacroValidation` instead. Each skips the trust prompt for every package plugin or macro in the build, not only Understudy's, including ones a later dependency update adds, so use them only for builds whose packages you trust, and review the plugins and macros each new or updated package brings. `swift build` and `swift test` never ask, so a package that runs its tests with `swift test` on CI needs neither flag.
 
 ## See Also
 

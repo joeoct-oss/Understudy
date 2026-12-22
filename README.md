@@ -42,13 +42,19 @@ targets: [
 
 ### Building with xcodebuild
 
-Understudy's spies come from Swift macros, and Xcode builds a package's macros only once someone trusts them. On your own Mac, Xcode asks once: choose **Trust & Enable**. A CI machine can't answer that prompt, so `xcodebuild` stops with "Macro ... must be enabled before it can be used". In CI, pass `-skipMacroValidation`:
+Understudy's spies come from Swift macros, and Xcode builds a package's macros only once someone trusts them. `GenerateSpiesPlugin` is a package build plugin, which Xcode also builds only once someone trusts it. On your own Mac, Xcode asks once for each: choose **Trust & Enable**. A CI machine can't answer that prompt, so `xcodebuild` stops with "Macro ... must be enabled before it can be used". In CI, pass `-skipMacroValidation`:
 
 ```sh
 xcodebuild test -scheme App -destination 'platform=iOS Simulator,name=iPhone 16' -skipMacroValidation
 ```
 
-With Tuist, pass it after `--`: `tuist test -- -skipMacroValidation`. The flag trusts every macro in the build, not only Understudy's, without asking, so use it only for builds whose packages you trust. A test target that uses `GenerateSpiesPlugin` also needs `-skipPackagePluginValidation`, which likewise trusts every package build plugin in the build without asking. Your code is still compiled and tested as usual. `swift build` and `swift test` never ask, so SwiftPM and Linux builds need nothing.
+When a test target uses `GenerateSpiesPlugin`, pass `-skipPackagePluginValidation` too:
+
+```sh
+xcodebuild test -scheme App -destination 'platform=iOS Simulator,name=iPhone 16' -skipMacroValidation -skipPackagePluginValidation
+```
+
+With Tuist, pass them after `--`, as in `tuist test -- -skipMacroValidation`. Each flag trusts every macro, or every package build plugin, in the build, not only Understudy's, without asking. That includes ones a later dependency update adds, so use the flags only for builds whose packages you trust, and review the macros and plugins each new or updated package brings. Your code is still compiled and tested as usual. `swift build` and `swift test` never ask, so SwiftPM and Linux builds need neither flag, and a package that runs its tests with `swift test` on CI keeps Xcode's approval for everything else.
 
 To use `@Sample`, add `UnderstudySamples` to the target that declares your structs, classes and enums, even an app target. See [Documentation](#documentation).
 
