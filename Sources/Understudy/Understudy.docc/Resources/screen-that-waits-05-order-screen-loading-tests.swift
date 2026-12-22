@@ -27,6 +27,9 @@ struct OrderScreenLoadingTests {
 
         let number = await status.arrived()
         #expect(number == 7)
-        #expect(screen.isLoading)
+
+        status.resume(returning: "In the oven")
+        await refresh
+        #expect(screen.text == "In the oven")
     }
 }
