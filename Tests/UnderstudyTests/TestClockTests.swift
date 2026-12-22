@@ -6,6 +6,7 @@
 //  Copyright © 2026 Yousef Mohamed. MIT License.
 //
 
+import Foundation
 import Testing
 import Understudy
 
@@ -15,9 +16,13 @@ import Understudy
 /// stalling it. The sleeping work runs in `async let` children, which the limit cancels.
 @Suite("Test clock")
 struct TestClockTests {
+    // The environment variable that says how many times the actor-hop test runs.
+    private static let hopRunsVariable = "UNDERSTUDY_CLOCK_HOP_RUNS"
+
     // How many times the actor-hop test runs, one after another, so the runs measure the clock
-    // rather than a thousand tests competing for threads: the release gate for `advance`.
-    private static let hopRuns = 1_000
+    // rather than many tests competing for threads. The Stress workflow and the macOS checks ask
+    // for 1,000, the release gate for `advance`; any other run hops enough to show the path works.
+    private static let hopRuns = ProcessInfo.processInfo.environment[hopRunsVariable].flatMap(Int.init) ?? 20
 
     // Swift Testing makes a new suite instance for each test, so no test shares these with another.
     let clock = TestClock()
