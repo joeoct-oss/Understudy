@@ -11,6 +11,36 @@ extension [FunctionRequirement.Parameter] {
     /// The name of the variable a body keeps its arguments in while its spy may change them.
     private static let changedInput = "__understudy_input"
 
+    /// The type a spy records these parameters as: nothing, the one parameter's type, or a
+    /// labelled tuple of them all.
+    var recordedType: String {
+        switch count {
+        case 0:
+            return GeneratedName.void
+        case 1:
+            return self[0].type
+        default:
+            return "(" + map { parameter in "\(parameter.name): \(parameter.type)" }.joined(separator: ", ") + ")"
+        }
+    }
+
+    /// The argument a body passes its spy for these parameters, in the shape of ``recordedType``.
+    var recordedArgument: String {
+        switch count {
+        case 0:
+            return ""
+        case 1:
+            return self[0].recordedValue
+        default:
+            return "(" + recordedFields.joined(separator: ", ") + ")"
+        }
+    }
+
+    /// Each argument as a field of the tuple the spy records, such as `level: level`.
+    private var recordedFields: [String] {
+        map { parameter in "\(parameter.name): \(parameter.recordedValue)" }
+    }
+
     /// Whether any is `inout`, so the body calls its spy with `changing:`.
     private var hasInout: Bool {
         contains { parameter in parameter.inoutArgument != nil }

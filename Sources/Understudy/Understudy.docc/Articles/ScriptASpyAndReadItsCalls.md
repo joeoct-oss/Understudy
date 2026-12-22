@@ -119,6 +119,26 @@ normalizer.trimSpy.willAnswerChanging { input in
 
 It is a standing answer, like `willAnswer`. Every other answer, `willReturn` or an answer by argument, leaves the argument as it was passed. What an answer changed stays changed when it then throws, and when the test resumes a held call with another answer. A generic argument is recorded as `any` of its constraint, so the answer may set any value of that type; one that isn't the caller's type stops the test with a message that names the spy and both types.
 
+### Read an autoclosure's value
+
+A spy evaluates an `@autoclosure` argument once, when it is called, and records its value like any other argument:
+
+```swift
+@GenerateSpies
+final class SpyLog: Log {
+    @Spied func debug(_ message: @autoclosure () -> String)
+}
+```
+
+```swift
+importer.importFile(named: "prices.csv")
+
+let expectedMessages = ["Importing prices.csv"]
+#expect(log.debugSpy.calls == expectedMessages)
+```
+
+So the closure runs, side effects included, even where the real function would skip it, such as a log call below the current log level. To test that your code leaves the work out, write that double by hand. When evaluating a closure throws, its error reaches the caller and the spy records nothing.
+
 ### Typed throws
 
 A function that throws one error type, such as `throws(AuthError)`, works like any function that throws. Script its error the same way:

@@ -113,6 +113,11 @@ struct InitializerRequirement: Requirement {
         parameters = try parameterList.map { parameter in
             try FunctionRequirement.parameter(parameter, generics: noGenerics, in: subject)
         }
+        try FunctionRequirement.refuseUnmatchedAutoclosure(
+            among: Array(zip(parameters, parameterList)),
+            effects: effects,
+            in: subject
+        )
     }
 
     /// How errors name an `init` with these labels, such as `'init(user:)'`.

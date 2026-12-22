@@ -317,11 +317,13 @@ extension FunctionRequirement {
             parameter.type.as(AttributedTypeSyntax.self)?.attributes.contains { attribute in
                 attribute.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "escaping"
             } ?? false
+        let autoclosure = try AutoclosureArgument(parameter, generics: generics, in: subject)
         return Parameter(
             name: name,
             type: try storedType(of: parameter, generics: generics, in: subject),
-            escapes: escapes,
-            inoutArgument: try InoutArgument(parameter, generics: generics, in: subject)
+            escapes: autoclosure.map { closure in isFunction(closure.valueType) } ?? escapes,
+            inoutArgument: try InoutArgument(parameter, generics: generics, in: subject),
+            autoclosure: autoclosure
         )
     }
 }

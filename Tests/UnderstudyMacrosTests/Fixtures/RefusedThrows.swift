@@ -25,12 +25,6 @@ extension ExpansionTests {
             column: 54
         ),
         refusedRequirement(
-            "a rethrows function that takes a throwing autoclosure",
-            "func run(_ work: () throws -> Void, _ value: @autoclosure () throws -> Int) rethrows",
-            "'run' takes an autoclosure; write its double by hand",
-            column: 48
-        ),
-        refusedRequirement(
             "a rethrows operator",
             "static func <~ (_ lhs: Int, _ rhs: () throws -> Void) rethrows",
             "'<~' is an operator; write its double by hand",
@@ -41,12 +35,6 @@ extension ExpansionTests {
             "static func <~ (_ lhs: Int, _ rhs: Int) -> Int",
             "'<~' is an operator; write its double by hand",
             column: 24
-        ),
-        refusedRequirement(
-            "a rethrows function whose only throwing closure is an autoclosure",
-            "func run(_ value: @autoclosure () throws -> Int) rethrows",
-            "'run' takes an autoclosure; write its double by hand",
-            column: 21
         ),
         refusedRequirement(
             "a rethrows closure named like the Swift module in a function that returns a generic parameter",

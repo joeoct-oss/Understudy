@@ -9,8 +9,8 @@
 /// The ways of taking an argument the macros refuse, each at the parameter, or at the name that
 /// keeps the spy from writing it back.
 extension ExpansionTests {
-    /// Each refused `inout`, `borrowing` or `consuming` parameter, with the message the macros give
-    /// and the column it points to.
+    /// Each refused `inout`, `borrowing`, `consuming` or `@autoclosure` parameter, with the message
+    /// the macros give and the column it points to.
     static let refusedArguments: [Refused] = [
         refusedRequirement(
             "an inout parameter of a type with no name",
@@ -48,6 +48,54 @@ extension ExpansionTests {
             "func take(_ value: consuming Int)",
             "'take' takes a consuming parameter; write its double by hand",
             column: 22
+        ),
+        refusedRequirement(
+            "an autoclosure whose type is a name",
+            "func log(_ text: @autoclosure Message)",
+            "'log' takes an autoclosure whose type is a name; write the type out or write it by hand",
+            column: 21
+        ),
+        refusedRequirement(
+            "a throwing autoclosure in a function that doesn't throw",
+            "func log(_ text: @autoclosure () throws -> String)",
+            "'log' takes an autoclosure that throws an error it can't throw itself, so its spy "
+                + "can't pass that error on; write its double by hand",
+            column: 21
+        ),
+        refusedRequirement(
+            "a throwing autoclosure in a function that throws Never",
+            "func log(_ text: @autoclosure () throws -> String) throws(Never)",
+            "'log' takes an autoclosure that throws an error it can't throw itself, so its spy "
+                + "can't pass that error on; write its double by hand",
+            column: 21
+        ),
+        refusedRequirement(
+            "an autoclosure that throws any error in a function that throws one type",
+            "func log(_ text: @autoclosure () throws -> String) throws(LogError)",
+            "'log' takes an autoclosure that throws an error it can't throw itself, so its spy "
+                + "can't pass that error on; write its double by hand",
+            column: 21
+        ),
+        refusedRequirement(
+            "an autoclosure that throws another type than its function",
+            "func log(_ text: @autoclosure () throws(TextError) -> String) throws(LogError)",
+            "'log' takes an autoclosure that throws an error it can't throw itself, so its spy "
+                + "can't pass that error on; write its double by hand",
+            column: 21
+        ),
+        refusedRequirement(
+            "an async autoclosure in a function that isn't async",
+            "func log(_ text: @autoclosure () async -> String)",
+            "'log' takes an async autoclosure and isn't async, so its spy can't evaluate it; "
+                + "write its double by hand",
+            column: 21
+        ),
+        refusedRequirement(
+            "an autoclosure subscript index",
+            "subscript(index: @autoclosure () -> Int) -> Int { @Spied get {} }",
+            "'subscript' takes an autoclosure; write its double by hand",
+            column: 15,
+            marker: ""
         ),
     ]
 }

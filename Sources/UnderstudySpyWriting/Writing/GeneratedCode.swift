@@ -33,7 +33,7 @@ extension FunctionRequirement {
         let note = rethrowsNote.map { line in "/// \(line)\n" }.joined()
         return """
             \(raw: note)\(raw: actors)private \(raw: isolation)\(raw: kind) \(raw: signature) -> \(raw: returned) {
-            \(raw: body(on: spy))
+            \(raw: body(on: spy, isForwarded: true))
             }
             """
     }
