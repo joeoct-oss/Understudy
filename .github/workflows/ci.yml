@@ -313,6 +313,8 @@ jobs:
       # MissingUnderstudy must fail with the plugin's own message, and Regeneration edits its
       # module between builds and puts it back.
       - name: Build and test the spy plugin's fixture packages
+        # The step uses `[[`, so it names bash rather than relying on the container's default.
+        shell: bash
         env:
           LOWEST: ${{ matrix.lowest }}
         run: |

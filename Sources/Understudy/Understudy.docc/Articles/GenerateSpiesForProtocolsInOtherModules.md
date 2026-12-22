@@ -68,6 +68,8 @@ Each module's spies belong in one target. When several test targets need them, r
 .testTarget(name: "ReceiptTests", dependencies: ["Domain", "TestSupport"]),
 ```
 
+A test-support target is a plain target, so a release build, such as `swift build -c release`, builds it too. An internal protocol's spy needs `@testable import`, which a release build refuses, so a test-support target should read only modules whose marked protocols are public. Keep the spies of internal protocols on each test target instead.
+
 ### The marker
 
 The marker is the line `// understudy:spy`, exactly, right above the protocol or above its attributes, with no blank line between. A doc comment may come before it.
@@ -80,7 +82,7 @@ The marker is the line `// understudy:spy`, exactly, right above the protocol or
 
 Each protocol gets the spy ``GenerateSpies()`` writes for it, so every rule under <doc:ScriptASpyAndReadItsCalls>, <doc:DoublePropertiesAndSubscripts> and <doc:DoubleGenericFunctionsAndActors> holds. On top of that:
 
-- **Public and internal protocols.** A public protocol's spy goes in a file that imports its module plainly, and builds in any configuration. An internal protocol's spy goes in a file with `@testable import`, so it builds wherever a `@testable` test does.
+- **Public and internal protocols.** A public protocol's spy goes in a file that imports its module plainly, and builds in any configuration. An internal protocol's spy goes in a file with `@testable import`, so it builds only where its module is compiled for testing, which SwiftPM does in debug builds.
 - **Conditions.** A protocol inside `#if os(macOS)` gets its spy inside the same `#if`, so the test target still builds on other platforms. The imports of the protocol's file are copied too, with their attributes and conditions. The test target compiles that `#if`, so a custom flag the protocol's `#if` uses, such as `-D FEATURE`, must be set on the test target too.
 - **Types.** The spy's file imports the protocol's module and every module the protocol's file imports. When two of them declare a type of the same name, the name is ambiguous in the spy even if it isn't in the protocol's file: write it with its module in the protocol, such as `Red.Token`.
 - **Availability.** The protocol's `@available` attributes, those inside `#if` included, go on its spy. A spy for a protocol marked unavailable builds only with Swift 6.2 or later, as with ``GenerateSpies()``.
