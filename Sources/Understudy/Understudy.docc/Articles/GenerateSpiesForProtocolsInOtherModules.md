@@ -99,6 +99,7 @@ Domain ../../Packages/Domain/Sources/Domain
 
 - Blank lines, and lines that start with `#`, are skipped.
 - The plugin reads every Swift file in the folder and the folders inside it.
+- When several lines name the same module, only the first counts.
 - A line replaces the module the plugin found under that name. It also replaces a module whose files are all in that folder, which puts a wrong name right, for example when an `.xcconfig` file sets a target's `PRODUCT_NAME`: the plugin doesn't read those files.
 - A line that isn't a module and a folder, or whose folder has no Swift file, stops the build with a message that names the line.
 
