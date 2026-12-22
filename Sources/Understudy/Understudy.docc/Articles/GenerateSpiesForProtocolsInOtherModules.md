@@ -42,8 +42,6 @@ For a test target in an Xcode project, such as an app's:
 
 A test target that runs the plugin without linking `Understudy`, itself or through something it links, stops the build with one message from the plugin that says what to add.
 
-[PluginSample](https://github.com/joeoct-oss/Understudy/tree/main/PluginSample) in Understudy's repository is a small app set up this way, with marked protocols in the app, a framework and a local package.
-
 ### Use the spy
 
 The spy simply exists, named with `Spy` added, with the same API ``GenerateSpies()`` gives:
