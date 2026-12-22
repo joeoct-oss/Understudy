@@ -93,16 +93,29 @@
         border-bottom: 1px solid var(--us-border);
       }
 
+      /* A name beside a sentence: one to a row. */
+      .catalog-names {
+        grid-template-columns: 1fr;
+      }
+
+      .catalog-names li {
+        padding-block: var(--us-space-8);
+      }
+
+      .catalog-names code {
+        flex: 0 0 170px;
+      }
+
       .catalog-swatch {
         flex-shrink: 0;
         width: 26px;
         height: 22px;
         border: 1px solid var(--us-border);
-        border-radius: 5px;
+        border-radius: var(--us-radius-tag);
       }
 
-      /* Each curve's dot runs its track once per hover, so the page stays still at rest. */
-      /* Each curve is a button, so a keyboard runs it too: hover or focus sends the dot along. */
+      /* Each curve is a button, so a keyboard runs it too: hover or focus sends the dot along once,
+         and the page stays still at rest. */
       .catalog-curve {
         display: flex;
         align-items: center;
@@ -119,7 +132,7 @@
         position: relative;
         width: 100%;
         height: 18px;
-        border-radius: 9px;
+        border-radius: var(--us-radius-button);
         background: var(--us-surface);
       }
 
@@ -177,6 +190,7 @@
         <ul class="catalog-swatches">
           <li><span class="catalog-swatch" style="background: var(--us-bg)"></span><code>--us-bg</code> page</li>
           <li><span class="catalog-swatch" style="background: var(--us-surface)"></span><code>--us-surface</code> cards, code</li>
+          <li><span class="catalog-swatch" style="background: var(--us-surface-soft)"></span><code>--us-surface-soft</code> side list</li>
           <li><span class="catalog-swatch" style="background: var(--us-border)"></span><code>--us-border</code> dividers</li>
           <li><span class="catalog-swatch" style="background: var(--us-text)"></span><code>--us-text</code> body</li>
           <li><span class="catalog-swatch" style="background: var(--us-text-muted)"></span><code>--us-text-muted</code> captions</li>
@@ -206,7 +220,7 @@
       <section class="catalog-section" aria-labelledby="motion-heading">
         <h2 id="motion-heading">Motion</h2>
         <p>Four durations and two curves set the pace of the site's animations. The hero entrance alone adds timings of its own, listed under <code>--us-motion-entrance</code>. Only opacity and transform move, and reduced motion turns every move off.</p>
-        <ul class="catalog-swatches">
+        <ul class="catalog-swatches catalog-names">
           <li><code>--us-motion-quick</code> 120 ms: hover, press, the copy tick</li>
           <li><code>--us-motion-base</code> 200 ms: code tabs, phone menu, scheme switch</li>
           <li><code>--us-motion-reveal</code> 400 ms: a section's content arriving</li>
@@ -279,9 +293,11 @@
 
       <div class="catalog-grid">
         <section id="code" class="us-code-block" aria-label="Code block">
-          <div class="us-code-tabs" role="tablist" aria-label="Example">
-            <button class="us-code-tab" type="button" role="tab" id="tab-spies" aria-controls="panel-spies" aria-selected="true">Spies</button>
-            <button class="us-code-tab" type="button" role="tab" id="tab-clock" aria-controls="panel-clock" aria-selected="false" tabindex="-1">Clock</button>
+          <div class="us-code-tabs">
+            <div class="us-code-tab-list" role="tablist" aria-label="Example">
+              <button class="us-code-tab" type="button" role="tab" id="tab-spies" aria-controls="panel-spies" aria-selected="true">Spies</button>
+              <button class="us-code-tab" type="button" role="tab" id="tab-clock" aria-controls="panel-clock" aria-selected="false" tabindex="-1">Clock</button>
+            </div>
             <span class="us-code-file-name">CatalogTests.swift</span>
           </div>
           <pre class="us-code" id="panel-spies" role="tabpanel" aria-labelledby="tab-spies"><span class="us-code-keyword">@GenerateSpies</span>
