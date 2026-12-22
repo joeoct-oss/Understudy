@@ -58,6 +58,19 @@ The macro writes the function's body and a spy named after it, `productSpy`. Bec
 
 **[Write your first double in ten minutes →](https://understudy.yousefmohamed.com/tutorials/understudy/)**
 
+### Protocols in your own modules
+
+When the protocol lives in a module your app ships, such as a framework or a local package, mark it with a comment and let `GenerateSpiesPlugin` write its spy into the test target. The module never imports Understudy:
+
+```swift
+// understudy:spy
+public protocol UserStorage: Sendable {
+    func user(named name: String) async throws -> User?
+}
+```
+
+A test target that runs the plugin then uses `UserStorageSpy()` like any other spy. [Generate spies for protocols in other modules](https://understudy.yousefmohamed.com/documentation/understudy/generatespiesforprotocolsinothermodules/) shows how to add the plugin in `Package.swift` and in Xcode, and [PluginSample](PluginSample) is an Xcode app that uses it.
+
 ## What is inside
 
 | Tool | What it does | Product |
