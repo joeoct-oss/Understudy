@@ -11,12 +11,13 @@
 
 These stand-ins are called *test doubles*, as a stunt double stands in for an actor: a test uses one in place of a real dependency, such as a network client, a database or a clock, so the test decides what it answers and can check how it was called.
 
-It has four tools, in three products:
+It has four tools, in three libraries, and a build plugin:
 
 - **Spies** (`Understudy`): `@GenerateSpies` writes a test double for your protocol. Each function and property gets a spy that records its calls and gives scripted answers.
 - **Test clock** (`Understudy`): `TestClock` moves only when your test moves it, so code that waits can be tested without real time passing.
 - **Sample values** (`UnderstudySamples`): `@Sample` writes `sample(...)` for a struct, a class or an enum, so a test gets a complete value in one call, and `samples(_:)` for a list of structs or objects whose ids and names differ.
 - **Network stubs** (`UnderstudyHTTP`): `StubServer` gives a test a real `URLSession` that talks to scripted routes, with no network. Each route is a spy, so a network layer and its refresh-token logic are tested with the same answers, held calls and expectations.
+- **Spies for your own modules** (`GenerateSpiesPlugin`): a build plugin on a test target writes the spies `@GenerateSpies` would for protocols marked `// understudy:spy` in the modules it tests, in the test target only, so those modules never depend on Understudy.
 
 ## Install
 
@@ -48,6 +49,8 @@ xcodebuild test -scheme App -destination 'platform=iOS Simulator,name=iPhone 16'
 ```
 
 With Tuist, pass it after `--`: `tuist test -- -skipMacroValidation`. The flag trusts every macro in the build, not only Understudy's, without asking, so use it only for builds whose packages you trust. Your code is still compiled and tested as usual. `swift build` and `swift test` never ask, so SwiftPM and Linux builds need nothing.
+
+`GenerateSpiesPlugin` is a package build plugin, which Xcode also builds only once someone trusts it. Xcode keeps the plugins you trusted in `plugins.json` in `~/Library/org.swift.swiftpm/security/`, each entry tied to the package's revision. For a CI build with Xcode, trust the plugin on a Mac and copy that file into the same folder on the CI machine before `xcodebuild` runs: CI then trusts exactly what you did, and a plugin another package brings, or an Understudy update, stops the build until you trust it and copy the file again. Don't pass `-skipPackagePluginValidation` for it: that flag trusts every package build plugin in the build, including ones a later dependency update adds, without any review.
 
 To use `@Sample`, add `UnderstudySamples` to the target that declares your structs, classes and enums, even an app target. See [Documentation](#documentation).
 

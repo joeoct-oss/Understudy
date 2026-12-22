@@ -1,0 +1,14 @@
+import Inventory
+
+/// The spy another plugin writes for `Store`, answering every item with the same count.
+final class StoreSpy: Store {
+    let stockCount: Int
+
+    init(stockCount: Int) {
+        self.stockCount = stockCount
+    }
+
+    func count(of item: String) -> Int {
+        stockCount
+    }
+}

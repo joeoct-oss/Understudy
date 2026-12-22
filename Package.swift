@@ -15,6 +15,7 @@ let package = Package(
         .library(name: "Understudy", targets: ["Understudy"]),
         .library(name: "UnderstudySamples", targets: ["UnderstudySamples"]),
         .library(name: "UnderstudyHTTP", targets: ["UnderstudyHTTP"]),
+        .plugin(name: "GenerateSpiesPlugin", targets: ["GenerateSpiesPlugin"]),
     ],
     dependencies: [
         // The macros are built on swift-syntax, from 602: 600 lacks the generic parameter
@@ -60,6 +61,11 @@ let package = Package(
             name: "understudy-spies",
             dependencies: ["UnderstudySpiesTool"],
             swiftSettings: compilerChecks
+        ),
+        .plugin(
+            name: "GenerateSpiesPlugin",
+            capability: .buildTool(),
+            dependencies: ["understudy-spies"]
         ),
         .testTarget(
             name: "UnderstudySpyWritingTests",

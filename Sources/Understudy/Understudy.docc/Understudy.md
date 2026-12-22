@@ -34,6 +34,7 @@ The test clock is here too: ``TestClock`` moves only when your test moves it. `@
 - <doc:DoublePropertiesAndSubscripts>
 - <doc:DoubleGenericFunctionsAndActors>
 - <doc:GenerateADoubleNextToYourProtocol>
+- <doc:GenerateSpiesForProtocolsInOtherModules>
 - <doc:WriteASpyByHand>
 - <doc:WhatTheMacrosRefuse>
 

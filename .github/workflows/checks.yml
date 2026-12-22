@@ -32,8 +32,9 @@
 #    merged code); the release check; and
 #    the full Apple platform checks beside the Linux checks, not after them, since the pull
 #    request already proved Linux. The Linux checks reuse the pull request head's pass when the
-#    files they read are the same. Swift 6.1, 6.2 and 6.3 don't run there: Swift 6.4, the lowest
-#    versions and the Swift 5 mode already cover them (Yousef, 2026-12-04). The coverage goes to
+#    files they read are the same. Swift 6.1, 6.2 and 6.3 don't run the tests there: Swift 6.4,
+#    the lowest versions and the Swift 5 mode already cover them (Yousef, 2026-12-04). Swift 6.2
+#    runs only the spy plugin fixtures, the first version with default isolation. The coverage goes to
 #    Codecov as main's, since this commit becomes main.
 # Push to main, about 2 minutes: SonarQube's analysis of main, so pull requests are compared with
 #    it, and the release workflow, which publishes a new CHANGELOG version only after it confirmed
@@ -405,9 +406,10 @@ jobs:
     with:
       skip-tests: ${{ needs.fast.outputs.linux == 'false' }}
       skip-docs: ${{ needs.fast.outputs.docs == 'false' }}
-      # Swift 6.4, the lowest versions and the Swift 5 mode are enough in the queue: 6.1 to 6.3
-      # would only repeat them (Yousef, 2026-12-04). They run only by hand, or from the release
-      # workflow for a push to main that skipped the queue.
+      # Swift 6.4, the lowest versions and the Swift 5 mode are enough for the tests in the queue:
+      # 6.1 to 6.3 would only repeat them (Yousef, 2026-12-04). They run only by hand, or from the
+      # release workflow for a push to main that skipped the queue. The spy plugin fixtures still
+      # run on 6.2 here, since it is the first version with default isolation.
       older-swift: false
 
   # Uploads the coverage the Swift 6.4 Linux job measured, on a pull request and in the merge

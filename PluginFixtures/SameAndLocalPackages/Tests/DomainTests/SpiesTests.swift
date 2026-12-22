@@ -1,0 +1,71 @@
+//
+//  SpiesTests.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import Domain
+import Domain_Core
+import Profiles
+import Testing
+import Understudy
+
+@Suite struct SpiesTests {
+    @Test("A marked protocol's spy answers and records, like @GenerateSpies")
+    func greetsAStoredUser() async throws {
+        let storage = UserStorageSpy()
+        storage.userSpy.willReturn(User(name: "Hassan"))
+
+        let greeting = try await Greeter(storage: storage).greeting(for: "Hassan")
+
+        #expect(greeting == "Hello, Hassan")
+        #expect(storage.userSpy.callCount == 1)
+    }
+
+    @Test("A protocol with an associated type gets a generic spy")
+    func cacheSpyKeepsItsEntryType() {
+        let cache = CacheSpy<Int>()
+        cache.entrySpy.willReturn(7)
+
+        #expect(cache.entry(forKey: "answer") == 7)
+    }
+
+    @Test("A child's spy forwards to its parent's spy from the same module")
+    func childSpyForwardsToItsParentInTheSameModule() {
+        let parent = ClearableSpy()
+        let cache = SessionCacheSpy(clearable: parent)
+
+        cache.clear()
+
+        #expect(parent.clearSpy.callCount == 1)
+    }
+
+    @Test("A child's spy forwards to its parent's spy from a local package")
+    func childSpyForwardsToItsParentInTheLocalPackage() async throws {
+        let parent = ProfileStoreSpy()
+        parent.displayNameSpy.willReturn("Hassan")
+        let store = AccountStoreSpy(profileStore: parent)
+
+        let name = try await store.displayName(for: 1)
+
+        #expect(name == "Hassan")
+    }
+
+    @Test("A local package's marked protocol gets a spy")
+    func localPackageProtocolHasASpy() async throws {
+        let store = ProfileStoreSpy()
+        store.displayNameSpy.willReturn("Hassan")
+
+        #expect(try await store.displayName(for: 1) == "Hassan")
+    }
+
+    @Test("A target whose module name differs from its name gets a spy that imports the module")
+    func moduleNameDiffersFromTargetName() {
+        let ledger = LedgerSpy()
+        ledger.balanceSpy.willReturn(250)
+
+        #expect(ledger.balance() == 250)
+    }
+}
