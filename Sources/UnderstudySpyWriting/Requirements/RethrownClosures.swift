@@ -139,23 +139,10 @@ extension FunctionRequirement {
     /// The type an optional written as `Optional<Wrapped>` or `Swift.Optional<Wrapped>` wraps,
     /// with either name in backticks or not; `nil` for any other type.
     private static func optionalWrapped(_ type: TypeSyntax) -> TypeSyntax? {
-        let name: TokenSyntax
-        let clause: GenericArgumentClauseSyntax?
-        if let identifier = type.as(IdentifierTypeSyntax.self) {
-            (name, clause) = (identifier.name, identifier.genericArgumentClause)
-        } else if let member = type.as(MemberTypeSyntax.self),
-            unescaped(member.baseType.trimmedDescription) == "Swift"
-        {
-            (name, clause) = (member.name, member.genericArgumentClause)
-        } else {
+        guard let arguments = standardGeneric("Optional", in: type), arguments.count == 1 else {
             return nil
         }
-        guard unescaped(name.text) == "Optional", let arguments = clause?.arguments, arguments.count == 1,
-            let wrapped = arguments.first
-        else {
-            return nil
-        }
-        return Syntax(wrapped.argument).as(TypeSyntax.self)
+        return arguments.first
     }
 
     /// Whether a type is marked `inout` or `@autoclosure`, such as `inout () throws -> Void`.

@@ -35,6 +35,17 @@ struct DoubleGenericFunctionsAndActorsGuide {
         #expect(tagger.tagsSpy.lastCall?.first as? Label == .new)
     }
 
+    @Test("A Result of a generic parameter comes back as the caller's type, with its value or its error")
+    func genericResultComesBackAsTheCallersType() {
+        let archive = ArchiveSpy(open: .success(42))
+        let count: Result<Int, ArchiveError> = archive.open("count")
+        #expect(count == .success(42))
+
+        archive.openSpy.willReturn(.failure(.locked))
+        let name: Result<String, ArchiveError> = archive.open("name")
+        #expect(name == .failure(.locked))
+    }
+
     // A protocol requirement that throws its generic parameter needs Swift 6.2 or later.
     #if compiler(>=6.2)
         @Test("A function that throws a generic error type throws the scripted error as the caller's type")
@@ -138,6 +149,23 @@ private final class SpyTagger: Tagger {
     @Spied func tags<Tagged: Tag>(
         _ items: [Tagged]
     ) -> [Tagged]
+}
+
+/// Why an archive couldn't open what it keeps.
+///
+/// Conformances:
+/// - `Error`, so a `Result` can hold it.
+private enum ArchiveError: Error {
+    case locked
+}
+
+/// Opens values of any type by key.
+@GenerateSpies
+private protocol Archive {
+    // openSpy answers Result<any Decodable, ArchiveError>
+    func open<Value: Decodable>(
+        _ key: String
+    ) -> Result<Value, ArchiveError>
 }
 
 // A protocol requirement that throws its generic parameter needs Swift 6.2 or later.
