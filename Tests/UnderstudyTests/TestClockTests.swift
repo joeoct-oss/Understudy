@@ -22,7 +22,14 @@ struct TestClockTests {
     // How many times the actor-hop test runs, one after another, so the runs measure the clock
     // rather than many tests competing for threads. The Stress workflow and the macOS checks ask
     // for 1,000, the release gate for `advance`; any other run hops enough to show the path works.
-    private static let hopRuns = ProcessInfo.processInfo.environment[hopRunsVariable].flatMap(Int.init) ?? 20
+    private static let hopRuns = max(askedHopRuns ?? 20, 1)
+
+    // The count the environment asks for, or `nil` when it asks for none. A count that isn't a
+    // whole number reads as zero, so the hop test fails on it in place of passing with too few
+    // runs.
+    private static let askedHopRuns = ProcessInfo.processInfo.environment[hopRunsVariable].map { asked in
+        Int(asked) ?? 0
+    }
 
     // Swift Testing makes a new suite instance for each test, so no test shares these with another.
     let clock = TestClock()
@@ -189,6 +196,9 @@ struct TestClockTests {
         arguments: 0..<hopRuns
     )
     func wokenWorkThatHopsAcrossActorsSettles(_ run: Int) async throws {
+        let askedOrDefaultRuns = Self.askedHopRuns ?? Self.hopRuns
+        try #require(askedOrDefaultRuns > 0, "\(Self.hopRunsVariable) must be a whole number above zero")
+
         async let hopped: Void = napAndHop(on: clock, times: 3, to: wokeAt)
         await clock.advance(by: .seconds(3))
         try await hopped
