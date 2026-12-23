@@ -234,7 +234,10 @@ jobs:
           DEQUEUE: >-
             mutation($id: ID!) { dequeuePullRequest(input: {id: $id}) { clientMutationId } }
         # A failed lookup, approvals read or removal is tried again, up to 5 times, since nothing
-        # else takes the entry out; when every attempt fails, the job fails so the entry is seen.
+        # else takes the entry out. When the last attempt still finds the entry but can't read the
+        # approvals, the pull request leaves the queue anyway: the queue tested it once and won't
+        # look at the reviews again, so without a verdict it must not stay. When every attempt
+        # fails, the job fails so the entry is seen.
         run: |
           for attempt in 1 2 3 4 5; do
             if queued=$(gh api graphql -f id="$PULL_REQUEST_ID" -f query="$QUEUE_ENTRY" \
@@ -250,9 +253,13 @@ jobs:
                 echo "Both bots approve the head commit now, so the pull request stays in the queue."
                 exit 0
               fi
-              if [[ "$verdict" -eq 3 ]] \
+              if [[ "$verdict" -eq 3 || "$attempt" -eq 5 ]] \
                 && gh api graphql -f id="$PULL_REQUEST_ID" -f query="$DEQUEUE" --silent; then
-                echo "::warning::An approval was withdrawn, so the pull request left the merge queue."
+                if [[ "$verdict" -eq 3 ]]; then
+                  echo "::warning::An approval was withdrawn, so the pull request left the merge queue."
+                else
+                  echo "::warning::The approvals couldn't be read after 5 attempts, so the pull request left the merge queue to be safe. Auto-merge adds it again at its next run, after a review or a push."
+                fi
                 exit 0
               fi
             fi
