@@ -320,7 +320,8 @@ extension FunctionRequirement {
         return Parameter(
             name: name,
             type: try storedType(of: parameter, generics: generics, in: subject),
-            escapes: escapes
+            escapes: escapes,
+            inoutArgument: try InoutArgument(parameter, generics: generics, in: subject)
         )
     }
 }

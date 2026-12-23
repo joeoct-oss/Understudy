@@ -148,21 +148,17 @@ struct InitializerRequirement: Requirement {
     /// `init` is async, with the spy's error rethrown as the typed `throws` names. A failable
     /// `init` gives `nil` when the spy answers `false`.
     private func body(on spy: String) -> String {
-        let attempt = throwsError ? "try " : ""
-        let argument = parameters.recordedArgument
-        let answer =
-            isAsync
-            ? "\(attempt)await Self.\(spy).respond(to: \(parameters.isEmpty ? "()" : argument))"
-            : "\(attempt)Self.\(spy)(\(argument))"
+        let answer = parameters.call(on: "Self.\(spy)", attempt: throwsError ? "try " : "", isAsync: isAsync)
         let call = isFailable ? "guard \(answer) else {\nreturn nil\n}" : answer
+        let writingBack = parameters.writingBack(from: spy)
         guard let typedError else {
-            return call
+            return writingBack + call
         }
         let wrongType =
             "\(GeneratedName.fatalError)(\"@GenerateSpies: \(spy) threw "
             + "\\(Swift.type(of: \(GeneratedName.caughtError))), not \\(\(typedError).self)\")"
         return """
-            do {
+            \(writingBack)do {
             \(call)
             } catch let error as \(typedError) {
             throw error

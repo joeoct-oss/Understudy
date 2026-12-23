@@ -1,0 +1,78 @@
+//
+//  SpyCalls.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+/// The code a requirement's body calls its spy with, and writes its `inout` arguments back with.
+extension [FunctionRequirement.Parameter] {
+    /// The name of the variable a body keeps its arguments in while its spy may change them.
+    private static let changedInput = "__understudy_input"
+
+    /// Whether any is `inout`, so the body calls its spy with `changing:`.
+    private var hasInout: Bool {
+        contains { parameter in parameter.inoutArgument != nil }
+    }
+
+    /// The `inout` argument itself, when it is the only argument and its spy records it as it's
+    /// written, so the spy can change it in place; `nil` otherwise.
+    private var changedInPlace: FunctionRequirement.Parameter? {
+        count == 1 && first?.inoutArgument != nil && first?.inoutArgument?.castType == nil ? first : nil
+    }
+
+    /// The call that records these arguments on `spy`, such as `self.saveSpy`, and gives its
+    /// answer: through `respond` when the requirement is async, so the test can hold the call.
+    /// `attempt` is `try ` when the spy throws. With an `inout` argument, the spy may change its
+    /// input, and ``writingBack(from:)`` goes before the call.
+    func call(on spy: String, attempt: String, isAsync: Bool) -> String {
+        guard hasInout else {
+            return isAsync
+                ? "\(attempt)await \(spy).respond(to: \(isEmpty ? "()" : recordedArgument))"
+                : "\(attempt)\(spy)(\(recordedArgument))"
+        }
+        let changed = "&" + (changedInPlace?.reference ?? Self.changedInput)
+        return isAsync
+            ? "\(attempt)await \(spy).respond(toChanging: \(changed))"
+            : "\(attempt)\(spy)(changing: \(changed))"
+    }
+
+    /// The statements that go before the call on `spy` when it may change more than one plain
+    /// `inout` argument: they keep the arguments in the shape the spy records, and write the
+    /// `inout` ones back when the body ends, even by throwing. A changed value of another type than
+    /// the generic one the caller passed stops the test, naming the spy and both types. Empty when
+    /// there is nothing to write back, or the spy changes the argument in place.
+    func writingBack(from spy: String) -> String {
+        guard hasInout, changedInPlace == nil else {
+            return ""
+        }
+        let writes = enumerated().compactMap { index, parameter -> String? in
+            guard let inoutArgument = parameter.inoutArgument else {
+                return nil
+            }
+            // By position, since `input.self` would be the whole input.
+            let value = count == 1 ? Self.changedInput : "\(Self.changedInput).\(index)"
+            guard let castType = inoutArgument.castType else {
+                return "\(parameter.reference) = \(value)"
+            }
+            let written = "__understudy_written"
+            let plainName = FunctionRequirement.unescaped(parameter.name)
+            return """
+                if let \(written) = \(value) as? \(castType) {
+                \(parameter.reference) = \(written)
+                } else {
+                \(GeneratedName.fatalError)("@GenerateSpies: \(spy) changed '\(plainName)' to \
+                \\(Swift.type(of: \(value))), not \\((\(castType)).self)")
+                }
+                """
+        }
+        return """
+            var \(Self.changedInput): \(recordedType) = \(recordedArgument)
+            defer {
+            \(writes.joined(separator: "\n"))
+            }
+
+            """
+    }
+}

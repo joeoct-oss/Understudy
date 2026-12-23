@@ -223,13 +223,18 @@ extension FunctionRequirement {
     }
 
     /// The type a spy can store for `parameter` as written: without `@escaping`, and `T?` for
-    /// `T!`, a spelling only a declaration takes. Refuses an `inout` parameter or an autoclosure.
-    private static func storableType(of parameter: FunctionParameterSyntax, in subject: String) throws -> TypeSyntax {
+    /// `T!`, a spelling only a declaration takes. An `inout` parameter's is the type of the value
+    /// it passes. Refuses a `borrowing` or `consuming` parameter, which a spy can't copy, and an
+    /// autoclosure.
+    static func storableType(of parameter: FunctionParameterSyntax, in subject: String) throws -> TypeSyntax {
         // `var` because an `@escaping` attribute is taken off below.
         var type = parameter.type
         if let attributed = type.as(AttributedTypeSyntax.self) {
-            if attributed.specifiers.contains(where: { specifier in specifier.trimmedDescription.hasPrefix("inout") }) {
-                throw UnderstudyError("\(subject) takes an inout parameter; write its double by hand", at: parameter)
+            let ownership = attributed.specifiers.map(\.trimmedDescription)
+                .first { specifier in specifier == "borrowing" || specifier == "consuming" }
+            if let ownership {
+                let message = "\(subject) takes a \(ownership) parameter; write its double by hand"
+                throw UnderstudyError(message, at: parameter)
             }
             let kept = attributed.attributes.filter { attribute in
                 let name = attribute.as(AttributeSyntax.self)?.attributeName.trimmedDescription
@@ -244,7 +249,13 @@ extension FunctionRequirement {
             if isAutoclosure {
                 throw UnderstudyError("\(subject) takes an autoclosure; write its double by hand", at: parameter)
             }
-            type = TypeSyntax(attributed.with(\.attributes, kept))
+            let specifiers = attributed.specifiers.filter { specifier in !isInout(specifier) }
+            // With nothing left before it, the type is the one it wraps, which may be a generic
+            // parameter.
+            type =
+                kept.isEmpty && specifiers.isEmpty
+                ? attributed.baseType
+                : TypeSyntax(attributed.with(\.attributes, kept).with(\.specifiers, specifiers))
         }
         // A spy can't store `T!`, a spelling only a declaration takes, so it stores `T?`.
         if let unwrapped = type.as(ImplicitlyUnwrappedOptionalTypeSyntax.self) {
