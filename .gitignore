@@ -38,3 +38,8 @@ __pycache__/
 /Examples/*/.build
 /Examples/*/.swiftpm
 /Examples/*/Package.resolved
+# The spy plugin's sample app: Xcode's workspace, with the package's pins copied in by
+# scripts/test-plugin-sample.sh, and its local package's build.
+/PluginSample/PluginSample.xcodeproj/project.xcworkspace
+/PluginSample/Packages/*/.build
+/PluginSample/Packages/*/.swiftpm

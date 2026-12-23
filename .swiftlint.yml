@@ -24,6 +24,7 @@ included:
   - Plugins
   - PluginFixtures
   - Examples
+  - PluginSample
   - Package.swift
 
 excluded:
@@ -36,3 +37,4 @@ excluded:
   - PluginFixtures/*/.build
   - Examples/*/.build
   - PluginFixtures/*/Packages/*/.build
+  - PluginSample/Packages/*/.build
