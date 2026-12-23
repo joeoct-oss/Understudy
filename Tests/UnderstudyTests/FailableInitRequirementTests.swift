@@ -94,7 +94,7 @@ struct FailableInitRequirementTests {
             let held = ArchiveSpy.initRemoteSpy.holdNextCall()
             let task = Task { await ArchiveSpy(remote: "example.com") }
 
-            await held.arrived()
+            await held.arrived(within: callWindow)
             held.resume(returning: false)
 
             #expect(await task.value == nil)
@@ -109,7 +109,7 @@ struct FailableInitRequirementTests {
             let held = ArchiveSpy.initMirrorSpy.holdNextCall()
             let task = Task { try await ArchiveSpy(mirror: "held") }
 
-            await held.arrived()
+            await held.arrived(within: callWindow)
             held.resume(returning: false)
             let missing = try await task.value
 
@@ -134,7 +134,7 @@ struct FailableInitRequirementTests {
             let held = ArchiveSpy.initShardSpy.holdNextCall()
             let task = Task { try await ArchiveSpy(shard: 1) }
 
-            await held.arrived()
+            await held.arrived(within: callWindow)
             held.resume(returning: false)
             let missing = try await task.value
 
