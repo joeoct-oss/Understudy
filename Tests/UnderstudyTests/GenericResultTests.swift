@@ -138,7 +138,8 @@ struct GenericResultTests {
             let expected = ["Alan": 41]
             #expect(indexed == .success(.success(expected)))
             let first = try #require(indexSpy.calls.first)
-            #expect(throws: LoadError.offline) { try first.nested.get().get() }
+            let recorded = try first.nested.get()
+            #expect(throws: LoadError.offline) { try recorded.get() }
             let last = try #require(indexSpy.lastCall)
             #expect(try last.nested.get().get() as? Int == 1)
             #expect(try last.named.get()["Ada"] as? Int == 36)
