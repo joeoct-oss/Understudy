@@ -79,7 +79,11 @@ jobs:
         with:
           persist-credentials: false
 
+      # The clock hop test runs 1,000 times here: macOS runners are where it once hung, about
+      # once in 3,000 runs.
       - name: Test, with warnings as errors
+        env:
+          UNDERSTUDY_CLOCK_HOP_RUNS: 1000
         run: |
           swift --version
           swift test -Xswiftc -warnings-as-errors
@@ -113,7 +117,11 @@ jobs:
           swift package resolve swift-syntax --version "$floor"
           echo "Testing with swift-syntax $floor."
 
+      # The clock hop test runs 1,000 times here: macOS runners are where it once hung, about
+      # once in 3,000 runs.
       - name: Test, with warnings as errors
+        env:
+          UNDERSTUDY_CLOCK_HOP_RUNS: 1000
         run: |
           swift --version
           swift test -Xswiftc -warnings-as-errors
