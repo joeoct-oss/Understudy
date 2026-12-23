@@ -7,13 +7,13 @@
 #  Copyright © 2026 Yousef Mohamed. MIT License.
 #
 
-"""Fails when an example in the DocC catalog isn't one the tests compile.
+"""Fails when an example in a DocC catalog isn't one the tests compile.
 
 The guides then can't drift from the API. The rules live here, their one home:
 
-- every ```swift block in an article (Sources/Understudy/Understudy.docc/**/*.md) must appear,
-  line by line and in order with nothing between its lines, in a file under
-  Tests/UnderstudyTests/Guides/, which builds and runs with the other tests;
+- every ```swift block in an article (*.md) of a catalog in CATALOGS must appear, line by line and
+  in order with nothing between its lines, in a file under the test folder CATALOGS gives it,
+  which builds and runs with the other tests;
 - in a tutorial (*.tutorial), the last code file of each name in a section (the step a reader
   ends on) must appear the same way, and each earlier file of that name in the section must be
   part of it: its lines, in order, all in the last one;
@@ -30,7 +30,7 @@ The guides then can't drift from the API. The rules live here, their one home:
 
 Python 3.12, nothing else.
 
-Usage: scripts/check-doc-examples.py              checks the catalog against the tests
+Usage: scripts/check-doc-examples.py              checks the catalogs against the tests
        scripts/check-doc-examples.py --self-check runs its own cases and exits
 """
 
@@ -41,8 +41,12 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
-CATALOG = ROOT / "Sources/Understudy/Understudy.docc"
-GUIDES = ROOT / "Tests/UnderstudyTests/Guides"
+# Each product's catalog, with the folder of the tests that hold its examples.
+CATALOGS = {
+    "Sources/Understudy/Understudy.docc": "Tests/UnderstudyTests/Guides",
+    "Sources/UnderstudyHTTP/UnderstudyHTTP.docc": "Tests/UnderstudyHTTPTests",
+    "Sources/UnderstudySamples/UnderstudySamples.docc": "Tests/UnderstudySamplesTests",
+}
 
 BLOCK = re.compile(r"^ {0,3}(`{3,})swift\s*$")
 FENCE = re.compile(r"^ {0,3}(`{3,})\s*$")
@@ -150,7 +154,7 @@ def problems(
             if reason:
                 skipped.append(f"{where}: {reason}")
             elif not found(code):
-                errors.append(f"{where}: this example isn't in any file under Tests/UnderstudyTests/Guides/")
+                errors.append(f"{where}: no test in this catalog's test folder holds this example")
     for name, text in sorted(tutorials.items()):
         for files in tutorial_files(text):
             section_errors, section_skipped = section_problems(name, files, resources, found)
@@ -175,7 +179,7 @@ def section_problems(
         return [], [f"{last}: a package manifest"]
     errors = []
     if not found(resources[last]):
-        errors.append(f"{last}: this file isn't in any file under Tests/UnderstudyTests/Guides/")
+        errors.append(f"{last}: no test in this catalog's test folder holds this file")
     errors.extend(
         f"{earlier}: this step isn't part of {last}, the section's last step"
         for earlier in files[:-1]
@@ -184,8 +188,8 @@ def section_problems(
     return errors, []
 
 
-def read_tree() -> tuple[dict[str, str], dict[str, str], dict[str, str], dict[str, str]]:
-    """The catalog's articles, tutorials and code files, and the guide tests, from the repo."""
+def read_tree(catalog: Path, tests: Path) -> tuple[dict[str, str], dict[str, str], dict[str, str], dict[str, str]]:
+    """A catalog's articles, tutorials and code files, and the tests that hold its examples."""
 
     def texts(folder: Path, pattern: str, key: Callable[[Path], str]) -> dict[str, str]:
         return {key(path): path.read_text(encoding="utf-8") for path in sorted(folder.rglob(pattern))}
@@ -193,10 +197,10 @@ def read_tree() -> tuple[dict[str, str], dict[str, str], dict[str, str], dict[st
     def relative(path: Path) -> str:
         return str(path.relative_to(ROOT))
 
-    articles = texts(CATALOG, "*.md", relative)
-    tutorials = texts(CATALOG, "*.tutorial", relative)
-    resources = texts(CATALOG, "*.swift", lambda path: path.name)
-    guides = texts(GUIDES, "*.swift", relative)
+    articles = texts(catalog, "*.md", relative)
+    tutorials = texts(catalog, "*.tutorial", relative)
+    resources = texts(catalog, "*.swift", lambda path: path.name)
+    guides = texts(tests, "*.swift", relative)
     return articles, tutorials, resources, guides
 
 
@@ -302,18 +306,21 @@ def main() -> int:
         usage = __doc__.split("Usage:")[1].strip() if __doc__ else "check-doc-examples.py [--self-check]"
         print(usage, file=sys.stderr)
         return 2
-    errors, skipped = problems(*read_tree())
+    errors = []
+    skipped = []
+    for catalog, tests in CATALOGS.items():
+        catalog_errors, catalog_skipped = problems(*read_tree(ROOT / catalog, ROOT / tests))
+        errors += catalog_errors
+        skipped += catalog_skipped
     for line in skipped:
         print(f"not compiled, on purpose: {line}")
     for line in errors:
         print(f"error: {line}", file=sys.stderr)
     if errors:
-        print(
-            "Write each example in a test under Tests/UnderstudyTests/Guides/ exactly as the docs show it.",
-            file=sys.stderr,
-        )
+        folders = ", ".join(f"{tests}/ for {Path(catalog).stem}" for catalog, tests in CATALOGS.items())
+        print(f"Write each example in a test exactly as the docs show it, under {folders}.", file=sys.stderr)
         return 1
-    print("Every example in the docs is in a guide test.")
+    print("Every example in the docs is in a test.")
     return 0
 
 
