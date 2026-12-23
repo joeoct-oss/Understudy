@@ -423,7 +423,7 @@ def write_status(repository: str, decision: Decision) -> None:
     if server and run_id.isdigit():
         arguments += ["-f", f"target_url={server}/{repository}/actions/runs/{run_id}"]
     # The arguments are this script's own: a fixed API path, a SHA GitHub gave and its own words.
-    subprocess.run(arguments, check=True, capture_output=True, text=True)
+    subprocess.run(arguments, check=True, capture_output=True, text=True, timeout=CALL_TIMEOUT_SECONDS)
 
 
 def pull_request_commits(repository: str, number: str) -> list[dict[str, Any]]:
@@ -530,12 +530,15 @@ def run_status() -> None:
         if (decision.head, decision.state, decision.description) != written:
             try:
                 write_status(repository, decision)
-            except subprocess.CalledProcessError as failure:
-                # A ruleset may require the status, so a refused write is never recorded as
-                # written: it is tried again, and the run fails once WRITE_ATTEMPTS writes in a
-                # row were refused.
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as failure:
+                # A ruleset may require the status, so a refused or timed-out write is never
+                # recorded as written: it is tried again, and the run fails once WRITE_ATTEMPTS
+                # writes in a row failed. GitHub may still have stored a write that timed out, so
+                # after a timeout no write counts as confirmed and the next read is written again.
                 refused += 1
-                print(f"::warning::The status could not be set: {(failure.stderr or '').strip()}")
+                if isinstance(failure, subprocess.TimeoutExpired):
+                    written = None
+                print(f"::warning::The status could not be set: {str(failure.stderr or failure).strip()}")
                 if refused >= WRITE_ATTEMPTS:
                     print(
                         f"::error::GitHub refused the status {WRITE_ATTEMPTS} times, so it may still "
@@ -846,20 +849,16 @@ def run_exit(
     reviews: list[dict[str, Any]] | None = None,
     author: dict[str, Any] | None = None,
     commit_read: str = "answered",
-    commit_reads: list[str] | None = None,
 ) -> int | str | None:
     """Runs run() with REQUIRED_HEAD_SHA set as given, and returns its exit status.
 
     GitHub's answers are stood in for: pull request 1 by author, a person when None, with the
     reviews given, both bots' approvals of HEAD when None, and Dependabot's own commits when
     commit_read is "answered"; "refused" makes reading them fail and "timeout" makes it time out.
-    Each read of the commits adds a line to commit_reads when given. The status is None when
-    run() returns.
+    The status is None when run() returns.
     """
 
-    def answered_commits(_repository: str, number: str) -> list[dict[str, Any]]:
-        if commit_reads is not None:
-            commit_reads.append(number)
+    def answered_commits(_repository: str, _number: str) -> list[dict[str, Any]]:
         if commit_read == "refused":
             raise subprocess.CalledProcessError(1, GITHUB_CLI, stderr="refused")
         if commit_read == "timeout":
@@ -899,34 +898,13 @@ def run_exit(
     return None
 
 
-def refused_write_exit(answers: str) -> int | str | None:
-    """Runs run_status() with GitHub answering its writes as given, and returns its exit status.
+def run_status_with(stand_ins: dict[str, Any]) -> int | str | None:
+    """Runs run_status() for ready pull request 1 with the functions given stood in for.
 
-    Each letter of answers is GitHub's answer to one write, in order: "r" refuses it and "a"
-    accepts it. Each accepted write is followed by a read with a new decision while letters
-    remain, as when a review lands meanwhile; the read after the last letter repeats the decision
-    the last accepted write showed, with no check run going. Pull request 1 is ready. The status
-    is None when run_status() returns.
+    Pauses take no time. The status is the exit status, or None when run_status() returns.
     """
     module = globals()
-    calls = {"writes": 0, "accepted": 0}
-
-    def answering_write(_repository: str, _decision: Decision) -> None:
-        answer = answers[calls["writes"]] if calls["writes"] < len(answers) else "a"
-        calls["writes"] += 1
-        if answer == "r":
-            raise subprocess.CalledProcessError(1, GITHUB_CLI, stderr="refused")
-        if calls["writes"] < len(answers):
-            calls["accepted"] += 1
-
-    def changing_read(_repository: str, _number: str) -> Decision:
-        return Decision(HEAD, False, "pending", f"Read {calls['accepted']}.", [], False)
-
-    stand_ins = {
-        "read_decision": changing_read,
-        "write_status": answering_write,
-        "pause": lambda _seconds: None,
-    }
+    stand_ins = {**stand_ins, "pause": lambda _seconds: None}
     saved_functions = {name: module[name] for name in stand_ins}
     saved_environment = {name: os.environ.get(name) for name in (*RUN_ENVIRONMENT, "EVENT_HEAD_SHA")}
     module.update(stand_ins)
@@ -952,6 +930,33 @@ def refused_write_exit(answers: str) -> int | str | None:
     return None
 
 
+def refused_write_exit(answers: str) -> int | str | None:
+    """Runs run_status() with GitHub answering its writes as given, and returns its exit status.
+
+    Each letter of answers is GitHub's answer to one write, in order: "r" refuses it, "t" times
+    it out and "a" accepts it. Each accepted write is followed by a read with a new decision
+    while letters remain, as when a review lands meanwhile; the read after the last letter
+    repeats the decision the last accepted write showed, with no check run going. Pull request 1
+    is ready. The status is None when run_status() returns.
+    """
+    calls = {"writes": 0, "accepted": 0}
+
+    def answering_write(_repository: str, _decision: Decision) -> None:
+        answer = answers[calls["writes"]] if calls["writes"] < len(answers) else "a"
+        calls["writes"] += 1
+        if answer == "r":
+            raise subprocess.CalledProcessError(1, GITHUB_CLI, stderr="refused")
+        if answer == "t":
+            raise subprocess.TimeoutExpired(GITHUB_CLI, CALL_TIMEOUT_SECONDS)
+        if calls["writes"] < len(answers):
+            calls["accepted"] += 1
+
+    def changing_read(_repository: str, _number: str) -> Decision:
+        return Decision(HEAD, False, "pending", f"Read {calls['accepted']}.", [], False)
+
+    return run_status_with({"read_decision": changing_read, "write_status": answering_write})
+
+
 # (GitHub's answers to the writes, the exit status run_status() ends with, the promise).
 REFUSED_WRITE_CASES = [
     ("r" * (WRITE_ATTEMPTS - 1) + "a", None, "a refused write is tried again until GitHub takes it"),
@@ -961,7 +966,64 @@ REFUSED_WRITE_CASES = [
         None,
         "only refusals in a row count, so an accepted write starts the count again",
     ),
+    ("t" * (WRITE_ATTEMPTS - 1) + "a", None, "a write that times out is tried again like a refused one"),
+    ("t" * WRITE_ATTEMPTS, 1, "the run fails once every write timed out, so no stale status passes"),
 ]
+
+
+def timed_out_write_failures() -> int:
+    """Runs run_status() with a write that times out, and returns how many failed.
+
+    GitHub may still have stored that write. The reads show the first decision, a second one,
+    then the first again. The second's write times out, so the status may show it: the run must
+    write the first decision once more.
+    """
+    first = Decision(HEAD, False, "pending", "First.", [], False)
+    second = Decision(HEAD, False, "pending", "Second.", [], False)
+    reads = [first, second, first, first, first]
+    shown: list[str] = []
+
+    def next_read(_repository: str, _number: str) -> Decision:
+        return reads.pop(0) if len(reads) > 1 else reads[0]
+
+    def timing_out_write(_repository: str, decision: Decision) -> None:
+        shown.append(decision.description)
+        if decision is second:
+            raise subprocess.TimeoutExpired(GITHUB_CLI, CALL_TIMEOUT_SECONDS)
+
+    run_status_with({"read_decision": next_read, "write_status": timing_out_write})
+    if shown and shown[-1] == first.description:
+        return 0
+    print(f"FAIL: after a write timed out, the status still ends on the latest decision: {shown}", file=sys.stderr)
+    return 1
+
+
+def call_timeout_failures() -> int:
+    """Runs every GitHub CLI call with subprocess.run stood in for, and returns how many failed.
+
+    Each call must give subprocess.run the time limit, so a stalled call ends instead of using up
+    the job's time.
+    """
+    limits: list[object] = []
+
+    def timed_run(arguments: list[str], **options: object) -> subprocess.CompletedProcess[str]:
+        limits.append(options.get("timeout"))
+        return subprocess.CompletedProcess(arguments, 0, stdout="[]", stderr="")
+
+    real_run = subprocess.run
+    # pyright can't match the stand-in to run()'s overloads; it takes the same call and the
+    # real one is put back below.
+    subprocess.run = timed_run  # type: ignore[assignment]
+    try:
+        github_output("repos/owner/repo/pulls/1", paginate=False)
+        github_output("repos/owner/repo/pulls/1/reviews", paginate=True)
+        write_status("owner/repo", Decision(HEAD, False, "pending", "Waiting.", [], False))
+    finally:
+        subprocess.run = real_run
+    if len(limits) == 3 and all(limit == CALL_TIMEOUT_SECONDS for limit in limits):
+        return 0
+    print(f"FAIL: every GitHub CLI call ends after {CALL_TIMEOUT_SECONDS} seconds: {limits}", file=sys.stderr)
+    return 1
 
 
 def run_failures() -> int:
@@ -1000,38 +1062,34 @@ def run_failures() -> int:
 
 
 def read_order_failures() -> int:
-    """Runs the cases for when run() reads the commits, and returns how many failed."""
+    """Runs the cases for when the commits decide the verdict, and returns how many failed.
+
+    A refused read of the commits ends the run undecided, so a case that reaches a verdict while
+    the read is refused shows the reviews decided it alone.
+    """
     failures = 0
-    commit_reads: list[str] = []
-    found_exit = run_exit(HEAD, [review(GITAR, "CHANGES_REQUESTED")], DEPENDABOT, commit_reads=commit_reads)
-    if found_exit != NOT_APPROVED or commit_reads:
-        failures += 1
-        print(f"FAIL: Gitar's refusal is the verdict before the commits are read: {found_exit}", file=sys.stderr)
-    if run_exit(HEAD, None, DEPENDABOT, commit_reads=commit_reads) is not None or commit_reads:
-        failures += 1
-        print("FAIL: both approvals pass Dependabot's pull request without reading its commits", file=sys.stderr)
     withdrawn = [review(RABBIT, "APPROVED", OLD), review(RABBIT, "DISMISSED", OLD), review(GITAR, "APPROVED")]
+    refusals = [
+        ([review(GITAR, "CHANGES_REQUESTED")], "Gitar's refusal holds Dependabot's pull request"),
+        (withdrawn, "CodeRabbit's withdrawn review holds Dependabot's pull request"),
+        ([review(RABBIT, "CHANGES_REQUESTED"), review(GITAR, "APPROVED")], "CodeRabbit's change request holds it"),
+    ]
     for answer in ("answered", "refused", "timeout"):
-        found_exit = run_exit(HEAD, withdrawn, DEPENDABOT, commit_read=answer, commit_reads=commit_reads)
-        if found_exit != NOT_APPROVED or commit_reads:
+        for reviews, promise in refusals:
+            found_exit = run_exit(HEAD, reviews, DEPENDABOT, commit_read=answer)
+            if found_exit != NOT_APPROVED:
+                failures += 1
+                print(f"FAIL: {promise} ({answer=}): {found_exit}", file=sys.stderr)
+        if run_exit(HEAD, None, DEPENDABOT, commit_read=answer) is not None:
             failures += 1
-            print(
-                f"FAIL: CodeRabbit's withdrawn review holds Dependabot's pull request ({answer=}): {found_exit}",
-                file=sys.stderr,
-            )
-    holding = [review(RABBIT, "CHANGES_REQUESTED"), review(GITAR, "APPROVED")]
-    if run_exit(HEAD, holding, DEPENDABOT, commit_reads=commit_reads) != NOT_APPROVED:
+            print(f"FAIL: both approvals pass Dependabot's pull request ({answer=})", file=sys.stderr)
+    if run_exit(HEAD, [review(GITAR, "APPROVED")], DEPENDABOT) is not None:
         failures += 1
-        print("FAIL: CodeRabbit asking for changes holds Dependabot's pull request", file=sys.stderr)
-    if (
-        run_exit(HEAD, [review(GITAR, "APPROVED")], DEPENDABOT, commit_reads=commit_reads) is not None
-        or not commit_reads
-    ):
-        failures += 1
-        print("FAIL: Gitar's approval alone reads the commits, which decide the verdict", file=sys.stderr)
-    if run_exit(HEAD, [review(GITAR, "APPROVED")], DEPENDABOT, commit_read="timeout") != 1:
-        failures += 1
-        print("FAIL: a commit read that times out ends the run undecided, like a refused one", file=sys.stderr)
+        print("FAIL: Gitar's approval alone passes a pull request of Dependabot's own commits", file=sys.stderr)
+    for answer in ("refused", "timeout"):
+        if run_exit(HEAD, [review(GITAR, "APPROVED")], DEPENDABOT, commit_read=answer) != 1:
+            failures += 1
+            print(f"FAIL: a commit read that is {answer} ends the run undecided", file=sys.stderr)
     decision = pending_refusal_decision()
     if decision.state != "pending" or "CodeRabbit" not in decision.description:
         failures += 1
@@ -1084,6 +1142,7 @@ def author_failures() -> int:
 def self_check() -> None:
     """Runs the script's own cases, and exits with a failure when one fails."""
     failures = status_failures() + run_failures() + author_failures()
+    failures += call_timeout_failures() + timed_out_write_failures()
     for latest_checks, reviewed, expected_reviewing, promise in WAIT_CASES:
         found_reviewing = still_reviewing(latest_checks, reviewed)
         if found_reviewing != expected_reviewing:
