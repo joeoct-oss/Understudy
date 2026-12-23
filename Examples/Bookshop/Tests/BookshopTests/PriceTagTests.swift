@@ -21,7 +21,15 @@ struct PriceTagTests {
         priceTag = PriceTag(settings: settings)
     }
 
-    @Test("Cents always have two digits", arguments: zip([905, 1_850, 5], ["$9.05", "$18.50", "$0.05"]))
+    @Test(
+        "Cents always have two digits",
+        arguments: [
+            (cents: 905, expectedText: "$9.05"),
+            (cents: 1_850, expectedText: "$18.50"),
+            (cents: 5, expectedText: "$0.05"),
+            (cents: -5, expectedText: "-$0.05"),
+        ]
+    )
     func padsTheCents(cents: Int, expectedText: String) {
         let text = priceTag.text(for: .sample(priceInCents: cents))
 

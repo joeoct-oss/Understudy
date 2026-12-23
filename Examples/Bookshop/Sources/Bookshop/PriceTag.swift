@@ -15,12 +15,13 @@ public struct PriceTag {
         self.settings = settings
     }
 
-    /// The price, such as "€12.05".
+    /// The price, such as "€12.05", or "-€12.05" for money given back.
     public func text(for book: Book) -> String {
-        let whole = book.priceInCents / 100
-        let cents = book.priceInCents % 100
+        let sign = book.priceInCents < 0 ? "-" : ""
+        let price = book.priceInCents.magnitude
+        let cents = price % 100
         let paddedCents = cents < 10 ? "0\(cents)" : "\(cents)"
-        return "\(settings.currency)\(whole).\(paddedCents)"
+        return "\(sign)\(settings.currency)\(price / 100).\(paddedCents)"
     }
 
     /// Changes the currency for the whole app.

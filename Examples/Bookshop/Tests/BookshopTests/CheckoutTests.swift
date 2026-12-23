@@ -47,7 +47,7 @@ struct CheckoutTests {
         #expect(checkout.basket.isEmpty)
     }
 
-    @Test("A declined payment leaves the basket as it was", .verifiesMocks)
+    @Test("A declined payment leaves the basket as it was")
     func keepsTheBasketWhenDeclined() async {
         till.chargeSpy.willThrow(PaymentError.declined)
         shelf.addSpy.expectNoCalls()
@@ -58,6 +58,9 @@ struct CheckoutTests {
         }
 
         #expect(checkout.basket == books)
+        // From Swift 6.1 on, the `.verifiesMocks` trait on the test does this for you.
+        shelf.addSpy.verify()
+        analytics.trackSpy.verify()
     }
 
     @Test("Tapping pay twice charges once", .timeLimit(.minutes(1)))

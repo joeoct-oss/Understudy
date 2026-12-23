@@ -35,7 +35,7 @@ struct SearchScreenTests {
         // The first text's 300 milliseconds end here, and it isn't searched.
         await clock.advance(by: .milliseconds(100))
         await first
-        try await stopTyping()
+        await stopTyping()
         await second
 
         let expectedTexts = ["cairo"]
@@ -43,11 +43,11 @@ struct SearchScreenTests {
     }
 
     @Test("The list says it is searching until the books come")
-    func showsTheSearch() async throws {
+    func showsTheSearch() async {
         let books = Book.samples(2)
         let answer = search.booksSpy.holdNextCall()
         async let typing: Void = screen.type("emma")
-        try await stopTyping()
+        await stopTyping()
 
         await answer.arrived(within: 10)
         #expect(screen.state == .searching)
@@ -58,17 +58,17 @@ struct SearchScreenTests {
     }
 
     @Test("An old answer never replaces a newer one")
-    func keepsTheNewestAnswer() async throws {
+    func keepsTheNewestAnswer() async {
         let oldBooks = [Book.sample(title: "The Cairo Trilogy")]
         let newBooks = [Book.sample(title: "Emma")]
         search.booksSpy.willReturn(newBooks)
         let oldAnswer = search.booksSpy.holdNextCall()
 
         async let oldSearch: Void = screen.type("cairo")
-        try await stopTyping()
+        await stopTyping()
         await oldAnswer.arrived(within: 10)
         async let newSearch: Void = screen.type("emma")
-        try await stopTyping()
+        await stopTyping()
         await newSearch
         oldAnswer.resume(returning: oldBooks)
         await oldSearch
@@ -77,19 +77,20 @@ struct SearchScreenTests {
     }
 
     @Test("A search that fails says so")
-    func showsAFailure() async throws {
+    func showsAFailure() async {
         search.booksSpy.willThrow(BookshopError.busy)
 
         async let typing: Void = screen.type("emma")
-        try await stopTyping()
+        await stopTyping()
         await typing
 
         #expect(screen.state == .failed)
     }
 
-    // Waits until the screen counts its 300 milliseconds, then lets them pass.
-    private func stopTyping() async throws {
-        try #require(await clock.waitForSleep(endingWithin: .milliseconds(300), within: 10))
+    // Waits until the screen counts its 300 milliseconds, then lets them pass. It never throws: a
+    // test that left early would wait forever for a search whose answer it still holds.
+    private func stopTyping() async {
+        #expect(await clock.waitForSleep(endingWithin: .milliseconds(300), within: 10))
         await clock.advance(by: .milliseconds(300))
     }
 }
