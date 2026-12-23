@@ -35,7 +35,7 @@ extension FunctionRequirement {
     /// `Swift.Never`, with or without backticks, throws nothing, so it isn't one, unless `Never`
     /// is one of `generics`, the requirement's generic parameters; so does `(Never)`. An `inout`
     /// closure isn't one either, since it escapes, so the spy records it; nor is an `@autoclosure`
-    /// one, which the spy refuses.
+    /// one, whose value the spy records.
     static func isThrowingFunction(_ type: TypeSyntax, generics: [String: String]) -> Bool {
         if let function = type.as(FunctionTypeSyntax.self) {
             guard let throwsClause = function.effectSpecifiers?.throwsClause else {
@@ -107,7 +107,7 @@ extension FunctionRequirement {
         subject: String
     ) throws {
         // A throwing `inout` or `@autoclosure` closure is written out too: the spy records the
-        // first, and the second is refused where it's recorded, with a message that names it.
+        // first, and the value of the second.
         let isWrittenOut = parameters.contains { parameter in
             let type = parameter.type
             let marked = isInoutOrAutoclosure(type) ? type.as(AttributedTypeSyntax.self)?.baseType : nil
@@ -120,7 +120,7 @@ extension FunctionRequirement {
             )
         }
         // A closure that doesn't throw is recorded, so it must escape for the spy to keep it, as an
-        // `inout` one does; an `@autoclosure` one is refused where it's recorded, as any is.
+        // `inout` one does; an `@autoclosure` one is evaluated, not kept.
         // Variadic closures, `steps: () -> Void...`, arrive as an array, which always escapes.
         let kept = parameters.first { parameter in
             isFunction(parameter.type) && !isInoutOrAutoclosure(parameter.type)
@@ -163,10 +163,7 @@ extension FunctionRequirement {
         guard let attributed = type.as(AttributedTypeSyntax.self) else {
             return false
         }
-        let isAutoclosure = attributed.attributes.contains { attribute in
-            attribute.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "autoclosure"
-        }
-        return attributed.specifiers.contains(where: isInout) || isAutoclosure
+        return attributed.specifiers.contains(where: isInout) || attributed.attributes.contains(where: isAutoclosure)
     }
 
     /// Whether a type is marked `@escaping`, such as `@escaping () -> Void`.

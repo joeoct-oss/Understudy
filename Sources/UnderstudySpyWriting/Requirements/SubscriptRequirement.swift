@@ -211,13 +211,19 @@ struct SubscriptRequirement: SpiedMember {
         if specifiers.contains(where: FunctionRequirement.isInout) {
             throw UnderstudyError("\(subject) takes an inout parameter; write its double by hand", at: parameter)
         }
+        // A set would evaluate the closure once more than the get before it did.
+        let attributes = parameter.type.as(AttributedTypeSyntax.self)?.attributes ?? []
+        if attributes.contains(where: FunctionRequirement.isAutoclosure) {
+            throw UnderstudyError("\(subject) takes an autoclosure; write its double by hand", at: parameter)
+        }
         // A subscript can't be generic, so no index is a generic parameter.
         let noGenerics: [String: String] = [:]
         return FunctionRequirement.Parameter(
             name: name,
             type: try FunctionRequirement.storedType(of: parameter, generics: noGenerics, in: subject),
             escapes: false,
-            inoutArgument: nil
+            inoutArgument: nil,
+            autoclosure: nil
         )
     }
 
