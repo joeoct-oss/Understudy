@@ -84,7 +84,8 @@ function setUpAppearance() {
             // Storage is blocked: the page keeps what it shows.
         }
     });
-    showAppearance();
+    // Also catches a system change since the script in the page's head read it.
+    applyAppearance(chosenAppearance());
 }
 
 function setUpMenu() {
