@@ -11,6 +11,7 @@ import PackageDescription
 
 let package = Package(
     name: "Restaurant",
+    platforms: [.iOS(.v16), .macOS(.v13)],
     dependencies: [
         .package(
             url: "https://github.com/joeoct-oss/Understudy",
