@@ -6,6 +6,7 @@
 //  Copyright © 2026 Yousef Mohamed. MIT License.
 //
 
+import Foundation
 import Testing
 import Understudy
 
@@ -55,6 +56,8 @@ public final class OrderScreen {
         isLoading = true
         do {
             text = try await board.status(ofOrder: number)
+        } catch is CancellationError {
+            // The guest left: keep the last line.
         } catch {
             text = "No connection"
         }
@@ -112,7 +115,9 @@ struct OrderScreenLoadingTests {
         async let refresh: Void = screen.refresh()
         await status.arrived()
 
-        status.resume(throwing: CancellationError())
+        status.resume(
+            throwing: URLError(.notConnectedToInternet)
+        )
         await refresh
 
         #expect(screen.text == "No connection")
@@ -153,8 +158,12 @@ struct OrderScreenFollowTests {
         #expect(second == 7)
     }
 
-    @Test("The screen doesn't ask before 30 seconds")
-    func waitsBetweenQuestions() async throws {
+    @Test("The guest reads the same line until 30 seconds pass")
+    func keepsTheLine() async throws {
+        board.statusSpy.willGiveNext(
+            .success("In the oven"),
+            then: .success("On its way")
+        )
         async let _: Void = screen.follow()
         try #require(
             await clock.waitForSleep(
@@ -165,6 +174,28 @@ struct OrderScreenFollowTests {
 
         await clock.advance(by: .seconds(29))
 
-        #expect(board.statusSpy.callCount == 1)
+        #expect(screen.text == "In the oven")
+    }
+}
+
+// Not a step of the tutorial: it holds the screen's `catch is CancellationError`.
+@MainActor
+@Suite("When the guest leaves the order screen")
+struct OrderScreenLeavingTests {
+    let board = SpyOrderBoard()
+
+    @Test("Leaving while the screen loads keeps the last line and ends the spinner")
+    func keepsTheLastLine() async {
+        board.statusSpy.willGiveNext(
+            .success("In the oven"),
+            then: .failure(CancellationError())
+        )
+        let screen = OrderScreen(number: 7, board: board)
+        await screen.refresh()
+
+        await screen.refresh()
+
+        #expect(screen.text == "In the oven")
+        #expect(!screen.isLoading)
     }
 }

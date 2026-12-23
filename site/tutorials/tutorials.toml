@@ -58,7 +58,6 @@ steps = [
     "Compare the calls with what you expect",
     "Read each parameter by its name",
     "Check that a call never happened",
-    "Check the order across two doubles",
     "Expect a call before it happens",
     "Expect no calls at all",
 ]

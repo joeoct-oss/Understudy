@@ -1,5 +1,5 @@
 //
-//  answers-and-calls-15-waiter-mock-tests.swift
+//  answers-and-calls-13-waiter-mock-tests.swift
 //  Understudy
 //
 //  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
@@ -27,13 +27,5 @@ struct WaiterMockTests {
         }
 
         _ = waiter.order("Soup", table: 4)
-    }
-
-    @Test("A dish that is sold out is never billed")
-    func neverBillsASoldOutDish() {
-        kitchen.cookSpy.willThrow(KitchenError.soldOut)
-        bill.addSpy.expectNoCalls()
-
-        _ = waiter.order("Fish", table: 4)
     }
 }

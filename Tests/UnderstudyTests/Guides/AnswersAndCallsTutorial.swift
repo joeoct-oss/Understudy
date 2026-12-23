@@ -158,13 +158,14 @@
             waiter = Waiter(kitchen: kitchen, bill: bill)
         }
 
-        @Test("Every dish reaches the kitchen, in order")
-        func sendsEveryDish() {
+        @Test("Every dish the table orders is cooked once")
+        func cooksEveryDish() {
             _ = waiter.order("Soup", table: 4)
             _ = waiter.order("Fish", table: 4)
 
-            let expectedDishes = ["Soup", "Fish"]
-            #expect(kitchen.cookSpy.calls == expectedDishes)
+            let cookedDishes = kitchen.cookSpy.calls.sorted()
+            let expectedDishes = ["Fish", "Soup"]
+            #expect(cookedDishes == expectedDishes)
         }
 
         @Test("The dish goes on the bill of its table")
@@ -183,19 +184,6 @@
             _ = waiter.order("Fish", table: 4)
 
             #expect(!bill.addSpy.wasCalled)
-        }
-
-        @Test("The kitchen accepts a dish before it is billed")
-        func cooksBeforeItBills() {
-            let order = CallOrder {
-                Watched(kitchen.cookSpy, as: "cook")
-                Watched(bill.addSpy, as: "bill")
-            }
-
-            _ = waiter.order("Soup", table: 4)
-
-            let expectedOrder = ["cook", "bill"]
-            #expect(order.names == expectedOrder)
         }
     }
 

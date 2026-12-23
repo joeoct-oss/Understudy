@@ -39,6 +39,8 @@ public final class OrderScreen {
         isLoading = true
         do {
             text = try await board.status(ofOrder: number)
+        } catch is CancellationError {
+            // The guest left: keep the last line.
         } catch {
             text = "No connection"
         }
