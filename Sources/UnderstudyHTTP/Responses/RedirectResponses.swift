@@ -30,12 +30,14 @@ extension StubResponse {
     /// matches, such as one to a host the server has no route for, fails as any unmatched request
     /// does and is reported at ``StubServer/verify()``.
     ///
-    /// On Linux, where Foundation can't follow a redirect a `URLProtocol` asks for, the stub
-    /// follows it as Foundation's own loader would, and stops after 20 redirects with
-    /// `URLError(.httpTooManyRedirects)`; on Apple platforms the session follows it, with its own
-    /// limit. Two things differ on Linux: the task's `currentRequest` stays the first request,
-    /// and the delegate given to an async call such as `data(for:delegate:)` isn't asked, as
-    /// Foundation's own loader doesn't ask it for a real server's redirect either.
+    /// On Apple platforms the session follows it, with its own limit, unless a delegate has that
+    /// method. Then, and always on Linux, where Foundation can't follow a redirect a
+    /// `URLProtocol` asks for, the stub asks the delegate and follows the redirect as
+    /// Foundation's own loader would. A redirect the stub follows differs in two ways: the task's
+    /// `currentRequest` stays the first request, and a loop stops after 20 redirects with
+    /// `URLError(.httpTooManyRedirects)`. On Linux, the delegate given to an async call such as
+    /// `data(for:delegate:)` isn't asked, as Foundation's own loader doesn't ask it for a real
+    /// server's redirect either.
     ///
     /// - Parameters:
     ///   - location: Where the session goes next, the response's `Location` header.

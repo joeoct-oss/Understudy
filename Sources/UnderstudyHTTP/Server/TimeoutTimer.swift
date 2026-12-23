@@ -141,7 +141,7 @@ func requestTimeout(of request: URLRequest, sessionTimeout: TimeInterval?) -> Du
 /// The timeout `task`'s session gives its requests, in seconds, or `nil` where the session
 /// can't be found.
 func sessionTimeout(of task: URLSessionTask?) -> TimeInterval? {
-    task.flatMap(sessionConfiguration(of:))?.timeoutIntervalForRequest
+    task.flatMap(session(of:))?.configuration.timeoutIntervalForRequest
 }
 
 /// `URLRequest`'s and `URLSessionConfiguration`'s default timeout, in seconds.
@@ -151,18 +151,18 @@ private let defaultTimeoutInterval: TimeInterval = 60
 /// `.infinity`, means none, and fits no `Duration`.
 private let longestTimeout: TimeInterval = 100 * 365 * 24 * 60 * 60
 
-/// The configuration of `task`'s session, or `nil` where it can't be found.
+/// The session `task` runs in, or `nil` where it can't be found.
 ///
 /// `URLSessionTask` doesn't make its session public. On Linux, Foundation keeps it in the task's
 /// `session` property, which this reads by reflection, as ``StubProtocol`` finds the task's
 /// queue. Apple's loading system answers the key-value name `session`, which this reads only once
-/// the task says it responds to it. Either gives `nil` if a later Foundation renames it, and the
-/// request's own timeout is used.
-private func sessionConfiguration(of task: URLSessionTask) -> URLSessionConfiguration? {
+/// the task says it responds to it. Either gives `nil` if a later Foundation renames it: the
+/// request's own timeout is then used, and no delegate is asked about a redirect.
+func session(of task: URLSessionTask) -> URLSession? {
     #if canImport(FoundationNetworking)
-        return (storedValue(named: "session", in: task) as? URLSession)?.configuration
+        return storedValue(named: "session", in: task) as? URLSession
     #else
         let answersSession = task.responds(to: NSSelectorFromString("session"))
-        return answersSession ? (task.value(forKey: "session") as? URLSession)?.configuration : nil
+        return answersSession ? task.value(forKey: "session") as? URLSession : nil
     #endif
 }
