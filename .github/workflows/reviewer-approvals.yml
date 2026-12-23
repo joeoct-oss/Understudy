@@ -234,12 +234,12 @@ jobs:
           DEQUEUE: >-
             mutation($id: ID!) { dequeuePullRequest(input: {id: $id}) { clientMutationId } }
         # A failed lookup, approvals read or removal is tried again, up to 5 times, since nothing
-        # else takes the entry out. When the last attempt still finds the entry but can't read the
-        # approvals, the pull request leaves the queue anyway: the queue tested it once and won't
-        # look at the reviews again, so without a verdict it must not stay. When every attempt
-        # fails, the job fails so the entry is seen. Each call gets 30 seconds, so five attempts of
-        # three calls and the 100 seconds of waits between them end inside the job's 10 minutes,
-        # and the last attempt always runs.
+        # else takes the entry out. The last attempt reads the approvals even when the lookup
+        # failed, and when it still can't read them, it takes the pull request out anyway: the
+        # queue tested the entry once and won't look at the reviews again, so without a verdict it
+        # must not stay. When every attempt fails, the job fails so the entry is seen. Each call
+        # gets 30 seconds, so five attempts of three calls and the 100 seconds of waits between
+        # them end inside the job's 10 minutes, and the last attempt always runs.
         run: |
           for attempt in 1 2 3 4 5; do
             if queued=$(timeout 30 gh api graphql -f id="$PULL_REQUEST_ID" -f query="$QUEUE_ENTRY" \
@@ -248,22 +248,28 @@ jobs:
                 echo "The pull request isn't in the merge queue."
                 exit 0
               fi
-              # Exit 3 is the script's verdict that an approval is missing; any other failure means
-              # it couldn't read the approvals, which is tried again rather than taken for one.
-              timeout 30 python3 -I scripts/check-reviewer-approvals.py && verdict=0 || verdict=$?
-              if [[ "$verdict" -eq 0 ]]; then
-                echo "Both bots approve the head commit now, so the pull request stays in the queue."
-                exit 0
+            elif [[ "$attempt" -lt 5 ]]; then
+              echo "Attempt $attempt couldn't look up the merge queue entry."
+              sleep $((attempt * 10))
+              continue
+            else
+              echo "The last attempt couldn't look up the merge queue entry, so it goes on as if the pull request is queued."
+            fi
+            # Exit 3 is the script's verdict that an approval is missing; any other failure means it
+            # couldn't read the approvals, which is tried again rather than taken for one.
+            timeout 30 python3 -I scripts/check-reviewer-approvals.py && verdict=0 || verdict=$?
+            if [[ "$verdict" -eq 0 ]]; then
+              echo "Both bots approve the head commit now, so the pull request stays in the queue."
+              exit 0
+            fi
+            if [[ "$verdict" -eq 3 || "$attempt" -eq 5 ]] \
+              && timeout 30 gh api graphql -f id="$PULL_REQUEST_ID" -f query="$DEQUEUE" --silent; then
+              if [[ "$verdict" -eq 3 ]]; then
+                echo "::warning::An approval was withdrawn, so the pull request left the merge queue."
+              else
+                echo "::warning::The approvals couldn't be read after 5 attempts (the script last exited with status $verdict, and its error is in the log above), so the pull request left the merge queue to be safe. It joins the queue again only when a later review or push runs Auto-merge and that run reads both approvals."
               fi
-              if [[ "$verdict" -eq 3 || "$attempt" -eq 5 ]] \
-                && timeout 30 gh api graphql -f id="$PULL_REQUEST_ID" -f query="$DEQUEUE" --silent; then
-                if [[ "$verdict" -eq 3 ]]; then
-                  echo "::warning::An approval was withdrawn, so the pull request left the merge queue."
-                else
-                  echo "::warning::The approvals couldn't be read after 5 attempts (the script last exited with status $verdict, and its error is in the log above), so the pull request left the merge queue to be safe. Auto-merge adds it again at its next run, after a review or a push."
-                fi
-                exit 0
-              fi
+              exit 0
             fi
             echo "Attempt $attempt to take the pull request out of the merge queue failed."
             if [[ "$attempt" -lt 5 ]]; then
