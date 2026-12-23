@@ -19,11 +19,9 @@ import UnderstudyHTTP
 /// answer the code under test has to make sense of.
 @Suite("A broken stub is reported where it was written")
 struct BrokenStubTests {
-    // Swift Testing makes a new suite instance for each test, so no test shares this with another.
-    let server = StubServer()
-
     @Test("A broken stub in a route's answer fails the request, and the test at the stub's line")
     func brokenStubInAnAnswerIsReportedAtItsLine() async {
+        let server = StubServer()
         let stubSite = #_sourceLocation
         server.route(.get, "/me").willAnswer { _ in
             throw StubEncodingFailed(UnencodableProfile(), sourceLocation: stubSite)
@@ -42,6 +40,7 @@ struct BrokenStubTests {
 
     @Test("Any other error a route's answer throws is still the route's answer, and nothing is reported")
     func scriptedErrorIsStillTheRoutesAnswer() async {
+        let server = StubServer()
         server.route(.get, "/me").willAnswer { _ in
             throw URLError(.timedOut)
         }

@@ -27,9 +27,6 @@ struct JSONBodyConditionTests {
         let password: String
     }
 
-    // Swift Testing makes a new suite instance for each test, so no test shares this with another.
-    let server = StubServer()
-
     /// A recorded request with `text` as its body.
     func recorded(_ text: String) -> RecordedRequest {
         RecordedRequest(method: .post, url: testURL("https://api.example.com/login"), body: Data(text.utf8))
@@ -48,6 +45,7 @@ struct JSONBodyConditionTests {
 
     @Test("Two answers on one route are picked by the body's fields")
     func answersChosenByBody() async throws {
+        let server = StubServer()
         let adaFields: [String: RecordedRequest.JSONValue] = ["username": "ada"]
         let loginRoute = server.route(.post, "/login")
         loginRoute.willReturn(.status(200), when: { request in request.hasJSONBody(containing: adaFields) })
@@ -94,6 +92,7 @@ struct JSONBodyConditionTests {
 
     @Test("A value that doesn't encode throws, so the route chooses no answer and the test fails at its line")
     func jsonBodyEqualThrowsWhenEncodingFails() async {
+        let server = StubServer()
         let comparisonSite = #_sourceLocation
         server.route(.get, "/me").willAnswer { request in
             try request.hasJSONBody(equalTo: Double.nan, sourceLocation: comparisonSite) ? .status(200) : .status(404)
