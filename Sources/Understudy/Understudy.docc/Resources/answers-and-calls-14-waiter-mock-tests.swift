@@ -28,4 +28,12 @@ struct WaiterMockTests {
 
         _ = waiter.order("Soup", table: 4)
     }
+
+    @Test("A dish that is sold out is never billed")
+    func neverBillsASoldOutDish() {
+        kitchen.cookSpy.willThrow(KitchenError.soldOut)
+        bill.addSpy.expectNoCalls()
+
+        _ = waiter.order("Fish", table: 4)
+    }
 }

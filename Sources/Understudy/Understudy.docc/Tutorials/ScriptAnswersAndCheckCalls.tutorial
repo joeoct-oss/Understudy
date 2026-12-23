@@ -1,6 +1,6 @@
 @Tutorial(time: 20) {
     @Intro(title: "Script answers and check calls") {
-        A waiter sends each order to the kitchen and writes it on the bill. In this tutorial you decide what the kitchen answers, one way at a time, and then check what the waiter asked for: the values, the number of calls and their order.
+        A waiter sends each order to the kitchen and writes it on the bill. In this tutorial you decide what the kitchen answers, one way at a time, and then check what the waiter asked for: the values, and that nothing was asked for twice or by mistake.
     }
 
     @Section(title: "Meet the code and its doubles") {
@@ -80,7 +80,7 @@
 
         @Steps {
             @Step {
-                `cookSpy.calls` holds the argument of every call, in order, so the test compares it with the dishes it ordered.
+                `cookSpy.calls` holds the argument of every call. The test sorts them, because the table doesn't care which dish the kitchen hears of first: a test that checks an order nobody asked for breaks when the code changes for a good reason.
 
                 @Code(name: "WaiterCallTests.swift", file: "answers-and-calls-10-waiter-call-tests.swift")
             }
@@ -94,13 +94,9 @@
             @Step {
                 `wasCalled` answers the opposite question: a dish the kitchen refused must not be on the bill.
 
+                When the order of calls on two doubles is itself the promise, watch both with a `CallOrder`: see <doc:CheckCallsAcrossDoubles>.
+
                 @Code(name: "WaiterCallTests.swift", file: "answers-and-calls-12-waiter-call-tests.swift")
-            }
-
-            @Step {
-                Each spy keeps its own calls. When the order between two spies matters, watch both with a `CallOrder`, which lists the names you give them.
-
-                @Code(name: "WaiterCallTests.swift", file: "answers-and-calls-13-waiter-call-tests.swift")
             }
         }
     }
@@ -114,7 +110,7 @@
             @Step {
                 `expect` asks for one call that matches the condition. `.verifiesMocks` checks it when the test ends, so there is nothing to write after the order. Change `4` to `5` in the condition and run the test: it fails at the `expect` line, and says the call that came was not expected. `.verifiesMocks` needs Swift 6.1 or later; before that, end the test with `bill.addSpy.verify()`.
 
-                @Code(name: "WaiterMockTests.swift", file: "answers-and-calls-14-waiter-mock-tests.swift")
+                @Code(name: "WaiterMockTests.swift", file: "answers-and-calls-13-waiter-mock-tests.swift")
             }
 
             @Step {
@@ -122,7 +118,7 @@
 
                 Use expectations for effects that leave nothing else to check. When the code returns a value or changes a property, checking that says more and breaks less.
 
-                @Code(name: "WaiterMockTests.swift", file: "answers-and-calls-15-waiter-mock-tests.swift")
+                @Code(name: "WaiterMockTests.swift", file: "answers-and-calls-14-waiter-mock-tests.swift")
             }
         }
     }

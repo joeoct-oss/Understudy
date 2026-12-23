@@ -82,7 +82,62 @@ loader.loadSpy.willGiveNext(
 )
 ```
 
-`willReturn`, `willAnswer` and `willThrow` set the standing answer and drop any answers still queued or scripted by argument, so the `willAnswer` above answers every later call, `300` for product `3`. `willReturnNext` and `willGiveNext` replace any answers still queued with new ones for the next calls, once each, then go back to the standing answer. A call that an answer by argument matches gets that answer instead and leaves the queue as it is. See <doc:ScriptAnswersByArgument>.
+`willReturn`, `willAnswer`, `willAnswerChanging` and `willThrow` set the standing answer and drop any answers still queued or scripted by argument, so the `willAnswer` above answers every later call, `300` for product `3`. `willReturnNext` and `willGiveNext` replace any answers still queued with new ones for the next calls, once each, then go back to the standing answer. A call that an answer by argument matches gets that answer instead and leaves the queue as it is. See <doc:ScriptAnswersByArgument>.
+
+### Change an inout argument
+
+A spy records an `inout` argument as it was before the call. `willAnswerChanging(_:)` scripts an answer that changes it, as the real function would:
+
+```swift
+@GenerateSpies
+final class SpyNormalizer: Normalizer {
+    @Spied func normalize(_ text: inout String)
+    @Spied func trim(_ text: inout String, to length: Int) -> Bool
+}
+```
+
+```swift
+normalizer.normalizeSpy.willAnswerChanging { text in
+    text = text.lowercased()
+}
+
+let title = draft.save(title: "Hello")
+
+let expectedTitles = ["Hello"]
+#expect(title == "hello")
+#expect(normalizer.normalizeSpy.calls == expectedTitles)
+```
+
+With several parameters, the answer changes the labelled tuple the spy records, and only its `inout` arguments reach the caller:
+
+```swift
+normalizer.trimSpy.willAnswerChanging { input in
+    input.text = String(input.text.prefix(input.length))
+    return true
+}
+```
+
+It is a standing answer, like `willAnswer`. Every other answer, `willReturn` or an answer by argument, leaves the argument as it was passed. What an answer changed stays changed when it then throws, and when the test resumes a held call with another answer. A generic argument is recorded as `any` of its constraint, so the answer may set any value of that type; one that isn't the caller's type stops the test with a message that names the spy and both types.
+
+### Read an autoclosure's value
+
+A spy evaluates an `@autoclosure` argument once, when it is called, and records its value like any other argument:
+
+```swift
+@GenerateSpies
+final class SpyLog: Log {
+    @Spied func debug(_ message: @autoclosure () -> String)
+}
+```
+
+```swift
+importer.importFile(named: "prices.csv")
+
+let expectedMessages = ["Importing prices.csv"]
+#expect(log.debugSpy.calls == expectedMessages)
+```
+
+So the closure runs, side effects included, even where the real function would skip it, such as a log call below the current log level. To test that your code leaves the work out, write that double by hand. When evaluating a closure throws, its error reaches the caller and the spy records nothing.
 
 ### Typed throws
 

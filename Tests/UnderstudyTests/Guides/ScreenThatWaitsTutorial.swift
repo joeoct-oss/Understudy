@@ -6,6 +6,7 @@
 //  Copyright © 2026 Yousef Mohamed. MIT License.
 //
 
+import Foundation
 import Testing
 import Understudy
 
@@ -53,12 +54,17 @@ public final class OrderScreen {
             return
         }
         isLoading = true
+        let line: String
         do {
-            text = try await board.status(ofOrder: number)
+            line = try await board.status(ofOrder: number)
         } catch {
-            text = "No connection"
+            line = "No connection"
         }
         isLoading = false
+        // A guest who left keeps the last line.
+        if !Task.isCancelled {
+            text = line
+        }
     }
 
     /// Asks the board every 30 seconds
@@ -112,7 +118,9 @@ struct OrderScreenLoadingTests {
         async let refresh: Void = screen.refresh()
         await status.arrived()
 
-        status.resume(throwing: CancellationError())
+        status.resume(
+            throwing: URLError(.notConnectedToInternet)
+        )
         await refresh
 
         #expect(screen.text == "No connection")
@@ -153,8 +161,12 @@ struct OrderScreenFollowTests {
         #expect(second == 7)
     }
 
-    @Test("The screen doesn't ask before 30 seconds")
-    func waitsBetweenQuestions() async throws {
+    @Test("The guest reads the same line until 30 seconds pass")
+    func keepsTheLine() async throws {
+        board.statusSpy.willGiveNext(
+            .success("In the oven"),
+            then: .success("On its way")
+        )
         async let _: Void = screen.follow()
         try #require(
             await clock.waitForSleep(
@@ -165,6 +177,42 @@ struct OrderScreenFollowTests {
 
         await clock.advance(by: .seconds(29))
 
-        #expect(board.statusSpy.callCount == 1)
+        #expect(screen.text == "In the oven")
+    }
+}
+
+// Not a step of the tutorial: it holds what the screen does when its task is cancelled.
+@MainActor
+@Suite("When the guest leaves the order screen")
+struct OrderScreenLeavingTests {
+    let board = SpyOrderBoard()
+
+    @Test(
+        "Leaving while the screen loads keeps the last line and ends the spinner",
+        arguments: [
+            Result<String, any Error>.success("On its way"),
+            .failure(URLError(.notConnectedToInternet)),
+            .failure(CancellationError()),
+        ]
+    )
+    func keepsTheLastLine(whenTheBoardGives outcome: Result<String, any Error>) async {
+        board.statusSpy.willReturn("In the oven")
+        let screen = OrderScreen(number: 7, board: board)
+        await screen.refresh()
+        let status = board.statusSpy.holdNextCall()
+        let refresh = Task { await screen.refresh() }
+        await status.arrived()
+
+        refresh.cancel()
+        switch outcome {
+        case .success(let line):
+            status.resume(returning: line)
+        case .failure(let error):
+            status.resume(throwing: error)
+        }
+        await refresh.value
+
+        #expect(screen.text == "In the oven")
+        #expect(!screen.isLoading)
     }
 }

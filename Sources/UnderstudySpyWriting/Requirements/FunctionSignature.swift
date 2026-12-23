@@ -14,7 +14,7 @@ extension FunctionRequirement {
     /// whether and what it throws.
     struct Effects {
         /// The ways to write a typed `throws` that is a plain `throws`.
-        private static let untypedErrors = ["any Error", "Error", "any Swift.Error", "Swift.Error"]
+        static let untypedErrors = ["any Error", "Error", "any Swift.Error", "Swift.Error"]
         /// The ways to write a typed `throws` that throws nothing.
         static let neverErrors = ["Never", "Swift.Never"]
 
@@ -22,6 +22,9 @@ extension FunctionRequirement {
         let throwsError: Bool
         /// The error type a typed `throws` names; `nil` for a plain `throws` or none.
         let typedError: String?
+        /// ``typedError`` without parentheses around it or backticks in it, to compare it with
+        /// another type's name: `LogError` for `throws((LogError))`.
+        let plainError: String?
         /// The generic parameter a typed `throws` names, such as `Failure` for `throws(Failure)`
         /// with `<Failure: Error>`; `nil` when it names none.
         let thrownGeneric: String?
@@ -124,8 +127,10 @@ extension FunctionRequirement {
                 && (isGeneric || !Self.neverErrors.contains(thrownName ?? ""))
             if throwsError, let thrownName, isGeneric || !Self.untypedErrors.contains(thrownName) {
                 typedError = thrownName
+                plainError = thrown.map(FunctionRequirement.plainName(of:))
             } else {
                 typedError = nil
+                plainError = nil
             }
             if typedError != nil, let thrown {
                 try Self.refuseCaughtErrorName(in: thrown, subject: subject)
@@ -317,10 +322,13 @@ extension FunctionRequirement {
             parameter.type.as(AttributedTypeSyntax.self)?.attributes.contains { attribute in
                 attribute.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "escaping"
             } ?? false
+        let autoclosure = try AutoclosureArgument(parameter, generics: generics, in: subject)
         return Parameter(
             name: name,
             type: try storedType(of: parameter, generics: generics, in: subject),
-            escapes: escapes
+            escapes: autoclosure.map { closure in isFunction(closure.valueType) } ?? escapes,
+            inoutArgument: try InoutArgument(parameter, generics: generics, in: subject),
+            autoclosure: autoclosure
         )
     }
 }
