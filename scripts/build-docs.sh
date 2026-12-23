@@ -9,10 +9,10 @@
 
 # Builds the docs of each documented product, Understudy, UnderstudySamples and UnderstudyHTTP:
 # its DocC catalog with the API docs of its public symbols, with warnings as errors, so a broken
-# symbol link, article link or tutorial directive fails here instead of on the Swift Package
-# Index, which builds the same three (.spi.yml). It uses only the Swift toolchain: SwiftPM writes
-# the symbol graphs and `docc` builds each catalog, so the package needs no docs plugin. Each
-# archive is written to .build/docs/<module>.doccarchive.
+# symbol link, article link or tutorial directive fails here, before the website, which is built
+# from the same docs. It uses only the Swift toolchain: SwiftPM writes the symbol graphs and
+# `docc` builds each catalog, so the package needs no docs plugin. Each archive is written to
+# .build/docs/<module>.doccarchive.
 #
 # Usage: scripts/build-docs.sh
 
