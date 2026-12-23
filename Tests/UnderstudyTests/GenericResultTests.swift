@@ -114,29 +114,32 @@ struct GenericResultTests {
             #expect(try call.results.first?.get() as? Int == 1)
             #expect(throws: LoadError.offline) { try call.results.last?.get() }
             #expect(try call.last?.get() as? [Int] == lastPage)
-            #expect(try call.named["none"]?.get() == nil)
+            let none = try #require(call.named["none"])
+            #expect(try none.get() == nil)
             #expect(try call.named["six"]?.get() as? Int == 6)
             let recordedNumbers: Set<AnyHashable> = [5]
             #expect(try call.unique.get() == recordedNumbers)
         }
     }
 
-    @Test("A Result taken inout is written back as the caller's type")
+    @Test("A Result taken inout, alone or in a container, is written back as the caller's type")
     func inoutResultIsWrittenBack() throws {
         let loader = makeLoaderSpy()
         let spyLoader = makeSpyLoader()
         for (retrySpy, double) in [(loader.retrySpy, loader as any Loader), (spyLoader.retrySpy, spyLoader)] {
             retrySpy.willAnswerChanging { input in
-                input.last = input.result
+                input.earlier?.append(input.result)
                 input.result = .success(2)
             }
+            let firstTries: [Result<Int, LoadError>] = [.success(1)]
             // `var` because the call takes them `inout`.
-            var (result, last) = (Result<Int, LoadError>.failure(.offline), Result<Int, LoadError>?.none)
+            var (result, earlier) = (Result<Int, LoadError>.failure(.offline), Optional(firstTries))
 
-            double.retry(&result, &last)
+            double.retry(&result, &earlier)
 
             #expect(result == .success(2))
-            #expect(last == .failure(.offline))
+            let expectedEarlier: [Result<Int, LoadError>] = [.success(1), .failure(.offline)]
+            #expect(earlier == expectedEarlier)
             #expect(throws: LoadError.offline) { try retrySpy.lastCall?.result.get() }
         }
     }
@@ -171,8 +174,8 @@ struct GenericResultTests {
                 let loader = makeLoaderSpy()
                 loader.retrySpy.willAnswerChanging { input in input.result = .success("two") }
                 // `var` because the call takes them `inout`.
-                var (number, last) = (Result<Int, LoadError>.success(1), Result<Int, LoadError>?.none)
-                loader.retry(&number, &last)
+                var (number, earlier) = (Result<Int, LoadError>.success(1), [Result<Int, LoadError>]?.none)
+                loader.retry(&number, &earlier)
             }
 
             let output = String(bytes: try #require(result).standardErrorContent, encoding: .utf8) ?? ""
@@ -206,7 +209,7 @@ private protocol Loader {
         named: [String: Result<Value?, LoadError>],
         unique: Result<Set<Value>, LoadError>
     ) -> [String: Result<[Value], LoadError>]
-    func retry<Value>(_ result: inout Result<Value, LoadError>, _ last: inout Result<Value, LoadError>?)
+    func retry<Value>(_ result: inout Result<Value, LoadError>, _ earlier: inout [Result<Value, LoadError>]?)
 }
 
 @GenerateSpies
@@ -222,7 +225,7 @@ private final class SpyLoader: Loader {
         named: [String: Result<Value?, LoadError>],
         unique: Result<Set<Value>, LoadError>
     ) -> [String: Result<[Value], LoadError>]
-    @Spied func retry<Value>(_ result: inout Result<Value, LoadError>, _ last: inout Result<Value, LoadError>?)
+    @Spied func retry<Value>(_ result: inout Result<Value, LoadError>, _ earlier: inout [Result<Value, LoadError>]?)
 }
 
 @GenerateSpies

@@ -28,7 +28,7 @@ extension ExpansionTests {
                     ) -> [String: Result<[Value], LoadError>]
                     func retry<Value>(
                         _ result: inout Result<Value, LoadError>,
-                        _ last: inout Result<Value, LoadError>?
+                        _ earlier: inout [Result<Value, LoadError>]?
                     )
                 }
 
@@ -47,7 +47,7 @@ extension ExpansionTests {
                     ) -> [String: Result<[Value], LoadError>]
                     @Spied func retry<Value>(
                         _ result: inout Result<Value, LoadError>,
-                        _ last: inout Result<Value, LoadError>?
+                        _ earlier: inout [Result<Value, LoadError>]?
                     )
                 }
 
