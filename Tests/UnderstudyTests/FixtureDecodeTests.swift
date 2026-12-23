@@ -84,16 +84,12 @@ private struct ReadFailure: Error { }
 /// case with an ISO 8601 date, and in `Broken/`, files that each miss the shape in one way.
 @Suite("Fixture files decode, or say where they don't")
 struct FixtureDecodeTests {
-    /// The decoder an app that reads snake case keys and ISO 8601 dates would use.
-    let snakeCaseDecoder: JSONDecoder = {
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        decoder.dateDecodingStrategy = .iso8601
-        return decoder
-    }()
-
     @Test("A fixture decodes into a nested value with the decoder the test gives")
     func decodeGivesTheValue() throws {
+        // The decoder an app that reads snake case keys and ISO 8601 dates would use.
+        let snakeCaseDecoder = JSONDecoder()
+        snakeCaseDecoder.keyDecodingStrategy = .convertFromSnakeCase
+        snakeCaseDecoder.dateDecodingStrategy = .iso8601
         let subscriber = try Fixture.decode(
             Subscriber.self,
             named: "subscriber",

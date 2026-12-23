@@ -178,22 +178,23 @@ struct ExpansionTests {
     /// A class's `@Spied get` written `throws(Never)` throws nothing, so its body calls the
     /// forwarder with no `try`: a `try` there would warn, and warnings fail a strict build. The
     /// test checks the body the macro writes, which a running test can't see.
-    @Test("A class's @Spied get that throws Never calls its forwarder with no try")
-    func neverThrowingGetHasNoTry() {
-        for spelling in ["throws(Never)", "throws(Swift.Never)"] {
-            let (expanded, diagnostics) = expand(
-                """
-                @GenerateSpies
-                final class SpyShelf {
-                    subscript(flag: Bool) -> Int { @Spied get \(spelling) {} }
-                }
-                """
-            )
+    @Test(
+        "A class's @Spied get that throws Never calls its forwarder with no try",
+        arguments: ["throws(Never)", "throws(Swift.Never)"]
+    )
+    func neverThrowingGetHasNoTry(spelling: String) {
+        let (expanded, diagnostics) = expand(
+            """
+            @GenerateSpies
+            final class SpyShelf {
+                subscript(flag: Bool) -> Int { @Spied get \(spelling) {} }
+            }
+            """
+        )
 
-            #expect(diagnostics.isEmpty)
-            #expect(expanded.description.contains("return self["))
-            #expect(!expanded.description.contains("try self["))
-        }
+        #expect(diagnostics.isEmpty)
+        #expect(expanded.description.contains("return self["))
+        #expect(!expanded.description.contains("try self["))
     }
 
     /// The constraints of an associated type stay on the spy's generic parameter, so the compiler

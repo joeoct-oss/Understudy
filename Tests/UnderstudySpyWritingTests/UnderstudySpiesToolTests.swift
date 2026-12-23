@@ -86,6 +86,7 @@ final class UnderstudySpiesToolTests {
 
         #expect(status == 1)
         #expect(printed.count == 1)
+        #expect(printed.first?.hasPrefix("error: ") == true)
         #expect(try text("Public.swift").hasPrefix("// The spies of Domain's public protocols"))
         #expect(try text("Internal.swift").hasPrefix("// The spies of Domain's internal protocols"))
         #expect(try listed("List.swift").contains("\"module\" : \"Domain\""))
@@ -123,6 +124,7 @@ final class UnderstudySpiesToolTests {
 
         #expect(status == 1)
         #expect(printed.count == 1)
+        #expect(printed.first?.hasPrefix("error: ") == true)
         #expect(try listed("Names.swift").isEmpty)
     }
 
