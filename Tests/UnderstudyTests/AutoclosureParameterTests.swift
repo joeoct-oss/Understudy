@@ -53,6 +53,15 @@ struct AutoclosureParameterTests {
         }
     }
 
+    @Test("A value whose closure type is a name is kept, with the type written out in the class")
+    func namedClosureValueIsKept() {
+        for (adoptSpy, double) in [(log.adoptSpy, log as any Log), (spyLog.adoptSpy, spyLog)] {
+            double.adopt(makeSeven())
+
+            #expect(adoptSpy.lastCall?() == 7)
+        }
+    }
+
     @Test("A throwing closure's error reaches the caller, and nothing is recorded")
     func throwingAutoclosureErrorIsPassedOn() throws {
         for (saveSpy, double) in [(log.saveSpy, log as any Log), (spyLog.saveSpy, spyLog)] {
@@ -241,6 +250,9 @@ private func laterSeven() async -> Int {
     7
 }
 
+/// A closure type behind a name, which the macros can't tell from any other type.
+private typealias Maker = @Sendable () -> Int
+
 private enum LogError: Error {
     case full
     case closed
@@ -252,6 +264,7 @@ private protocol Log {
     func log(_ message: @autoclosure () -> String)
     func record(_ message: @autoclosure () -> String, level: Int) -> Bool
     func keep(_ make: @autoclosure @escaping () -> @Sendable () -> Int)
+    func adopt(_ make: @autoclosure () -> Maker)
     func save(_ value: @autoclosure () throws -> Int) throws -> Int
     func parse(_ value: @autoclosure () throws(LogError) -> Int) throws(LogError)
     func validate(_ level: @autoclosure () throws(LogError) -> Int) throws((LogError))
@@ -269,6 +282,7 @@ private final class SpyLog: Log {
     @Spied func log(_ message: @autoclosure () -> String)
     @Spied func record(_ message: @autoclosure () -> String, level: Int) -> Bool
     @Spied func keep(_ make: @autoclosure @escaping () -> @Sendable () -> Int)
+    @Spied func adopt(_ make: @autoclosure () -> @Sendable () -> Int)
     @Spied func save(_ value: @autoclosure () throws -> Int) throws -> Int
     @Spied func parse(_ value: @autoclosure () throws(LogError) -> Int) throws(LogError)
     @Spied func validate(_ level: @autoclosure () throws(LogError) -> Int) throws((LogError))
@@ -307,3 +321,39 @@ private protocol Report {
     init(checking title: @autoclosure () throws(LogError) -> String) throws(LogError)
     init?(loading title: @autoclosure () async throws -> String, page: Int) async throws
 }
+
+// Swift 6.0 and 6.1 can't declare a protocol requirement that throws its generic parameter.
+#if compiler(>=6.2)
+    extension AutoclosureParameterTests {
+        @Test("A closure throws the generic error its function throws, even one named Error")
+        func genericErrorReachesTheCaller() throws {
+            let altimeter = AltimeterSpy()
+            let spyAltimeter = SpyAltimeter()
+            for (readSpy, double) in [
+                (altimeter.readSpy, altimeter as any Altimeter), (spyAltimeter.readSpy, spyAltimeter),
+            ] {
+                #expect(throws: LogError.full) {
+                    try double.read(fail(), as: LogError.self)
+                }
+                try double.read(4, as: LogError.self)
+
+                #expect(readSpy.callCount == 1)
+                #expect(readSpy.lastCall?.level == 4)
+            }
+        }
+    }
+
+    @GenerateSpies
+    private protocol Altimeter {
+        func read<Error: Swift.Error>(_ level: @autoclosure () throws(Error) -> Int, as failure: Error.Type)
+            throws(Error)
+    }
+
+    @GenerateSpies
+    private final class SpyAltimeter: Altimeter {
+        @Spied func read<Error: Swift.Error>(
+            _ level: @autoclosure () throws(Error) -> Int,
+            as failure: Error.Type
+        ) throws(Error)
+    }
+#endif

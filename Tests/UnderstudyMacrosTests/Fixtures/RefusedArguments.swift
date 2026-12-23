@@ -84,6 +84,14 @@ extension ExpansionTests {
             column: 21
         ),
         refusedRequirement(
+            "an autoclosure that throws another type than the generic one its function names Error",
+            "func log<Error: Swift.Error>(_ text: @autoclosure () throws(TextError) -> String, as error: Error.Type) "
+                + "throws(Error)",
+            "'log' takes an autoclosure that throws an error it can't throw itself, so its spy "
+                + "can't pass that error on; write its double by hand",
+            column: 41
+        ),
+        refusedRequirement(
             "an async autoclosure in a function that isn't async",
             "func log(_ text: @autoclosure () async -> String)",
             "'log' takes an async autoclosure and isn't async, so its spy can't evaluate it; "
