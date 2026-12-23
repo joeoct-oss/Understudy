@@ -20,7 +20,7 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ### Changed
 
-- For contributors: **Leave the merge queue without both approvals** ([`reviewer-approvals.yml`](.github/workflows/reviewer-approvals.yml)) takes the pull request out of the queue when its last attempt still can't read the approvals, instead of leaving it there. The queue tested the entry once and doesn't look at the reviews again, so an entry with no verdict no longer stays to merge. Auto-merge adds it again at its next run, after a review or a push.
+- For contributors: **Leave the merge queue without both approvals** ([`reviewer-approvals.yml`](.github/workflows/reviewer-approvals.yml)) takes the pull request out of the queue when its last attempt still can't read the approvals, instead of leaving it there. The queue tested the entry once and doesn't look at the reviews again, so an entry with no verdict no longer stays to merge. Auto-merge adds it again at its next run, after a review or a push. Each of its calls now gets 30 seconds and the job 10 minutes, so a slow GitHub can't end the job before that last attempt.
 
 - Docs: the README is a front door now: what Understudy is, a picture of how a test uses a double, one example, what is inside, and a table that leads each task to its page on [the website](https://understudy.yousefmohamed.com). What it held on setup, on Xcode and CI, and on the exceptions to *What 1.x promises* moved into two new articles, [`SetUpUnderstudy.md`](Sources/Understudy/Understudy.docc/Articles/SetUpUnderstudy.md) and [`WhatVersionOnePromises.md`](Sources/Understudy/Understudy.docc/Articles/WhatVersionOnePromises.md).
 

@@ -212,7 +212,7 @@ jobs:
       !cancelled() && github.event_name == 'pull_request_review'
       && needs.reviewer-approvals-at-review.outputs.both-approved != 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: write # takes the pull request out of the merge queue
       pull-requests: write # takes the pull request out of the merge queue
@@ -237,10 +237,12 @@ jobs:
         # else takes the entry out. When the last attempt still finds the entry but can't read the
         # approvals, the pull request leaves the queue anyway: the queue tested it once and won't
         # look at the reviews again, so without a verdict it must not stay. When every attempt
-        # fails, the job fails so the entry is seen.
+        # fails, the job fails so the entry is seen. Each call gets 30 seconds, so five attempts of
+        # three calls and the 100 seconds of waits between them end inside the job's 10 minutes,
+        # and the last attempt always runs.
         run: |
           for attempt in 1 2 3 4 5; do
-            if queued=$(gh api graphql -f id="$PULL_REQUEST_ID" -f query="$QUEUE_ENTRY" \
+            if queued=$(timeout 30 gh api graphql -f id="$PULL_REQUEST_ID" -f query="$QUEUE_ENTRY" \
               --jq '.data.node.mergeQueueEntry.id // ""'); then
               if [[ -z "$queued" ]]; then
                 echo "The pull request isn't in the merge queue."
@@ -248,23 +250,25 @@ jobs:
               fi
               # Exit 3 is the script's verdict that an approval is missing; any other failure means
               # it couldn't read the approvals, which is tried again rather than taken for one.
-              python3 -I scripts/check-reviewer-approvals.py && verdict=0 || verdict=$?
+              timeout 30 python3 -I scripts/check-reviewer-approvals.py && verdict=0 || verdict=$?
               if [[ "$verdict" -eq 0 ]]; then
                 echo "Both bots approve the head commit now, so the pull request stays in the queue."
                 exit 0
               fi
               if [[ "$verdict" -eq 3 || "$attempt" -eq 5 ]] \
-                && gh api graphql -f id="$PULL_REQUEST_ID" -f query="$DEQUEUE" --silent; then
+                && timeout 30 gh api graphql -f id="$PULL_REQUEST_ID" -f query="$DEQUEUE" --silent; then
                 if [[ "$verdict" -eq 3 ]]; then
                   echo "::warning::An approval was withdrawn, so the pull request left the merge queue."
                 else
-                  echo "::warning::The approvals couldn't be read after 5 attempts, so the pull request left the merge queue to be safe. Auto-merge adds it again at its next run, after a review or a push."
+                  echo "::warning::The approvals couldn't be read after 5 attempts (the script last exited with status $verdict, and its error is in the log above), so the pull request left the merge queue to be safe. Auto-merge adds it again at its next run, after a review or a push."
                 fi
                 exit 0
               fi
             fi
             echo "Attempt $attempt to take the pull request out of the merge queue failed."
-            sleep $((attempt * 10))
+            if [[ "$attempt" -lt 5 ]]; then
+              sleep $((attempt * 10))
+            fi
           done
           echo "::error::The pull request may still be in the merge queue without both approvals. Check it by hand."
           exit 1
