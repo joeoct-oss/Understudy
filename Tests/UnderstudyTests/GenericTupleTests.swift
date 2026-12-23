@@ -109,6 +109,26 @@ struct GenericTupleTests {
         }
     }
 
+    @Test("A tuple that holds a dictionary and a Result is recorded and answered as the caller's types")
+    func tupleHoldingDictionaryAndResultIsRecordedAndAnswered() throws {
+        let board = makeBoardSpy()
+        let spyBoard = makeSpyBoard()
+        for (fileSpy, double) in [(board.fileSpy, board as any Board), (spyBoard.fileSpy, spyBoard)] {
+            let answered: [String: any Hashable] = ["Alan": 41]
+            fileSpy.willReturn((kept: answered, last: .success(5)))
+            let ages = ["Ada": 36]
+
+            let filed = double.file((kept: ages, last: .success(1)))
+
+            let expected = ["Alan": 41]
+            #expect(filed.kept == expected)
+            #expect(try filed.last.get() == 5)
+            let entry = try #require(fileSpy.lastCall)
+            #expect(entry.kept["Ada"] as? Int == 36)
+            #expect(try entry.last.get() as? Int == 1)
+        }
+    }
+
     @Test("A tuple taken inout is written back as the caller's types")
     func inoutTupleIsWrittenBack() {
         let board = makeBoardSpy()
@@ -155,11 +175,11 @@ struct GenericTupleTests {
 }
 
 private func makeBoardSpy() -> BoardSpy {
-    BoardSpy(rank: (item: "first", score: 1))
+    BoardSpy(rank: (item: "first", score: 1), file: (kept: [:], last: .success(0)))
 }
 
 private func makeSpyBoard() -> SpyBoard {
-    SpyBoard(rank: (item: "first", score: 1))
+    SpyBoard(rank: (item: "first", score: 1), file: (kept: [:], last: .success(0)))
 }
 
 @GenerateSpies
@@ -173,6 +193,9 @@ private protocol Board {
         last: ((Item?, [Item]), kind: Item.Type)?,
         named: Result<(Item, Set<Item>), any Error>
     ) -> [String: (Item, [Item])]
+    func file<Item: Hashable>(
+        _ entry: (kept: [String: Item], last: Result<Item, any Error>)
+    ) -> (kept: [String: Item], last: Result<Item, any Error>)
     func swap<First, Second>(_ both: inout (First, Second), _ single: inout (First))
 }
 
@@ -187,6 +210,9 @@ private final class SpyBoard: Board {
         last: ((Item?, [Item]), kind: Item.Type)?,
         named: Result<(Item, Set<Item>), any Error>
     ) -> [String: (Item, [Item])]
+    @Spied func file<Item: Hashable>(
+        _ entry: (kept: [String: Item], last: Result<Item, any Error>)
+    ) -> (kept: [String: Item], last: Result<Item, any Error>)
     @Spied func swap<First, Second>(_ both: inout (First, Second), _ single: inout (First))
 }
 

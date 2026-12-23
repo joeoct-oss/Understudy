@@ -26,6 +26,10 @@ extension ExpansionTests {
                         named: [String: Result<Value?, LoadError>],
                         unique: Result<Set<Value>, LoadError>
                     ) -> [String: Result<[Value], LoadError>]
+                    func index<Value: Hashable>(
+                        _ nested: Result<Result<Value, LoadError>, LoadError>,
+                        _ named: Result<[String: Value], LoadError>
+                    ) -> Result<Result<[String: Value], LoadError>, LoadError>
                     func retry<Value>(
                         _ result: inout Result<Value, LoadError>,
                         _ earlier: inout [Result<Value, LoadError>]?
@@ -45,6 +49,10 @@ extension ExpansionTests {
                         named: [String: Result<Value?, LoadError>],
                         unique: Result<Set<Value>, LoadError>
                     ) -> [String: Result<[Value], LoadError>]
+                    @Spied func index<Value: Hashable>(
+                        _ nested: Result<Result<Value, LoadError>, LoadError>,
+                        _ named: Result<[String: Value], LoadError>
+                    ) -> Result<Result<[String: Value], LoadError>, LoadError>
                     @Spied func retry<Value>(
                         _ result: inout Result<Value, LoadError>,
                         _ earlier: inout [Result<Value, LoadError>]?
