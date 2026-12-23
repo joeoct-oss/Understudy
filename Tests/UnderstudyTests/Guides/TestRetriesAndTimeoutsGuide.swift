@@ -30,11 +30,12 @@ private struct User: Codable, Sendable {
 /// Conformances:
 /// - `Sendable`, so a test calls it from any task: it holds only constants that are `Sendable`.
 private final class ProfileClient: Sendable {
+    private static let attempts = 3
+
     private let session: URLSession
     private let profileURL: URL
     private let clock: any Clock<Duration>
     private let timeout: TimeInterval
-    private let attempts: Int
 
     init(
         session: URLSession,
@@ -42,7 +43,6 @@ private final class ProfileClient: Sendable {
         clock: any Clock<Duration> = ContinuousClock(),
         timeout: TimeInterval = 30
     ) {
-        attempts = 3
         self.session = session
         self.profileURL = profileURL
         self.clock = clock
@@ -50,7 +50,7 @@ private final class ProfileClient: Sendable {
     }
 
     func currentUser() async throws -> User {
-        for attempt in 1..<attempts {
+        for attempt in 1..<Self.attempts {
             do {
                 return try await fetchUser()
             } catch let error as URLError where error.code == .timedOut {
