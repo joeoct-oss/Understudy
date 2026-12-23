@@ -47,6 +47,25 @@ struct GenericInoutParameterTests {
         }
     }
 
+    @Test("Arguments named like the generated body's own variables are written back too")
+    func generatedNamesAreFreeToUse() {
+        let trader = TraderSpy()
+        let spyTrader = SpyTrader()
+        for (tradeSpy, double) in [(trader.tradeSpy, trader as any Trader), (spyTrader.tradeSpy, spyTrader)] {
+            tradeSpy.willAnswerChanging { input in
+                input.__understudy_input = 3
+                input.__understudy_written = "changed"
+            }
+            // `var` because the call takes it `inout`.
+            var (number, text) = (1, "passed")
+
+            double.trade(&number, for: &text)
+
+            #expect(number == 3)
+            #expect(text == "changed")
+        }
+    }
+
     @Test("Every container of a generic parameter is written back, and stays as passed with a plain answer")
     func containersOfGenericsAreWrittenBack() {
         let first = Book(title: "first")
@@ -145,6 +164,20 @@ private final class SpyShelf: Shelf {
         _ unique: inout Set<Item>,
         as kind: inout Item.Type
     )
+}
+
+@GenerateSpies
+private protocol Trader {
+    // swift-format-ignore: AlwaysUseLowerCamelCase
+    // swiftlint:disable:next identifier_name - the names of the generated body are under test
+    func trade<Value>(_ __understudy_input: inout Int, for __understudy_written: inout Value)
+}
+
+@GenerateSpies
+private final class SpyTrader: Trader {
+    // swift-format-ignore: AlwaysUseLowerCamelCase
+    // swiftlint:disable:next identifier_name - the names of the generated body are under test
+    @Spied func trade<Value>(_ __understudy_input: inout Int, for __understudy_written: inout Value)
 }
 
 private protocol Wrapped<Content>: Hashable {

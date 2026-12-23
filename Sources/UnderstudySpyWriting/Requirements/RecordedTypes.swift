@@ -194,13 +194,15 @@ extension FunctionRequirement {
 
     /// The type a spy records for a parameter: `@escaping` dropped, `some` turned into `any`, a
     /// generic parameter as the type ``erasedGenerics(of:in:)`` gives it, the metatype of one as
-    /// ``erasedMetatype(_:generics:)`` gives it, and a variadic parameter as an array.
+    /// ``erasedMetatype(_:generics:)`` gives it, a variadic parameter as an array, and an
+    /// `@autoclosure` as the type of its value.
     static func storedType(
         of parameter: FunctionParameterSyntax,
         generics: [String: String],
         in subject: String
     ) throws -> String {
-        let type = try storableType(of: parameter, in: subject)
+        let autoclosure = try AutoclosureArgument(parameter, generics: generics, in: subject)
+        let type = try autoclosure?.valueType ?? storableType(of: parameter, in: subject)
         // `var` because a generic, a `some` or a variadic parameter replaces it below.
         var text = type.trimmedDescription
         if let erased = erased(type, generics: generics) {
@@ -224,8 +226,7 @@ extension FunctionRequirement {
 
     /// The type a spy can store for `parameter` as written: without `@escaping`, and `T?` for
     /// `T!`, a spelling only a declaration takes. An `inout` parameter's is the type of the value
-    /// it passes. Refuses a `borrowing` or `consuming` parameter, which a spy can't copy, and an
-    /// autoclosure.
+    /// it passes. Refuses a `borrowing` or `consuming` parameter, which a spy can't copy.
     static func storableType(of parameter: FunctionParameterSyntax, in subject: String) throws -> TypeSyntax {
         // `var` because an `@escaping` attribute is taken off below.
         var type = parameter.type
@@ -237,17 +238,7 @@ extension FunctionRequirement {
                 throw UnderstudyError(message, at: parameter)
             }
             let kept = attributed.attributes.filter { attribute in
-                let name = attribute.as(AttributeSyntax.self)?.attributeName.trimmedDescription
-                if name == "autoclosure" {
-                    return true
-                }
-                return name != "escaping"
-            }
-            let isAutoclosure = kept.contains { attribute in
-                attribute.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "autoclosure"
-            }
-            if isAutoclosure {
-                throw UnderstudyError("\(subject) takes an autoclosure; write its double by hand", at: parameter)
+                attribute.as(AttributeSyntax.self)?.attributeName.trimmedDescription != "escaping"
             }
             let specifiers = attributed.specifiers.filter { specifier in !isInout(specifier) }
             // With nothing left before it, the type is the one it wraps, which may be a generic

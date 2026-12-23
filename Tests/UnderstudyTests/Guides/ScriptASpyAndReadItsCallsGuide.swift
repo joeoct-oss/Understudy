@@ -91,6 +91,17 @@ struct ScriptASpyAndReadItsCallsGuide {
         #expect(draft.preview(title: "Hello") == "Hel…")
     }
 
+    @Test("A spy evaluates an autoclosure once and records its value")
+    func autoclosureValueIsRecorded() {
+        let log = SpyLog()
+        let importer = FileImporter(log: log)
+
+        importer.importFile(named: "prices.csv")
+
+        let expectedMessages = ["Importing prices.csv"]
+        #expect(log.debugSpy.calls == expectedMessages)
+    }
+
     @Test("A function with typed throws throws the error the test scripts, as its type")
     func typedThrowsThrowsTheScriptedError() async {
         let auth = SpyAuth(signIn: Account(email: "ana@example.com"))
@@ -157,6 +168,31 @@ private struct Draft {
         var preview = title
         let wasCut = normalizer.trim(&preview, to: 3)
         return wasCut ? preview + "…" : preview
+    }
+}
+
+/// Where the app writes what it does.
+private protocol Log {
+    /// Writes `message` when the log level asks for it.
+    func debug(_ message: @autoclosure () -> String)
+}
+
+/// The log the examples read.
+///
+/// - `Log`: stands in for the one that writes to a file.
+@GenerateSpies
+private final class SpyLog: Log {
+    @Spied func debug(_ message: @autoclosure () -> String)
+}
+
+/// The code under test: imports files and logs each one.
+private struct FileImporter {
+    /// Where it logs each file.
+    let log: any Log
+
+    /// Imports the file `name`.
+    func importFile(named name: String) {
+        log.debug("Importing \(name)")
     }
 }
 

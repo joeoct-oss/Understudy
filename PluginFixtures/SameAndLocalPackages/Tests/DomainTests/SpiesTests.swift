@@ -51,6 +51,15 @@ import Understudy
         #expect(count == 7)
     }
 
+    @Test("A marked protocol's spy records the value of an autoclosure")
+    func spyRecordsAnAutoclosuresValue() {
+        let formatter = NameFormatterSpy()
+
+        formatter.note("renamed")
+
+        #expect(formatter.noteSpy.lastCall == "renamed")
+    }
+
     @Test("A child's spy forwards to its parent's spy from the same module")
     func childSpyForwardsToItsParentInTheSameModule() {
         let parent = ClearableSpy()
