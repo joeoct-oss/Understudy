@@ -22,6 +22,8 @@ struct FunctionRequirement: SpiedMember {
         let type: String
         /// Whether the requirement takes it `@escaping`; the forwarder must too, to pass it on.
         let escapes: Bool
+        /// How the body writes it back to its caller; `nil` when it isn't `inout`.
+        let inoutArgument: InoutArgument?
 
         /// The name as the body reads its value, in backticks when it is a keyword:
         /// `func run(return: Int)` passes `` `return` ``.
@@ -114,6 +116,9 @@ struct FunctionRequirement: SpiedMember {
     var forwarderParameters: String {
         let written = zip(recordedLabels, parameters).map { label, parameter in
             let names = label == parameter.name ? label : "\(label) \(parameter.name)"
+            if let inoutArgument = parameter.inoutArgument {
+                return "\(names): inout \(inoutArgument.type)"
+            }
             let escaping = parameter.escapes ? "@escaping " : ""
             return "\(names): \(escaping)\(parameter.type)"
         }
@@ -125,7 +130,8 @@ struct FunctionRequirement: SpiedMember {
     /// when that is a generic parameter.
     var forwarderArguments: String {
         let written = zip(recordedLabels, parameters).map { label, parameter in
-            label == "_" ? parameter.reference : "\(label): \(parameter.reference)"
+            let value = (parameter.inoutArgument == nil ? "" : "&") + parameter.reference
+            return label == "_" ? value : "\(label): \(value)"
         }
         let thrown = thrownGeneric.map { generic in "\(generic).self" }
         return (written + [thrown].compactMap(\.self)).joined(separator: ", ")
@@ -144,9 +150,12 @@ struct FunctionRequirement: SpiedMember {
         ]
     }
 
-    /// The argument the body passes to the spy.
-    var callArgument: String {
-        parameters.recordedArgument
+    /// The generic parameters a class's forwarder keeps: the one it returns, the one it throws and
+    /// those its `inout` parameters take. The others reach the spy as their `any` type, which the
+    /// forwarder takes.
+    var forwardedGenerics: [String] {
+        [returnedParameter, thrownGeneric].compactMap(\.self)
+            + parameters.compactMap { parameter in parameter.inoutArgument?.generic }
     }
 
     /// Reads a requirement, or explains why it can't be written.
@@ -186,7 +195,7 @@ struct FunctionRequirement: SpiedMember {
         let returned = try Returned(returnType, generics: generics, in: subject, at: declaration.name)
         output = returned.output
         returnedGeneric = returned.generic
-        try Self.refuseSwiftNames(returning: returned.generic, of: declaration, generics: generics, in: subject)
+        try Self.refuseSwiftNames(returning: returned.generic, parameters, of: declaration, generics: generics)
         returnedParameter = returned.parameter
         returnsNothing = returned.isNothing
         returnsOptional = returned.isOptional
@@ -218,25 +227,28 @@ struct FunctionRequirement: SpiedMember {
         }
     }
 
-    /// Refuses a requirement that returns a generic parameter while a parameter or a generic
-    /// parameter is named `Swift`: its body casts the answer back and stops the test with
-    /// `Swift.type(of:)` and `Swift.fatalError` where both are in scope, so that one would hide the
-    /// module. This covers a `rethrows` requirement's closures too, which the spy keeps in its
-    /// declaration though it neither records nor calls them.
+    /// Refuses a requirement that returns a generic parameter, or takes one `inout`, while a
+    /// parameter or a generic parameter is named `Swift`: its body casts the value back and stops
+    /// the test with `Swift.type(of:)` and `Swift.fatalError` where both are in scope, so that one
+    /// would hide the module. This covers a `rethrows` requirement's closures too, which the spy
+    /// keeps in its declaration though it neither records nor calls them.
     private static func refuseSwiftNames(
         returning returnedGeneric: String?,
+        _ parameters: [Parameter],
         of declaration: FunctionDeclSyntax,
-        generics: [String: String],
-        in subject: String
+        generics: [String: String]
     ) throws {
-        guard returnedGeneric != nil else {
+        let writesGenericBack = parameters.contains { parameter in parameter.inoutArgument?.castType != nil }
+        guard returnedGeneric != nil || writesGenericBack else {
             return
         }
+        let subject = "'\(declaration.name.text)'"
         try Effects.refuseSwiftParameter(in: declaration.signature.parameterClause.parameters, subject: subject)
         if generics.keys.contains(where: { key in unescaped(key) == "Swift" }) {
+            let returned = declaration.signature.returnClause.map { clause in Syntax(clause.type) }
             throw UnderstudyError(
                 "\(subject) has a generic parameter named 'Swift', a module its spy uses; rename it",
-                at: declaration.signature.returnClause?.type
+                at: returnedGeneric == nil ? Syntax(declaration.name) : returned
             )
         }
     }
@@ -269,24 +281,23 @@ struct FunctionRequirement: SpiedMember {
             """
     }
 
-    /// Refuses a returned generic parameter whose constraint names another generic parameter, for a
-    /// class's or an actor's `@Spied` function: its forwarder keeps the returned parameter with its
-    /// constraint, and drops the other. A protocol's spy answers a returned set with no constraint,
-    /// so only the class form calls this.
+    /// Refuses a generic parameter the forwarder keeps whose constraint names another generic
+    /// parameter, for a class's or an actor's `@Spied` function: its forwarder keeps the parameter
+    /// with its constraint, and drops the other. A protocol's spy records and answers a set with no
+    /// constraint, so only the class form calls this.
     func refuseForwardedConstraint() throws {
-        guard let returnedParameter, let returnType else {
-            return
-        }
         let subject = "'\(declaration.name.text)'"
-        let generics = try Self.erasedGenerics(of: declaration, in: subject)
-        try Self.refuseConstraintNamingGeneric(returnedParameter, near: returnType, generics: generics, in: subject)
+        for kept in forwardedGenerics {
+            let generics = try Self.erasedGenerics(of: declaration, in: subject)
+            try Self.refuseConstraintNamingGeneric(kept, near: declaration.name, generics: generics, in: subject)
+        }
     }
 
     /// The statements that call `spy` and return its answer, cast back to the generic parameter
     /// the requirement returns, with the spy's error rethrown as the typed `throws` names. A
     /// wrong-typed answer or error stops the test, naming the spy and both types.
     func body(on spy: String) -> String {
-        Self.rethrowing(answer(on: spy), as: typedError, from: spy)
+        parameters.writingBack(from: spy) + Self.rethrowing(answer(on: spy), as: typedError, from: spy)
     }
 
     /// The statements that call `spy` and return its answer, cast back to the generic parameter
@@ -315,12 +326,7 @@ struct FunctionRequirement: SpiedMember {
     /// The call that records the input and gives the answer: through `respond(to:)` when the
     /// requirement is async, so the test can hold the call.
     func call(on spy: String) -> String {
-        let attempt = throwsError ? "try " : ""
-        guard isAsync else {
-            return "\(attempt)self.\(spy)(\(callArgument))"
-        }
-        let input = parameters.isEmpty ? "()" : callArgument
-        return "\(attempt)await self.\(spy).respond(to: \(input))"
+        parameters.call(on: "self.\(spy)", attempt: throwsError ? "try " : "", isAsync: isAsync)
     }
 }
 

@@ -206,24 +206,25 @@ struct SubscriptRequirement: SpiedMember {
         guard name != "_" else {
             throw UnderstudyError("\(subject) has an index with no name; name it", at: parameter)
         }
+        // Swift allows no `inout` index either; the message comes from here, at the index.
+        let specifiers = parameter.type.as(AttributedTypeSyntax.self)?.specifiers ?? []
+        if specifiers.contains(where: FunctionRequirement.isInout) {
+            throw UnderstudyError("\(subject) takes an inout parameter; write its double by hand", at: parameter)
+        }
         // A subscript can't be generic, so no index is a generic parameter.
         let noGenerics: [String: String] = [:]
         return FunctionRequirement.Parameter(
             name: name,
             type: try FunctionRequirement.storedType(of: parameter, generics: noGenerics, in: subject),
-            escapes: false
+            escapes: false,
+            inoutArgument: nil
         )
     }
 
     /// The call that records the indices and gives the get spy's answer: through `respond(to:)`
     /// when the `get` is async, so the test can hold the get.
     private func getCall(on spy: String) -> String {
-        let attempt = throwsError ? "try " : ""
-        guard isAsync else {
-            return "\(attempt)self.\(spy)(\(parameters.recordedArgument))"
-        }
-        let input = parameters.isEmpty ? "()" : parameters.recordedArgument
-        return "\(attempt)await self.\(spy).respond(to: \(input))"
+        parameters.call(on: "self.\(spy)", attempt: throwsError ? "try " : "", isAsync: isAsync)
     }
 
     /// The getter and setter that call the spies. The getter has the `get`'s effects, awaits the

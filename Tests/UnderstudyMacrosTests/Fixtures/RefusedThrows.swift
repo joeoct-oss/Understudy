@@ -25,12 +25,6 @@ extension ExpansionTests {
             column: 54
         ),
         refusedRequirement(
-            "a rethrows function that takes a throwing closure inout",
-            "func run(_ work: () throws -> Void, _ body: inout () throws -> Void) rethrows",
-            "'run' takes an inout parameter; write its double by hand",
-            column: 48
-        ),
-        refusedRequirement(
             "a rethrows function that takes a throwing autoclosure",
             "func run(_ work: () throws -> Void, _ value: @autoclosure () throws -> Int) rethrows",
             "'run' takes an autoclosure; write its double by hand",
@@ -47,12 +41,6 @@ extension ExpansionTests {
             "static func <~ (_ lhs: Int, _ rhs: Int) -> Int",
             "'<~' is an operator; write its double by hand",
             column: 24
-        ),
-        refusedRequirement(
-            "a rethrows function whose only throwing closure is inout",
-            "func run(_ body: inout () throws -> Void) rethrows",
-            "'run' takes an inout parameter; write its double by hand",
-            column: 21
         ),
         refusedRequirement(
             "a rethrows function whose only throwing closure is an autoclosure",
