@@ -21,6 +21,27 @@ struct ListedModules {
         let folder: URL
     }
 
+    /// A line that names a module, before its folder is read.
+    private struct Line {
+        /// The module's name.
+        let name: String
+        /// Its folder, as the line writes it.
+        let path: String
+        /// Where the line is, for a message.
+        let place: String
+
+        /// The line `text`, found at `place`.
+        init(_ text: String, at place: String) throws {
+            let parts = text.split(maxSplits: 1, whereSeparator: \.isWhitespace).map(String.init)
+            guard parts.count == 2, let name = parts.first, let path = parts.last else {
+                throw XcodeDiscoveryError.unreadableLine(place: place)
+            }
+            self.name = name
+            self.path = path.trimmingCharacters(in: .whitespaces)
+            self.place = place
+        }
+    }
+
     /// The list file's name.
     static let fileName = "understudy-spies.txt"
 
@@ -43,25 +64,23 @@ struct ListedModules {
             .enumerated()
             .map { offset, line in (offset + 1, line.trimmingCharacters(in: .whitespaces)) }
             .filter { _, line in !line.isEmpty && !line.hasPrefix("#") }
-            .map { number, line in try Self.listed(line, from: folder, at: "\(file.path):\(number)") }
-            .reduce(into: [Listed]()) { listed, line in
-                if !listed.contains(where: { earlier in earlier.module.name == line.module.name }) {
-                    listed.append(line)
+            .map { number, line in try Line(line, at: "\(file.path):\(number)") }
+            .reduce(into: [Line]()) { lines, line in
+                if !lines.contains(where: { earlier in earlier.name == line.name }) {
+                    lines.append(line)
                 }
             }
+            .map { line in try Self.listed(line, from: folder) }
     }
 
-    /// The module `line` names, with its folder read from `folder`. `place` says where the line is.
-    private static func listed(_ line: String, from folder: URL, at place: String) throws -> Listed {
-        let parts = line.split(maxSplits: 1, whereSeparator: \.isWhitespace).map(String.init)
-        guard parts.count == 2, let name = parts.first, let path = parts.last else {
-            throw XcodeDiscoveryError.unreadableLine(place: place)
-        }
-        let sources = folder.folder(at: path.trimmingCharacters(in: .whitespaces))
+    /// The module `line` names, with its folder read from `folder`.
+    private static func listed(_ line: Line, from folder: URL) throws -> Listed {
+        let sources = folder.folder(at: line.path)
         guard !sources.swiftFiles.isEmpty else {
-            throw XcodeDiscoveryError.noSwiftFiles(place: place, module: name, folder: sources)
+            throw XcodeDiscoveryError.noSwiftFiles(place: line.place, module: line.name, folder: sources)
         }
-        return Listed(module: XcodeTestedModules.Module(name: name, swiftFiles: sources.swiftFiles), folder: sources)
+        let module = XcodeTestedModules.Module(name: line.name, swiftFiles: sources.swiftFiles)
+        return Listed(module: module, folder: sources)
     }
 
     /// The deepest folder that holds every file in `files`.
