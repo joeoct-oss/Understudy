@@ -60,7 +60,7 @@ let standard = orders.place(productID: 7, express: false)
 
 ### Which answer a call gets
 
-A call gets the newest answer by argument that matches it. A call none matches gets the next answer from `willReturnNext` or `willGiveNext`, then the standing answer. `willReturn(_:)`, `willThrow(_:)` and `willAnswer(_:)` answer every later call, so they drop the answers by argument scripted before them: script the default first and the exceptions after it.
+A call gets the newest answer by argument that matches it. A call none matches gets the next answer from `willReturnNext` or `willGiveNext`, then the standing answer. `willReturn(_:)`, `willThrow(_:)`, `willAnswer(_:)` and `willAnswerChanging(_:)` answer every later call, so they drop the answers by argument scripted before them: script the default first and the exceptions after it.
 
 ```swift
 catalog.productSpy.willReturn(.chair)

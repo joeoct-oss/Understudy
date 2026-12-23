@@ -74,17 +74,16 @@ struct CheckoutTests {
         #expect(shelf.addSpy.callCount == 1)
     }
 
-    @Test("Nothing reaches the shelf before it is paid for")
-    func chargesBeforeItKeeps() async throws {
-        let order = CallOrder {
-            Watched(till.chargeSpy, as: "charge")
-            Watched(shelf.addSpy, as: "shelf")
-            Watched(analytics.trackSpy, as: "analytics")
-        }
+    @Test("Nothing reaches the shelf before it is paid for", .timeLimit(.minutes(1)))
+    func waitsForThePayment() async throws {
+        let payment = till.chargeSpy.holdNextCall()
+        async let paying: Void = checkout.pay()
+        await payment.arrived(within: 10)
 
-        try await checkout.pay()
+        #expect(!shelf.addSpy.wasCalled)
 
-        let expectedOrder = ["charge", "shelf", "analytics"]
-        #expect(order.names == expectedOrder)
+        payment.resume(returning: "R-1")
+        try await paying
+        #expect(shelf.addSpy.lastCall?.books == books)
     }
 }

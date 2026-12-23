@@ -32,6 +32,34 @@ import Understudy
         #expect(cache.entry(forKey: "answer") == 7)
     }
 
+    @Test("A marked protocol's spy changes an inout argument, a generic one too")
+    func spyChangesAnInoutArgument() {
+        let formatter = NameFormatterSpy()
+        formatter.formatSpy.willAnswerChanging { name in
+            name = name.uppercased()
+        }
+        formatter.restoreSpy.willAnswerChanging { input in
+            input.value = 7
+        }
+        // `var` because the spies change them.
+        var (name, count) = ("Hassan", 1)
+
+        formatter.format(&name)
+        formatter.restore(&count, forKey: "count")
+
+        #expect(name == "HASSAN")
+        #expect(count == 7)
+    }
+
+    @Test("A marked protocol's spy records the value of an autoclosure")
+    func spyRecordsAnAutoclosuresValue() {
+        let formatter = NameFormatterSpy()
+
+        formatter.note("renamed")
+
+        #expect(formatter.noteSpy.lastCall == "renamed")
+    }
+
     @Test("A child's spy forwards to its parent's spy from the same module")
     func childSpyForwardsToItsParentInTheSameModule() {
         let parent = ClearableSpy()
