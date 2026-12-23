@@ -36,6 +36,7 @@ struct SpyScannerTests {
         "@MainActor\nprotocol Screen {\n    func show(title: String)\n}",
         "protocol Log {\n    func save(_ text: @autoclosure () throws -> String, level: Int) throws\n}",
         "protocol Shelf {\n    func tidy(_ name: inout String)\n    func swap<Value>(_ value: inout Value)\n}",
+        "protocol Loader {\n    func load<Value>(_ last: Result<Value, any Error>) -> Result<Value, any Error>\n}",
     ]
 
     @Test("A marked protocol gets the spy @GenerateSpies writes for it", arguments: shapes)

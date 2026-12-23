@@ -161,6 +161,24 @@ struct GenericDoubleTests {
         #expect(bag.uniqueSpy.lastCall == recordedUnique)
     }
 
+    @Test("Containers inside one another are recorded and come back as the caller's type")
+    func nestedContainersAreRecordedAndAnswered() {
+        let noItems: [Int] = []
+        let shelf = ShelfSpy(all: noItems)
+        let scripted: [String: [(any Hashable)?]] = ["odd": [1, nil]]
+        shelf.sortSpy.willReturn(scripted)
+        let rows = [[1, nil], [3]]
+        let kinds: [String: Set<Int>] = ["even": [2]]
+
+        let sorted = shelf.sort(rows, by: kinds)
+
+        let expected: [String: [Int?]] = ["odd": [1, nil]]
+        #expect(sorted == expected)
+        #expect(shelf.sortSpy.lastCall?.rows as? [[Int?]] == rows)
+        let recordedKinds: [String: Set<AnyHashable>] = ["even": [2]]
+        #expect(shelf.sortSpy.lastCall?.kinds == recordedKinds)
+    }
+
     @Test("A protocol's generic method gets a spy that records and answers")
     func protocolGenericMethodGetsASpy() {
         let reader = ReaderSpy(read: 3.5)
@@ -231,9 +249,11 @@ private final class SpyBag: Bag {
 ///
 /// Constraints:
 /// - `all` needs `Codable`, as a shelf read from disk would.
+/// - `sort` needs `Hashable`, because the items of a kind go in a `Set`.
 @GenerateSpies
 private protocol Shelf {
     func all<Item: Codable>() -> [Item]
+    func sort<Item: Hashable>(_ rows: [[Item?]], by kinds: [String: Set<Item>]) -> [String: [Item?]]
 }
 
 /// Reads settings of any type.
