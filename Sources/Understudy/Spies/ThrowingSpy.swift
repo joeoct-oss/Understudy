@@ -87,6 +87,14 @@ public final class ThrowingSpy<Input, Output> {
         try ledger.record(input).get()
     }
 
+    /// Keeps `input` as it is before the call, then returns or throws the next answer, like calling
+    /// the spy, for a requirement that takes an `inout` argument: an answer scripted with
+    /// ``willAnswerChanging(_:)`` may change `input`, and any other leaves it as it is.
+    @discardableResult
+    public func callAsFunction(changing input: inout Input) throws -> Output {
+        try ledger.record(changing: &input).get()
+    }
+
     /// Returns `answer` from every later call, dropping any answers still queued and any answers
     /// by argument.
     public func willReturn(_ answer: Output) {
@@ -119,15 +127,42 @@ public final class ThrowingSpy<Input, Output> {
         ledger.answerEveryCall(with: Self.computed(answer))
     }
 
+    /// Answers every later call by running `answer` on the call's input, which `answer` may change,
+    /// as the real function changes its `inout` argument. Drops any answers still queued and any
+    /// answers by argument. What `answer` changed before it threw stays changed, as in a real
+    /// function, and ``calls`` keeps the input as it was before the call.
+    ///
+    /// ```swift
+    /// parser.readSpy.willAnswerChanging { text in
+    ///     guard let last = text.popLast() else {
+    ///         throw ParseError.empty
+    ///     }
+    ///     return last
+    /// }
+    /// ```
+    ///
+    /// A requirement with several parameters gives `answer` the labelled tuple of them all. Only
+    /// what it changes in an `inout` one reaches the caller; a change to any other argument, or to
+    /// the input of a requirement with no `inout` parameter, is dropped.
+    public func willAnswerChanging(_ answer: @escaping @Sendable (inout Input) throws -> Output) {
+        ledger.answerEveryCall(
+            with: .changing { input in
+                Result {
+                    try answer(&input)
+                }
+            }
+        )
+    }
+
     /// Returns `answer` from every later call whose input `matches` accepts, in front of every
     /// answer scripted before it.
     ///
     /// A call gets the newest answer by argument that matches it; a call none matches gets the
     /// next queued answer, or else the standing one, as before. ``willReturn(_:)``,
-    /// ``willThrow(_:)`` and ``willAnswer(_:)`` drop it, since they answer every later call, and
-    /// ``reset()`` keeps it. `matches` runs outside the spy's lock, before the call is recorded,
-    /// so it may read the spy and sees the calls before this one. An
-    /// expectation takes its condition as `where:` instead, in
+    /// ``willThrow(_:)``, ``willAnswer(_:)`` and ``willAnswerChanging(_:)`` drop it, since they
+    /// answer every later call, and ``reset()`` keeps it. `matches` runs outside the spy's
+    /// lock, before the call is recorded, so it may read the spy and sees the calls before this
+    /// one. An expectation takes its condition as `where:` instead, in
     /// ``expect(times:where:sourceLocation:)-(Int,_,_)``.
     public func willReturn(_ answer: Output, when matches: @escaping @Sendable (Input) -> Bool) {
         ledger.answer(.success(answer), whenCallMatches: matches)
@@ -148,6 +183,18 @@ public final class ThrowingSpy<Input, Output> {
     /// resumes it. Runs in the caller's isolation, so the input never leaves it.
     public func respond(to input: Input, isolation: isolated (any Actor)? = #isolation) async throws -> Output {
         try await ledger.recordHolding(input).get()
+    }
+
+    /// Keeps `input` as it is before the call, then returns or throws the next answer, like
+    /// ``callAsFunction(changing:)``, for an async requirement: when the test holds this call with
+    /// ``holdNextCall()``, it waits until the test resumes it. What the scripted answer changed in
+    /// `input` stays changed however the test resumes the call. Runs in the caller's isolation, so
+    /// the input never leaves it.
+    public func respond(
+        toChanging input: inout Input,
+        isolation: isolated (any Actor)? = #isolation
+    ) async throws -> Output {
+        try await ledger.recordHolding(changing: &input).get()
     }
 
     /// Answers like ``respond(to:isolation:)``, and says whether the test held the call, for

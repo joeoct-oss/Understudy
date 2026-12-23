@@ -6,34 +6,44 @@
   Copyright © 2026 Yousef Mohamed. MIT License.
 
   The landing page's own layout, from the approved "/ (landing)" and "Landing on a phone"
-  boards, and the hero entrance from the "Motion · Hero" board. Everything shared lives in
+  boards at the five steps of the "Screen sizes" board, and the hero entrance from the "Motion · Hero" board. Everything shared lives in
   understudy.css.
 */
 
-/* Screens: each home section is one screen tall, the first one minus the top bar, with its
-   content in the middle. A section taller than a screen grows; nothing is cut. A scroll that
-   stops near a screen's edge settles on it, without trapping a reader mid-section. */
+/* Scrolling is the browser's own, with no snapping. The first section fills the window, less the
+   top bar, and grows when its content is taller. The later ones fill it only where the window is
+   900 px wide and 700 px tall or more, and stop at 900 px; elsewhere they are as tall as their
+   content, with the same space above and below. In a window under 500 px tall, where the bar
+   scrolls away, nothing asks for a full screen. */
 
 .landing-page {
     scroll-padding-top: var(--us-top-bar-height);
-    scroll-snap-type: y proximity;
 }
 
 .landing-screen {
     display: flex;
     flex-direction: column;
     justify-content: center;
-    min-height: 100vh;
-    min-height: 100svh;
     border-top: 1px solid var(--us-surface);
-    scroll-snap-align: start;
 }
 
 .landing-screen-first {
     position: relative;
-    min-height: calc(100vh - var(--us-top-bar-height));
-    min-height: calc(100svh - var(--us-top-bar-height));
     border-top: 0;
+}
+
+@media (height >= 500px) {
+    .landing-screen-first {
+        min-height: calc(100vh - var(--us-top-bar-height) - 1px);
+        min-height: calc(100svh - var(--us-top-bar-height) - 1px);
+    }
+}
+
+@media (width >= 56.25em) and (height >= 700px) {
+    .landing-screen:not(.landing-screen-first) {
+        min-height: min(100vh, 900px);
+        min-height: min(100svh, 900px);
+    }
 }
 
 /* The last screen holds the call to action, in the middle, and the footer at the bottom. */
@@ -48,7 +58,8 @@
     justify-content: center;
 }
 
-/* The scroll cue at the bottom of the first screen. */
+/* The scroll cue at the bottom of the first screen. The script hides it when the first section is
+   taller than the window, since it would then sit below the fold it points past. */
 .landing-scroll-cue {
     position: absolute;
     right: 0;
@@ -63,10 +74,14 @@
     margin-inline: auto;
     color: var(--us-text-muted);
     font-family: var(--us-font-code);
-    font-size: 12px;
+    font-size: var(--us-size-caption);
     letter-spacing: 0.08em;
     text-decoration: none;
     text-transform: uppercase;
+}
+
+.landing-scroll-cue[hidden] {
+    display: none;
 }
 
 .landing-scroll-cue:hover {
@@ -107,7 +122,6 @@
 
 .landing-hero {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 56px;
     padding-block: var(--us-space-48) var(--us-space-96);
@@ -115,7 +129,7 @@
 
 .landing-hero-text {
     display: flex;
-    flex: 999 1 640px;
+    flex: 1 1 0;
     flex-direction: column;
     gap: var(--us-space-24);
     min-width: 0;
@@ -158,7 +172,7 @@
 
 .landing-install-box #package-line {
     color: var(--us-code-text);
-    font-size: 13px;
+    font-size: var(--us-size-label);
 }
 
 .landing-install-label,
@@ -178,14 +192,22 @@
     color: var(--us-code-string);
 }
 
-/* The mark on a fixed 360 × 440 stage, with two lines of a test outside it: the script above
+/* The mark on a 360 × 440 stage, which --us-stage-scale makes smaller or larger as a whole, with two lines of a test outside it: the script above
    left, its result below right, and a short dashed line handing the script to the outline. */
 .landing-stage {
+    --us-stage-scale: 1;
+
+    flex: 0 0 auto;
+    width: calc(360px * var(--us-stage-scale));
+    height: calc(440px * var(--us-stage-scale));
+}
+
+.landing-stage-set {
     position: relative;
-    flex: 0 0 360px;
     width: 360px;
     height: 440px;
-    margin-inline: auto;
+    transform: scale(var(--us-stage-scale));
+    transform-origin: top left;
 }
 
 .landing-stage-light {
@@ -195,7 +217,7 @@
     left: 10%;
     height: 70px;
     border-radius: 50%;
-    background: radial-gradient(closest-side, rgb(251 191 36 / 30%), rgb(251 191 36 / 7%) 70%, rgb(251 191 36 / 0%));
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--us-stage-light) 30%, transparent), color-mix(in srgb, var(--us-stage-light) 7%, transparent) 70%, transparent);
 }
 
 .landing-stage-mark {
@@ -236,11 +258,11 @@
     gap: var(--us-space-8);
     padding: var(--us-space-8) var(--us-space-12);
     border: 1px solid var(--us-border);
-    border-radius: 10px;
+    border-radius: var(--us-radius-button);
     background: var(--us-surface);
     color: var(--us-code-text);
     font-family: var(--us-font-code);
-    font-size: 12.5px;
+    font-size: var(--us-size-code-compact);
     white-space: nowrap;
 }
 
@@ -456,7 +478,7 @@
 
 .landing-card-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--us-space-16);
 }
 
@@ -466,9 +488,6 @@
 
 .landing-feature .us-icon-tile {
     color: var(--us-feature-colour, var(--us-accent));
-    font-family: var(--us-font-code);
-    font-size: 15px;
-    font-weight: 600;
 }
 
 .landing-feature-wait {
@@ -484,7 +503,7 @@
 }
 
 .landing-feature h3 {
-    font-size: 18px;
+    font-size: 1.125rem;
 }
 
 .landing-phone-text {
@@ -499,7 +518,7 @@
 }
 
 .landing-product-card h3 {
-    font-size: 22px;
+    font-size: 1.375rem;
     font-weight: 800;
     letter-spacing: -0.01em;
 }
@@ -515,21 +534,21 @@
 /* Example */
 
 .landing-example {
-    flex-flow: row wrap;
+    flex-direction: row;
     align-items: flex-start;
     gap: 40px;
 }
 
 .landing-example-text {
     display: flex;
-    flex: 1 1 320px;
+    flex: 1 1 0;
     flex-direction: column;
     gap: 14px;
     min-width: 0;
 }
 
 .landing-example .us-code-block {
-    flex: 999 1 560px;
+    flex: 2 1 0;
     min-width: 0;
     border: 1px solid var(--us-border);
 }
@@ -537,12 +556,12 @@
 .landing-example .us-code-tab {
     min-height: var(--us-target-size);
     padding-inline: 14px;
-    font-size: 14px;
+    font-size: var(--us-size-small);
 }
 
 .landing-example .us-code {
     padding: 18px 20px;
-    font-size: 13.5px;
+    font-size: var(--us-size-code);
     line-height: 1.75;
 }
 
@@ -571,7 +590,7 @@
     gap: var(--us-space-16);
     padding: 56px var(--us-space-32);
     border: 1px solid var(--us-border);
-    border-radius: 20px;
+    border-radius: var(--us-radius-panel);
     background: var(--us-surface);
     text-align: center;
 }
@@ -600,7 +619,7 @@
 
 .landing-footer-columns {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: var(--us-space-32);
     padding-block: var(--us-space-48) var(--us-space-24);
 }
@@ -609,11 +628,11 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    font-size: 14px;
+    font-size: var(--us-size-small);
 }
 
 .landing-footer-name {
-    font-size: 18px;
+    font-size: 1.125rem;
     font-weight: 800;
 }
 
@@ -631,7 +650,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--us-space-4);
-    font-size: 14px;
+    font-size: var(--us-size-small);
 }
 
 .landing-footer-heading {
@@ -639,7 +658,7 @@
     padding-bottom: 6px;
     color: var(--us-text-muted);
     font-family: var(--us-font-code);
-    font-size: 12px;
+    font-size: var(--us-size-caption);
     letter-spacing: 0.08em;
     text-transform: uppercase;
 }
@@ -654,6 +673,11 @@
     color: var(--us-text);
 }
 
+/* The phone's footer: the same links as the top bar, one to a row. */
+.landing-footer .landing-footer-rows {
+    display: none;
+}
+
 .landing-footer-bottom {
     display: flex;
     flex-wrap: wrap;
@@ -662,54 +686,92 @@
     padding-block: 20px var(--us-space-32);
     border-top: 1px solid var(--us-surface);
     color: var(--us-text-muted);
-    font-size: 13px;
+    font-size: var(--us-size-label);
 }
 
-/* The package line needs about 690 px; below 720 px the install box holds the address to paste
-   into Xcode instead. */
+/* 1600 px and up: the mark is larger with the wider column. */
+@media (width >= 100em) {
+    .landing-stage {
+        --us-stage-scale: 1.1667;
+    }
 
-@media (width <= 720px) {
+    .landing-hero-text h1 {
+        font-size: 4.25rem;
+    }
+}
+
+/* Below 1200 px the package line has no room, so the install box holds the address to paste into
+   Xcode instead. */
+@media (width < 75em) {
+    .landing-hero {
+        gap: 40px;
+    }
+
+    .landing-hero-text h1 {
+        font-size: clamp(2.6rem, 5vw, 4rem);
+    }
+
+    .landing-stage {
+        --us-stage-scale: 0.7778;
+    }
+
     .landing-hero .landing-install-label,
     .landing-hero .landing-package-address {
         display: block;
     }
 
-    /* The whole address always fits beside the copy button: its size follows the screen's width,
-       up to 11.5 px. The 120 px hold the page's side padding, the box's border and padding, the
-       gap and the button, with a little to spare; the 40-character address is 25 em wide. */
+    .landing-hero #package-line {
+        display: none;
+    }
+
     .landing-hero .us-install-box {
         gap: var(--us-space-8);
     }
+}
 
-    .landing-hero .us-install-box .landing-package-address {
-        font-size: min(11.5px, calc((100vw - 120px) / 25));
+/* Below 900 px the hero and the example stack, and each product takes a row of its own. */
+@media (width < 56.25em) {
+    .landing-hero {
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: center;
     }
 
-    /* As in understudy.css, a phone too narrow for the address beside the widened button keeps
-       the check alone on screen when the address is copied. */
-    @media (width <= 480px) {
-        .landing-hero .us-install-box .us-copy-label {
-            position: absolute;
-            width: 1px;
-            height: 1px;
-            overflow: hidden;
-            clip-path: inset(50%);
-            white-space: nowrap;
-        }
+    .landing-hero-text {
+        flex: none;
     }
 
-    .landing-hero #package-line {
-        display: none;
+    .landing-stage {
+        align-self: center;
+    }
+
+    .landing-card-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .landing-card-grid-products {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .landing-example {
+        flex-direction: column;
+        align-items: stretch;
+        gap: var(--us-space-24);
+    }
+
+    .landing-example-text,
+    .landing-example .us-code-block {
+        flex: none;
+    }
+
+    .landing-footer-columns {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 
 /* Phone */
 
-@media (width <= 640px) {
-    .us-container {
-        padding-inline: 20px;
-    }
-
+@media (width < 37.5em) {
     .landing-hero {
         gap: 18px;
         padding-block: var(--us-space-24) 80px;
@@ -718,7 +780,7 @@
     .landing-scroll-cue {
         bottom: 20px;
         gap: var(--us-space-4);
-        font-size: 11px;
+        font-size: var(--us-size-micro);
     }
 
     .landing-hero-text {
@@ -726,13 +788,13 @@
     }
 
     .landing-hero-text h1 {
-        font-size: 40px;
+        font-size: min(2.5rem, 13.5vw);
         line-height: 1.04;
     }
 
     .landing-hero-text .us-eyebrow,
     .landing-section .us-eyebrow {
-        font-size: 12px;
+        font-size: var(--us-size-caption);
     }
 
     .landing-hero .us-install-box {
@@ -740,17 +802,35 @@
         padding: 4px 4px 4px 12px;
     }
 
-    .landing-hero .us-install-box code {
-        font-size: 12px;
+    /* The whole address always fits beside the copy button: its size follows the screen's width,
+       up to 11.5 px. The 120 px hold the page's side padding, the box's border and padding, the
+       gap and the button, with a little to spare; the 40-character address is 25 em wide. */
+    .landing-hero .us-install-box .landing-package-address {
+        font-size: min(0.71875rem, calc((100vw - 120px) / 25));
     }
 
-
+    /* As in understudy.css, a phone too narrow for the address beside the widened button keeps
+       the check alone on screen when the address is copied. */
+    .landing-hero .us-install-box .us-copy-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
 
     /* On a phone the stage shows the mark alone, 118 px wide, over its light. */
     .landing-stage {
-        flex-basis: 100%;
+        align-self: stretch;
         width: auto;
         height: 150px;
+    }
+
+    .landing-stage-set {
+        width: auto;
+        height: 150px;
+        transform: none;
     }
 
     .landing-stage-light {
@@ -775,12 +855,12 @@
 
     .landing-section {
         gap: 14px;
-        padding-block: 40px;
+        padding-block: 56px;
     }
 
     .landing-section-intro h2,
     .landing-example-text h2 {
-        font-size: 28px;
+        font-size: 1.75rem;
     }
 
     .landing-section-intro p:not(.us-eyebrow) {
@@ -799,22 +879,22 @@
         column-gap: 14px;
         row-gap: var(--us-space-4);
         padding: var(--us-space-16);
-        border-radius: 14px;
+        border-radius: var(--us-radius-box);
     }
 
     .landing-feature .us-icon-tile {
         grid-row: span 2;
         width: 36px;
         height: 36px;
-        border-radius: 9px;
+        border-radius: var(--us-radius-button);
     }
 
     .landing-feature h3 {
-        font-size: 16px;
+        font-size: 1rem;
     }
 
     .landing-feature p {
-        font-size: 14px;
+        font-size: var(--us-size-small);
         line-height: 1.5;
     }
 
@@ -829,7 +909,7 @@
     /* A product becomes a row with a coloured edge on the left. */
     .landing-product-card {
         position: relative;
-        border-radius: 14px;
+        border-radius: var(--us-radius-box);
         box-shadow: inset 4px 0 0 var(--us-product, var(--us-accent));
     }
 
@@ -841,7 +921,7 @@
     }
 
     .landing-product-card h3 {
-        font-size: 17px;
+        font-size: 1.0625rem;
     }
 
     .landing-product-card .us-product-card-import,
@@ -852,7 +932,7 @@
     .landing-product-card .landing-product-subtitle {
         display: block;
         color: var(--us-text-muted);
-        font-size: 13.5px;
+        font-size: var(--us-size-code);
     }
 
     .landing-product-card .us-more-link {
@@ -864,7 +944,7 @@
     }
 
     .landing-product-card .us-more-link::after {
-        font-size: 17px;
+        font-size: 1.0625rem;
         font-weight: 700;
     }
 
@@ -891,7 +971,6 @@
     }
 
     .landing-example .us-code-tab {
-        min-height: 40px;
         border: 1px solid var(--us-border);
         border-radius: var(--us-radius-badge);
         color: var(--us-text-soft);
@@ -914,7 +993,7 @@
         margin: 6px 0 0;
         padding: 9px 16px;
         border: 1px solid var(--us-border);
-        border-radius: 14px 14px 0 0;
+        border-radius: var(--us-radius-box) var(--us-radius-box) 0 0;
         background: var(--us-surface);
     }
 
@@ -942,28 +1021,30 @@
     .landing-example .us-code {
         border: 1px solid var(--us-border);
         border-top: 0;
-        border-radius: 0 0 14px 14px;
+        border-radius: 0 0 var(--us-radius-box) var(--us-radius-box);
         background: var(--us-surface);
-        font-size: 11.5px;
+        font-size: var(--us-size-code-phone);
+        /* The code itself is the box here, and its edge stays whole. */
+        mask-image: none;
         line-height: 1.7;
     }
 
     .landing-call-to-action {
-        padding-block: 40px;
+        padding-block: 56px 40px;
     }
 
     .landing-call-to-action-box {
         gap: var(--us-space-12);
         padding: 28px 20px;
-        border-radius: 18px;
+        border-radius: var(--us-radius-panel);
     }
 
     .landing-call-to-action-box h2 {
-        font-size: 24px;
+        font-size: 1.5rem;
     }
 
     .landing-call-to-action-box p {
-        font-size: 15px;
+        font-size: var(--us-size-note);
     }
 
     .landing-call-to-action-box .landing-actions {
@@ -971,14 +1052,41 @@
     }
 
     .landing-call-to-action-box .us-button-secondary,
-    .landing-footer nav,
-    .landing-footer-name,
-    .landing-footer-description {
+    .landing-footer-columns {
         display: none;
     }
 
-    .landing-footer-columns {
-        padding-block: var(--us-space-24) 0;
+    .landing-footer {
+        padding-top: var(--us-space-8);
+    }
+
+    .landing-footer .landing-footer-rows {
+        display: flex;
+        gap: 0;
+    }
+
+    .landing-footer-rows a {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 48px;
+        padding-block: 0;
+        border-bottom: 1px solid var(--us-border);
+        color: var(--us-text);
+        font-size: var(--us-size-note);
+        font-weight: 600;
+    }
+
+    .landing-footer-rows svg {
+        color: var(--us-text-muted);
+    }
+
+    .landing-footer .landing-footer-rows-slogan {
+        margin: 0;
+        padding-top: 20px;
+        color: var(--us-text);
+        font-size: var(--us-size-label);
+        font-weight: 700;
     }
 
     .landing-footer-bottom {

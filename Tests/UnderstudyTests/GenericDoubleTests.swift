@@ -55,6 +55,20 @@ struct GenericDoubleTests {
         #expect(classQueue.runSpy.lastCall?.value as? Int == 3)
     }
 
+    @Test("A generic parameter named like the some keyword leaves an opaque parameter alone")
+    func genericNamedLikeSomeLeavesAnOpaqueParameter() {
+        let protocolQueue = QueueSpy()
+        let classQueue = SpyQueue()
+
+        protocolQueue.pair("left", thing: 1)
+        classQueue.pair(2, thing: "right")
+
+        #expect(protocolQueue.pairSpy.lastCall?.value as? String == "left")
+        #expect(protocolQueue.pairSpy.lastCall?.thing as? Int == 1)
+        #expect(classQueue.pairSpy.lastCall?.value as? Int == 2)
+        #expect(classQueue.pairSpy.lastCall?.thing as? String == "right")
+    }
+
     @Test("A protocol's returned set of a generic whose constraint names another generic is answered")
     func returnedSetOfGenericConstrainedByAnotherIsAnswered() {
         let collector = CollectorSpy()
@@ -147,6 +161,24 @@ struct GenericDoubleTests {
         #expect(bag.uniqueSpy.lastCall == recordedUnique)
     }
 
+    @Test("Containers inside one another are recorded and come back as the caller's type")
+    func nestedContainersAreRecordedAndAnswered() {
+        let noItems: [Int] = []
+        let shelf = ShelfSpy(all: noItems)
+        let scripted: [String: [(any Hashable)?]] = ["odd": [1, nil]]
+        shelf.sortSpy.willReturn(scripted)
+        let rows = [[1, nil], [3]]
+        let kinds: [String: Set<Int>] = ["even": [2]]
+
+        let sorted = shelf.sort(rows, by: kinds)
+
+        let expected: [String: [Int?]] = ["odd": [1, nil]]
+        #expect(sorted == expected)
+        #expect(shelf.sortSpy.lastCall?.rows as? [[Int?]] == rows)
+        let recordedKinds: [String: Set<AnyHashable>] = ["even": [2]]
+        #expect(shelf.sortSpy.lastCall?.kinds == recordedKinds)
+    }
+
     @Test("A protocol's generic method gets a spy that records and answers")
     func protocolGenericMethodGetsASpy() {
         let reader = ReaderSpy(read: 3.5)
@@ -217,9 +249,11 @@ private final class SpyBag: Bag {
 ///
 /// Constraints:
 /// - `all` needs `Codable`, as a shelf read from disk would.
+/// - `sort` needs `Hashable`, because the items of a kind go in a `Set`.
 @GenerateSpies
 private protocol Shelf {
     func all<Item: Codable>() -> [Item]
+    func sort<Item: Hashable>(_ rows: [[Item?]], by kinds: [String: Set<Item>]) -> [String: [Item?]]
 }
 
 /// Reads settings of any type.
@@ -240,8 +274,8 @@ private protocol Collector {
 
 /// Queues values with an action to run, under a generic parameter named like the `@Sendable`
 /// attribute or the `@convention(swift)` argument its action carries, gathers sets of
-/// sequences of values, and holds jobs under a constraint whose `@Sendable` attribute
-/// shares that parameter's name.
+/// sequences of values, holds jobs under a constraint whose `@Sendable` attribute shares that
+/// parameter's name, and pairs a value of a generic named `` `some` `` with a `some` thing.
 @GenerateSpies
 private protocol Queue {
     func keep<Sendable>(_ value: Sendable, action: @escaping @Sendable () -> Void)
@@ -249,6 +283,8 @@ private protocol Queue {
     func run<swift>(_ value: swift, action: @escaping @convention(swift) () -> Void)
     func gather<Value, Items: Sequence<Value> & Hashable>(_ value: Value, items: Set<Items>)
     func hold<Sendable, Jobs: Sequence<@Sendable () -> Void>>(_ value: Sendable, jobs: Jobs)
+    // swiftlint:disable:next generic_type_name - the lowercase name is the spelling under test
+    func pair<`some`>(_ value: `some`, thing: some Equatable)
 }
 
 /// A queue whose calls the test reads.
@@ -262,4 +298,6 @@ private final class SpyQueue: Queue {
     @Spied func run<swift>(_ value: swift, action: @escaping @convention(swift) () -> Void)
     @Spied func gather<Value, Items: Sequence<Value> & Hashable>(_ value: Value, items: Set<Items>)
     @Spied func hold<Sendable, Jobs: Sequence<@Sendable () -> Void>>(_ value: Sendable, jobs: Jobs)
+    // swiftlint:disable:next generic_type_name - the lowercase name is the spelling under test
+    @Spied func pair<`some`>(_ value: `some`, thing: some Equatable)
 }

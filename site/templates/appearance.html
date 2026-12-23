@@ -1,0 +1,35 @@
+<!--
+  appearance.html
+  Understudy website
+
+  Created by Yousef Mohamed youseef.elserwey@gmail.com.
+  Copyright © 2026 Yousef Mohamed. MIT License.
+
+  Sets the reader's appearance before the first paint, in the <head> of every page: night until
+  they pick another, then their pick. The storage key and its words (dark, light and auto) are
+  DocC's, which showed the documentation before, so a reader keeps the pick they made then.
+  js/top-bar.js holds the switch itself.
+  has-script on <html> tells the stylesheets that scripts run, so what a script fills later, such
+  as the menu and a tutorial's code panel, has its place from the first paint too.
+  A script that doesn't load takes the class away again (its onerror), so the menu's links and a
+  tutorial's own code snippets come back. The site
+  build (scripts/finish-site.py) puts this in place of each site:appearance comment.
+-->
+<script>
+  (() => {
+    const storageKey = "developer.setting.preferredColorScheme";
+    let scheme = null;
+    try {
+      scheme = window.localStorage.getItem(storageKey);
+    } catch {
+      // Storage is blocked: the page keeps the default.
+    }
+    if (!["dark", "light", "auto"].includes(scheme)) {
+      scheme = "dark";
+    }
+    document.documentElement.classList.add("has-script");
+    const isDay = scheme === "light" || (scheme === "auto" && window.matchMedia("(prefers-color-scheme: light)").matches);
+    document.documentElement.dataset.scheme = scheme;
+    document.documentElement.dataset.theme = isDay ? "day" : "night";
+  })();
+</script>

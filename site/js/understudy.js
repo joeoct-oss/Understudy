@@ -5,9 +5,9 @@
   Created by Yousef Mohamed youseef.elserwey@gmail.com.
   Copyright © 2026 Yousef Mohamed. MIT License.
 
-  Behaviour shared by every page: the phone menu, the install box's copy button, tabbed code
-  blocks, the scheme buttons that switch a page between day and night, and the home page's
-  section reveal. The motion follows the approved "Motion" boards.
+  Behaviour shared by the site's own pages: the install box's copy button, tabbed code blocks, and
+  the home page's section reveal and scroll cue. The top bar's is in top-bar.js.
+  The motion follows the approved "Motion" boards.
   The pages work without it; it only adds these conveniences.
 */
 
@@ -16,8 +16,6 @@ const revealMilliseconds = 400;
 const revealStaggerMilliseconds = 60;
 const revealStaggerLimit = 6;
 const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-// The width at which the menu becomes a drawer; it matches the phone breakpoint in understudy.css.
-const phoneWidth = window.matchMedia("(width <= 640px)");
 
 function setUpCopyButtons() {
     for (const copyButton of document.querySelectorAll("[data-copy-target]")) {
@@ -90,7 +88,7 @@ function selectTab(tabList, chosenTab) {
 }
 
 function setUpCodeTabs() {
-    for (const tabList of document.querySelectorAll('.us-code-tabs[role="tablist"]')) {
+    for (const tabList of document.querySelectorAll('.us-code-tabs:has([role="tablist"])')) {
         const tabs = [...tabList.querySelectorAll('[role="tab"]')];
         const marker = document.createElement("span");
         marker.className = "us-code-tab-marker";
@@ -129,63 +127,6 @@ function setUpCodeTabs() {
                 marker.style.transition = "";
             }
         }).observe(tabList);
-    }
-}
-
-function setUpMenuButtons() {
-    for (const menuButton of document.querySelectorAll(".us-menu-button")) {
-        const topBar = menuButton.closest(".us-top-bar");
-        const menuPanel = topBar?.querySelector(".us-menu-panel");
-        if (!topBar || !menuPanel) {
-            continue;
-        }
-        // The links stay in view until the menu works, so the page reads without the script.
-        topBar.classList.add("has-menu");
-        const scrim = document.createElement("div");
-        scrim.className = "us-menu-scrim";
-        menuPanel.before(scrim);
-        const menuItems = () => [...menuPanel.querySelectorAll("a, button")];
-        const isOpen = () => topBar.classList.contains("is-menu-open");
-        const showMenu = (shouldOpen) => {
-            topBar.classList.toggle("is-menu-open", shouldOpen);
-            menuButton.setAttribute("aria-expanded", String(shouldOpen));
-            menuButton.setAttribute("aria-label", shouldOpen ? "Close the menu" : "Open the menu");
-            // Focus moves into the drawer, and back to the button that opened it.
-            if (shouldOpen) {
-                menuItems()[0]?.focus();
-            } else if (menuPanel.contains(document.activeElement)) {
-                menuButton.focus();
-            }
-        };
-        menuButton.addEventListener("click", () => showMenu(!isOpen()));
-        scrim.addEventListener("click", () => showMenu(false));
-        document.addEventListener("keydown", (event) => {
-            if (event.key === "Escape" && isOpen()) {
-                showMenu(false);
-            }
-        });
-        // Widening past the phone width puts the links back in the bar, so the drawer closes.
-        phoneWidth.addEventListener("change", (event) => {
-            if (!event.matches && isOpen()) {
-                showMenu(false);
-            }
-        });
-        // Tab stays in the open drawer: past the last item it goes back to the first.
-        menuPanel.addEventListener("keydown", (event) => {
-            if (event.key !== "Tab" || !isOpen() || !phoneWidth.matches) {
-                return;
-            }
-            const items = menuItems();
-            const edge = event.shiftKey ? items[0] : items.at(-1);
-            if (document.activeElement === edge) {
-                event.preventDefault();
-                (event.shiftKey ? items.at(-1) : items[0]).focus();
-            }
-        });
-        // A link to a part of this page closes the menu, so the part isn't hidden under it.
-        for (const menuLink of menuPanel.querySelectorAll("a")) {
-            menuLink.addEventListener("click", () => showMenu(false));
-        }
     }
 }
 
@@ -230,20 +171,25 @@ function setUpSectionReveal() {
     }
 }
 
-function setUpSchemeButtons() {
-    const schemeButtons = document.querySelectorAll("[data-theme-choice]");
-    for (const schemeButton of schemeButtons) {
-        schemeButton.addEventListener("click", () => {
-            document.documentElement.dataset.theme = schemeButton.dataset.themeChoice;
-            for (const otherButton of schemeButtons) {
-                otherButton.setAttribute("aria-pressed", String(otherButton === schemeButton));
-            }
-        });
+// The home page's scroll cue points past the first section, so it shows only when that section
+// fits the window: its content can be taller on a small or short screen, or with larger text.
+function setUpScrollCue() {
+    const scrollCue = document.querySelector(".landing-scroll-cue");
+    const firstScreen = scrollCue?.closest(".landing-screen-first");
+    const topBar = document.querySelector(".us-top-bar");
+    if (!firstScreen || !topBar || !("ResizeObserver" in window)) {
+        return;
     }
+    const placeScrollCue = () => {
+        const roomForScreen = window.innerHeight - topBar.offsetHeight;
+        // A pixel to spare, for heights the browser rounds.
+        scrollCue.hidden = firstScreen.offsetHeight > roomForScreen + 1;
+    };
+    new ResizeObserver(placeScrollCue).observe(firstScreen);
+    window.addEventListener("resize", placeScrollCue);
 }
 
-setUpMenuButtons();
 setUpCopyButtons();
 setUpCodeTabs();
-setUpSchemeButtons();
 setUpSectionReveal();
+setUpScrollCue();

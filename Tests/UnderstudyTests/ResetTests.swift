@@ -76,11 +76,11 @@ struct ResetTests {
     func nextCallStartsAgainFromTheFirstCallAfterTheReset() async {
         let spy = Spy<Int, Void>()
         spy(1)
-        _ = await spy.nextCall()
+        _ = await spy.nextCall(within: callWindow)
 
         spy.reset()
         spy(2)
-        let next = await spy.nextCall()
+        let next = await spy.nextCall(within: callWindow)
 
         #expect(next == 2)
     }

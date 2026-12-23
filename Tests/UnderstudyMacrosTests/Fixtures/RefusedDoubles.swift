@@ -9,7 +9,8 @@
 /// Every shape of double the macros must refuse, with the message and the place it points to.
 extension ExpansionTests {
     /// Each refused double, with the message the macros give and the line and column it points to.
-    static let refused: [Refused] = refusedMembers + refusedThrows + refusedShapes + refusedInitializers
+    static let refused: [Refused] =
+        refusedMembers + refusedArguments + refusedThrows + refusedShapes + refusedInitializers
 
     /// The members the macros can't write, each refused at that member.
     private static let refusedMembers: [Refused] = [
@@ -45,7 +46,7 @@ extension ExpansionTests {
         ),
         refusedRequirement(
             "a generic inside another generic type",
-            "func load<Value>(_ key: String) -> Result<Value, Error>",
+            "func load<Value>(_ key: String) -> Page<Value>",
             "'load' uses 'Value' inside another type; write its double by hand",
             column: 47
         ),
@@ -69,12 +70,6 @@ extension ExpansionTests {
             column: 43
         ),
         refusedRequirement(
-            "rethrows",
-            "func each(_ body: () throws -> Void) rethrows",
-            "'each' rethrows; write its double by hand",
-            column: 17
-        ),
-        refusedRequirement(
             "a parameter with no name",
             "func move(_: Int)",
             "'move' has a parameter with no name; name it",
@@ -85,18 +80,6 @@ extension ExpansionTests {
             "func body() -> some View",
             "'body' returns an opaque type; write its double by hand",
             column: 17
-        ),
-        refusedRequirement(
-            "an inout parameter",
-            "func bump(_ value: inout Int)",
-            "'bump' takes an inout parameter; write its double by hand",
-            column: 22
-        ),
-        refusedRequirement(
-            "an autoclosure",
-            "func log(_ text: @autoclosure () -> String)",
-            "'log' takes an autoclosure; write its double by hand",
-            column: 21
         ),
         refusedProperty(
             "a let",
@@ -316,6 +299,14 @@ extension ExpansionTests {
                 + "that one's spy; \(classForm) 'Shelf' instead",
             line: 2,
             column: 17
+        ),
+        refusedProtocol(
+            "a protocol that inherits two parents of the same name",
+            "protocol Shelf: Depot.Store, Store {",
+            "'Shelf' inherits 'Depot.Store' and 'Store', whose spies both go by 'storeSpy', so its spy "
+                + "can't forward to both; \(classForm) 'Shelf' instead",
+            line: 2,
+            column: 30
         ),
         refusedProtocol(
             "an actor protocol that inherits another",

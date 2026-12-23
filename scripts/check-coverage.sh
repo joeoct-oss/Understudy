@@ -8,10 +8,13 @@
 #
 
 # Runs the tests with code coverage and fails on any line of the package's sources that no test ran.
-# The spies are measured in the runtime's tests, and each set of macros in its own macro tests,
-# which run them in process, and the network stubs in their own tests. `UnderstudySamples` holds
-# only macro declarations, so it has no lines to measure. `Plugin.swift` is left out: it is the
-# compiler plugin's entry point, which only the compiler starts. Extra arguments go to `swift test`.
+# The spies are measured in the runtime's tests, each set of macros in its own macro tests, which
+# run them in process, the spy writer the spy macros hand their work to in the spy macros' tests and
+# its own, which also run the spy tool's commands, and the network stubs and the spy plugin's reading
+# of Xcode projects in their own tests.
+# `UnderstudySamples` holds only macro declarations, so it has no lines to measure. The entry points
+# only the system starts, the compiler plugins' `Plugin.swift` and the spy tool's `Main.swift`, are
+# left out, as `ignored` below says. Extra arguments go to `swift test`.
 # With COVERAGE_LCOV set to a path, it also writes the measured lines there as one LCOV file, each
 # set of sources from its own tests, for a coverage report such as Codecov's.
 #
@@ -42,22 +45,48 @@ if [[ -n "${COVERAGE_LCOV:-}" ]]; then
     : > "$COVERAGE_LCOV"
 fi
 
-# Prints the LCOV records of the files under `$2`, as measured by the test bundle `$1`.
+# Files no test can reach: the build folder, the tests themselves, and the entry points only the
+# system starts, the compiler plugins' `Plugin.swift` and the spy tool's `Main.swift`.
+ignored='(\.build|Tests|Plugin\.swift|understudy-spies/Main\.swift)'
+
+# The llvm-cov arguments for the test bundles `$1`, one a line: the first, then each other as
+# `-object`, so a line run by any of them counts. Swift 6.2 builds one bundle for every target, so
+# the list can name the same file twice; it is named once.
+objects_for() {
+    local bundle first=1
+    while IFS= read -r bundle; do
+        if ((first)); then
+            echo "$bundle"
+            first=0
+        else
+            echo "-object"
+            echo "$bundle"
+        fi
+    done < <(sort -u <<< "$1")
+}
+
+# Prints the LCOV records of the files under `$2`, as measured by the test bundles `$1`.
 lcov_for() {
-    local bundle="$1" sources="$2"
-    llvm-cov export "$bundle" -instr-profile="$profile" -format=lcov \
-        -ignore-filename-regex='(\.build|Tests|Plugin\.swift)' |
+    local bundles="$1" sources="$2" objects=()
+    while IFS= read -r object; do
+        objects+=("$object")
+    done < <(objects_for "$bundles")
+    llvm-cov export "${objects[@]}" -instr-profile="$profile" -format=lcov \
+        -ignore-filename-regex="$ignored" |
         awk -v sources="$sources" '
             /^SF:/ { keep = index(substr($0, 4), sources) > 0 }
             keep { print }
         '
 }
 
-# Prints "file:line" for each line of `$2` that the test bundle `$1` never ran.
+# Prints "file:line" for each line of `$2` that none of the test bundles `$1` ran.
 uncovered() {
-    local bundle="$1" sources="$2"
-    llvm-cov export "$bundle" -instr-profile="$profile" -format=lcov \
-        -ignore-filename-regex='(\.build|Tests|Plugin\.swift)' |
+    local bundles="$1" sources="$2" objects=()
+    while IFS= read -r object; do
+        objects+=("$object")
+    done < <(objects_for "$bundles")
+    llvm-cov export "${objects[@]}" -instr-profile="$profile" -format=lcov \
+        -ignore-filename-regex="$ignored" |
         awk -F'[:,]' -v sources="$sources" '
             /^SF:/ { file = substr($0, 4) }
             /^DA:/ && $3 == 0 && index(file, sources) { print file ":" $2 }
@@ -81,13 +110,22 @@ bundle_for() {
     return 1
 }
 
+# Each set of sources with the tests that measure it, joined with `+` when more than one does: the
+# spy writer runs in the spy macros' tests, and its scanner in its own tests with the spy tool's
+# commands.
 for pair in "UnderstudyTests Sources/Understudy/" "UnderstudyMacrosTests Sources/UnderstudyMacros/" \
+    "UnderstudyMacrosTests+UnderstudySpyWritingTests Sources/UnderstudySpyWriting/" \
+    "UnderstudySpyWritingTests Sources/UnderstudySpiesTool/" \
+    "UnderstudyXcodeDiscoveryTests Sources/UnderstudyXcodeDiscovery/" \
     "UnderstudySamplesMacrosTests Sources/UnderstudySamplesMacros/" "UnderstudyHTTPTests Sources/UnderstudyHTTP/"; do
     read -r name sources <<< "$pair"
-    bundle=$(bundle_for "$name")
-    missed=$(uncovered "$bundle" "$PWD/$sources")
+    bundles=""
+    for target in ${name//+/ }; do
+        bundles+="$(bundle_for "$target")"$'\n'
+    done
+    missed=$(uncovered "${bundles%$'\n'}" "$PWD/$sources")
     if [[ -n "${COVERAGE_LCOV:-}" ]]; then
-        lcov_for "$bundle" "$PWD/$sources" >> "$COVERAGE_LCOV"
+        lcov_for "${bundles%$'\n'}" "$PWD/$sources" >> "$COVERAGE_LCOV"
     fi
     if [[ -n "$missed" ]]; then
         echo "error: lines in $sources that no test runs:" >&2

@@ -77,6 +77,18 @@ extension ExpansionTests {
             column: 19
         ),
         Refused(
+            name: "a @Spied operator in a class",
+            source: """
+                @GenerateSpies
+                final class SpyRunner: Runner {
+                    @Spied static func <~ (_ lhs: SpyRunner, _ rhs: () throws -> Void) rethrows
+                }
+                """,
+            message: "'<~' is an operator; write its double by hand",
+            line: 3,
+            column: 24
+        ),
+        Refused(
             name: "a struct",
             source: """
                 @GenerateSpies
@@ -169,18 +181,6 @@ extension ExpansionTests {
                 + "write its double by hand, or use @GenerateSpies on a class or an actor",
             line: 3,
             column: 5
-        ),
-        Refused(
-            name: "a static hash(into:) on a Hashable protocol, which isn't Hashable's",
-            source: """
-                @GenerateSpies
-                protocol Ledger: Hashable {
-                    static func hash(into hasher: inout Hasher)
-                }
-                """,
-            message: "'hash' takes an inout parameter; write its double by hand",
-            line: 3,
-            column: 22
         ),
         Refused(
             name: "a @Spied subscript outside a @GenerateSpies class",

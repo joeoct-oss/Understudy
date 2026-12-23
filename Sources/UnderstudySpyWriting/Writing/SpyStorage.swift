@@ -1,0 +1,236 @@
+//
+//  SpyStorage.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import SwiftSyntax
+import SwiftSyntaxBuilder
+
+/// An answer the double's initializer takes: the spy it fills, the type it takes, and the obvious
+/// value it defaults to, if the type has one.
+private struct InitialAnswer {
+    let name: String
+    let output: String
+    let obvious: String?
+}
+
+extension GenerateSpiesMacro {
+    /// One stored spy per requirement, and an initializer that takes every answer with no safe
+    /// default, defaulting those with an obvious value. An actor's spies are `nonisolated`, so a
+    /// test reads them without `await`, and so is `nonisolatedSpy` under a global actor.
+    static func storage(
+        for requirements: [any Requirement],
+        in typeName: String,
+        access: String,
+        isActor: Bool,
+        isGlobalActor: Bool = false,
+        parents: [ProtocolSpy.Parent] = [],
+        nonisolatedSpy: String? = nil
+    ) throws -> [DeclSyntax] {
+        let names = try spyNames(for: requirements)
+        let prefix = access.isEmpty ? "" : access + " "
+        let spyPrefix = prefix + (isActor ? "nonisolated " : "")
+        let statics = zip(requirements, names).filter { requirement, _ in requirement.isStatic }
+        // `var` because the parents' spies, the instance spies and the initializer are added below.
+        var declarations = try staticStorage(for: statics, in: typeName, prefix: prefix, isGlobalActor: isGlobalActor)
+        for parent in parents {
+            declarations.append("\(raw: spyPrefix)let \(raw: parent.property): \(raw: parent.spyType)")
+        }
+        let instances = zip(requirements, names).filter { requirement, _ in !requirement.isStatic }
+        let (spies, answers) = instanceSpies(
+            for: instances,
+            prefix: spyPrefix,
+            nonisolatedSpy: isActor ? nil : nonisolatedSpy
+        )
+        declarations += spies
+        // Under a global actor, a `nonisolated` protocol `init` delegates to the spy's own
+        // initializer, which must then be `nonisolated` too, or the call would cross into the
+        // actor. An actor's own initializer is synchronous, which can't be `nonisolated`.
+        let delegatesNonisolated =
+            isGlobalActor
+            && requirements.contains { requirement in
+                (requirement as? InitializerRequirement)?.nonisolatedModifier != nil
+            }
+        let initializerPrefix = prefix + (delegatesNonisolated ? "nonisolated " : "")
+        let replacesOwn = requirements.contains { requirement in
+            (requirement as? InitializerRequirement)?.parameters.isEmpty == true
+        }
+        if let initializer = initializer(taking: parents, and: answers, prefix: initializerPrefix) {
+            declarations.append(initializer)
+        } else if delegatesNonisolated, !replacesOwn {
+            // The implicit `init()` would be on the global actor, which the `init` can't call.
+            declarations.append(
+                """
+                /// Creates the double off the global actor, for the protocol's `nonisolated` `init`.
+                \(raw: initializerPrefix)init() { }
+                """
+            )
+        }
+        return declarations
+    }
+
+    /// The stored spies of the requirements that aren't static, and the answers the initializer
+    /// must take for them. A closure answer is taken `@escaping`, because the spy keeps it. An
+    /// answer with an obvious value defaults to it, so the test passes only the answers that
+    /// matter to it. The spies of `nonisolatedSpy` are `nonisolated`.
+    private static func instanceSpies(
+        for requirements: [(any Requirement, String)],
+        prefix: String,
+        nonisolatedSpy: String?
+    ) -> (spies: [DeclSyntax], answers: [InitialAnswer]) {
+        // `var` because the loop adds each requirement's spies.
+        var spies: [DeclSyntax] = []
+        // `var` because the loop adds the answer of each requirement that needs one.
+        var answers: [InitialAnswer] = []
+        for (requirement, name) in requirements {
+            let prefix = name == nonisolatedSpy ? prefix + "nonisolated " : prefix
+            if let setSpyType = requirement.setSpyType {
+                spies.append("\(raw: prefix)let \(raw: setSpyName(for: name)) = \(raw: setSpyType)()")
+            }
+            if requirement.needsAnswer {
+                spies.append("\(raw: prefix)let \(raw: name): \(raw: requirement.spyType)")
+                let answer = InitialAnswer(
+                    name: name,
+                    output: requirement.answerType,
+                    obvious: requirement.obviousAnswer
+                )
+                answers.append(answer)
+            } else {
+                let spy = "\(requirement.spyType)(returning: \(requirement.defaultAnswer))"
+                spies.append("\(raw: prefix)let \(raw: name) = \(raw: spy)")
+            }
+        }
+        return (spies, answers)
+    }
+
+    /// The initializer, or `nil` when it would take nothing. It takes each parent protocol's spy
+    /// first, then names each answer after its requirement: `init(now:)` fills `nowSpy`, and
+    /// `init(subscript:)` fills `subscriptSpy`, with the keyword in backticks where it's a value.
+    private static func initializer(
+        taking parents: [ProtocolSpy.Parent],
+        and answers: [InitialAnswer],
+        prefix: String
+    ) -> DeclSyntax? {
+        guard !answers.isEmpty || !parents.isEmpty else {
+            return nil
+        }
+        let selfAnswer = selfAnswerName(
+            avoiding: parents.map(\.label) + answers.map { answer in label(of: answer.name) }
+        )
+        let parameters =
+            parents.map { parent in "\(parent.label): \(parent.spyType)" }
+            + answers.map { answer in
+                "\(parameter(for: answer.name, selfAnswer: selfAnswer)): \(answer.output)"
+                    + (answer.obvious.map { value in " = \(value)" } ?? "")
+            }
+        let assignments =
+            parents.map { parent in "self.\(parent.property) = \(valueReference(to: parent.label))" }
+            + answers.map { answer in
+                "self.\(answer.name) = .init(returning: \(answerValue(for: answer.name, selfAnswer: selfAnswer)))"
+            }
+        let what =
+            parents.isEmpty
+            ? "the answer each requirement gives"
+            : "the spies of the protocols it inherits, and the answer each requirement gives"
+        return """
+            /// Creates the double with \(raw: what) until the test scripts another.
+            \(raw: prefix)init(\(raw: parameters.joined(separator: ", "))) {
+            \(raw: assignments.joined(separator: "\n"))
+            }
+            """
+    }
+
+    /// The box of static spies, held in a task local so each test can have its own, and a static
+    /// property per spy that reads the current box. Under a global actor they are `nonisolated`,
+    /// so the conformance to `StaticSpies` doesn't cross into the actor's code and a test reads the
+    /// spies without `await`.
+    private static func staticStorage(
+        for statics: [(any Requirement, String)],
+        in typeName: String,
+        prefix: String,
+        isGlobalActor: Bool
+    ) throws -> [DeclSyntax] {
+        guard !statics.isEmpty else {
+            return []
+        }
+        let box = "__understudy_statics"
+        let isolation = isGlobalActor ? "nonisolated " : ""
+        let spies = try statics.map { requirement, name in
+            "let \(name) = \(requirement.spyType)(returning: \(try firstStaticAnswer(of: requirement)))"
+        }
+        let readers: [DeclSyntax] = statics.map { requirement, name in
+            """
+            /// The spy for `\(raw: requirement.baseName)` in this test's box: `.freshSpies(_:)`
+            /// gives each test its own.
+            \(raw: prefix)\(raw: isolation)static var \(raw: name): \(raw: requirement.spyType) {
+            \(raw: box).get().\(raw: name)
+            }
+            """
+        }
+        let current = "_Concurrency.TaskLocal(wrappedValue: __UnderstudyStatics())"
+        let fresh = "@Sendable (_ test: () async throws -> \(GeneratedName.void)) async throws -> \(GeneratedName.void)"
+        return [
+            """
+            /// The static spies of one test, or of every test that runs without `.freshSpies(_:)`.
+            \(raw: prefix)final class __UnderstudyStatics: \(raw: GeneratedName.sendable) {
+            \(raw: spies.joined(separator: "\n"))
+            }
+            """,
+            "private \(raw: isolation)static let \(raw: box) = \(raw: current)",
+            """
+            \(raw: prefix)\(raw: isolation)static let withFreshSpies: \(raw: fresh) = { test in
+            try await \(raw: typeName).\(raw: box).withValue(__UnderstudyStatics()) {
+            try await test()
+            }
+            }
+            """,
+        ] + readers
+    }
+
+    /// The answer a static spy starts with. No initializer takes it, so it is the obvious one; a
+    /// requirement whose answer has none is refused.
+    private static func firstStaticAnswer(of requirement: any Requirement) throws -> String {
+        guard let first = requirement.needsAnswer ? requirement.obviousAnswer : requirement.defaultAnswer else {
+            throw UnderstudyError(
+                "'\(requirement.baseName)' is static, so no initializer takes its first answer, and "
+                    + "'\(requirement.answerType)' has no obvious one; make it optional, or write its "
+                    + "double by hand",
+                at: requirement.nameToken
+            )
+        }
+        return first
+    }
+
+    /// The initializer's label for a spy's answer: the spy's name without its suffix.
+    static func label(of spy: String) -> String {
+        String(spy.dropLast(spySuffix.count))
+    }
+
+    /// The initializer's parameter for `spy`'s answer: its label alone, or `self` with the name
+    /// `selfAnswer`, since a parameter named `self` would hide the double.
+    private static func parameter(for spy: String, selfAnswer: String) -> String {
+        let label = label(of: spy)
+        return label == "self" ? "self \(selfAnswer)" : label
+    }
+
+    /// The value the initializer reads `spy`'s answer from, the name ``parameter(for:selfAnswer:)``
+    /// gives it.
+    private static func answerValue(for spy: String, selfAnswer: String) -> String {
+        let label = label(of: spy)
+        return label == "self" ? selfAnswer : valueReference(to: label)
+    }
+
+    /// The name the answer of a requirement named `self` takes inside the initializer: the
+    /// generated name, with a number after it when another parameter already has that name, as
+    /// the answer of a requirement named `understudySelfAnswer` would.
+    private static func selfAnswerName(avoiding labels: [String]) -> String {
+        let taken = Set(labels)
+        let numbered = (2...).lazy.map { number in GeneratedName.selfAnswer + String(number) }
+        return taken.contains(GeneratedName.selfAnswer)
+            ? numbered.first { name in !taken.contains(name) } ?? GeneratedName.selfAnswer
+            : GeneratedName.selfAnswer
+    }
+}

@@ -656,10 +656,10 @@ def steps_page(name: str, tutorial: Tutorial) -> str:
         f'href="{escape(href)}">{escape(label)}</a>'
         for index, (label, href) in enumerate(tutorial.words.get("next", []))
     )
+    panel_codes = [code_lines(step, kept_lines(step, PANEL_CONTEXT, PANEL_LINES)) for step in steps]
     panel_templates = "".join(
-        f'<template id="step-{step.number}-code">'
-        f"{code_lines(step, kept_lines(step, PANEL_CONTEXT, PANEL_LINES))}</template>"
-        for step in steps
+        f'<template id="step-{step.number}-code">{code}</template>'
+        for step, code in zip(steps, panel_codes, strict=True)
     )
     files = {step.file_key: whole_file(step) for step in steps}
     first = steps[0]
@@ -702,7 +702,7 @@ def steps_page(name: str, tutorial: Tutorial) -> str:
               <span class="us-copy-label" aria-live="polite"></span>
             </button>
           </div>
-          <div class="tutorial-code" data-panel-code></div>
+          <div class="tutorial-code" data-panel-code>{panel_codes[0]}</div>
         </aside>
       </div>
       <dialog class="tutorial-file" aria-labelledby="tutorial-file-name" data-file-view>

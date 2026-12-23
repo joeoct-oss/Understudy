@@ -15,6 +15,9 @@ extension Ledger {
         case value(Output)
         /// A value worked out from each call's input.
         case computed(@Sendable (Input) -> Output)
+        /// A value worked out from each call's input, which it may also change: the call then
+        /// writes the changed input back to its caller's `inout` argument.
+        case changing(@Sendable (inout Input) -> Output)
     }
 
     /// An answer for the calls a test names: the calls it matches, and what they get.

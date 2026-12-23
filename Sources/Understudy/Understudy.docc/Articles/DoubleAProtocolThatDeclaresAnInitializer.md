@@ -47,7 +47,38 @@ The spy's own initializer, `SessionSpy(ping: 3)`, is unchanged and records nothi
 - An `init` keeps its `nonisolated` modifier as written.
 - Under a global actor, a `nonisolated` `init` needs a spy whose own initializer takes no answer, since it can't set an answer that isn't `Sendable` from outside the actor; that initializer is then `nonisolated` too.
 - When the protocol declares `init()` and the spy's own initializer would take nothing, the protocol's `init()` is the spy's, so the test's own `SessionSpy()` is recorded too.
-- A failable or generic `init`, an `init` next to an associated type, and an `init` in a protocol that inherits one with a spy, need the class form below. See <doc:WhatTheMacrosRefuse>.
+- A generic `init`, an `init` next to an associated type, and an `init` in a protocol that inherits one with a spy, need the class form below. See <doc:WhatTheMacrosRefuse>.
+
+### An init that can fail
+
+A failable `init`, `init?` or `init!`, gets a spy whose answer says whether the call builds the double: `true`, its first answer, builds it, and `false` makes the `init` give `nil`. Every call is recorded either way.
+
+```swift
+@GenerateSpies
+protocol Document {
+    init?(contents: String)
+
+    func title() -> String
+}
+
+func openDocument<Opened: Document>(_ type: Opened.Type, contents: String) -> Opened? {
+    Opened(contents: contents)
+}
+```
+
+The test scripts the answer like any other spy's, for every call or for one argument:
+
+```swift
+try await DocumentSpy.withFreshSpies {
+    DocumentSpy.initSpy.willReturn(false, for: "")
+
+    #expect(openDocument(DocumentSpy.self, contents: "") == nil)
+    #expect(openDocument(DocumentSpy.self, contents: "notes") != nil)
+    #expect(DocumentSpy.initSpy.callCount == 2)
+}
+```
+
+A failable `init` that throws has a ``ThrowingSpy``, so the test can make it throw, fail or build.
 
 ### In a class double
 

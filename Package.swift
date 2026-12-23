@@ -15,6 +15,7 @@ let package = Package(
         .library(name: "Understudy", targets: ["Understudy"]),
         .library(name: "UnderstudySamples", targets: ["UnderstudySamples"]),
         .library(name: "UnderstudyHTTP", targets: ["UnderstudyHTTP"]),
+        .plugin(name: "GenerateSpiesPlugin", targets: ["GenerateSpiesPlugin"]),
     ],
     dependencies: [
         // The macros are built on swift-syntax, from 602: 600 lacks the generic parameter
@@ -22,15 +23,71 @@ let package = Package(
         .package(url: "https://github.com/swiftlang/swift-syntax", "602.0.0"..<"700.0.0")
     ],
     targets: [
-        // Writes test doubles from the requirements they are given.
-        .macro(
-            name: "UnderstudyMacros",
+        // Writes test doubles from the requirements they are given: the code behind the spy
+        // macros. Not a product, so it stays out of the public API.
+        .target(
+            name: "UnderstudySpyWriting",
             dependencies: [
                 .product(name: "SwiftDiagnostics", package: "swift-syntax"),
+                .product(name: "SwiftParser", package: "swift-syntax"),
                 .product(name: "SwiftSyntax", package: "swift-syntax"),
                 .product(name: "SwiftSyntaxBuilder", package: "swift-syntax"),
                 .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
+            ],
+            swiftSettings: compilerChecks
+        ),
+        // The spy macros as the compiler finds them, by module and type name. Each hands its
+        // expansion to `UnderstudySpyWriting`.
+        .macro(
+            name: "UnderstudyMacros",
+            dependencies: [
+                "UnderstudySpyWriting",
+                .product(name: "SwiftSyntax", package: "swift-syntax"),
+                .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
                 .product(name: "SwiftCompilerPlugin", package: "swift-syntax"),
+            ],
+            swiftSettings: compilerChecks
+        ),
+        // The commands of `understudy-spies`: they read a module's files, write its spies with
+        // `UnderstudySpyWriting` and check the modules together. Not a product either.
+        .target(
+            name: "UnderstudySpiesTool",
+            dependencies: ["UnderstudySpyWriting"],
+            swiftSettings: compilerChecks
+        ),
+        // Writes, in a test target's build, the spies of protocols marked `// understudy:spy` in
+        // the modules it tests. A thin entry point over `UnderstudySpiesTool`.
+        .executableTarget(
+            name: "understudy-spies",
+            dependencies: ["UnderstudySpiesTool"],
+            swiftSettings: compilerChecks
+        ),
+        // Finds the modules a test target tests in an Xcode project. `GenerateSpiesPlugin` can't
+        // link a library, so it compiles this folder itself, through a link; the target is here
+        // for its tests.
+        .target(name: "UnderstudyXcodeDiscovery", swiftSettings: compilerChecks),
+        // Its sample projects are copied with their folders, to be read as a project on disk is.
+        .testTarget(
+            name: "UnderstudyXcodeDiscoveryTests",
+            dependencies: ["UnderstudyXcodeDiscovery"],
+            resources: [.copy("Samples")],
+            swiftSettings: compilerChecks
+        ),
+        .plugin(
+            name: "GenerateSpiesPlugin",
+            capability: .buildTool(),
+            dependencies: ["understudy-spies"]
+        ),
+        .testTarget(
+            name: "UnderstudySpyWritingTests",
+            dependencies: [
+                "UnderstudySpyWriting",
+                "UnderstudyMacros",
+                "UnderstudySpiesTool",
+                .product(name: "SwiftParser", package: "swift-syntax"),
+                .product(name: "SwiftSyntax", package: "swift-syntax"),
+                .product(name: "SwiftSyntaxMacroExpansion", package: "swift-syntax"),
+                .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
             ],
             swiftSettings: compilerChecks
         ),

@@ -13,6 +13,54 @@ extension ExpansionTests {
     /// points to.
     static let refusedThrows: [Refused] = [
         refusedRequirement(
+            "a rethrows function whose throwing closure's type is a name",
+            "func run(_ body: Body) rethrows",
+            "'run' rethrows a closure whose type is a name; write the type out or write it by hand",
+            column: 17
+        ),
+        refusedRequirement(
+            "a rethrows function that takes a closure that neither throws nor escapes",
+            "func run(_ work: () throws -> Void, after finished: () -> Void) rethrows",
+            "'run' takes 'finished', a closure its spy can't keep; make it @escaping or write it by hand",
+            column: 54
+        ),
+        refusedRequirement(
+            "a rethrows operator",
+            "static func <~ (_ lhs: Int, _ rhs: () throws -> Void) rethrows",
+            "'<~' is an operator; write its double by hand",
+            column: 24
+        ),
+        refusedRequirement(
+            "an operator that doesn't throw",
+            "static func <~ (_ lhs: Int, _ rhs: Int) -> Int",
+            "'<~' is an operator; write its double by hand",
+            column: 24
+        ),
+        refusedRequirement(
+            "a rethrows closure named like the Swift module in a function that returns a generic parameter",
+            "func map<Value>(_ Swift: () throws -> Value) rethrows -> Value",
+            "'map' has a parameter named 'Swift', a module its spy uses; rename it",
+            column: 30
+        ),
+        refusedRequirement(
+            "a value parameter named like the Swift module in a function that returns a generic parameter",
+            "func make<Value>(_ Swift: Int) -> Value",
+            "'make' has a parameter named 'Swift', a module its spy uses; rename it",
+            column: 31
+        ),
+        refusedRequirement(
+            "a returned generic parameter named like the Swift module",
+            "func make<Swift>() -> Swift",
+            "'make' has a generic parameter named 'Swift', a module its spy uses; rename it",
+            column: 34
+        ),
+        refusedRequirement(
+            "a rethrows function that takes a closure that throws Never and doesn't escape",
+            "func run(_ work: () throws -> Void, after finished: () throws(Never) -> Void) rethrows",
+            "'run' takes 'finished', a closure its spy can't keep; make it @escaping or write it by hand",
+            column: 54
+        ),
+        refusedRequirement(
             "a typed throws of a type that holds a generic parameter",
             "func load<Failure: Error>(_ failure: Failure.Type) throws(Wrapped<Failure>)",
             "'load' throws its generic parameter 'Failure' inside another type; write its double by hand",

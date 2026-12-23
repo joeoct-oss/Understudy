@@ -92,8 +92,8 @@ struct AsyncDoubleTests {
         let sleeping = Task {
             await clock.sleep(for: 3)
         }
-        let path = await load.arrived()
-        let seconds = await sleep.arrived()
+        let path = await load.arrived(within: callWindow)
+        let seconds = await sleep.arrived(within: callWindow)
         load.resume(returning: "held")
         sleep.resume(returning: ())
         let data = try await loading.value

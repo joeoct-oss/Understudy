@@ -21,6 +21,9 @@ included:
   - Benchmarks
   - ApplePlatforms
   - Swift5Mode
+  - Plugins
+  - PluginFixtures
+  - PluginSample
   - Package.swift
 
 excluded:
@@ -30,3 +33,6 @@ excluded:
   - Swift5Mode/.build
   - ApplePlatforms/.build
   - Tools/ExpansionRecord/.build
+  - PluginFixtures/*/.build
+  - PluginFixtures/*/Packages/*/.build
+  - PluginSample/Packages/*/.build

@@ -17,7 +17,7 @@ import UnderstudyMacros
 /// What a person writing a double sees from the macros: every requirement they can write is
 /// accepted and given a body, and every one they can't is refused at that requirement, with what to
 /// do instead. How the generated doubles behave is tested where the compiler builds them, in
-/// `GeneratedDoubleTests`.
+/// `UnderstudyTests`.
 @Suite("Macros accept what they can write and explain what they can't")
 struct ExpansionTests {
     /// A double the macros must accept.
@@ -145,7 +145,10 @@ struct ExpansionTests {
 
     @Test(
         "GenerateSpies accepts every requirement it can write",
-        arguments: accepted + identifiableAccepted + equatableAccepted + throwingAccepted
+        arguments: [
+            accepted, identifiableAccepted, equatableAccepted, throwingAccepted, initializerAccepted,
+            protocolNameAccepted, inoutAccepted, autoclosureAccepted, resultsAccepted,
+        ].flatMap(\.self)
     )
     func acceptsEveryRequirementItCanWrite(_ double: Accepted) {
         let (expanded, diagnostics) = expand(double.source)
@@ -153,73 +156,6 @@ struct ExpansionTests {
         #expect(diagnostics.isEmpty)
         #expect(!expanded.hasError)
         #expect(!expanded.description.contains(Self.refusedBody))
-    }
-
-    /// A generic answer of the wrong type can't be tested by calling it, because it stops the
-    /// process. What the person sees is this message, so the test checks the double says it.
-    @Test("A generic answer of the wrong type gets a stop message naming the spy and both types")
-    func genericAnswerOfTheWrongTypeStopsWithTheSpyAndBothTypes() {
-        let (expanded, _) = expand(
-            """
-            @GenerateSpies
-            final class SpyCache: Cache {
-                @Spied func value<Value: Decodable>(for key: String) -> Value
-            }
-            """
-        )
-
-        let message = #"@GenerateSpies: valueSpy answered \(Swift.type(of: __understudy_answer)), not \(Value.self)"#
-        #expect(expanded.description.contains(message))
-    }
-
-    /// An error of another type than a typed `throws` names stops the process too, so the test
-    /// checks the double says which spy threw it, and both types: for a function, and for a
-    /// subscript's `get`.
-    @Test(
-        "A typed throws error of another type gets a stop message naming the spy and both types",
-        arguments: [
-            (
-                """
-                @GenerateSpies
-                final class SpyAuth: Auth {
-                    @Spied func signIn(email: String) async throws(AuthError) -> String
-                }
-                """,
-                #"@GenerateSpies: signInSpy threw \(Swift.type(of: understudyCaughtError)), not \(AuthError.self)"#
-            ),
-            (
-                """
-                @GenerateSpies
-                protocol Vault {
-                    subscript(slot: Int) -> String { get throws(VaultError) }
-                }
-                """,
-                #"@GenerateSpies: subscriptSpy threw \(Swift.type(of: understudyCaughtError)), not \(VaultError.self)"#
-            ),
-            (
-                """
-                @GenerateSpies
-                protocol Store {
-                    func load<Failure: Error>(_ key: String, as failure: Failure.Type) throws(Failure) -> String
-                }
-                """,
-                #"@GenerateSpies: loadSpy threw \(Swift.type(of: understudyCaughtError)), not \(Failure.self)"#
-            ),
-            (
-                """
-                @GenerateSpies
-                protocol Store {
-                    func load<error: Error>(_ key: String, as failure: error.Type) throws(error) -> String
-                }
-                """,
-                #"@GenerateSpies: loadSpy threw \(Swift.type(of: understudyCaughtError)), not \(error.self)"#
-            ),
-        ]
-    )
-    func typedThrowsWithAnotherErrorTypeStopsNamingTheSpy(source: String, message: String) {
-        let (expanded, _) = expand(source)
-
-        #expect(expanded.description.contains(message))
     }
 
     /// A get-only subscript of a protocol has no setter, so its spy class gets no set spy.
@@ -242,22 +178,23 @@ struct ExpansionTests {
     /// A class's `@Spied get` written `throws(Never)` throws nothing, so its body calls the
     /// forwarder with no `try`: a `try` there would warn, and warnings fail a strict build. The
     /// test checks the body the macro writes, which a running test can't see.
-    @Test("A class's @Spied get that throws Never calls its forwarder with no try")
-    func neverThrowingGetHasNoTry() {
-        for spelling in ["throws(Never)", "throws(Swift.Never)"] {
-            let (expanded, diagnostics) = expand(
-                """
-                @GenerateSpies
-                final class SpyShelf {
-                    subscript(flag: Bool) -> Int { @Spied get \(spelling) {} }
-                }
-                """
-            )
+    @Test(
+        "A class's @Spied get that throws Never calls its forwarder with no try",
+        arguments: ["throws(Never)", "throws(Swift.Never)"]
+    )
+    func neverThrowingGetHasNoTry(spelling: String) {
+        let (expanded, diagnostics) = expand(
+            """
+            @GenerateSpies
+            final class SpyShelf {
+                subscript(flag: Bool) -> Int { @Spied get \(spelling) {} }
+            }
+            """
+        )
 
-            #expect(diagnostics.isEmpty)
-            #expect(expanded.description.contains("return self["))
-            #expect(!expanded.description.contains("try self["))
-        }
+        #expect(diagnostics.isEmpty)
+        #expect(expanded.description.contains("return self["))
+        #expect(!expanded.description.contains("try self["))
     }
 
     /// The constraints of an associated type stay on the spy's generic parameter, so the compiler

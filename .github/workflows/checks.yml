@@ -11,10 +11,11 @@
 #   builds one group at a time, of up to 4 pull requests.
 # Pull request, about 5 minutes:
 # 1. "Fast checks", seconds long: actionlint, zizmor, Ruff and pyright for the Python, rumdl for
-#    the Markdown, ShellCheck, the docs examples against the guide tests, the mutation script's own
-#    cases (scripts/mutate.py --self-check), lint (swift-format, SwiftLint, which owns the size
-#    limits, and shfmt, through scripts/lint.sh), dependency review when the package's dependencies
-#    changed (on the pull request only), and which of the later legs the change needs.
+#    the Markdown, ShellCheck, the examples of every DocC catalog against the tests that hold
+#    them, the mutation script's own cases (scripts/mutate.py --self-check), lint (swift-format,
+#    SwiftLint, which owns the size limits, and shfmt, through scripts/lint.sh), dependency review
+#    when the package's dependencies changed (on the pull request only), and which of the later
+#    legs the change needs.
 # 2. "SonarQube Cloud quality gate": scripts/sonar-scan.sh analyzes the code with the
 #    organization's shared Sonar rules and waits for the gate (bugs, security, code quality,
 #    duplication and reviewed hotspots on new code). Then the release check (release.yml).
@@ -32,8 +33,9 @@
 #    merged code); the release check; and
 #    the full Apple platform checks beside the Linux checks, not after them, since the pull
 #    request already proved Linux. The Linux checks reuse the pull request head's pass when the
-#    files they read are the same. Swift 6.1, 6.2 and 6.3 don't run there: Swift 6.4, the lowest
-#    versions and the Swift 5 mode already cover them (Yousef, 2026-12-04). The coverage goes to
+#    files they read are the same. Swift 6.1, 6.2 and 6.3 don't run the tests there: Swift 6.4,
+#    the lowest versions and the Swift 5 mode already cover them (Yousef, 2026-12-04). Swift 6.2
+#    runs only the spy plugin fixtures, the first version with default isolation. The coverage goes to
 #    Codecov as main's, since this commit becomes main.
 # Push to main, about 2 minutes: SonarQube's analysis of main, so pull requests are compared with
 #    it, and the release workflow, which publishes a new CHANGELOG version only after it confirmed
@@ -216,10 +218,10 @@ jobs:
         if: ${{ !cancelled() && github.event_name != 'merge_group' }}
         run: scripts/lint.sh --shfmt-only
 
-      # Every example in the DocC catalog must be one a guide test compiles
-      # (Tests/UnderstudyTests/Guides/), so the guides can't drift from the API. The rules live in
-      # the script's docstring; its own cases run first.
-      - name: Docs examples in the guide tests
+      # Every example in the three DocC catalogs must be one a test compiles, so the docs can't
+      # drift from the API. The rules and each catalog's test folder live in the script; its own
+      # cases run first.
+      - name: Docs examples in the tests
         if: ${{ !cancelled() && github.event_name != 'merge_group' }}
         run: |
           python3 -I scripts/check-doc-examples.py --self-check
@@ -405,9 +407,10 @@ jobs:
     with:
       skip-tests: ${{ needs.fast.outputs.linux == 'false' }}
       skip-docs: ${{ needs.fast.outputs.docs == 'false' }}
-      # Swift 6.4, the lowest versions and the Swift 5 mode are enough in the queue: 6.1 to 6.3
-      # would only repeat them (Yousef, 2026-12-04). They run only by hand, or from the release
-      # workflow for a push to main that skipped the queue.
+      # Swift 6.4, the lowest versions and the Swift 5 mode are enough for the tests in the queue:
+      # 6.1 to 6.3 would only repeat them (Yousef, 2026-12-04). They run only by hand, or from the
+      # release workflow for a push to main that skipped the queue. The spy plugin fixtures still
+      # run on 6.2 here, since it is the first version with default isolation.
       older-swift: false
 
   # Uploads the coverage the Swift 6.4 Linux job measured, on a pull request and in the merge

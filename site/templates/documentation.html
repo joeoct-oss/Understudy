@@ -1,0 +1,67 @@
+<!doctype html>
+<!--
+  documentation.html
+  Understudy website
+
+  Created by Yousef Mohamed youseef.elserwey@gmail.com.
+  Copyright © 2026 Yousef Mohamed. MIT License.
+
+  The frame of each documentation page, which scripts/build-docs-pages.py fills: {{title}},
+  {{description}}, {{canonical}}, {{product}} (the product's class, for its colour), {{navigator}},
+  and {{content}}. scripts/finish-site.py fills the site: comments. The build
+  leaves this folder out of the site.
+  The first script keeps the navigator folded when the reader folded it, and the second scrolls it
+  to the page's own row. Both run before the first paint, so nothing moves.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{title}}</title>
+    <meta name="description" content="{{description}}">
+    <meta name="theme-color" content="#0f172a">
+    <!-- site:appearance -->
+    <script>
+      try {
+        document.documentElement.classList.toggle("is-navigator-folded", localStorage.getItem("understudy.navigator") === "folded");
+      } catch {
+        // Storage is blocked: the navigator shows.
+      }
+    </script>
+    <link rel="canonical" href="https://understudy.yousefmohamed.com{{canonical}}">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="preload" href="/fonts/inter-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/jetbrains-mono-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/css/understudy.css">
+    <link rel="stylesheet" href="/css/documentation.css">
+    <!-- site:prefetch -->
+  </head>
+  <body class="docs-page {{product}}">
+    <a class="us-skip-link" href="#content">Skip to content</a>
+
+    <!-- site:top-bar -->
+
+    <div class="docs-layout">
+      <nav id="docs-navigator" class="docs-navigator" aria-label="Documentation">
+{{navigator}}
+      </nav>
+      <script>
+        {
+          const list = document.querySelector(".docs-navigator-list");
+          const current = list.querySelector('[aria-current="page"]');
+          if (current) {
+            list.scrollTop = current.offsetTop - list.clientHeight / 3;
+          }
+        }
+      </script>
+      <div class="docs-backdrop" hidden></div>
+      <main id="content" class="docs-main">
+{{content}}
+      </main>
+    </div>
+
+    <script src="/js/top-bar.js" defer onerror="document.documentElement.classList.remove('has-script')"></script>
+    <script src="/js/understudy.js" defer></script>
+    <script src="/js/documentation.js" defer onerror="document.documentElement.classList.remove('has-script')"></script>
+  </body>
+</html>
