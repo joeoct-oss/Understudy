@@ -91,9 +91,11 @@ Usage: check-reviewer-approvals.py               reads GH_TOKEN, GITHUB_REPOSITO
 import contextlib
 import json
 import os
+import pathlib
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from typing import Any, NamedTuple
 
@@ -538,7 +540,11 @@ def run_status() -> None:
                 refused += 1
                 if isinstance(failure, subprocess.TimeoutExpired):
                     written = None
-                print(f"::warning::The status could not be set: {str(failure.stderr or failure).strip()}")
+                # A timed-out call holds what it captured as bytes, even with text=True.
+                detail = failure.stderr
+                if isinstance(detail, bytes):
+                    detail = detail.decode(errors="replace")
+                print(f"::warning::The status could not be set: {(detail or str(failure)).strip()}")
                 if refused >= WRITE_ATTEMPTS:
                     print(
                         f"::error::GitHub refused the status {WRITE_ATTEMPTS} times, so it may still "
@@ -999,31 +1005,36 @@ def timed_out_write_failures() -> int:
 
 
 def call_timeout_failures() -> int:
-    """Runs every GitHub CLI call with subprocess.run stood in for, and returns how many failed.
+    """Runs every GitHub CLI call against a gh that never answers, and returns how many failed.
 
-    Each call must give subprocess.run the time limit, so a stalled call ends instead of using up
-    the job's time.
+    A stalled call must end with TimeoutExpired, which the callers try again or report, instead
+    of using up the job's time. The stand-in gh would answer after a few seconds, so a call with
+    no time limit returns instead of raising.
     """
-    limits: list[object] = []
-
-    def timed_run(arguments: list[str], **options: object) -> subprocess.CompletedProcess[str]:
-        limits.append(options.get("timeout"))
-        return subprocess.CompletedProcess(arguments, 0, stdout="[]", stderr="")
-
-    real_run = subprocess.run
-    # pyright can't match the stand-in to run()'s overloads; it takes the same call and the
-    # real one is put back below.
-    subprocess.run = timed_run  # type: ignore[assignment]
-    try:
-        github_output("repos/owner/repo/pulls/1", paginate=False)
-        github_output("repos/owner/repo/pulls/1/reviews", paginate=True)
-        write_status("owner/repo", Decision(HEAD, False, "pending", "Waiting.", [], False))
-    finally:
-        subprocess.run = real_run
-    if len(limits) == 3 and all(limit == CALL_TIMEOUT_SECONDS for limit in limits):
-        return 0
-    print(f"FAIL: every GitHub CLI call ends after {CALL_TIMEOUT_SECONDS} seconds: {limits}", file=sys.stderr)
-    return 1
+    module = globals()
+    saved = {name: module[name] for name in ("GITHUB_CLI", "CALL_TIMEOUT_SECONDS")}
+    calls = {
+        "a read": lambda: github_output("repos/owner/repo/pulls/1", paginate=False),
+        "a paged read": lambda: github_output("repos/owner/repo/pulls/1/reviews", paginate=True),
+        "the status write": lambda: write_status("owner/repo", Decision(HEAD, False, "pending", "Waiting.", [], False)),
+    }
+    failures = 0
+    with tempfile.TemporaryDirectory() as folder:
+        stalled = pathlib.Path(folder) / "gh"
+        stalled.write_text("#!/bin/sh\nexec sleep 3\n", encoding="utf-8")
+        stalled.chmod(0o700)
+        module.update({"GITHUB_CLI": str(stalled), "CALL_TIMEOUT_SECONDS": 0.2})
+        try:
+            for name, call in calls.items():
+                try:
+                    call()
+                except subprocess.TimeoutExpired:
+                    continue
+                failures += 1
+                print(f"FAIL: {name} to a gh that never answers ends at the time limit", file=sys.stderr)
+        finally:
+            module.update(saved)
+    return failures
 
 
 def run_failures() -> int:
