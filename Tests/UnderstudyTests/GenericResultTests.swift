@@ -122,6 +122,29 @@ struct GenericResultTests {
         }
     }
 
+    @Test("A Result of a Result, and one of a dictionary, are recorded and answered as the caller's type")
+    func resultsHoldingResultsAndDictionariesAreRecordedAndAnswered() throws {
+        let loader = makeLoaderSpy()
+        let spyLoader = makeSpyLoader()
+        for (indexSpy, double) in [(loader.indexSpy, loader as any Loader), (spyLoader.indexSpy, spyLoader)] {
+            let ages = ["Ada": 36]
+            let scripted: [String: any Hashable] = ["Alan": 41]
+
+            let failed = double.index(.success(.failure(.offline)), .success(ages))
+            indexSpy.willReturn(.success(.success(scripted)))
+            let indexed = double.index(.success(.success(1)), .success(ages))
+
+            #expect(failed == .failure(.offline))
+            let expected = ["Alan": 41]
+            #expect(indexed == .success(.success(expected)))
+            let first = try #require(indexSpy.calls.first)
+            #expect(throws: LoadError.offline) { try first.nested.get().get() }
+            let last = try #require(indexSpy.lastCall)
+            #expect(try last.nested.get().get() as? Int == 1)
+            #expect(try last.named.get()["Ada"] as? Int == 36)
+        }
+    }
+
     @Test("A Result taken inout, alone or in a container, is written back as the caller's type")
     func inoutResultIsWrittenBack() throws {
         let loader = makeLoaderSpy()
@@ -189,11 +212,11 @@ private enum LoadError: Error {
 }
 
 private func makeLoaderSpy() -> LoaderSpy {
-    LoaderSpy(load: .success(1), fetch: .success(2.5), collect: [:])
+    LoaderSpy(load: .success(1), fetch: .success(2.5), collect: [:], index: .failure(.offline))
 }
 
 private func makeSpyLoader() -> SpyLoader {
-    SpyLoader(load: .success(1), fetch: .success(2.5), collect: [:])
+    SpyLoader(load: .success(1), fetch: .success(2.5), collect: [:], index: .failure(.offline))
 }
 
 @GenerateSpies
@@ -209,6 +232,10 @@ private protocol Loader {
         named: [String: Result<Value?, LoadError>],
         unique: Result<Set<Value>, LoadError>
     ) -> [String: Result<[Value], LoadError>]
+    func index<Value: Hashable>(
+        _ nested: Result<Result<Value, LoadError>, LoadError>,
+        _ named: Result<[String: Value], LoadError>
+    ) -> Result<Result<[String: Value], LoadError>, LoadError>
     func retry<Value>(_ result: inout Result<Value, LoadError>, _ earlier: inout [Result<Value, LoadError>]?)
 }
 
@@ -225,6 +252,10 @@ private final class SpyLoader: Loader {
         named: [String: Result<Value?, LoadError>],
         unique: Result<Set<Value>, LoadError>
     ) -> [String: Result<[Value], LoadError>]
+    @Spied func index<Value: Hashable>(
+        _ nested: Result<Result<Value, LoadError>, LoadError>,
+        _ named: Result<[String: Value], LoadError>
+    ) -> Result<Result<[String: Value], LoadError>, LoadError>
     @Spied func retry<Value>(_ result: inout Result<Value, LoadError>, _ earlier: inout [Result<Value, LoadError>]?)
 }
 

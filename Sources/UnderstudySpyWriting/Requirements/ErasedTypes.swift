@@ -162,15 +162,15 @@ extension FunctionRequirement {
         )
     }
 
-    /// Refuses a `Result`, alone or in an optional or an array, whose failure names a generic
-    /// parameter: the spy would record the error as a type no `Result` can hold.
-    static func refuseGenericFailure(in type: TypeSyntax, generics: [String: String], subject: String) throws {
-        if let held = type.as(OptionalTypeSyntax.self)?.wrappedType ?? type.as(ArrayTypeSyntax.self)?.element {
-            return try refuseGenericFailure(in: held, generics: generics, subject: subject)
-        }
-        guard let result = standardGeneric("Result", in: type), result.count == 2,
-            let named = genericReference(in: result[1], generics)
+    /// Refuses a `Result`, alone or anywhere in a type, whose failure names a generic parameter:
+    /// the spy would record the error as a type no `Result` can hold.
+    static func refuseGenericFailure(in type: some SyntaxProtocol, generics: [String: String], subject: String) throws {
+        guard let written = Syntax(type).as(TypeSyntax.self), let result = standardGeneric("Result", in: written),
+            result.count == 2, let named = genericReference(in: result[1], generics)
         else {
+            for child in type.children(viewMode: .sourceAccurate) {
+                try refuseGenericFailure(in: child, generics: generics, subject: subject)
+            }
             return
         }
         throw UnderstudyError(
