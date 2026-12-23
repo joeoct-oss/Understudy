@@ -251,9 +251,9 @@ struct FunctionRequirement: SpiedMember {
 
     /// Refuses a requirement that returns a generic parameter, or takes one `inout` or in a
     /// closure, while a parameter or a generic parameter is named `Swift`: its body casts the value
-    /// back and stops the test with `Swift.type(of:)` and `Swift.fatalError` where both are in scope, so that one
-    /// would hide the module. This covers a `rethrows` requirement's closures too, which the spy
-    /// keeps in its declaration though it neither records nor calls them.
+    /// back and stops the test with `Swift.type(of:)` and `Swift.fatalError` where both are in
+    /// scope, so that one would hide the module. This covers a `rethrows` requirement's closures
+    /// too, which the spy keeps in its declaration though it neither records nor calls them.
     private static func refuseSwiftNames(
         returning returnedErased: Erased?,
         _ parameters: [Parameter],
