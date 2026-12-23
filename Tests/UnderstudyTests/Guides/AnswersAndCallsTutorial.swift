@@ -82,10 +82,11 @@
 
     @Suite("What the waiter tells the table")
     struct WaiterAnswerTests {
-        let kitchen = SpyKitchen()
+        let kitchen: SpyKitchen
         let waiter: Waiter
 
         init() {
+            kitchen = SpyKitchen()
             waiter = Waiter(
                 kitchen: kitchen,
                 bill: SpyBill()
@@ -150,11 +151,13 @@
 
     @Suite("What the waiter asks for")
     struct WaiterCallTests {
-        let kitchen = SpyKitchen()
-        let bill = SpyBill()
+        let kitchen: SpyKitchen
+        let bill: SpyBill
         let waiter: Waiter
 
         init() {
+            kitchen = SpyKitchen()
+            bill = SpyBill()
             waiter = Waiter(kitchen: kitchen, bill: bill)
         }
 
@@ -189,11 +192,13 @@
 
     @Suite("What the waiter must do", .verifiesMocks)
     struct WaiterMockTests {
-        let kitchen = SpyKitchen()
-        let bill = SpyBill()
+        let kitchen: SpyKitchen
+        let bill: SpyBill
         let waiter: Waiter
 
         init() {
+            kitchen = SpyKitchen()
+            bill = SpyBill()
             waiter = Waiter(kitchen: kitchen, bill: bill)
         }
 

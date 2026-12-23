@@ -84,7 +84,13 @@ func macroLiterals(in file: SourceFileSyntax) -> [(line: Int, text: String)] {
 /// Collects every string literal in a tree, in source order.
 final class LiteralFinder: SyntaxVisitor {
     /// The literals found so far. `var` because each visit adds one.
-    var literals: [StringLiteralExprSyntax] = []
+    var literals: [StringLiteralExprSyntax]
+
+    /// Creates a finder that reads the tree as `viewMode` shows it, with no literals yet.
+    override init(viewMode: SyntaxTreeViewMode) {
+        literals = []
+        super.init(viewMode: viewMode)
+    }
 
     /// Keeps the literal, and skips what is inside it: a literal holds no other.
     override func visit(_ node: StringLiteralExprSyntax) -> SyntaxVisitorContinueKind {

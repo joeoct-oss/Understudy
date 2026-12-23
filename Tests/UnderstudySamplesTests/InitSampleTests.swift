@@ -287,8 +287,10 @@ struct Rack {
     @SampleDefault(9) static let limit = 1
     /// The cache a rack's mark names, which the sample never sets because no `init` takes it.
     static let fullCache = [1]
+    // Default because `@SampleDefault` replaces a declared default in the sample.
     @SampleDefault("floor") let kind = "wall"
     // `var` because a rack can gain rows; its type is left unwritten on purpose.
+    // Default because `@SampleDefault` replaces a declared default in the sample.
     @SampleDefault(3) var rows = 1
     // `var` because a lazy property no init sets is the shape under test, so no_lazy_var is off.
     // swiftlint:disable:next no_lazy_var

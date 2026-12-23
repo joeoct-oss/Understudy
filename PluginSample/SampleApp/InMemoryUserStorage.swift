@@ -14,7 +14,11 @@ import Domain
 /// A `SyncedUserStorage`, so `SignIn` can use it.
 actor InMemoryUserStorage: SyncedUserStorage {
     // `var` because each save adds a user.
-    private var users: [String: User] = [:]
+    private var users: [String: User]
+
+    init() {
+        users = [:]
+    }
 
     func user(named name: String) -> User? {
         users[name]

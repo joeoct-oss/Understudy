@@ -34,7 +34,7 @@ private final class ProfileClient: Sendable {
     private let profileURL: URL
     private let clock: any Clock<Duration>
     private let timeout: TimeInterval
-    private let attempts = 3
+    private let attempts: Int
 
     init(
         session: URLSession,
@@ -42,6 +42,7 @@ private final class ProfileClient: Sendable {
         clock: any Clock<Duration> = ContinuousClock(),
         timeout: TimeInterval = 30
     ) {
+        attempts = 3
         self.session = session
         self.profileURL = profileURL
         self.clock = clock

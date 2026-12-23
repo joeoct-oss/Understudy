@@ -17,7 +17,11 @@ struct AnswersByArgumentTests {
     private static let concurrentTaskCount = 1_000
 
     // Swift Testing makes a new suite instance for each test, so no test shares this with another.
-    let spy = Spy<Int, String>(returning: "standing")
+    let spy: Spy<Int, String>
+
+    init() {
+        spy = Spy<Int, String>(returning: "standing")
+    }
 
     @Test("An answer for one argument answers that argument and no other")
     func answerForOneArgument() {

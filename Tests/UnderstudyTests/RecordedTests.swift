@@ -14,7 +14,11 @@ import Understudy
 @Suite("Recorded properties")
 struct RecordedTests {
     // Swift Testing makes a new suite instance for each test, so no test shares this with another.
-    private let handSession = HandSession()
+    private let handSession: HandSession
+
+    init() {
+        handSession = HandSession()
+    }
 
     @Test("A Recorded property keeps its gets and sets")
     func recordedPropertyKeepsItsGetsAndSets() {

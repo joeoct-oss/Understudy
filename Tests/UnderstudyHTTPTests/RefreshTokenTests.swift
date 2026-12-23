@@ -21,11 +21,13 @@ import UnderstudyHTTP
     struct RefreshTokenTests {
         // Swift Testing makes a new suite instance for each test, so no test shares these with
         // another.
-        let server = StubServer()
-        let tokenStore = TokenStoreSpy()
+        let server: StubServer
+        let tokenStore: TokenStoreSpy
         let apiClient: APIClient
 
         init() {
+            server = StubServer()
+            tokenStore = TokenStoreSpy()
             apiClient = APIClient(session: server.session(), tokenStore: tokenStore)
         }
 
