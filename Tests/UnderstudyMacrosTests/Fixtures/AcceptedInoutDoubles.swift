@@ -45,6 +45,20 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
+            name: "inout parameters named like the body's own variables",
+            source: """
+                @GenerateSpies
+                protocol Trader {
+                    func trade<Value>(_ __understudy_input: inout Int, for __understudy_written: inout Value)
+                }
+
+                @GenerateSpies
+                final class SpyTrader: Trader {
+                    @Spied func trade<Value>(_ __understudy_input: inout Int, for __understudy_written: inout Value)
+                }
+                """
+        ),
+        Accepted(
             name: "inout generic parameters, alone and in every container a spy records",
             source: """
                 @GenerateSpies

@@ -159,10 +159,10 @@ public final class ThrowingSpy<Input, Output> {
     ///
     /// A call gets the newest answer by argument that matches it; a call none matches gets the
     /// next queued answer, or else the standing one, as before. ``willReturn(_:)``,
-    /// ``willThrow(_:)`` and ``willAnswer(_:)`` drop it, since they answer every later call, and
-    /// ``reset()`` keeps it. `matches` runs outside the spy's lock, before the call is recorded,
-    /// so it may read the spy and sees the calls before this one. An
-    /// expectation takes its condition as `where:` instead, in
+    /// ``willThrow(_:)``, ``willAnswer(_:)`` and ``willAnswerChanging(_:)`` drop it, since they
+    /// answer every later call, and ``reset()`` keeps it. `matches` runs outside the spy's
+    /// lock, before the call is recorded, so it may read the spy and sees the calls before this
+    /// one. An expectation takes its condition as `where:` instead, in
     /// ``expect(times:where:sourceLocation:)-(Int,_,_)``.
     public func willReturn(_ answer: Output, when matches: @escaping @Sendable (Input) -> Bool) {
         ledger.answer(.success(answer), whenCallMatches: matches)
