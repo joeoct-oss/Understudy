@@ -22,6 +22,12 @@ struct ConcurrencyTests {
     // How many servers answer at once in the parallel test.
     private static let parallelServers = 200
 
+    // How many servers are made and dropped one after another.
+    private static let serversInARow = 300
+
+    // How many newer servers run after the one a request was made for is gone.
+    private static let newerServers = 200
+
     // How many rounds of requests share one session in the busy session test, and how many
     // requests each round sends at once. Enough that, before #146 was fixed, a run on Linux often
     // crashed.
@@ -55,14 +61,14 @@ struct ConcurrencyTests {
     func serversMadeOneAfterAnotherAnswerOnlyTheirOwn() async throws {
         // `var` because each server adds whether it answered its own request.
         var ownAnswers: [Bool] = []
-        for serverNumber in 0..<300 {
+        for serverNumber in 0..<Self.serversInARow {
             let serverForThisRun = StubServer()
             serverForThisRun.route(.get, "/whoami").willReturn(.data(Data("\(serverNumber)".utf8)))
             let reply = try await fetch("https://api.example.com/whoami", through: serverForThisRun.session())
             ownAnswers.append(String(bytes: reply.body, encoding: .utf8) == "\(serverNumber)")
         }
 
-        #expect(ownAnswers.count == 300)
+        #expect(ownAnswers.count == Self.serversInARow)
         #expect(ownAnswers.allSatisfy { isOwnAnswer in isOwnAnswer })
     }
 
@@ -71,13 +77,13 @@ struct ConcurrencyTests {
         let session = StubServer().session()
         // `var` because each newer server adds the error the gone server's session got.
         var errorCodes: [URLError.Code?] = []
-        for _ in 0..<200 {
+        for _ in 0..<Self.newerServers {
             let newerServer = StubServer()
             newerServer.route(.get, "/me").willReturn(.status(200))
             errorCodes.append(await fetchError("https://api.example.com/me", through: session)?.code)
         }
 
-        let cannotConnect: [URLError.Code?] = Array(repeating: .cannotConnectToHost, count: 200)
+        let cannotConnect: [URLError.Code?] = Array(repeating: .cannotConnectToHost, count: Self.newerServers)
         #expect(errorCodes == cannotConnect)
     }
 

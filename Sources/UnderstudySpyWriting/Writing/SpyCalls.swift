@@ -51,7 +51,7 @@ extension [FunctionRequirement.Parameter] {
     /// The `inout` argument itself, when it is the only argument and its spy records it as it's
     /// written, so the spy can change it in place; `nil` otherwise.
     private var changedInPlace: FunctionRequirement.Parameter? {
-        count == 1 && first?.inoutArgument != nil && first?.inoutArgument?.castType == nil ? first : nil
+        count == 1 && first?.inoutArgument != nil && first?.inoutArgument?.erased == nil ? first : nil
     }
 
     /// `name`, with as many underscores after it as it takes for no parameter to have that name, so
@@ -92,17 +92,23 @@ extension [FunctionRequirement.Parameter] {
             }
             // By position, since `input.self` would be the whole input.
             let value = count == 1 ? changedInput : "\(changedInput).\(index)"
-            guard let castType = inoutArgument.castType else {
+            guard let erased = inoutArgument.erased else {
                 return "\(parameter.reference) = \(value)"
             }
             let written = unusedName("__understudy_written")
             let plainName = FunctionRequirement.unescaped(parameter.name)
+            let stopping = { (changed: String, type: String) in
+                "\(GeneratedName.fatalError)(\"@GenerateSpies: \(spy) changed '\(plainName)' to "
+                    + "\\(Swift.type(of: \(changed))), not \\((\(type)).self)\")"
+            }
+            if let restored = erased.restoring(value, stopping: stopping) {
+                return "\(parameter.reference) = \(restored)"
+            }
             return """
-                if let \(written) = \(value) as? \(castType) {
+                if let \(written) = \(value) as? \(erased.written) {
                 \(parameter.reference) = \(written)
                 } else {
-                \(GeneratedName.fatalError)("@GenerateSpies: \(spy) changed '\(plainName)' to \
-                \\(Swift.type(of: \(value))), not \\((\(castType)).self)")
+                \(stopping(value, erased.written))
                 }
                 """
         }
