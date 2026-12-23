@@ -33,7 +33,7 @@ A new request no route matches, such as one to a host the server has no route fo
 
 A delegate's `urlSession(_:task:willPerformHTTPRedirection:newRequest:completionHandler:)` decides first. A refusal hands the code the 3xx with its `Location`, as a plain `.status(302)` always does.
 
-Linux follows a redirect in its own way: see <doc:WhatDiffersByPlatform>.
+When a delegate has that method, the stub follows the redirect itself instead of leaving it to the session. The same happens for every redirect on Linux. Two things differ then: the task's `currentRequest` keeps the first request, and a loop stops after 20 redirects with `URLError(.httpTooManyRedirects)`. <doc:WhatDiffersByPlatform> has the rest.
 
 ## See Also
 
