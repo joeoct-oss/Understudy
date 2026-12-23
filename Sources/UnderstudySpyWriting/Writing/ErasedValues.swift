@@ -31,25 +31,33 @@ extension FunctionRequirement.Erased {
         return "(" + values.joined(separator: ", ") + ")"
     }
 
-    /// The expression that turns `value` into what the spy records, such as
-    /// `result.map { part in part as any Tag }`. A tuple is read once for each part, so pass
-    /// `isCall` for a `value` that is a call, which the expression then makes once.
-    func recording(_ value: String, isCall: Bool) -> String {
+    /// The expression that turns `value` into what the spy records, such as `result.map { part in
+    /// part as any Tag }`. A tuple is read once for each part, and a closure each time the test
+    /// calls it, so pass `isCall` for a `value` that is a call, which the expression then makes
+    /// once. A recorded closure called with a value of a type its caller didn't ask for runs what
+    /// `stopping` writes.
+    func recording(_ value: String, isCall: Bool, stopping: Stopping) -> String {
         if case .cast = conversion {
             return value
         }
-        if case .parts = conversion, isCall {
-            return "{ (\(Self.part): \(written)) -> \(type) in \(converted(Self.part)) }(\(value))"
+        let turned = converted(isCall ? Self.part : value, stopping: stopping)
+        switch conversion {
+        case .parts where isCall:
+            return "{ (\(Self.part): \(written)) -> \(type) in \(turned) }(\(value))"
+        case .calling where isCall:
+            return "{ (\(Self.part): @escaping \(written)) -> \(type) in return \(turned) }(\(value))"
+        case .cast, .mapping, .parts, .calling:
+            return converted(value, stopping: stopping)
         }
-        return converted(value)
     }
 
     /// The expression that turns the value `name` names, of the type the spy records, back into
     /// the type the function writes; `nil` when `as?` does. A value inside it of a type the caller
-    /// didn't ask for runs what `stopping` writes.
+    /// didn't ask for runs what `stopping` writes. A closure never turns back:
+    /// ``FunctionRequirement/erased(_:generics:keepingClosures:)`` gives none where one would.
     func restoring(_ name: String, stopping: Stopping) -> String? {
         switch conversion {
-        case .cast:
+        case .cast, .calling:
             return nil
         case .mapping(let method, let held):
             return held.restoringEach(of: name, method: method, stopping: stopping)
@@ -59,14 +67,16 @@ extension FunctionRequirement.Erased {
     }
 
     /// The expression that turns the value `name` names into what the spy records.
-    private func converted(_ name: String) -> String {
+    private func converted(_ name: String, stopping: Stopping) -> String {
         switch conversion {
         case .cast:
             return "\(name) as \(type)"
         case .mapping(let method, let held):
-            return "\(name).\(method) { \(Self.part) in \(held.converted(Self.part)) }"
+            return "\(name).\(method) { \(Self.part) in \(held.converted(Self.part, stopping: stopping)) }"
         case .parts(let parts):
-            return Self.tuple(parts, of: name) { erased, value in erased.converted(value) }
+            return Self.tuple(parts, of: name) { erased, value in erased.converted(value, stopping: stopping) }
+        case .calling(let closure):
+            return closure.calling(name, as: type, stopping: stopping)
         }
     }
 
@@ -79,7 +89,7 @@ extension FunctionRequirement.Erased {
 
     /// The expression that turns the value `name` names back into this type, in a closure of its
     /// own when it takes statements.
-    private func restored(_ name: String, stopping: Stopping) -> String {
+    fileprivate func restored(_ name: String, stopping: Stopping) -> String {
         restoring(name, stopping: stopping)
             ?? "{ () -> \(written) in\n\(restoringStatements(name, stopping: stopping))\n}()"
     }
@@ -96,5 +106,33 @@ extension FunctionRequirement.Erased {
             }
             return \(typed)
             """
+    }
+}
+
+extension FunctionRequirement.Closure {
+    /// The closure the spy records, which calls the one `name` names: it turns each argument back
+    /// into the caller's type, and what the call gives into what the spy records. `type` is its
+    /// type.
+    fileprivate func calling(
+        _ name: String,
+        as type: String,
+        stopping: FunctionRequirement.Erased.Stopping
+    ) -> String {
+        let names = arguments.indices.map { index in "__understudy_argument\(index)" }
+        let taken = zip(names, arguments).map { name, argument in "\(name): \(argument.type)" }
+        let passed = zip(names, arguments).map { name, argument in
+            argument.erased?.restored(name, stopping: stopping) ?? name
+        }
+        let attempt = (throwsError ? "try " : "") + (isAsync ? "await " : "")
+        let call = "\(attempt)\(name)(\(passed.joined(separator: ", ")))"
+        let given = result?.recording(call, isCall: true, stopping: stopping) ?? call
+        let closure = """
+            { \(attributes)(\(taken.joined(separator: ", ")))\(effects) -> \(resultType) in
+            return \(given)
+            }
+            """
+        // Swift 6.4 crashes on a closure with a typed `throws` written as an argument of a generic
+        // type's method, as a spy's is, so a closure of its own gives it.
+        return hasTypedThrow ? "{ () -> \(type) in\nreturn \(closure)\n}()" : closure
     }
 }

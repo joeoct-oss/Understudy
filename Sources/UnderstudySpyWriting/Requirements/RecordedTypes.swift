@@ -143,9 +143,9 @@ extension FunctionRequirement {
     }
 
     /// What a spy records a parameter as: `@escaping` dropped, `some` turned into `any`, a type
-    /// with a generic parameter in it as ``erased(_:generics:)`` gives it, the metatype of one as
-    /// ``erasedMetatype(_:generics:)`` gives it, a variadic parameter as an array, and an
-    /// `@autoclosure` as the type of its value.
+    /// with a generic parameter in it as ``erased(_:generics:keepingClosures:)`` gives it, the
+    /// metatype of one as ``erasedMetatype(_:generics:)`` gives it, a variadic parameter as an
+    /// array, and an `@autoclosure` as the type of its value.
     static func storedType(
         of parameter: FunctionParameterSyntax,
         generics: [String: String],
@@ -153,7 +153,14 @@ extension FunctionRequirement {
     ) throws -> Stored {
         let autoclosure = try AutoclosureArgument(parameter, generics: generics, in: subject)
         let type = try autoclosure?.valueType ?? storableType(of: parameter, in: subject)
-        if let erased = erased(type, generics: generics) ?? erasedMetatype(type, generics: generics) {
+        // A changed closure can't turn back into the caller's, so an `inout` one isn't kept.
+        let isInout = parameter.type.as(AttributedTypeSyntax.self)?.specifiers.contains(where: isInout) == true
+        let erased =
+            erased(type, generics: generics, keepingClosures: !isInout) ?? erasedMetatype(type, generics: generics)
+        if let erased {
+            if erased.holdsClosure {
+                try refuseNonescapingClosure(parameter, in: subject)
+            }
             for constrained in erased.constrained {
                 try refuseConstraintNamingGeneric(constrained, near: parameter, generics: generics, in: subject)
             }

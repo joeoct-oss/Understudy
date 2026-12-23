@@ -106,6 +106,60 @@ extension ExpansionTests {
             marker: ""
         ),
         refusedRequirement(
+            "a closure that takes a generic parameter inout",
+            "func save<Value>(_ handler: @escaping (inout Value) -> Void)",
+            "'save' uses 'Value' inside another type; write its double by hand",
+            column: 50
+        ),
+        refusedRequirement(
+            "a closure that takes a variadic generic parameter",
+            "func save<Value>(_ handler: @escaping (Value...) -> Void)",
+            "'save' uses 'Value' inside another type; write its double by hand",
+            column: 50
+        ),
+        refusedRequirement(
+            "a closure that takes a closure over a generic parameter",
+            "func save<Value>(_ handler: @escaping (() -> Value) -> Void)",
+            "'save' uses 'Value' inside another type; write its double by hand",
+            column: 50
+        ),
+        refusedRequirement(
+            "a closure that gives a closure over a generic parameter",
+            "func save<Value>(_ handler: @escaping (Int) -> (Value) -> Void)",
+            "'save' uses 'Value' inside another type; write its double by hand",
+            column: 50
+        ),
+        refusedRequirement(
+            "a closure that throws a generic parameter",
+            "func save<Value: Error>(_ handler: @escaping () throws(Value) -> Value)",
+            "'save' uses 'Value' inside another type; write its double by hand",
+            column: 57
+        ),
+        refusedRequirement(
+            "a closure with an attribute its spy can't write",
+            "func save<Value>(_ handler: @escaping @isolated(any) (Value) -> Void)",
+            "'save' uses 'Value' inside another type; write its double by hand",
+            column: 40
+        ),
+        refusedRequirement(
+            "an inout closure over a generic parameter",
+            "func save<Value>(_ handler: inout (Value) -> Void)",
+            "'save' uses 'Value' inside another type; write its double by hand",
+            column: 46
+        ),
+        refusedRequirement(
+            "an answered closure over a generic parameter",
+            "func save<Value>() -> (Value) -> Void",
+            "'save' uses 'Value' inside another type; write its double by hand",
+            column: 34
+        ),
+        refusedRequirement(
+            "a closure over a generic parameter next to a parameter named like the Swift module",
+            "func save<Value>(_ handler: @escaping (Value) -> Void, _ Swift: Int)",
+            "'save' has a parameter named 'Swift', a module its spy uses; rename it",
+            column: 69
+        ),
+        refusedRequirement(
             "a Result whose error is a generic parameter",
             "func finish<Value, Failure: Error>(_ result: Result<Value, Failure>)",
             "'finish' uses its generic parameter 'Failure' as a Result's error; write its double by hand",

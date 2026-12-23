@@ -40,7 +40,8 @@ extension FunctionRequirement {
             type = attributed.with(\.specifiers, otherSpecifiers).trimmedDescription
             let stored = try storableType(of: parameter, in: subject)
             erased =
-                FunctionRequirement.erased(stored, generics: generics) ?? erasedMetatype(stored, generics: generics)
+                FunctionRequirement.erased(stored, generics: generics, keepingClosures: false)
+                ?? erasedMetatype(stored, generics: generics)
         }
     }
 

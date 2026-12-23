@@ -221,7 +221,7 @@ extension FunctionRequirement {
             let unwrapped =
                 returnType.as(OptionalTypeSyntax.self)?.wrappedType
                 ?? returnType.as(ImplicitlyUnwrappedOptionalTypeSyntax.self)?.wrappedType ?? returnType
-            if let erased = FunctionRequirement.erased(unwrapped, generics: generics) {
+            if let erased = FunctionRequirement.erased(unwrapped, generics: generics, keepingClosures: false) {
                 // A protocol's spy answers a set as `Set<AnyHashable>`, with no constraint; a
                 // class's forwarder still keeps it, so `refuseForwardedConstraint()` refuses it
                 // there.
