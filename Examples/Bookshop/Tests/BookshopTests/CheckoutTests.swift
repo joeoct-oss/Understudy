@@ -63,6 +63,21 @@ struct CheckoutTests {
         analytics.trackSpy.verify()
     }
 
+    @Test("An empty basket is never charged")
+    func chargesNothingForAnEmptyBasket() async throws {
+        till.chargeSpy.willReturn("R-1")
+        try await checkout.pay()
+
+        // The first payment emptied the basket.
+        try await checkout.pay()
+
+        let expectedCharges = [2_755]
+        #expect(till.chargeSpy.calls == expectedCharges)
+        let expectedEvents = ["bought"]
+        #expect(analytics.trackSpy.calls == expectedEvents)
+        #expect(shelf.addSpy.lastCall?.books == books)
+    }
+
     @Test("Tapping pay twice charges once", .timeLimit(.minutes(1)))
     func chargesOnceForTwoTaps() async throws {
         let payment = till.chargeSpy.holdNextCall()

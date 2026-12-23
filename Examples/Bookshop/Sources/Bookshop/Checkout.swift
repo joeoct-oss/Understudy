@@ -32,10 +32,10 @@ public final class Checkout {
         self.analytics = analytics
     }
 
-    /// Pays for the basket. A declined payment leaves everything as it was,
-    /// and a second tap during a payment does nothing.
+    /// Pays for the basket. A declined payment leaves everything as it was. With an
+    /// empty basket, or during a payment, it does nothing.
     public func pay() async throws(PaymentError) {
-        guard !isPaying else {
+        guard !isPaying, !basket.isEmpty else {
             return
         }
         isPaying = true
