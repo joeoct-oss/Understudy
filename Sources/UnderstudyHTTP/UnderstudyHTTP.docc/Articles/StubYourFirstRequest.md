@@ -120,7 +120,7 @@ The test fails at the line that made the stub, so a hole in a test is never mist
 - A request a route has no answer for fails with a `URLError`, reported at the route's line.
 - `.json(_:)` throws ``StubEncodingFailed`` when its value doesn't encode, such as a `Double.nan`. At the top of a test it stops the test there. Inside a route's answer, the server fails the request with `URLError(.badServerResponse)` and reports it at that line.
 
-A report names a request by its method, scheme, host and port. It shows each part of the path as `…` and only the names of the query items, so no credential reaches the test results. The recorded request's `url` keeps the whole address.
+A report names a request by its method, scheme, host and port. It shows each part of the path as `…` and only the names of the query items, so no credential the code sent reaches the test results. A route is named as your test wrote it, so don't put a real credential in a route's path. The recorded request's `url` keeps the whole address.
 
 A held request the code under test cancels fails as cancelled at once, and doesn't keep the server alive.
 
