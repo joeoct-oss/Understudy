@@ -6,7 +6,7 @@ What every 1.x version keeps, what a minor version may change, and the few excep
 
 From 1.0.0 on, versions follow [Semantic Versioning](https://semver.org/). A change that would break any promise here waits for 2.0.0.
 
-- **Your tests keep compiling.** Nothing public in 1.0.0 is removed or renamed, no signature, argument label or default changes, and no protocol gains a requirement you'd have to write. CI compares the `Understudy` library's public API with the latest release and fails a change that breaks this.
+- **Your tests keep compiling.** Nothing public in 1.0.0 is removed or renamed, no signature, argument label or default changes, and no protocol gains a requirement you'd have to write. [CI](https://github.com/joeoct-oss/Understudy/blob/main/.github/workflows/ci.yml) compares the `Understudy` library's public API with the latest release and fails a change that breaks this.
 - **The code the macros write can improve in a minor version,** as long as code that uses the double still compiles. An initializer argument can gain a default, and a requirement the macros refused can become one they write. Their error messages and fix-its can be reworded.
 - **The same toolchains keep working:** Swift 6.0 or later, in Swift 5 or Swift 6 language mode, and swift-syntax 602 or later. The swift-syntax range only grows.
 - **The same platforms keep working:** the ones <doc:SetUpUnderstudy> lists.

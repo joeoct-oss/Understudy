@@ -34,6 +34,7 @@ struct SpyScannerTests {
         "protocol Table {\n    subscript(row: Int) -> String { get }\n    init(rows: Int)\n}",
         "protocol Ledger: Actor {\n    func add(_ amount: Int) async\n}",
         "@MainActor\nprotocol Screen {\n    func show(title: String)\n}",
+        "protocol Log {\n    func save(_ text: @autoclosure () throws -> String, level: Int) throws\n}",
         "protocol Shelf {\n    func tidy(_ name: inout String)\n    func swap<Value>(_ value: inout Value)\n}",
     ]
 

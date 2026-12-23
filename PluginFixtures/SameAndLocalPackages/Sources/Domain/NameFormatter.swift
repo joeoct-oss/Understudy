@@ -13,4 +13,6 @@ public protocol NameFormatter {
     func format(_ name: inout String)
     /// Replaces `value` with the one kept for `key`.
     func restore<Value>(_ value: inout Value, forKey key: String)
+    /// Notes `reason` when notes are kept.
+    func note(_ reason: @autoclosure () -> String)
 }

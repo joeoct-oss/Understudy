@@ -20,10 +20,28 @@ struct FunctionRequirement: SpiedMember {
         let name: String
         /// The type the spy records it as.
         let type: String
-        /// Whether the requirement takes it `@escaping`; the forwarder must too, to pass it on.
+        /// Whether the forwarder must take it `@escaping` to pass it on: the requirement takes it
+        /// so, or it is an autoclosure whose value is a closure.
         let escapes: Bool
         /// How the body writes it back to its caller; `nil` when it isn't `inout`.
         let inoutArgument: InoutArgument?
+        /// How the body evaluates it; `nil` when it isn't an `@autoclosure`, or is one the body
+        /// has already evaluated.
+        let autoclosure: AutoclosureArgument?
+
+        /// The value the body records: the parameter's own, or what its autoclosure gives, such as
+        /// `try message()`.
+        var recordedValue: String {
+            guard let autoclosure else {
+                return reference
+            }
+            return "\(autoclosure.effects)\(reference)()"
+        }
+
+        /// The parameter as a class's forwarder takes it, with an autoclosure's value in its place.
+        var evaluated: Self {
+            Self(name: name, type: type, escapes: escapes, inoutArgument: inoutArgument, autoclosure: nil)
+        }
 
         /// The name as the body reads its value, in backticks when it is a keyword:
         /// `func run(return: Int)` passes `` `return` ``.
@@ -130,7 +148,7 @@ struct FunctionRequirement: SpiedMember {
     /// when that is a generic parameter.
     var forwarderArguments: String {
         let written = zip(recordedLabels, parameters).map { label, parameter in
-            let value = (parameter.inoutArgument == nil ? "" : "&") + parameter.reference
+            let value = (parameter.inoutArgument == nil ? "" : "&") + parameter.recordedValue
             return label == "_" ? value : "\(label): \(value)"
         }
         let thrown = thrownGeneric.map { generic in "\(generic).self" }
@@ -144,9 +162,12 @@ struct FunctionRequirement: SpiedMember {
             return []
         }
         let closures = rethrownClosures.map { name in "`\(name)`" }.joined(separator: " or ")
+        let evaluated = parameters.filter { parameter in parameter.autoclosure?.throwsError == true }
+            .map { parameter in "`\(parameter.name)`" }.joined(separator: " or ")
+        let thrown = evaluated.isEmpty ? "it never throws" : "it throws only what \(evaluated) throws"
         return [
             "Written by `@GenerateSpies`: records the other arguments and gives the scripted answer,",
-            "but never calls \(closures), so it never throws.",
+            "but never calls \(closures), so \(thrown).",
         ]
     }
 
@@ -191,6 +212,8 @@ struct FunctionRequirement: SpiedMember {
         parameters = try recorded.map { parameter in
             try Self.parameter(parameter, generics: generics, in: subject)
         }
+        let recordedParameters = Array(zip(parameters, recorded))
+        try Self.refuseUnmatchedAutoclosure(among: recordedParameters, effects: effects, in: subject)
         returnType = declaration.signature.returnClause?.type
         let returned = try Returned(returnType, generics: generics, in: subject, at: declaration.name)
         output = returned.output
@@ -295,16 +318,20 @@ struct FunctionRequirement: SpiedMember {
 
     /// The statements that call `spy` and return its answer, cast back to the generic parameter
     /// the requirement returns, with the spy's error rethrown as the typed `throws` names. A
-    /// wrong-typed answer or error stops the test, naming the spy and both types.
-    func body(on spy: String) -> String {
-        parameters.writingBack(from: spy) + Self.rethrowing(answer(on: spy), as: typedError, from: spy)
+    /// wrong-typed answer or error stops the test, naming the spy and both types. `isForwarded`
+    /// says that the body is a class's forwarder's, which takes the values of autoclosures.
+    func body(on spy: String, isForwarded: Bool = false) -> String {
+        let arguments = isForwarded ? parameters.map(\.evaluated) : parameters
+        let answer = answer(on: spy, passing: arguments)
+        return arguments.writingBack(from: spy) + Self.rethrowing(answer, as: typedError, from: spy)
     }
 
     /// The statements that call `spy` and return its answer, cast back to the generic parameter
     /// the requirement returns. A wrong-typed answer stops the test, naming the spy and both types.
-    private func answer(on spy: String) -> String {
+    private func answer(on spy: String, passing arguments: [Parameter]) -> String {
+        let call = call(on: spy, passing: arguments)
         guard let generic = returnedGeneric else {
-            return "return " + call(on: spy)
+            return "return " + call
         }
         let answer = "__understudy_answer"
         let wrongType =
@@ -312,8 +339,8 @@ struct FunctionRequirement: SpiedMember {
             + "\\(Swift.type(of: \(answer))), not \\(\(generic).self)\")"
         let fetch =
             returnsOptional
-            ? "guard let \(answer) = \(call(on: spy)) else {\nreturn nil\n}"
-            : "let \(answer) = \(call(on: spy))"
+            ? "guard let \(answer) = \(call) else {\nreturn nil\n}"
+            : "let \(answer) = \(call)"
         return """
             \(fetch)
             guard let typed = \(answer) as? \(generic) else {
@@ -325,34 +352,7 @@ struct FunctionRequirement: SpiedMember {
 
     /// The call that records the input and gives the answer: through `respond(to:)` when the
     /// requirement is async, so the test can hold the call.
-    func call(on spy: String) -> String {
-        parameters.call(on: "self.\(spy)", attempt: throwsError ? "try " : "", isAsync: isAsync)
-    }
-}
-
-extension [FunctionRequirement.Parameter] {
-    /// The type a spy records these parameters as: nothing, the one parameter's type, or a
-    /// labelled tuple of them all.
-    var recordedType: String {
-        switch count {
-        case 0:
-            return GeneratedName.void
-        case 1:
-            return self[0].type
-        default:
-            return "(" + map { parameter in "\(parameter.name): \(parameter.type)" }.joined(separator: ", ") + ")"
-        }
-    }
-
-    /// The argument a body passes its spy for these parameters, in the shape of ``recordedType``.
-    var recordedArgument: String {
-        switch count {
-        case 0:
-            return ""
-        case 1:
-            return self[0].reference
-        default:
-            return "(" + map { parameter in "\(parameter.name): \(parameter.reference)" }.joined(separator: ", ") + ")"
-        }
+    private func call(on spy: String, passing arguments: [Parameter]) -> String {
+        arguments.call(on: "self.\(spy)", attempt: throwsError ? "try " : "", isAsync: isAsync)
     }
 }

@@ -8,18 +8,57 @@
 
 /// The code a requirement's body calls its spy with, and writes its `inout` arguments back with.
 extension [FunctionRequirement.Parameter] {
-    /// The name of the variable a body keeps its arguments in while its spy may change them.
-    private static let changedInput = "__understudy_input"
+    /// The type a spy records these parameters as: nothing, the one parameter's type, or a
+    /// labelled tuple of them all.
+    var recordedType: String {
+        switch count {
+        case 0:
+            return GeneratedName.void
+        case 1:
+            return self[0].type
+        default:
+            return "(" + map { parameter in "\(parameter.name): \(parameter.type)" }.joined(separator: ", ") + ")"
+        }
+    }
+
+    /// The argument a body passes its spy for these parameters, in the shape of ``recordedType``.
+    var recordedArgument: String {
+        switch count {
+        case 0:
+            return ""
+        case 1:
+            return self[0].recordedValue
+        default:
+            return "(" + recordedFields.joined(separator: ", ") + ")"
+        }
+    }
+
+    /// Each argument as a field of the tuple the spy records, such as `level: level`.
+    private var recordedFields: [String] {
+        map { parameter in "\(parameter.name): \(parameter.recordedValue)" }
+    }
 
     /// Whether any is `inout`, so the body calls its spy with `changing:`.
     private var hasInout: Bool {
         contains { parameter in parameter.inoutArgument != nil }
     }
 
+    /// The name of the variable a body keeps its arguments in while its spy may change them.
+    private var changedInput: String {
+        unusedName("__understudy_input")
+    }
+
     /// The `inout` argument itself, when it is the only argument and its spy records it as it's
     /// written, so the spy can change it in place; `nil` otherwise.
     private var changedInPlace: FunctionRequirement.Parameter? {
         count == 1 && first?.inoutArgument != nil && first?.inoutArgument?.castType == nil ? first : nil
+    }
+
+    /// `name`, with as many underscores after it as it takes for no parameter to have that name, so
+    /// the body's own variable never hides one.
+    private func unusedName(_ name: String) -> String {
+        let isTaken = contains { parameter in FunctionRequirement.unescaped(parameter.name) == name }
+        return isTaken ? unusedName(name + "_") : name
     }
 
     /// The call that records these arguments on `spy`, such as `self.saveSpy`, and gives its
@@ -32,7 +71,7 @@ extension [FunctionRequirement.Parameter] {
                 ? "\(attempt)await \(spy).respond(to: \(isEmpty ? "()" : recordedArgument))"
                 : "\(attempt)\(spy)(\(recordedArgument))"
         }
-        let changed = "&" + (changedInPlace?.reference ?? Self.changedInput)
+        let changed = "&" + (changedInPlace?.reference ?? changedInput)
         return isAsync
             ? "\(attempt)await \(spy).respond(toChanging: \(changed))"
             : "\(attempt)\(spy)(changing: \(changed))"
@@ -52,11 +91,11 @@ extension [FunctionRequirement.Parameter] {
                 return nil
             }
             // By position, since `input.self` would be the whole input.
-            let value = count == 1 ? Self.changedInput : "\(Self.changedInput).\(index)"
+            let value = count == 1 ? changedInput : "\(changedInput).\(index)"
             guard let castType = inoutArgument.castType else {
                 return "\(parameter.reference) = \(value)"
             }
-            let written = "__understudy_written"
+            let written = unusedName("__understudy_written")
             let plainName = FunctionRequirement.unescaped(parameter.name)
             return """
                 if let \(written) = \(value) as? \(castType) {
@@ -68,7 +107,7 @@ extension [FunctionRequirement.Parameter] {
                 """
         }
         return """
-            var \(Self.changedInput): \(recordedType) = \(recordedArgument)
+            var \(changedInput): \(recordedType) = \(recordedArgument)
             defer {
             \(writes.joined(separator: "\n"))
             }

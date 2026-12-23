@@ -81,12 +81,6 @@ extension ExpansionTests {
             "'body' returns an opaque type; write its double by hand",
             column: 17
         ),
-        refusedRequirement(
-            "an autoclosure",
-            "func log(_ text: @autoclosure () -> String)",
-            "'log' takes an autoclosure; write its double by hand",
-            column: 21
-        ),
         refusedProperty(
             "a let",
             "let token: String",

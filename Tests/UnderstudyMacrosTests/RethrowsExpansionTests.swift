@@ -46,6 +46,24 @@ struct RethrowsExpansionTests {
         #expect(code.contains("/// but never calls `body`, so it never throws."))
     }
 
+    @Test("A rethrows requirement's generated code names the autoclosure whose error it passes on")
+    func rethrowsCodeNamesTheAutoclosureItEvaluates() {
+        let (expanded, diagnostics) = expand(
+            """
+            @GenerateSpies
+            protocol Batch {
+                func run(_ body: () throws -> Void, _ value: @autoclosure () throws -> Int) rethrows
+            }
+            """
+        )
+
+        #expect(diagnostics.isEmpty)
+        #expect(
+            expanded.description
+                .contains("    // but never calls `body`, so it throws only what `value` throws.")
+        )
+    }
+
     // Expands the macros in `source`, and gives the expanded file and the messages of its
     // diagnostics.
     private func expand(_ source: String) -> (Syntax, [String]) {

@@ -1,0 +1,48 @@
+//
+//  answers-and-calls-07-waiter-answer-tests.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import Restaurant
+import Testing
+import Understudy
+
+@Suite("What the waiter tells the table")
+struct WaiterAnswerTests {
+    let kitchen = SpyKitchen()
+    let waiter: Waiter
+
+    init() {
+        waiter = Waiter(
+            kitchen: kitchen,
+            bill: SpyBill()
+        )
+    }
+
+    @Test("The table hears how long its dish takes")
+    func tellsTheWait() {
+        kitchen.cookSpy.willReturn(15)
+
+        let reply = waiter.order("Soup", table: 4)
+
+        #expect(reply == "Soup in 15 minutes")
+    }
+
+    @Test("Only the dish that is sold out is refused")
+    func refusesTheSoldOutDish() {
+        kitchen.cookSpy.willReturn(15)
+        kitchen.cookSpy.willThrow(
+            KitchenError.soldOut,
+            for: "Fish"
+        )
+
+        let fishReply = waiter.order("Fish", table: 4)
+        let soupReply = waiter.order("Soup", table: 4)
+
+        #expect(fishReply == "No Fish today")
+        #expect(soupReply == "Soup in 15 minutes")
+    }
+}
