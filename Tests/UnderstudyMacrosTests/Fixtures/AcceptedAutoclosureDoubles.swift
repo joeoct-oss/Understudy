@@ -21,12 +21,13 @@ extension ExpansionTests {
                     func keep(_ make: @autoclosure @escaping () -> @Sendable () -> Int)
                     func save(_ value: @autoclosure () throws -> Int) throws -> Int
                     func parse(_ value: @autoclosure () throws(LogError) -> Int) throws(LogError)
+                    func validate(_ level: @autoclosure () throws(LogError) -> Int) throws((LogError))
                     func check(_ value: @autoclosure () throws -> Int) rethrows
                     func attempt(_ work: () throws -> Void, _ value: @autoclosure () throws -> Int) rethrows
                     func send(_ value: @autoclosure (() -> Int)) async
                     func fetch(_ value: @autoclosure () async throws -> Int, page: Int) async throws -> Int
                     func append(_ text: inout String, _ suffix: @autoclosure () -> String)
-                    func pick<Value>(_ value: @autoclosure () -> Value, or: @autoclosure () -> [Value]) -> Value
+                    func pick<Value>(_ value: @autoclosure () -> Value, or other: @autoclosure () -> [Value]) -> Value
                 }
 
                 @GenerateSpies
@@ -37,12 +38,16 @@ extension ExpansionTests {
                     @Spied func keep(_ make: @autoclosure @escaping () -> @Sendable () -> Int)
                     @Spied func save(_ value: @autoclosure () throws -> Int) throws -> Int
                     @Spied func parse(_ value: @autoclosure () throws(LogError) -> Int) throws(LogError)
+                    @Spied func validate(_ level: @autoclosure () throws(LogError) -> Int) throws((LogError))
                     @Spied func check(_ value: @autoclosure () throws -> Int) rethrows
                     @Spied func attempt(_ work: () throws -> Void, _ value: @autoclosure () throws -> Int) rethrows
                     @Spied func send(_ value: @autoclosure (() -> Int)) async
                     @Spied func fetch(_ value: @autoclosure () async throws -> Int, page: Int) async throws -> Int
                     @Spied func append(_ text: inout String, _ suffix: @autoclosure () -> String)
-                    @Spied func pick<Value>(_ value: @autoclosure () -> Value, or: @autoclosure () -> [Value]) -> Value
+                    @Spied func pick<Value>(
+                        _ value: @autoclosure () -> Value,
+                        or other: @autoclosure () -> [Value]
+                    ) -> Value
                 }
                 """
         ),

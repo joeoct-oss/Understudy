@@ -72,12 +72,7 @@ extension FunctionRequirement {
                     at: syntax
                 )
             }
-            guard autoclosure.throwsError, !effects.isRethrows else {
-                continue
-            }
-            let passesErrorOn =
-                effects.typedError.map { error in unescaped(error) == autoclosure.typedError } ?? effects.throwsError
-            if !passesErrorOn {
+            if autoclosure.throwsError, !effects.isRethrows, !effects.passOnError(of: autoclosure) {
                 throw UnderstudyError(
                     "\(subject) takes an autoclosure that throws an error it can't throw itself, so its spy "
                         + "can't pass that error on; write its double by hand",
@@ -89,7 +84,18 @@ extension FunctionRequirement {
 
     /// A type's text without parentheses around it or backticks in it: `Failure` for
     /// `` (`Failure`) ``.
-    private static func plainName(of type: TypeSyntax) -> String {
+    static func plainName(of type: TypeSyntax) -> String {
         unescaped(withoutParentheses(type).trimmedDescription)
+    }
+}
+
+extension FunctionRequirement.Effects {
+    /// Whether a function with these effects can throw what evaluating `autoclosure` throws: it
+    /// throws any error, or the same type.
+    func passOnError(of autoclosure: FunctionRequirement.AutoclosureArgument) -> Bool {
+        guard let plainError, !Self.untypedErrors.contains(plainError) else {
+            return throwsError
+        }
+        return plainError == autoclosure.typedError
     }
 }

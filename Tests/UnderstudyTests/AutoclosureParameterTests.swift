@@ -84,6 +84,19 @@ struct AutoclosureParameterTests {
         }
     }
 
+    @Test("A closure's error type is its function's own, however many parentheses the function writes")
+    func parenthesizedErrorIsTheSameType() throws {
+        for (validateSpy, double) in [(log.validateSpy, log as any Log), (spyLog.validateSpy, spyLog)] {
+            #expect(throws: LogError.full) {
+                try double.validate(fail())
+            }
+            try double.validate(3)
+
+            let expectedCalls = [3]
+            #expect(validateSpy.calls == expectedCalls)
+        }
+    }
+
     @Test("A rethrows function throws only what its autoclosure throws, and never calls its other closures")
     func rethrowsPassesTheAutoclosureErrorOn() throws {
         for (checkSpy, attemptSpy, double) in [
@@ -241,6 +254,7 @@ private protocol Log {
     func keep(_ make: @autoclosure @escaping () -> @Sendable () -> Int)
     func save(_ value: @autoclosure () throws -> Int) throws -> Int
     func parse(_ value: @autoclosure () throws(LogError) -> Int) throws(LogError)
+    func validate(_ level: @autoclosure () throws(LogError) -> Int) throws((LogError))
     func check(_ value: @autoclosure () throws -> Int) rethrows
     func attempt(_ work: () throws -> Void, _ value: @autoclosure () throws -> Int) rethrows
     func send(_ value: @autoclosure (() -> Int)) async
@@ -257,6 +271,7 @@ private final class SpyLog: Log {
     @Spied func keep(_ make: @autoclosure @escaping () -> @Sendable () -> Int)
     @Spied func save(_ value: @autoclosure () throws -> Int) throws -> Int
     @Spied func parse(_ value: @autoclosure () throws(LogError) -> Int) throws(LogError)
+    @Spied func validate(_ level: @autoclosure () throws(LogError) -> Int) throws((LogError))
     @Spied func check(_ value: @autoclosure () throws -> Int) rethrows
     @Spied func attempt(_ work: () throws -> Void, _ value: @autoclosure () throws -> Int) rethrows
     @Spied func send(_ value: @autoclosure (() -> Int)) async
