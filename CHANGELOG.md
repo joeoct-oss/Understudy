@@ -14,6 +14,8 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ### Changed
 
+- Docs: `UnderstudyHTTP` has seven guides of its own: stub your first request, answer by what the request holds, test a token refresh, test a body that arrives in parts, test a download, follow a redirect, and what differs by platform. They hold what the README's Network section used to, with the code under test beside each test, and the tests compile and run their examples ([`UnderstudyHTTP.docc`](Sources/UnderstudyHTTP/UnderstudyHTTP.docc)).
+
 - Docs: two new tutorials, *Script answers and check calls* and *Test a screen that waits*, follow *Write your first test double*. They build the tests of a small restaurant app step by step: the four ways to script an answer, reading and expecting calls, holding a call to check a loading state, and moving a test clock. The tests compile and run their code ([`Tutorials`](Sources/Understudy/Understudy.docc/Tutorials)).
 
 - For contributors: a new target, `UnderstudyXcodeDiscovery`, finds the modules a test target in an Xcode project tests, with their Swift files, so the spy plugin can run there next. Xcode tells a plugin nothing about what a target depends on, so it reads the project file, the `Package.swift` of each local package the target links, and an `understudy-spies.txt` file that names any module the others don't lead to. The target is not a product; `GenerateSpiesPlugin` compiles its files through a link, since a build plugin can't link a library ([`Sources/UnderstudyXcodeDiscovery`](Sources/UnderstudyXcodeDiscovery)).
