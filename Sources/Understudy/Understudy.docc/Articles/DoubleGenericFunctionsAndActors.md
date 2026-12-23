@@ -113,6 +113,8 @@ let changes = database.transaction(named: "import") { }
 #expect(database.transactionSpy.lastCall == "import")
 ```
 
+A throwing `@autoclosure` argument is the exception: the spy evaluates it once and records its value, as <doc:ScriptASpyAndReadItsCalls#Read-an-autoclosures-value> shows, and an error it throws reaches the caller.
+
 A spy can't keep a closure that doesn't escape, and doesn't know which arguments to call one with, so `willThrow(_:)` isn't there, and a path the code under test takes only when the closure throws is never reached. A test that needs the closure run writes that function by hand, with a ``Spy`` that still records the call:
 
 ```swift
