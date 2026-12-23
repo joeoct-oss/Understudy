@@ -267,7 +267,7 @@ jobs:
               if [[ "$verdict" -eq 3 ]]; then
                 echo "::warning::An approval was withdrawn, so the pull request left the merge queue."
               else
-                echo "::warning::The approvals couldn't be read after 5 attempts (the script last exited with status $verdict, and its error is in the log above), so the pull request left the merge queue to be safe. It joins the queue again only when a later review or push runs Auto-merge and that run reads both approvals."
+                echo "::warning::The approvals couldn't be read after 5 attempts (the script last exited with status $verdict, and its error is in the log above), so the pull request left the merge queue to be safe. When this run ends, Auto-merge reads the approvals again and puts it back once it reads both; if that read fails too, the next review or push tries again."
               fi
               exit 0
             fi
