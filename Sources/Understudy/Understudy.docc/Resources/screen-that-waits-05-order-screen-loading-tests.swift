@@ -1,0 +1,35 @@
+//
+//  screen-that-waits-05-order-screen-loading-tests.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import Restaurant
+import Testing
+import Understudy
+
+@MainActor
+@Suite("While the order screen loads")
+struct OrderScreenLoadingTests {
+    let board = SpyOrderBoard()
+    let screen: OrderScreen
+
+    init() {
+        screen = OrderScreen(number: 7, board: board)
+    }
+
+    @Test("The spinner shows until the board answers")
+    func showsTheSpinner() async {
+        let status = board.statusSpy.holdNextCall()
+        async let refresh: Void = screen.refresh()
+
+        let number = await status.arrived()
+        #expect(number == 7)
+
+        status.resume(returning: "In the oven")
+        await refresh
+        #expect(screen.text == "In the oven")
+    }
+}
