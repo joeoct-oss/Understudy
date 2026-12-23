@@ -68,7 +68,7 @@ The build plugin has a prompt of its own. <doc:GenerateSpiesForProtocolsInOtherM
 
 ### Check that it works
 
-Follow the tutorial, <doc:/tutorials/Understudy>. It writes a first double and its tests in about ten minutes.
+Follow the tutorials, <doc:/tutorials/Understudy>. The first one writes a double and its tests in about ten minutes.
 
 ## See Also
 

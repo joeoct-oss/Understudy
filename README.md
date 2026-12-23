@@ -121,7 +121,7 @@ The first time Xcode builds the tests, it asks you to trust the macros: choose *
 | Read recorded JSON in tests | [Decode and serve recorded JSON](https://understudy.yousefmohamed.com/documentation/understudy/decodeandserverecordedjson/) |
 | Know why the macro refuses my protocol | [What the macros refuse](https://understudy.yousefmohamed.com/documentation/understudy/whatthemacrosrefuse/) |
 
-The website describes the `main` branch, which can be ahead of the latest release: what isn't released yet is under Unreleased in the [CHANGELOG](CHANGELOG.md). The tests in this repository compile and run every example in the guides and the tutorials, apart from package manifests and the code the build plugin writes.
+The website describes the `main` branch, which can be ahead of the latest release: what isn't released yet is under Unreleased in the [CHANGELOG](CHANGELOG.md). The tests in this repository compile and run every example in the guides and the tutorials ([`check-doc-examples.py`](scripts/check-doc-examples.py) holds the rule), apart from package manifests and the code the build plugin writes.
 
 ## What 1.x promises
 
