@@ -154,8 +154,8 @@ extension FunctionRequirement {
         let autoclosure = try AutoclosureArgument(parameter, generics: generics, in: subject)
         let type = try autoclosure?.valueType ?? storableType(of: parameter, in: subject)
         if let erased = erased(type, generics: generics) ?? erasedMetatype(type, generics: generics) {
-            if erased.writesConstraint {
-                try refuseConstraintNamingGeneric(erased.parameter, near: parameter, generics: generics, in: subject)
+            for constrained in erased.constrained {
+                try refuseConstraintNamingGeneric(constrained, near: parameter, generics: generics, in: subject)
             }
             // A variadic argument arrives as an array.
             let stored = parameter.ellipsis == nil ? erased : .array(of: erased)

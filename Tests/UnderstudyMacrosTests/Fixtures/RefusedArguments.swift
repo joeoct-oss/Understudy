@@ -124,6 +124,18 @@ extension ExpansionTests {
             column: 88
         ),
         refusedRequirement(
+            "a tuple with a Result whose error is a generic parameter",
+            "func finish<Failure: Error>(_ last: (Result<Int, Failure>, count: Int))",
+            "'finish' uses its generic parameter 'Failure' as a Result's error; write its double by hand",
+            column: 61
+        ),
+        refusedRequirement(
+            "a tuple of a generic whose constraint names another generic parameter",
+            "func finish<Value, Item: Wrapped<Value>>(_ last: (value: Value, item: Item))",
+            "'finish' constrains 'Item' with its generic parameter 'Value'; write its double by hand",
+            column: 45
+        ),
+        refusedRequirement(
             "a Result of a type that holds a generic parameter",
             "func finish<Value>(_ result: Result<Page<Value>, any Error>)",
             "'finish' uses 'Value' inside another type; write its double by hand",

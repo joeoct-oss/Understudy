@@ -1,0 +1,196 @@
+//
+//  GenericTupleTests.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import Foundation
+import Testing
+import Understudy
+
+/// Doubles of functions that take or return a tuple with their generic parameter in it: the spy
+/// records each part on its own, and the caller gets back a tuple of its own types.
+@Suite("Doubles of functions with a tuple that holds a generic parameter")
+struct GenericTupleTests {
+    // Exit tests exist from Swift 6.2, on the platforms that can start a process. The Swift 5
+    // language mode, which `swift(>=)` reads as 5, can't pass the key path below as `Sendable`.
+    #if swift(>=6.2) && (os(macOS) || os(Linux))
+        /// What the exit tests read of the process they start.
+        private static let standardError: [any PartialKeyPath<ExitTest.Result> & Sendable] = [\.standardErrorContent]
+    #endif
+
+    @Test("A tuple argument is recorded with every part, under its label")
+    func tupleWithGenericPartIsRecorded() {
+        let board = makeBoardSpy()
+        let spyBoard = makeSpyBoard()
+        for (pairSpy, rankSpy, double) in [
+            (board.pairSpy, board.rankSpy, board as any Board), (spyBoard.pairSpy, spyBoard.rankSpy, spyBoard),
+        ] {
+            double.pair(("Ada", 3))
+            _ = double.rank((item: "Ada", score: 7))
+
+            #expect(pairSpy.lastCall?.0 as? String == "Ada")
+            #expect(pairSpy.lastCall?.1 == 3)
+            #expect(rankSpy.lastCall?.item as? String == "Ada")
+            #expect(rankSpy.lastCall?.score == 7)
+        }
+    }
+
+    @Test("A scripted tuple comes back as the caller's types, and an optional one can be nil")
+    func tupleReturnIsCastBack() async throws {
+        let board = makeBoardSpy()
+        let spyBoard = makeSpyBoard()
+        for (bestSpy, double) in [(board.bestSpy, board as any Board), (spyBoard.bestSpy, spyBoard)] {
+            let ranked = double.rank((item: "Ada", score: 7))
+            let missing: (key: Int, item: String)? = try await double.best(for: 1)
+            bestSpy.willReturn((key: 1, item: "Grace"))
+            let best: (key: Int, item: String)? = try await double.best(for: 1)
+
+            #expect(ranked.item == "first")
+            #expect(ranked.score == 1)
+            #expect(missing == nil)
+            #expect(best?.key == 1)
+            #expect(best?.item == "Grace")
+        }
+    }
+
+    @Test("A tuple an autoclosure gives is evaluated once and recorded")
+    func autoclosureTupleIsRecorded() {
+        let board = makeBoardSpy()
+        let spyBoard = makeSpyBoard()
+        for (noteSpy, double) in [(board.noteSpy, board as any Board), (spyBoard.noteSpy, spyBoard)] {
+            // `var` because the function below counts each time it runs.
+            var evaluations = 0
+
+            func entry() -> (String, count: Int) {
+                evaluations += 1
+                return ("Ada", count: evaluations)
+            }
+
+            double.note(entry())
+
+            #expect(evaluations == 1)
+            #expect(noteSpy.lastCall?.0 as? String == "Ada")
+            #expect(noteSpy.lastCall?.count == 1)
+        }
+    }
+
+    @Test("A tuple inside a container, or holding one, is recorded and answered as the caller's types")
+    func tuplesInContainersAreRecordedAndAnswered() throws {
+        let board = makeBoardSpy()
+        let spyBoard = makeSpyBoard()
+        for (sortSpy, double) in [(board.sortSpy, board as any Board), (spyBoard.sortSpy, spyBoard)] {
+            let answers: [any Hashable] = [1, 2]
+            let scripted: [String: (any Hashable, [any Hashable])] = ["all": (3, answers)]
+            sortSpy.willReturn(scripted)
+            let rows = [(item: 4, score: 1), (item: 5, score: 2)]
+            let numbers = [6, 7]
+            let unique: Set = [8]
+
+            let sorted = double.sort(rows, last: ((nil, numbers), kind: Int.self), named: .success((9, unique)))
+
+            let expectedAnswers = [1, 2]
+            #expect(sorted["all"]?.0 == 3)
+            #expect(sorted["all"]?.1 == expectedAnswers)
+            let call = try #require(sortSpy.lastCall)
+            #expect(call.rows.count == 2)
+            #expect(call.rows.last?.item as? Int == 5)
+            #expect(call.rows.last?.score == 2)
+            let last = try #require(call.last)
+            #expect(last.0.0 == nil)
+            #expect(last.0.1 as? [Int] == numbers)
+            #expect(last.kind is Int.Type)
+            let named = try call.named.get()
+            let recordedUnique: Set<AnyHashable> = [8]
+            #expect(named.0 as? Int == 9)
+            #expect(named.1 == recordedUnique)
+        }
+    }
+
+    @Test("A tuple taken inout is written back as the caller's types")
+    func inoutTupleIsWrittenBack() {
+        let board = makeBoardSpy()
+        let spyBoard = makeSpyBoard()
+        for (swapSpy, double) in [(board.swapSpy, board as any Board), (spyBoard.swapSpy, spyBoard)] {
+            swapSpy.willAnswerChanging { input in
+                input.both = (2, "after")
+                input.single = 3
+            }
+            // `var` because the call takes them `inout`.
+            var (both, single) = ((1, "before"), 1)
+
+            double.swap(&both, &single)
+
+            #expect(both == (2, "after"))
+            #expect(single == 3)
+            #expect(swapSpy.lastCall?.both.0 as? Int == 1)
+            #expect(swapSpy.lastCall?.both.1 as? String == "before")
+        }
+    }
+
+    @Test("An actor's tuple is recorded and answered")
+    func actorTupleIsRecordedAndAnswered() async {
+        let vault = SpyVault(open: ("gold", 2))
+
+        let opened = await vault.open(("key", 1))
+
+        #expect(opened == ("gold", 2))
+        #expect(vault.openSpy.lastCall?.0 as? String == "key")
+    }
+
+    #if swift(>=6.2) && (os(macOS) || os(Linux))
+        @Test("A scripted tuple with a part of another type stops the test, naming the spy and both types")
+        func wrongTypeInTupleStopsTheTest() async throws {
+            let result = await #expect(processExitsWith: .failure, observing: Self.standardError) {
+                let board = makeBoardSpy()
+                _ = board.rank((item: 1, score: 1))
+            }
+
+            let output = String(bytes: try #require(result).standardErrorContent, encoding: .utf8) ?? ""
+            #expect(output.contains("@GenerateSpies: rankSpy answered String, not Int"))
+        }
+    #endif
+}
+
+private func makeBoardSpy() -> BoardSpy {
+    BoardSpy(rank: (item: "first", score: 1))
+}
+
+private func makeSpyBoard() -> SpyBoard {
+    SpyBoard(rank: (item: "first", score: 1))
+}
+
+@GenerateSpies
+private protocol Board {
+    func pair<Value>(_ both: (Value, Int))
+    func rank<Item: Hashable>(_ entry: (item: Item, score: Int)) -> (item: Item, score: Int)
+    func best<Item: Hashable, Key>(for key: Key) async throws -> (key: Key, item: Item)?
+    func note<Value>(_ entry: @autoclosure () throws -> (Value, count: Int)) rethrows
+    func sort<Item: Hashable>(
+        _ rows: [(item: Item, score: Int)],
+        last: ((Item?, [Item]), kind: Item.Type)?,
+        named: Result<(Item, Set<Item>), any Error>
+    ) -> [String: (Item, [Item])]
+    func swap<First, Second>(_ both: inout (First, Second), _ single: inout (First))
+}
+
+@GenerateSpies
+private final class SpyBoard: Board {
+    @Spied func pair<Value>(_ both: (Value, Int))
+    @Spied func rank<Item: Hashable>(_ entry: (item: Item, score: Int)) -> (item: Item, score: Int)
+    @Spied func best<Item: Hashable, Key>(for key: Key) async throws -> (key: Key, item: Item)?
+    @Spied func note<Value>(_ entry: @autoclosure () throws -> (Value, count: Int)) rethrows
+    @Spied func sort<Item: Hashable>(
+        _ rows: [(item: Item, score: Int)],
+        last: ((Item?, [Item]), kind: Item.Type)?,
+        named: Result<(Item, Set<Item>), any Error>
+    ) -> [String: (Item, [Item])]
+    @Spied func swap<First, Second>(_ both: inout (First, Second), _ single: inout (First))
+}
+
+@GenerateSpies
+private actor SpyVault {
+    @Spied func open<Value: Sendable>(_ key: (Value, Int)) async -> (Value, Int)
+}

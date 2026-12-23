@@ -225,9 +225,9 @@ extension FunctionRequirement {
                 // A protocol's spy answers a set as `Set<AnyHashable>`, with no constraint; a
                 // class's forwarder still keeps it, so `refuseForwardedConstraint()` refuses it
                 // there.
-                if erased.writesConstraint {
+                for constrained in erased.constrained {
                     try FunctionRequirement.refuseConstraintNamingGeneric(
-                        erased.parameter,
+                        constrained,
                         near: returnType,
                         generics: generics,
                         in: subject
