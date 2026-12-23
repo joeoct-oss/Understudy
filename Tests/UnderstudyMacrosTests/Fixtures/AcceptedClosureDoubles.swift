@@ -28,6 +28,7 @@ extension ExpansionTests {
                     func show<Value: Sendable>(_ render: @escaping @MainActor @Sendable (Value) -> Void)
                     func chain<Value>(_ steps: (Value) -> Void..., named: [String: (Value.Type) -> Void])
                     func later<Value>(_ handler: @autoclosure () -> (Value) -> Void)
+                    func finish<Value: Sendable>(_ steps: (show: (Value) -> Void, done: @Sendable (Value) -> Void))
                 }
 
                 @GenerateSpies
@@ -45,6 +46,9 @@ extension ExpansionTests {
                     @Spied func show<Value: Sendable>(_ render: @escaping @MainActor @Sendable (Value) -> Void)
                     @Spied func chain<Value>(_ steps: (Value) -> Void..., named: [String: (Value.Type) -> Void])
                     @Spied func later<Value>(_ handler: @autoclosure () -> (Value) -> Void)
+                    @Spied func finish<Value: Sendable>(
+                        _ steps: (show: (Value) -> Void, done: @Sendable (Value) -> Void)
+                    )
                 }
 
                 @GenerateSpies

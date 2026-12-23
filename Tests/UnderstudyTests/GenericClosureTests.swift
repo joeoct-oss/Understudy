@@ -135,6 +135,28 @@ struct GenericClosureTests {
         }
     }
 
+    @Test("The closures in a tuple are recorded, a @Sendable one beside one that isn't")
+    func closuresInATupleAreRecorded() throws {
+        let loader = LoaderSpy(fill: 0)
+        let spyLoader = SpyLoader(fill: 0)
+        for (finishSpy, double) in [(loader.finishSpy, loader as any Loader), (spyLoader.finishSpy, spyLoader)] {
+            let received = Received<String>()
+            double.finish(
+                (
+                    show: { (value: Int) in received.add("show \(value)") },
+                    done: { (value: Int) in received.add("done \(value)") }
+                )
+            )
+
+            let steps = try #require(finishSpy.lastCall)
+            steps.show(1)
+            steps.done(2)
+
+            let expected = ["show 1", "done 2"]
+            #expect(received.values == expected)
+        }
+    }
+
     @Test("An actor's completion handler is recorded and can be called")
     func actorHandlerIsRecorded() async {
         let vault = SpyVault()
@@ -208,6 +230,7 @@ private protocol Loader {
     func show<Value: Sendable>(_ render: @escaping @MainActor @Sendable (Value) -> Void)
     func chain<Value>(_ steps: (Value) -> Void..., named: [String: (Value.Type) -> Void])
     func later<Value>(_ handler: @autoclosure () -> (Value) -> Void)
+    func finish<Value: Sendable>(_ steps: (show: (Value) -> Void, done: @Sendable (Value) -> Void))
 }
 
 @GenerateSpies
@@ -225,6 +248,7 @@ private final class SpyLoader: Loader {
     @Spied func show<Value: Sendable>(_ render: @escaping @MainActor @Sendable (Value) -> Void)
     @Spied func chain<Value>(_ steps: (Value) -> Void..., named: [String: (Value.Type) -> Void])
     @Spied func later<Value>(_ handler: @autoclosure () -> (Value) -> Void)
+    @Spied func finish<Value: Sendable>(_ steps: (show: (Value) -> Void, done: @Sendable (Value) -> Void))
 }
 
 @GenerateSpies

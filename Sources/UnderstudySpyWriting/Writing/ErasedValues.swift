@@ -124,10 +124,15 @@ extension FunctionRequirement.Closure {
             argument.erased?.restored(name, stopping: stopping) ?? name
         }
         let attempt = (throwsError ? "try " : "") + (isAsync ? "await " : "")
-        let call = "\(attempt)\(name)(\(passed.joined(separator: ", ")))"
+        // A tuple's closure is taken out of it first: a `@Sendable` closure can't hold the whole
+        // tuple, whose other parts may not be `Sendable`.
+        let isPart = name.contains(".")
+        let called = isPart ? "__understudy_called" : name
+        let captured = isPart ? "[\(called) = \(name)] " : ""
+        let call = "\(attempt)\(called)(\(passed.joined(separator: ", ")))"
         let given = result?.recording(call, isCall: true, stopping: stopping) ?? call
         let closure = """
-            { \(attributes)(\(taken.joined(separator: ", ")))\(effects) -> \(resultType) in
+            { \(attributes)\(captured)(\(taken.joined(separator: ", ")))\(effects) -> \(resultType) in
             return \(given)
             }
             """
