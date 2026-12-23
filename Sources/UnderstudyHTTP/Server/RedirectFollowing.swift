@@ -22,8 +22,9 @@ import Foundation
 /// read, since a body stream can be read once. A request turned into a `GET` loses the headers
 /// that describe its body, while a `GET` that stays one keeps its headers, and a request to
 /// another origin, another scheme, host or port, loses its `Authorization` and `Cookie` headers,
-/// as the Fetch standard and browsers do, so a route on another host never sees the first
-/// host's credentials.
+/// as the Fetch standard and browsers do, so a route on another host never sees credentials set
+/// on the request itself. On Apple platforms the session still adds its own headers to it, an
+/// `Authorization` among them included; see ``sessionHeaders(of:)``.
 func redirectedRequest(for response: StubResponse, after request: URLRequest, body: Data) -> URLRequest? {
     let location = response.followsRedirect ? response.headers["Location"] : nil
     guard let target = location.flatMap({ text in URL(string: text, relativeTo: request.url) }) else {
@@ -135,7 +136,9 @@ final class RedirectDecider: @unchecked Sendable {
     /// once.
     private var asking: DelegateCall?
 
-    /// Finds the delegate that decides on `task`'s redirects. Call it on the task's queue.
+    /// Finds the delegate that decides on `task`'s redirects, once for all of them: Apple's
+    /// Foundation stops the process when a task's delegate is set after the task started. Call
+    /// it on the task's queue.
     init(for task: URLSessionTask?) {
         let taskSession = task.flatMap(session(of:))
         let taskDelegate = redirectDelegate(of: task, in: taskSession)
