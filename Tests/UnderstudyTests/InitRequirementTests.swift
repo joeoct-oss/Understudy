@@ -128,7 +128,7 @@ struct InitRequirementTests {
             let held = ConnectionSpy.initHostSpy.holdNextCall()
             let task = Task { try await ConnectionSpy(host: "example.com") }
 
-            await held.arrived()
+            await held.arrived(within: callWindow)
             held.resume(throwing: ConnectionError.refused)
 
             await #expect(throws: ConnectionError.refused) {

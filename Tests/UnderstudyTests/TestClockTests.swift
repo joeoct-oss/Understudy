@@ -216,7 +216,7 @@ struct TestClockTests {
 
         async let napped: Void = napPastTheAdvance(on: clock, behind: gate, to: wokeAt)
         await clock.advance(by: .seconds(5))
-        _ = await held.arrived()
+        _ = await held.arrived(within: callWindow)
         held.resume(returning: ())
         try await napped
 
@@ -235,7 +235,7 @@ struct TestClockTests {
 
         async let napped: Void = napWaitThenReadTheTime(on: clock, behind: gate, to: readAt)
         await clock.advance(by: .seconds(5))
-        _ = await held.arrived()
+        _ = await held.arrived(within: callWindow)
         await clock.advance(by: .seconds(5))
         held.resume(returning: ())
         try await napped
@@ -264,7 +264,7 @@ struct TestClockTests {
 
         async let napped: Void = napThenAdvance(on: clock, behind: gate)
         await clock.advance(by: .seconds(5))
-        _ = await held.arrived()
+        _ = await held.arrived(within: callWindow)
         held.resume(returning: ())
         try await napped
 
