@@ -28,6 +28,12 @@ extension ExpansionTests {
                     func show<Value: Sendable>(_ render: @escaping @MainActor @Sendable (Value) -> Void)
                     func chain<Value>(_ steps: (Value) -> Void..., named: [String: (Value.Type) -> Void])
                     func later<Value>(_ handler: @autoclosure () -> (Value) -> Void)
+                    func gather<Value: Hashable>(
+                        _ receive: @escaping (
+                            Value?, [Value], (first: Value, named: [String: Value]), Set<Value>
+                        ) -> Void,
+                        later: Result<(Value) -> Void, any Error>
+                    )
                     func finish<Value: Sendable>(_ steps: (show: (Value) -> Void, done: @Sendable (Value) -> Void))
                 }
 
@@ -46,6 +52,12 @@ extension ExpansionTests {
                     @Spied func show<Value: Sendable>(_ render: @escaping @MainActor @Sendable (Value) -> Void)
                     @Spied func chain<Value>(_ steps: (Value) -> Void..., named: [String: (Value.Type) -> Void])
                     @Spied func later<Value>(_ handler: @autoclosure () -> (Value) -> Void)
+                    @Spied func gather<Value: Hashable>(
+                        _ receive: @escaping (
+                            Value?, [Value], (first: Value, named: [String: Value]), Set<Value>
+                        ) -> Void,
+                        later: Result<(Value) -> Void, any Error>
+                    )
                     @Spied func finish<Value: Sendable>(
                         _ steps: (show: (Value) -> Void, done: @Sendable (Value) -> Void)
                     )

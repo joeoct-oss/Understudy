@@ -9,7 +9,7 @@ Each of these is a compile error at the line it's about, saying what to do inste
 | Requirement | Why |
 |---|---|
 | A `static` member whose answer has no obvious first value | No initializer takes its first answer; make it optional. |
-| A generic parameter inside a dictionary's key or a generic type other than `Set` and a `Result`'s success (`Page<Value>`), a `where` clause, a parameter pack | A spy records one input type, and only the containers in <doc:DoubleGenericFunctionsAndActors> can be recorded and turned back. |
+| A generic parameter inside a dictionary's key, a container in a set (`Set<[Value]>`) or a generic type other than `Set` and a `Result`'s success (`Page<Value>`), a `where` clause, a parameter pack | A spy records one input type, and only the containers in <doc:DoubleGenericFunctionsAndActors> can be recorded and turned back. |
 | A closure over a generic parameter that doesn't escape, `_ handler: (Value) -> Void` | The spy records the closure, so it has to keep it. Mark it `@escaping`, make it optional, or write the double by hand. |
 | A closure over a generic parameter that the function returns or takes `inout`, that takes or gives another such closure, takes the parameter `inout` or variadic, throws it, or has an attribute other than `@Sendable`, a global actor or `@escaping` | The spy records a closure that calls the caller's, and can't write that call, or can't turn a closure of the test's back into one of the caller's type. |
 | A `Result` whose error is a generic parameter, `Result<Value, Failure>` with `<Failure: Error>` | A `Result` can't hold an error recorded as `any Error` and give it back as `Failure`. Name the error type, `Result<Value, LoadError>` or `Result<Value, any Error>`. |

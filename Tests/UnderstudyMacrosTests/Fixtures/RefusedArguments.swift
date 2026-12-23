@@ -190,6 +190,24 @@ extension ExpansionTests {
             column: 45
         ),
         refusedRequirement(
+            "a dictionary of Results whose error is a generic parameter",
+            "func finish<Failure: Error>(_ results: [String: Result<Int, Failure>])",
+            "'finish' uses its generic parameter 'Failure' as a Result's error; write its double by hand",
+            column: 72
+        ),
+        refusedRequirement(
+            "a Result inside a Result whose error is a generic parameter",
+            "func finish<Failure: Error>(_ result: Result<Result<Int, Failure>, any Error>)",
+            "'finish' uses its generic parameter 'Failure' as a Result's error; write its double by hand",
+            column: 69
+        ),
+        refusedRequirement(
+            "a set of a container of a generic parameter",
+            "func save<Value: Hashable>(_ values: Result<Set<[Value]>, any Error>)",
+            "'save' uses 'Value' inside another type; write its double by hand",
+            column: 49
+        ),
+        refusedRequirement(
             "a Result of a type that holds a generic parameter",
             "func finish<Value>(_ result: Result<Page<Value>, any Error>)",
             "'finish' uses 'Value' inside another type; write its double by hand",

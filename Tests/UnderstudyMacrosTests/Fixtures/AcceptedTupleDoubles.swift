@@ -24,6 +24,9 @@ extension ExpansionTests {
                         last: ((Item?, [Item]), kind: Item.Type)?,
                         named: Result<(Item, Set<Item>), any Error>
                     ) -> [String: (Item, [Item])]
+                    func file<Item: Hashable>(
+                        _ entry: (kept: [String: Item], last: Result<Item, any Error>)
+                    ) -> (kept: [String: Item], last: Result<Item, any Error>)
                     func swap<First, Second>(_ both: inout (First, Second), _ single: inout (First))
                 }
 
@@ -38,6 +41,9 @@ extension ExpansionTests {
                         last: ((Item?, [Item]), kind: Item.Type)?,
                         named: Result<(Item, Set<Item>), any Error>
                     ) -> [String: (Item, [Item])]
+                    @Spied func file<Item: Hashable>(
+                        _ entry: (kept: [String: Item], last: Result<Item, any Error>)
+                    ) -> (kept: [String: Item], last: Result<Item, any Error>)
                     @Spied func swap<First, Second>(_ both: inout (First, Second), _ single: inout (First))
                 }
 

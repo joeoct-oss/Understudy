@@ -157,6 +157,29 @@ struct GenericClosureTests {
         }
     }
 
+    @Test("A closure that takes containers gets each as its caller's type, and one in a Result is recorded")
+    func closureTakesContainers() throws {
+        let loader = LoaderSpy(fill: 0)
+        let spyLoader = SpyLoader(fill: 0)
+        for (gatherSpy, double) in [(loader.gatherSpy, loader as any Loader), (spyLoader.gatherSpy, spyLoader)] {
+            let received = Received<String>()
+            let receive = { (one: Int?, list: [Int], pair: (first: Int, named: [String: Int]), unique: Set<Int>) in
+                received.add("\(one ?? 0) \(list) \(pair.first) \(pair.named) \(unique)")
+            }
+            double.gather(receive, later: .success { (value: Int) in received.add("later \(value)") })
+
+            let call = try #require(gatherSpy.lastCall)
+            let list: [any Hashable] = [2, 3]
+            let named: [String: any Hashable] = ["five": 5]
+            let unique: Set<AnyHashable> = [6]
+            call.receive(1, list, (first: 4, named: named), unique)
+            try call.later.get()(7)
+
+            let expected = ["1 [2, 3] 4 [\"five\": 5] [6]", "later 7"]
+            #expect(received.values == expected)
+        }
+    }
+
     @Test("An actor's completion handler is recorded and can be called")
     func actorHandlerIsRecorded() async {
         let vault = SpyVault()
@@ -230,6 +253,10 @@ private protocol Loader {
     func show<Value: Sendable>(_ render: @escaping @MainActor @Sendable (Value) -> Void)
     func chain<Value>(_ steps: (Value) -> Void..., named: [String: (Value.Type) -> Void])
     func later<Value>(_ handler: @autoclosure () -> (Value) -> Void)
+    func gather<Value: Hashable>(
+        _ receive: @escaping (Value?, [Value], (first: Value, named: [String: Value]), Set<Value>) -> Void,
+        later: Result<(Value) -> Void, any Error>
+    )
     func finish<Value: Sendable>(_ steps: (show: (Value) -> Void, done: @Sendable (Value) -> Void))
 }
 
@@ -248,6 +275,10 @@ private final class SpyLoader: Loader {
     @Spied func show<Value: Sendable>(_ render: @escaping @MainActor @Sendable (Value) -> Void)
     @Spied func chain<Value>(_ steps: (Value) -> Void..., named: [String: (Value.Type) -> Void])
     @Spied func later<Value>(_ handler: @autoclosure () -> (Value) -> Void)
+    @Spied func gather<Value: Hashable>(
+        _ receive: @escaping (Value?, [Value], (first: Value, named: [String: Value]), Set<Value>) -> Void,
+        later: Result<(Value) -> Void, any Error>
+    )
     @Spied func finish<Value: Sendable>(_ steps: (show: (Value) -> Void, done: @Sendable (Value) -> Void))
 }
 
