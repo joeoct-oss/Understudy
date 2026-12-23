@@ -19,10 +19,11 @@ Your shipped code never depends on `Understudy`. What `UnderstudySamples` writes
 
 ### In a package
 
-Add the package and its products in `Package.swift`:
+Add the package and its products in `Package.swift`. List your platforms too: a package that names no macOS version gets an old one by default, and SwiftPM then refuses to build it with Understudy on a Mac.
 
 <!-- not compiled: a package manifest -->
 ```swift
+platforms: [.iOS(.v16), .macOS(.v13)],
 dependencies: [
     .package(
         url: "https://github.com/joeoct-oss/Understudy",

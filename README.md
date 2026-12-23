@@ -88,6 +88,7 @@ Understudy needs Swift 6.0 or later and runs on iOS 16, macOS 13, tvOS 16, watch
 Add the package, then add `Understudy` to your **test target**. Your shipped code never depends on it.
 
 ```swift
+platforms: [.iOS(.v16), .macOS(.v13)],
 dependencies: [
     .package(url: "https://github.com/joeoct-oss/Understudy", from: "1.6.0"),
 ],
