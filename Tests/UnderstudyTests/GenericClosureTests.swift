@@ -225,12 +225,17 @@ private enum LoadError: Error {
 
 /// What a caller's closures received, in order. `@unchecked Sendable`: `lock` guards `added`.
 private final class Received<Value>: @unchecked Sendable {
-    private let lock = NSLock()
+    private let lock: NSLock
     // `var` because each call adds to it.
-    private var added: [Value] = []
+    private var added: [Value]
 
     var values: [Value] {
         lock.withLock { added }
+    }
+
+    init() {
+        self.lock = NSLock()
+        self.added = []
     }
 
     func add(_ value: Value) {

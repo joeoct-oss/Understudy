@@ -225,9 +225,9 @@ private protocol Loader {
 /// - `@unchecked Sendable`, so its loader's handler can hold it: `lock` guards `loadedTitle`.
 private final class ProfileScreen: @unchecked Sendable {
     private let loader: any Loader
-    private let lock = NSLock()
+    private let lock: NSLock
     // `var` because the title changes when the profile arrives.
-    private var loadedTitle = ""
+    private var loadedTitle: String
 
     var title: String {
         lock.withLock { loadedTitle }
@@ -235,6 +235,8 @@ private final class ProfileScreen: @unchecked Sendable {
 
     init(loader: any Loader) {
         self.loader = loader
+        self.lock = NSLock()
+        self.loadedTitle = ""
     }
 
     func appear() {
