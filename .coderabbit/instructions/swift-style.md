@@ -18,5 +18,5 @@ Understudy's own rules:
   repeat it inline.
 - The comment rules apply to `Sources/` outside the DocC catalog. They don't apply to tests or to
   the DocC tutorial and guide example files (`Sources/Understudy/Understudy.docc/Resources/` and
-  `Tests/UnderstudyTests/Guides/`), which follow the naming and layout rules, since readers copy
+  the `Guides/` folder of each test target), which follow the naming and layout rules, since readers copy
   them.
