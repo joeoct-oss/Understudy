@@ -62,8 +62,8 @@ struct ManifestCall {
     }
 
     /// The labels of the arguments each of `tokens` is inside. A word before a `:` is a label only
-    /// right inside a call's `(`: elsewhere it is a name with its type, as in
-    /// `let targets: [Target]`.
+    /// at the start of a call's argument: elsewhere it is a name with its type, as in
+    /// `let targets: [Target]`, or a choice, as in `isFull ? extras : []`.
     private static func enclosingLabels(in tokens: [ManifestToken]) -> [Set<String>] {
         // `var` because each opening bracket adds the argument it is in, and its end takes it off.
         var brackets: [(symbol: ManifestToken, labels: Set<String>)] = []
@@ -76,10 +76,12 @@ struct ManifestCall {
             } else if token.depthChange < 0 {
                 current = brackets.popLast()?.labels ?? []
             } else if let bracket = brackets.last, bracket.symbol == .symbol("(") {
+                let startsArgument = tokens[index - 1] == .symbol("(") || tokens[index - 1] == .symbol(",")
                 if token == .symbol(",") {
                     current = bracket.labels
-                } else if case .word(let label) = token, tokens.dropFirst(index + 1).first == .symbol(":") {
-                    current = bracket.labels
+                } else if startsArgument, case .word(let label) = token,
+                    tokens.dropFirst(index + 1).first == .symbol(":")
+                {
                     current.insert(label)
                 }
             }

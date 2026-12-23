@@ -13,9 +13,9 @@ import Testing
 import UnderstudySpiesTool
 import UnderstudySpyWriting
 
-/// What the build sees from `understudy-spies`: the files each command names, always written, its
-/// problems printed one a line, and the exit status that stops the build on an error. A class, so
-/// each test removes its folder when it ends.
+/// What the build sees from `understudy-spies`: every file each command names, written only when it
+/// is missing or its content changes, its problems printed one a line, and the exit status that
+/// stops the build on an error. A class, so each test removes its folder when it ends.
 @Suite("The understudy-spies tool writes the files it names and stops the build on an error")
 final class UnderstudySpiesToolTests {
     /// A folder of its own for each test's files.
@@ -30,8 +30,8 @@ final class UnderstudySpiesToolTests {
         try? FileManager.default.removeItem(at: folder)
     }
 
-    @Test("write always writes both spy files and the list, even for a module with no marked protocol")
-    func writeAlwaysNamesItsOutputs() throws {
+    @Test("write leaves both spy files and the list, even for a module with no marked protocol")
+    func writeLeavesEveryOutput() throws {
         let sources = try responseFile(listing: file("Plain.swift", "public protocol Plain {}"))
 
         let (status, printed) = run(write(sources: sources))

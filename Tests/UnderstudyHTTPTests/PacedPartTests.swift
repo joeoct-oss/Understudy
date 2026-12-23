@@ -19,9 +19,6 @@ import UnderstudyHTTP
 /// request's timeout fails the request as timed out, with no test waiting on real time.
 @Suite("Bodies paced on the server's clock")
 struct PacedPartTests {
-    // How long a request may take to reach its route on a busy runner, in seconds.
-    let requestWindow = 10.0
-
     // Swift Testing makes a new suite instance for each test, so no test shares these with
     // another.
     let clock = TestClock()
@@ -152,19 +149,19 @@ struct PacedPartTests {
 
     @Test("A wait that reaches the request's timeout fails the request as timed out once the clock reaches the timeout")
     func waitPastTheTimeoutTimesOut() async throws {
-        pricesRoute.willReturn(.lines(prices).paced(every: .seconds(45)))
+        pricesRoute.willReturn(.lines(prices).paced(every: .seconds(450)))
         let session = server.session()
         let endings = Spy<URLError.Code?, Void>()
 
         let fetching = Task {
-            endings(await fetchError("https://api.example.com/prices", through: session, timeout: 30)?.code)
+            endings(await fetchError("https://api.example.com/prices", through: session, timeout: 300)?.code)
         }
         // Cancelled at the end, so a request that never arrives never waits on the clock.
         defer {
             fetching.cancel()
         }
         try #require(await pricesRoute.nextCall(within: requestWindow) != nil)
-        await clock.advance(by: .seconds(29))
+        await clock.advance(by: .seconds(299))
         let endedEarly = endings.wasCalled
         await clock.advance(by: .seconds(1))
         await fetching.value

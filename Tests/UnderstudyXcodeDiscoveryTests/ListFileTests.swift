@@ -179,6 +179,18 @@ struct ListFileTests {
         #expect(tested.warnings.first?.contains("the Swift files of 'Kit'") == true)
     }
 
+    @Test("A later line for the same module isn't read, so its folder may be gone")
+    func repeatedLineMayBeStale() throws {
+        try project.write(
+            "Domain ../../Packages/Domain/Sources\nDomain ../../Old/Domain\n",
+            to: "App/AppTests/understudy-spies.txt"
+        )
+
+        let found = try project.moduleList()
+        let expected = ["Domain: Packages/Domain/Sources/Store.swift"]
+        #expect(found == expected)
+    }
+
     @Test("A line that isn't a module and a folder stops the build at that line")
     func wrongLineStopsTheBuild() throws {
         try project.write("# Modules\nDomain\n", to: "App/AppTests/understudy-spies.txt")
