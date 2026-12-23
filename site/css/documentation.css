@@ -119,8 +119,9 @@
 
 .docs-navigator-list::before {
     top: 0;
-    height: var(--us-fade-height);
-    margin-bottom: -16px;
+    /* Short enough to end above the first row's text while the list is at its top. */
+    height: var(--us-space-16);
+    margin-bottom: calc(-1 * var(--us-space-8));
     background: linear-gradient(var(--us-surface-soft), transparent);
 }
 
