@@ -24,11 +24,14 @@ What a stubbed request does differently on Linux and on Apple platforms, and wha
 
 ### Redirects
 
-On Linux, Foundation stops the process when a stub asks it to follow a redirect, so the stub follows it as Linux's own loader would:
+Who follows a redirect decides what the task shows afterwards:
 
-- The task's `currentRequest` keeps the first request.
-- The delegate given to an async call, such as `data(for:delegate:)`, isn't asked. Linux doesn't ask it for a real server either.
-- A loop stops after 20 redirects with `URLError(.httpTooManyRedirects)`. On Apple platforms the session's own limit applies.
+- On Apple platforms the session follows it, with its own limit, unless a delegate has the `urlSession(_:task:willPerformHTTPRedirection:newRequest:completionHandler:)` method.
+- When a delegate has it, and always on Linux, the stub asks the delegate and follows the redirect as Linux's own loader would. Foundation on Linux stops the process when a stub asks it to follow one.
+
+A redirect the stub follows differs in two ways: the task's `currentRequest` keeps the first request, and a loop stops after 20 redirects with `URLError(.httpTooManyRedirects)`.
+
+On Linux, the delegate given to an async call, such as `data(for:delegate:)`, isn't asked. Linux doesn't ask it for a real server either.
 
 ### Downloads
 

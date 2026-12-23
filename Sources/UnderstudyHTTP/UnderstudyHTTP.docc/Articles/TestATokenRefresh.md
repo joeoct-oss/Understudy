@@ -35,9 +35,9 @@ async let firstProfile = apiClient.currentUser()
 async let secondProfile = apiClient.currentUser()
 async let thirdProfile = apiClient.currentUser()
 
-let refreshRequest = await heldRefresh.arrived()
+let refreshRequest = await heldRefresh.arrived(within: requestWindow)
 for _ in 1...3 {
-    _ = await profileRoute.nextCall(within: 5)
+    _ = await profileRoute.nextCall(within: requestWindow)
 }
 heldRefresh.resume(
     returning: .oauthToken(
@@ -48,6 +48,8 @@ heldRefresh.resume(
 )
 let users = try await [firstProfile, secondProfile, thirdProfile]
 ```
+
+`requestWindow` is a constant the tests share, `let requestWindow = 60.0`: how many seconds to wait for a request that should come. A wait ends as soon as the request arrives, so only a failing test takes that long.
 
 ### Check the flow
 
