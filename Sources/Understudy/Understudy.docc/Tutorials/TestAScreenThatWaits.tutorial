@@ -90,7 +90,7 @@
             }
 
             @Step {
-                Check the other side of the limit too: after 29 seconds the screen has asked only once. Together the two tests pin the 30 seconds exactly.
+                Check the other side of the limit too: after 29 seconds the guest still reads the first line, though the board has a new one ready. Together the two tests pin the 30 seconds exactly.
 
                 @Code(name: "OrderScreenFollowTests.swift", file: "screen-that-waits-11-order-screen-follow-tests.swift")
             }

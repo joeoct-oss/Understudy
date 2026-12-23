@@ -20,12 +20,13 @@ struct WaiterCallTests {
         waiter = Waiter(kitchen: kitchen, bill: bill)
     }
 
-    @Test("Every dish reaches the kitchen, in order")
-    func sendsEveryDish() {
+    @Test("Every dish the table orders is cooked once")
+    func cooksEveryDish() {
         _ = waiter.order("Soup", table: 4)
         _ = waiter.order("Fish", table: 4)
 
-        let expectedDishes = ["Soup", "Fish"]
-        #expect(kitchen.cookSpy.calls == expectedDishes)
+        let cookedDishes = kitchen.cookSpy.calls.sorted()
+        let expectedDishes = ["Fish", "Soup"]
+        #expect(cookedDishes == expectedDishes)
     }
 }

@@ -6,6 +6,7 @@
 //  Copyright © 2026 Yousef Mohamed. MIT License.
 //
 
+import Foundation
 import Restaurant
 import Testing
 import Understudy
@@ -41,7 +42,9 @@ struct OrderScreenLoadingTests {
         async let refresh: Void = screen.refresh()
         await status.arrived()
 
-        status.resume(throwing: CancellationError())
+        status.resume(
+            throwing: URLError(.notConnectedToInternet)
+        )
         await refresh
 
         #expect(screen.text == "No connection")

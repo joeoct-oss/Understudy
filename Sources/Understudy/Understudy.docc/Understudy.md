@@ -15,6 +15,8 @@ The test clock is here too: ``TestClock`` moves only when your test moves it. `@
 ### Essentials
 
 - <doc:/tutorials/Understudy>
+- <doc:SetUpUnderstudy>
+- <doc:WhatVersionOnePromises>
 
 ### Guides
 

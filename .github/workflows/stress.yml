@@ -1,6 +1,7 @@
 # Runs the whole test suite many times under the thread sanitizer, to show that no test fails at
 # random (plan 50's flakiness criterion: 100 runs in parallel with no failure). Each suite run also
-# runs the clock hop test 1,000 times (`hopRuns` in TestClockTests), so 100 runs hop 100,000 times.
+# runs the clock hop test 1,000 times (`UNDERSTUDY_CLOCK_HOP_RUNS`, read by TestClockTests), so 100
+# runs hop 100,000 times.
 # - Manual runs only, from main, one at a time: it takes many runner hours and no pull request
 #   waits on it.
 # - The runs are spread over parallel jobs, each built once with the sanitizer and running its
@@ -92,6 +93,7 @@ jobs:
           JOB: ${{ matrix.job }}
           JOBS: ${{ inputs.jobs }}
           RUNS: ${{ inputs.runs }}
+          UNDERSTUDY_CLOCK_HOP_RUNS: 1000
         run: |
           mkdir -p failures
           passed=0

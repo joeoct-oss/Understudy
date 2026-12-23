@@ -43,8 +43,12 @@ struct OrderScreenFollowTests {
         #expect(second == 7)
     }
 
-    @Test("The screen doesn't ask before 30 seconds")
-    func waitsBetweenQuestions() async throws {
+    @Test("The guest reads the same line until 30 seconds pass")
+    func keepsTheLine() async throws {
+        board.statusSpy.willGiveNext(
+            .success("In the oven"),
+            then: .success("On its way")
+        )
         async let _: Void = screen.follow()
         try #require(
             await clock.waitForSleep(
@@ -55,6 +59,6 @@ struct OrderScreenFollowTests {
 
         await clock.advance(by: .seconds(29))
 
-        #expect(board.statusSpy.callCount == 1)
+        #expect(screen.text == "In the oven")
     }
 }
