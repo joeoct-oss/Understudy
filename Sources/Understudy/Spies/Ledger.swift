@@ -145,6 +145,15 @@ final class Ledger<Input, Output> {
         return (await hold(isolation, input, scripted), true)
     }
 
+    /// Records a call with `input` under the newest rule that matches it, for a call that may
+    /// change its input.
+    func recordMatching(_ input: Input, holding: Bool) -> RecordedCall {
+        let scriptedRules = synchronized {
+            rules
+        }
+        return recordMatching(input, by: scriptedRules, holding: holding)
+    }
+
     /// Finds the newest of `scriptedRules` that matches `input`, outside the lock, then records
     /// the call under it. The call is recorded and takes its queued answer in one hold of the
     /// lock, so calls that match no rule take the queue in the order ``calls`` shows them, and a
@@ -196,13 +205,16 @@ final class Ledger<Input, Output> {
         return nextWatcherKey
     }
 
-    /// The output `answer` gives for `input`.
-    private func resolve(_ answer: Answer, for input: Input) -> Output {
+    /// The output `answer` gives for `input`. A `changing` answer changes a copy, since this call
+    /// has no `inout` argument to write it back to.
+    func resolve(_ answer: Answer, for input: Input) -> Output {
         switch answer {
         case .value(let output):
             return output
         case .computed(let compute):
             return compute(input)
+        case .changing(let change):
+            return Self.output(of: change, onCopyOf: input)
         }
     }
 
