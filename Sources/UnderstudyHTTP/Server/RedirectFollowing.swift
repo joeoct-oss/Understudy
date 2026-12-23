@@ -83,96 +83,141 @@ func redirectResponse(_ response: StubResponse, answering request: URLRequest) -
     }
 }
 
-#if canImport(FoundationNetworking)
-    /// How many redirects in a row Foundation's own loader follows on Linux before it fails the
-    /// request with `URLError(.httpTooManyRedirects)`.
-    let redirectLimit = 20
+/// The headers `task`'s session adds to each request a redirect sends, its configuration's
+/// `httpAdditionalHeaders`, by name, or none where the session can't be found.
+///
+/// None on Linux, where a stub never sees these headers, on the first request either.
+func sessionHeaders(of task: URLSessionTask?) -> [String: String] {
+    #if canImport(FoundationNetworking)
+        return [:]
+    #else
+        let headers = task.flatMap(session(of:))?.configuration.httpAdditionalHeaders ?? [:]
+        let namedValues = headers.map { name, value in ("\(name)", "\(value)") }
+        return Dictionary(namedValues) { first, _ in first }
+    #endif
+}
 
-    /// Who decides on a redirect for a task on Linux: the task's delegate, asked on its session's
-    /// delegate queue, as Foundation's own loader asks it.
-    ///
-    /// Conformances:
-    /// - `@unchecked Sendable`, so the task that answers the request can take it: ``asking``,
-    ///   which holds the session, the delegate and the task, none of them `Sendable`, is read and
-    ///   written only under `lock`, and the delegate is called only on the session's delegate
-    ///   queue, as Foundation calls it. The checked form can't hold them.
-    final class RedirectDecider: @unchecked Sendable {
-        /// Guards ``asking``.
-        private let lock = NSLock()
+extension URLRequest {
+    /// The same request with each of `headers` it doesn't have, as Apple's session adds its own
+    /// headers to the request a redirect sends, whether the redirect or a delegate made it.
+    func adding(_ headers: [String: String]) -> Self {
+        let missing = headers.filter { header in value(forHTTPHeaderField: header.key) == nil }
+        // `var` because the missing headers are set after it is copied.
+        var completed = self
+        completed.allHTTPHeaderFields = (allHTTPHeaderFields ?? [:]).merging(missing) { given, _ in given }
+        return completed
+    }
+}
 
-        /// Whether the task has a delegate, its own or its session's; without one, every
-        /// redirect is followed.
-        private let hasDelegate: Bool
+/// How many redirects in a row the stub follows before it fails the request with
+/// `URLError(.httpTooManyRedirects)`, as many as Foundation's own loader follows on Linux.
+let redirectLimit = 20
 
-        /// The delegate with the session it is asked through and the task, or `nil` with no
-        /// delegate or where the session can't be found. `var` because a value that isn't
-        /// `Sendable` in an `@unchecked Sendable` type is kept under the lock, though it is set
-        /// once.
-        private var asking: DelegateCall?
+/// Who decides on a redirect for a task: the task's delegate or its session's, asked on the
+/// session's delegate queue, as Foundation's own loader asks it.
+///
+/// Conformances:
+/// - `@unchecked Sendable`, so the task that answers the request can take it: ``asking``,
+///   which holds the session, the delegate and the task, none of them `Sendable`, is read and
+///   written only under `lock`, and the delegate is called only on the session's delegate
+///   queue, as Foundation calls it. The checked form can't hold them.
+final class RedirectDecider: @unchecked Sendable {
+    /// Guards ``asking``.
+    private let lock = NSLock()
 
-        /// Reads `task`'s delegate as Foundation's own loader does, through `task.delegate`, and
-        /// its session by reflection. Call it on the task's queue.
-        init(for task: URLSessionTask?) {
-            let taskDelegate = task?.delegate
-            let session = task.flatMap { loadingTask in storedValue(named: "session", in: loadingTask) } as? URLSession
-            hasDelegate = taskDelegate != nil
-            asking = task.flatMap { loadingTask in
-                taskDelegate.flatMap { reader in
-                    session.map { taskSession in DelegateCall(session: taskSession, delegate: reader, task: loadingTask)
-                    }
-                }
+    /// Whether the task has a delegate that can refuse a redirect, its own or its session's;
+    /// without one, every redirect is followed.
+    let hasDelegate: Bool
+
+    /// The delegate with the session it is asked through and the task, or `nil` with no
+    /// delegate or where the session can't be found. `var` because a value that isn't
+    /// `Sendable` in an `@unchecked Sendable` type is kept under the lock, though it is set
+    /// once.
+    private var asking: DelegateCall?
+
+    /// Finds the delegate that decides on `task`'s redirects. Call it on the task's queue.
+    init(for task: URLSessionTask?) {
+        let taskSession = task.flatMap(session(of:))
+        let taskDelegate = redirectDelegate(of: task, in: taskSession)
+        hasDelegate = taskDelegate != nil
+        asking = task.flatMap { loadingTask in
+            taskDelegate.flatMap { reader in
+                taskSession.map { found in DelegateCall(session: found, delegate: reader, task: loadingTask) }
             }
-        }
-
-        /// The request to send for `redirect`, the answer `response` gives: `next` with no
-        /// delegate, the delegate's choice otherwise, or `nil` when it refuses. A delegate this
-        /// can't reach, because the session can't be found, refuses, so the stub never follows a
-        /// redirect a delegate could have refused.
-        func decide(on response: HTTPURLResponse, next: URLRequest) async -> URLRequest? {
-            guard let call = delegateCall() else {
-                return hasDelegate ? nil : next
-            }
-            let decided = DecidedRequest()
-            return await withTaskCancellationHandler {
-                await withCheckedContinuation { continuation in
-                    decided.wait(continuation)
-                    call.session.delegateQueue.addOperation {
-                        _ = decided.isGiven ? () : call.ask(about: response, next: next, then: decided.give)
-                    }
-                }
-            } onCancel: {
-                decided.give(nil)
-            }
-        }
-
-        /// The delegate to ask, read under `lock`.
-        private func delegateCall() -> DelegateCall? {
-            lock.lock()
-            defer {
-                lock.unlock()
-            }
-            return asking
         }
     }
 
-    /// A delegate, with the session it is asked through and the task it is asked about.
-    struct DelegateCall {
-        /// The session.
-        let session: URLSession
+    /// The request to send for `redirect`, the answer `response` gives: `next` with no
+    /// delegate, the delegate's choice otherwise, or `nil` when it refuses. A delegate this
+    /// can't reach, because the session can't be found, refuses, so the stub never follows a
+    /// redirect a delegate could have refused.
+    func decide(on response: HTTPURLResponse, next: URLRequest) async -> URLRequest? {
+        guard let call = delegateCall() else {
+            return hasDelegate ? nil : next
+        }
+        let decided = DecidedRequest()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                decided.wait(continuation)
+                call.session.delegateQueue.addOperation {
+                    _ = decided.isGiven ? () : call.ask(about: response, next: next, then: decided.give)
+                }
+            }
+        } onCancel: {
+            decided.give(nil)
+        }
+    }
 
-        /// The delegate.
-        let delegate: any URLSessionTaskDelegate
+    /// The delegate to ask, read under `lock`.
+    private func delegateCall() -> DelegateCall? {
+        lock.lock()
+        defer {
+            lock.unlock()
+        }
+        return asking
+    }
+}
 
-        /// The task.
-        let task: URLSessionTask
+/// The delegate that decides on the redirects of `task`, which runs in `session`: the task's own,
+/// or else the session's; `nil` when neither can refuse one.
+///
+/// On Linux, `task.delegate` gives the session's delegate when the task has none, and every
+/// delegate decides, since the protocol follows the redirect for one that doesn't say. Apple's
+/// loading system asks only a delegate that has the method, the task's own first.
+private func redirectDelegate(
+    of task: URLSessionTask?,
+    in session: URLSession?
+) -> (any URLSessionTaskDelegate)? {
+    #if canImport(FoundationNetworking)
+        return task?.delegate
+    #else
+        let decision = #selector(
+            (any URLSessionTaskDelegate).urlSession(_:task:willPerformHTTPRedirection:newRequest:completionHandler:)
+        )
+        let delegates = [task?.delegate, session?.delegate as? any URLSessionTaskDelegate]
+        return delegates.compactMap(\.self).first { delegate in delegate.responds(to: decision) }
+    #endif
+}
 
-        /// Asks ``delegate`` whether ``task`` follows `response` to `next`, handing its choice to
-        /// `give`.
-        func ask(
-            about response: HTTPURLResponse,
-            next: URLRequest,
-            then give: @escaping @Sendable (URLRequest?) -> Void
-        ) {
+/// A delegate, with the session it is asked through and the task it is asked about.
+struct DelegateCall {
+    /// The session.
+    let session: URLSession
+
+    /// The delegate.
+    let delegate: any URLSessionTaskDelegate
+
+    /// The task.
+    let task: URLSessionTask
+
+    /// Asks ``delegate`` whether ``task`` follows `response` to `next`, handing its choice to
+    /// `give`.
+    func ask(
+        about response: HTTPURLResponse,
+        next: URLRequest,
+        then give: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        #if canImport(FoundationNetworking)
             delegate.urlSession(
                 session,
                 task: task,
@@ -180,63 +225,70 @@ func redirectResponse(_ response: StubResponse, answering request: URLRequest) -
                 newRequest: next,
                 completionHandler: give
             )
+        #else
+            delegate.urlSession?(
+                session,
+                task: task,
+                willPerformHTTPRedirection: response,
+                newRequest: next,
+                completionHandler: give
+            )
+        #endif
+    }
+}
+
+/// A delegate's choice, given once to the task that waits for it: the first of the delegate's
+/// answer and the cancel of the request, even if the delegate answers twice or never.
+///
+/// Conformances:
+/// - `@unchecked Sendable`, so the delegate's completion handler and the cancel handler can
+///   take it: ``choice`` and ``waiting`` are read and written only under `lock`.
+private final class DecidedRequest: @unchecked Sendable {
+    /// Guards ``choice`` and ``waiting``.
+    private let lock = NSLock()
+
+    /// The choice, once given: `.some(nil)` for a refusal or a cancel. `var` because the
+    /// first answer sets it.
+    private var choice: URLRequest??
+
+    /// The task waiting for the choice. `var` because ``wait(_:)`` sets it and the resume
+    /// takes it.
+    private var waiting: CheckedContinuation<URLRequest?, Never>?
+
+    /// Whether a choice was given, so a request cancelled before its delegate is asked never
+    /// asks it.
+    var isGiven: Bool {
+        lock.lock()
+        defer {
+            lock.unlock()
         }
+        return choice != nil
     }
 
-    /// A delegate's choice, given once to the task that waits for it: the first of the delegate's
-    /// answer and the cancel of the request, even if the delegate answers twice or never.
-    ///
-    /// Conformances:
-    /// - `@unchecked Sendable`, so the delegate's completion handler and the cancel handler can
-    ///   take it: ``choice`` and ``waiting`` are read and written only under `lock`.
-    private final class DecidedRequest: @unchecked Sendable {
-        /// Guards ``choice`` and ``waiting``.
-        private let lock = NSLock()
-
-        /// The choice, once given: `.some(nil)` for a refusal or a cancel. `var` because the
-        /// first answer sets it.
-        private var choice: URLRequest??
-
-        /// The task waiting for the choice. `var` because ``wait(_:)`` sets it and the resume
-        /// takes it.
-        private var waiting: CheckedContinuation<URLRequest?, Never>?
-
-        /// Whether a choice was given, so a request cancelled before its delegate is asked never
-        /// asks it.
-        var isGiven: Bool {
-            lock.lock()
-            defer {
-                lock.unlock()
-            }
-            return choice != nil
-        }
-
-        /// Makes `continuation` wait for the choice, or resumes it at once when it was given.
-        func wait(_ continuation: CheckedContinuation<URLRequest?, Never>) {
-            lock.lock()
-            waiting = continuation
-            lock.unlock()
-            resumeWhenReady()
-        }
-
-        /// Gives `chosen`, unless a choice was already given.
-        func give(_ chosen: URLRequest?) {
-            lock.lock()
-            choice = choice ?? .some(chosen)
-            lock.unlock()
-            resumeWhenReady()
-        }
-
-        /// Resumes the waiting task with the choice once both are here, whichever came first.
-        /// The task is taken under `lock`, so it is resumed once.
-        private func resumeWhenReady() {
-            lock.lock()
-            let given = choice
-            let continuation = given == nil ? nil : waiting
-            waiting = given == nil ? waiting : nil
-            lock.unlock()
-            given.map { chosen in continuation?.resume(returning: chosen) }
-        }
+    /// Makes `continuation` wait for the choice, or resumes it at once when it was given.
+    func wait(_ continuation: CheckedContinuation<URLRequest?, Never>) {
+        lock.lock()
+        waiting = continuation
+        lock.unlock()
+        resumeWhenReady()
     }
 
-#endif
+    /// Gives `chosen`, unless a choice was already given.
+    func give(_ chosen: URLRequest?) {
+        lock.lock()
+        choice = choice ?? .some(chosen)
+        lock.unlock()
+        resumeWhenReady()
+    }
+
+    /// Resumes the waiting task with the choice once both are here, whichever came first.
+    /// The task is taken under `lock`, so it is resumed once.
+    private func resumeWhenReady() {
+        lock.lock()
+        let given = choice
+        let continuation = given == nil ? nil : waiting
+        waiting = given == nil ? waiting : nil
+        lock.unlock()
+        given.map { chosen in continuation?.resume(returning: chosen) }
+    }
+}

@@ -184,6 +184,42 @@ struct RedirectTests {
         #expect(reply.status == 204)
     }
 
+    @Test("Every redirect is followed, however many run at once", arguments: [false, true])
+    func everyRedirectIsFollowed(delegateIsAsked: Bool) async throws {
+        // Each request has a session of its own, as in most tests. Without the fix for a 3xx
+        // that came with the redirect, a few in a hundred of these requests end with the 302.
+        let requestsAtOnce = 8
+        let requestsInARow = 25
+        let server = server
+        server.route(.get, "/old").willReturn(.redirect(to: "/new"))
+        let newRoute = server.route(.get, "/new")
+        newRoute.willReturn(.status(200))
+        let chooser = RedirectChooser(.follow)
+        let delegate = delegateIsAsked ? chooser : nil
+
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for _ in 0..<requestsAtOnce {
+                group.addTask {
+                    for _ in 0..<requestsInARow {
+                        let session = URLSession(
+                            configuration: server.configuration(),
+                            delegate: delegate,
+                            delegateQueue: nil
+                        )
+                        let reply = try await fetch("https://api.example.com/old", through: session)
+                        session.finishTasksAndInvalidate()
+                        #expect(reply.status == 200)
+                    }
+                }
+            }
+            try await group.waitForAll()
+        }
+
+        let requestCount = requestsAtOnce * requestsInARow
+        #expect(newRoute.callCount == requestCount)
+        #expect(chooser.asked.count == (delegateIsAsked ? requestCount : 0))
+    }
+
     @Test("A delegate that refuses the redirect gets the 3xx and its Location")
     func delegateRefusalGivesPlainResponse() async throws {
         server.route(.get, "/old").willReturn(.redirect(to: "/new", status: 301))
@@ -234,14 +270,15 @@ struct RedirectTests {
         let clockedServer = StubServer(clock: clock)
         clockedServer.route(.get, "/old").willReturn(.redirect(to: "/new"))
         let newRoute = clockedServer.route(.get, "/new")
-        newRoute.willReturn(.status(200).delayed(by: .seconds(2)))
-        let chooser = RedirectChooser(.sendWithTimeout(10))
+        // Past the first request's timeout, within the delegate's.
+        newRoute.willReturn(.status(200).delayed(by: .seconds(200)))
+        let chooser = RedirectChooser(.sendWithTimeout(300))
         let session = URLSession(configuration: clockedServer.configuration(), delegate: chooser, delegateQueue: nil)
 
-        async let reply = fetch("https://api.example.com/old", through: session, timeout: 1)
-        let newCall = await newRoute.nextCall(within: 10)
-        let sleeping = await clock.waitForSleep(endingWithin: .seconds(2), within: 10)
-        await clock.advance(by: .seconds(2))
+        async let reply = fetch("https://api.example.com/old", through: session, timeout: 100)
+        let newCall = await newRoute.nextCall(within: requestWindow)
+        let sleeping = await clock.waitForSleep(endingWithin: .seconds(200), within: requestWindow)
+        await clock.advance(by: .seconds(200))
 
         #expect(newCall != nil)
         #expect(sleeping)
@@ -354,8 +391,8 @@ struct RedirectTests {
         clockedServer.route(.get, "/new").willReturn(.status(200))
 
         async let reply = fetch("https://api.example.com/old", through: clockedServer.session())
-        let firstCall = await oldRoute.nextCall(within: 10)
-        let sleeping = await clock.waitForSleep(endingWithin: .seconds(2), within: 10)
+        let firstCall = await oldRoute.nextCall(within: requestWindow)
+        let sleeping = await clock.waitForSleep(endingWithin: .seconds(2), within: requestWindow)
         await clock.advance(by: .seconds(2))
 
         #expect(firstCall != nil)
@@ -364,8 +401,42 @@ struct RedirectTests {
         #expect(try await reply.status == 200)
     }
 
+    #if !canImport(FoundationNetworking)
+        @Test(
+            "On Apple platforms, the session's own headers go with a redirect to another host",
+            arguments: [false, true]
+        )
+        func sessionHeadersGoWithARedirect(delegateIsAsked: Bool) async throws {
+            server.route(.get, "/report").willReturn(.redirect(to: "https://storage.example.com/report"))
+            let storageRoute = server.route(.get, "/report", host: "storage.example.com")
+            storageRoute.willReturn(.status(200))
+            let configuration = server.configuration()
+            configuration.httpAdditionalHeaders = ["Authorization": "Bearer session"]
+            let delegate = delegateIsAsked ? RedirectChooser(.follow) : nil
+            let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+
+            _ = try await fetch("https://api.example.com/report", through: session)
+
+            #expect(storageRoute.lastCall?.bearerToken == "session")
+        }
+    #endif
+
+    @Test("A redirect loop a delegate follows stops after 20 redirects with httpTooManyRedirects")
+    func redirectLoopStopsWithDelegate() async {
+        let loopRoute = server.route(.get, "/loop")
+        loopRoute.willReturn(.redirect(to: "/loop"))
+        let chooser = RedirectChooser(.follow)
+        let session = URLSession(configuration: server.configuration(), delegate: chooser, delegateQueue: nil)
+
+        let error = await fetchError("https://api.example.com/loop", through: session)
+
+        #expect(error?.code == .httpTooManyRedirects)
+        #expect(loopRoute.callCount == 21)
+        #expect(chooser.asked.count == 20)
+    }
+
     #if canImport(FoundationNetworking)
-        @Test("On Linux, a redirect loop stops after 20 redirects with httpTooManyRedirects")
+        @Test("On Linux, a redirect loop with no delegate stops after 20 redirects with httpTooManyRedirects")
         func redirectLoopStopsOnLinux() async {
             let loopRoute = server.route(.get, "/loop")
             loopRoute.willReturn(.redirect(to: "/loop"))

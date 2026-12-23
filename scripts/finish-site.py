@@ -33,9 +33,8 @@ MARKER = re.compile(r"<!-- site:([a-z-]+) -->")
 CSS_IMPORT = re.compile(r'^@import "(parts/[a-z-]+\.css)";\n', re.MULTILINE)
 FILE_COMMENT = re.compile(r"\A\s*(?:<!--.*?-->|/\*.*?\*/)\s*", re.DOTALL)
 BODY_TAG = re.compile(r"<body\b[^>]*>")
-# A quoted string, which stays as it is, a comment, or space around punctuation that needs none. The
-# space before a colon stays: "a :hover" and "a:hover" aren't the same selector.
-CSS_SPARE = re.compile(r"""("[^"]*"|'[^']*')|/\*.*?\*/|\s*([{};,])\s*|(:)\s+|(\s+)""", re.DOTALL)
+# A comment, or a quoted string, which is the group: one can hold what looks like the other.
+CSS_COMMENT_OR_STRING = re.compile(r"""/\*.*?\*/|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')""", re.DOTALL)
 OWN_FILE = re.compile(r'(?<=")/(?:fonts|css|js)/[^"]+(?=")')
 SECTIONS = ("documentation", "tutorials", "examples")
 
@@ -137,15 +136,24 @@ def join_stylesheets(site: Path) -> None:
     shutil.rmtree(folder / "parts")
 
 
+def shrink_rules(rules: str) -> str:
+    """Takes the space that means nothing, and each last semicolon, out of CSS with no string in it.
+
+    The space before a colon stays: "a :hover" and "a:hover" aren't the same selector.
+    """
+    rules = re.sub(r"\s+", " ", rules)
+    rules = re.sub(r" ?([{};,]) ?", r"\1", rules)
+    return rules.replace(": ", ":").replace(";}", "}")
+
+
 def shrink_stylesheets(site: Path) -> None:
     """Takes the comments and the spare spaces out of every stylesheet."""
-
-    def kept(piece: re.Match[str]) -> str:
-        return piece[1] or piece[2] or piece[3] or (" " if piece[4] else "")
-
     for path in site.glob("css/*.css"):
-        styles = CSS_SPARE.sub(kept, path.read_text(encoding="utf-8"))
-        path.write_text(styles.replace(";}", "}").strip() + "\n", encoding="utf-8")
+        styles = CSS_COMMENT_OR_STRING.sub(lambda found: found[1] or "", path.read_text(encoding="utf-8"))
+        # With one group, every second piece is a string, which stays as it is.
+        pieces = CSS_COMMENT_OR_STRING.split(styles)
+        pieces[::2] = [shrink_rules(rules) for rules in pieces[::2]]
+        path.write_text("".join(pieces).strip() + "\n", encoding="utf-8")
 
 
 def hash_names(site: Path) -> int:

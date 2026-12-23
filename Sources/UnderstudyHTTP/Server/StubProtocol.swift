@@ -192,8 +192,8 @@ struct LoadingRequest: @unchecked Sendable {
 }
 
 /// The wait before each part of `response`'s body, or `nil` when its parts go at once, as a body
-/// the test sends through a ``StubBodyStream`` always does, and a redirect the session follows,
-/// whose 3xx goes as one step after the session is asked to follow it.
+/// the test sends through a ``StubBodyStream`` always does, and a redirect, whether the session
+/// follows it or a delegate refused it.
 private func pacing(of response: StubResponse) -> Duration? {
     response.stream == nil && !response.followsRedirect ? response.pace : nil
 }
@@ -237,9 +237,9 @@ private func give(
 /// test sends it. Each callback goes through `gate`, so none runs once the attempt is stopped,
 /// even from inside an earlier one.
 ///
-/// A redirect asks the session to follow it first. The probe for plan 188 found that Apple's
-/// session then stops this attempt and loads the new request, or, when its delegate refuses,
-/// waits for this attempt to answer, so the 3xx follows as a plain response.
+/// A redirect the session follows is all it is given: Apple's session then stops this attempt
+/// and loads the new request. The 3xx never goes with it, since the session can take that as the
+/// request's answer when it comes before the attempt is stopped.
 private func deliver(
     _ reply: AnswerReply,
     through request: LoadingRequest,
@@ -256,6 +256,7 @@ private func deliver(
                 gate.send {
                     loading.client?.urlProtocol(loading, wasRedirectedTo: redirect, redirectResponse: redirectReply)
                 }
+                return
             }
         #endif
         sendHead(of: response, answering: reply.answered, through: request, gate: gate)
