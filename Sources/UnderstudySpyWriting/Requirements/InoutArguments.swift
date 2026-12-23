@@ -13,12 +13,10 @@ extension FunctionRequirement {
     struct InoutArgument {
         /// The parameter's type as written, without `inout`, which a class's forwarder takes it as.
         let type: String
-        /// The type the changed value is cast back to when the spy records a generic parameter
-        /// erased, such as `[Value]` for a spy that records `[any Tag]`; `nil` when it records the
-        /// type as written.
-        let castType: String?
-        /// The generic parameter in ``castType``, which a class's forwarder keeps generic.
-        let generic: String?
+        /// How the changed value turns back into the type as written when the spy records a generic
+        /// parameter erased, such as `[any Tag]` for `[Value]`; `nil` when it records the type as
+        /// written. A class's forwarder keeps the generic parameter in it.
+        let erased: Erased?
 
         /// Reads a parameter; `nil` when it isn't `inout`. Refuses a `some` type, which has no name
         /// to cast the changed value back to.
@@ -41,18 +39,8 @@ extension FunctionRequirement {
             let otherSpecifiers = attributed.specifiers.filter { specifier in !isInout(specifier) }
             type = attributed.with(\.specifiers, otherSpecifiers).trimmedDescription
             let stored = try storableType(of: parameter, in: subject)
-            if let erased = erased(stored, generics: generics) {
-                castType = stored.trimmedDescription
-                generic = erased.parameter
-            } else if erasedMetatype(stored, generics: generics) != nil,
-                let base = stored.as(MetatypeTypeSyntax.self)?.baseType
-            {
-                castType = stored.trimmedDescription
-                generic = FunctionRequirement.generic(named: base.trimmedDescription, in: generics)
-            } else {
-                castType = nil
-                generic = nil
-            }
+            erased =
+                FunctionRequirement.erased(stored, generics: generics) ?? erasedMetatype(stored, generics: generics)
         }
     }
 

@@ -147,7 +147,7 @@ struct ExpansionTests {
         "GenerateSpies accepts every requirement it can write",
         arguments: [
             accepted, identifiableAccepted, equatableAccepted, throwingAccepted, initializerAccepted,
-            protocolNameAccepted, inoutAccepted, autoclosureAccepted,
+            protocolNameAccepted, inoutAccepted, autoclosureAccepted, resultsAccepted,
         ].flatMap(\.self)
     )
     func acceptsEveryRequirementItCanWrite(_ double: Accepted) {

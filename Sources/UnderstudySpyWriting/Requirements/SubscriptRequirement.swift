@@ -220,7 +220,8 @@ struct SubscriptRequirement: SpiedMember {
         let noGenerics: [String: String] = [:]
         return FunctionRequirement.Parameter(
             name: name,
-            type: try FunctionRequirement.storedType(of: parameter, generics: noGenerics, in: subject),
+            type: try FunctionRequirement.storedType(of: parameter, generics: noGenerics, in: subject).type,
+            erased: nil,
             escapes: false,
             inoutArgument: nil,
             autoclosure: nil

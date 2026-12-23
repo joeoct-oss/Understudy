@@ -9,8 +9,8 @@
 /// The ways of taking an argument the macros refuse, each at the parameter, or at the name that
 /// keeps the spy from writing it back.
 extension ExpansionTests {
-    /// Each refused `inout`, `borrowing`, `consuming` or `@autoclosure` parameter, with the message
-    /// the macros give and the column it points to.
+    /// Each refused `inout`, `borrowing`, `consuming`, `@autoclosure` or `Result` parameter, with
+    /// the message the macros give and the column it points to.
     static let refusedArguments: [Refused] = [
         refusedRequirement(
             "an inout parameter of a type with no name",
@@ -104,6 +104,54 @@ extension ExpansionTests {
             "'subscript' takes an autoclosure; write its double by hand",
             column: 15,
             marker: ""
+        ),
+        refusedRequirement(
+            "a Result whose error is a generic parameter",
+            "func finish<Value, Failure: Error>(_ result: Result<Value, Failure>)",
+            "'finish' uses its generic parameter 'Failure' as a Result's error; write its double by hand",
+            column: 71
+        ),
+        refusedRequirement(
+            "an optional array of Results whose error is a generic parameter",
+            "func finish<Failure: Error>(_ results: [Swift.Result<Int, Failure>]?)",
+            "'finish' uses its generic parameter 'Failure' as a Result's error; write its double by hand",
+            column: 70
+        ),
+        refusedRequirement(
+            "an answered Result whose error is a generic parameter",
+            "func load<Value, Failure: Error>(as failure: Failure.Type) -> Result<Value, Failure>",
+            "'load' uses its generic parameter 'Failure' as a Result's error; write its double by hand",
+            column: 88
+        ),
+        refusedRequirement(
+            "a dictionary of Results whose error is a generic parameter",
+            "func finish<Failure: Error>(_ results: [String: Result<Int, Failure>])",
+            "'finish' uses its generic parameter 'Failure' as a Result's error; write its double by hand",
+            column: 72
+        ),
+        refusedRequirement(
+            "a Result inside a Result whose error is a generic parameter",
+            "func finish<Failure: Error>(_ result: Result<Result<Int, Failure>, any Error>)",
+            "'finish' uses its generic parameter 'Failure' as a Result's error; write its double by hand",
+            column: 69
+        ),
+        refusedRequirement(
+            "a set of a container of a generic parameter",
+            "func save<Value: Hashable>(_ values: Result<Set<[Value]>, any Error>)",
+            "'save' uses 'Value' inside another type; write its double by hand",
+            column: 49
+        ),
+        refusedRequirement(
+            "a Result of a type that holds a generic parameter",
+            "func finish<Value>(_ result: Result<Page<Value>, any Error>)",
+            "'finish' uses 'Value' inside another type; write its double by hand",
+            column: 41
+        ),
+        refusedRequirement(
+            "a Result of a generic whose constraint names another generic parameter",
+            "func finish<Value, Item: Wrapped<Value>>(_ result: Result<Item, any Error>, with value: Value)",
+            "'finish' constrains 'Item' with its generic parameter 'Value'; write its double by hand",
+            column: 45
         ),
     ]
 }
