@@ -12,7 +12,7 @@ On an enum, ``Sample()`` writes `static func sample()`, which returns its first 
 
 For a list, `samples(_:)` gives that many complete values whose ids and names differ by their place, such as `Product.samples(3)` with ids ending in 1, 2 and 3 and names "Product 1" to "Product 3". The list is the same on every run, so a failing test repeats exactly.
 
-`UnderstudySamples` knows nothing about spies, so add it to the target that declares the type, even an app target: `sample(...)` and `samples(_:)` are written inside `#if DEBUG`, so a release build carries none of them. The defaults for each type, what differs in a list and the macro's limits are on the ``Sample()`` page. Test doubles are in [Understudy](https://swiftpackageindex.com/joeoct-oss/Understudy/documentation/understudy).
+`UnderstudySamples` knows nothing about spies, so add it to the target that declares the type, even an app target: `sample(...)` and `samples(_:)` are written inside `#if DEBUG`, so a release build carries none of them. The defaults for each type, what differs in a list and the macro's limits are on the ``Sample()`` page. Test doubles are in [Understudy](https://understudy.yousefmohamed.com/documentation/understudy/).
 
 ## Topics
 
