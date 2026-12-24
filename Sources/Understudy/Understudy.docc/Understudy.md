@@ -22,6 +22,7 @@ The test clock is here too: ``TestClock`` moves only when your test moves it. `@
 
 - <doc:ScriptAnswersByArgument>
 - <doc:TestCodeThatWaits>
+- <doc:FeedAStreamToTheCodeUnderTest>
 - <doc:TestRetriesAndTimeouts>
 - <doc:CheckCallsAcrossDoubles>
 - <doc:GiveEachTestItsOwnStaticSpies>

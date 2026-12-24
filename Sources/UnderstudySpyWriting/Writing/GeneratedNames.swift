@@ -15,6 +15,9 @@ enum GeneratedName {
     static let spy = "Understudy.Spy"
     static let throwingSpy = "Understudy.ThrowingSpy"
     static let propertySpy = "Understudy.PropertySpy"
+    static let streamFeeds = "Understudy.StreamFeeds"
+    static let streamFeed = "Understudy.StreamFeed"
+    static let throwingStreamFeed = "Understudy.ThrowingStreamFeed"
     static let staticSpies = "Understudy.StaticSpies"
     static let void = "Swift.Void"
     static let bool = "Swift.Bool"
@@ -33,6 +36,12 @@ enum GeneratedName {
 /// gets: `subscriptSetSpy` for `subscriptSpy`.
 func setSpyName(for spy: String) -> String {
     spy.dropLast(spySuffix.count) + "Set" + spySuffix
+}
+
+/// The name of the list that keeps the feeds of the streams a spy answers with, from the spy's
+/// name: `pricesFeeds` for `pricesSpy`.
+func feedsName(for spy: String) -> String {
+    spy.dropLast(spySuffix.count) + "Feeds"
 }
 
 /// `name` read as a value: as it is, or in backticks when Swift reads it as a keyword. A

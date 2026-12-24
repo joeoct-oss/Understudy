@@ -261,14 +261,18 @@ extension FunctionRequirement {
 
     /// The generic arguments of a type written as the standard library's `name`, such as `Result`
     /// for `Result<Int, any Error>` or `Swift.Result<Int, any Error>`, with either name in
-    /// backticks or not; `nil` for any other type.
-    static func standardGeneric(_ name: String, in type: TypeSyntax) -> [TypeSyntax]? {
+    /// backticks or not; `nil` for any other type. `modules` are the ones it can be written with.
+    static func standardGeneric(
+        _ name: String,
+        in type: TypeSyntax,
+        from modules: Set<String> = ["Swift"]
+    ) -> [TypeSyntax]? {
         let written: TokenSyntax
         let clause: GenericArgumentClauseSyntax?
         if let identifier = type.as(IdentifierTypeSyntax.self) {
             (written, clause) = (identifier.name, identifier.genericArgumentClause)
         } else if let member = type.as(MemberTypeSyntax.self),
-            unescaped(member.baseType.trimmedDescription) == "Swift"
+            modules.contains(unescaped(member.baseType.trimmedDescription))
         {
             (written, clause) = (member.name, member.genericArgumentClause)
         } else {

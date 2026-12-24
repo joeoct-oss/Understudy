@@ -115,6 +115,7 @@ The first time Xcode builds the tests, it asks you to trust the macros: choose *
 | Fail the test when a call is missing or extra | [Check that a mock was used](https://understudy.yousefmohamed.com/documentation/understudy/checkthatamockwasused/) |
 | Check the order of calls on several doubles | [Check calls across doubles](https://understudy.yousefmohamed.com/documentation/understudy/checkcallsacrossdoubles/) |
 | Check what a screen shows while a call is in flight | [Test code that waits](https://understudy.yousefmohamed.com/documentation/understudy/testcodethatwaits/) |
+| Feed an `AsyncStream` one value at a time | [Feed a stream to the code under test](https://understudy.yousefmohamed.com/documentation/understudy/feedastreamtothecodeundertest/) |
 | Test retries, backoff and timeouts | [Test retries and timeouts](https://understudy.yousefmohamed.com/documentation/understudy/testretriesandtimeouts/) |
 | Test an API client and its token refresh | [Stub your first request](https://understudy.yousefmohamed.com/documentation/understudyhttp/stubyourfirstrequest/), then [Test a token refresh](https://understudy.yousefmohamed.com/documentation/understudyhttp/testatokenrefresh/) |
 | Test server-sent events, a live feed or a download | [Test a body that arrives in parts](https://understudy.yousefmohamed.com/documentation/understudyhttp/testabodythatarrivesinparts/), [Test a download](https://understudy.yousefmohamed.com/documentation/understudyhttp/testadownload/) |

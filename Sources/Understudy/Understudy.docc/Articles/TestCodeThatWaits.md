@@ -97,5 +97,6 @@ The clock's limits:
 
 - ``HeldCall``
 - ``TestClock``
+- <doc:FeedAStreamToTheCodeUnderTest>
 - <doc:TestRetriesAndTimeouts>
 - <doc:WriteASpyByHand>

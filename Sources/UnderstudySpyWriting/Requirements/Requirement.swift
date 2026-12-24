@@ -28,6 +28,9 @@ protocol Requirement {
     var obviousAnswer: String? { get }
     /// The type of a second spy that keeps the sets, for a settable subscript; `nil` for others.
     var setSpyType: String? { get }
+    /// The type of the list that keeps the feeds of the streams the spy answers with, for a
+    /// requirement that returns a stream a test can feed; `nil` for others.
+    var streamFeedsType: String? { get }
     /// Whether it is `static`, so its spy lives in the double's box of static spies.
     var isStatic: Bool { get }
 
@@ -46,9 +49,24 @@ extension Requirement {
         nil
     }
 
+    /// No feeds: only a function and a subscript can return a stream a test feeds.
+    var streamFeedsType: String? {
+        nil
+    }
+
     /// Not static, unless the requirement says so.
     var isStatic: Bool {
         false
+    }
+}
+
+extension Requirement {
+    /// The names and types of what a test reaches the requirement's calls through, when its spy is
+    /// named `spy`: the spy, then the feeds of a stream, then the spy of a subscript's sets.
+    func testMembers(spy: String) -> [(name: String, type: String)] {
+        let feeds = streamFeedsType.map { type in (name: feedsName(for: spy), type: type) }
+        let sets = setSpyType.map { type in (name: setSpyName(for: spy), type: type) }
+        return [(name: spy, type: spyType)] + [feeds, sets].compactMap(\.self)
     }
 }
 

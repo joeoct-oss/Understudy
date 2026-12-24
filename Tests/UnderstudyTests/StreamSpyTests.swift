@@ -1,0 +1,300 @@
+//
+//  StreamSpyTests.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import Testing
+import Understudy
+
+/// How a generated double's streams behave once the compiler builds it: each call gets a stream
+/// the test feeds, on every kind of double.
+@Suite("Generated doubles that return streams", .timeLimit(.minutes(2)))
+struct StreamSpyTests {
+    // The error the tests end a stream with.
+    private enum TickerError: Error, Equatable {
+        case offline
+    }
+
+    // A stream of one value, built up front, as a test without a feed scripts it.
+    private static func stream(of value: Int) -> AsyncStream<Int> {
+        AsyncStream { continuation in
+            continuation.yield(value)
+            continuation.finish()
+        }
+    }
+
+    // Every value of `stream`, once it ends.
+    private static func values<Element>(of stream: AsyncStream<Element>) async -> [Element] {
+        // `var` because the loop adds each value.
+        var values: [Element] = []
+        for await value in stream {
+            values.append(value)
+        }
+        return values
+    }
+
+    // Every value of `stream`, once it ends, or the error it ends with.
+    private static func values(of stream: AsyncThrowingStream<Int, any Error>) async throws -> [Int] {
+        // `var` because the loop adds each value.
+        var values: [Int] = []
+        for try await value in stream {
+            values.append(value)
+        }
+        return values
+    }
+
+    @Test("Each call on a protocol's spy gets a stream the test feeds")
+    func protocolSpyFeedsEachCall() async throws {
+        let service = TickerSpy()
+
+        let first = service.prices(for: "ACME")
+        let second = service.prices(for: "INIT")
+        try #require(service.pricesFeeds.all.count == 2)
+        service.pricesFeeds.all[0].yield(10)
+        service.pricesFeeds.all[1].yield(20)
+        service.pricesSpy.reset()
+
+        let firstExpected = [10]
+        let secondExpected = [20]
+        #expect(await Self.values(of: first) == firstExpected)
+        #expect(await Self.values(of: second) == secondExpected)
+        #expect(service.pricesFeeds.all.isEmpty)
+    }
+
+    @Test("A throwing stream's feed can end it with an error, in an async throwing function")
+    func throwingStreamEndsWithItsError() async throws {
+        let service = TickerSpy()
+
+        let stream = try await service.trades()
+        let feed = try #require(service.tradesFeeds.last)
+        feed.finish(throwing: TickerError.offline)
+        let secondStream = try await service.trades()
+        service.tradesFeeds.last?.yield(3)
+        service.tradesFeeds.last?.finish()
+
+        await #expect(throws: TickerError.offline) {
+            _ = try await Self.values(of: stream)
+        }
+        let expected = [3]
+        #expect(try await Self.values(of: secondStream) == expected)
+    }
+
+    @Test("A first answer passed to the double's init is what its calls get, and no feed is made")
+    func firstAnswerIsReturned() async {
+        let service = TickerSpy(prices: Self.stream(of: 5))
+
+        let values = await Self.values(of: service.prices(for: "ACME"))
+
+        let expected = [5]
+        #expect(values == expected)
+        #expect(service.pricesFeeds.all.isEmpty)
+    }
+
+    @Test("A stream scripted with willReturn is what later calls get")
+    func scriptedStreamIsReturned() async {
+        let service = TickerSpy()
+        service.pricesSpy.willReturn(Self.stream(of: 6))
+
+        let values = await Self.values(of: service.prices(for: "ACME"))
+
+        let expected = [6]
+        #expect(values == expected)
+        #expect(service.pricesFeeds.all.isEmpty)
+    }
+
+    @Test("An optional stream still starts as nil, and a feed's stream can be scripted for it")
+    func optionalStreamStartsAsNil() async throws {
+        let service = TickerSpy()
+        #expect(service.news() == nil)
+        let feed = StreamFeed<String>()
+        service.newsSpy.willReturn(feed.stream)
+
+        let stream = try #require(service.news())
+        feed.yield("Up")
+        feed.finish()
+
+        let expected = ["Up"]
+        #expect(await Self.values(of: stream) == expected)
+    }
+
+    @Test("A subscript's stream is fed too")
+    func subscriptIsFed() async {
+        let service = TickerSpy()
+
+        let stream = service["ACME"]
+        service.subscriptFeeds.last?.yield(1)
+        service.subscriptFeeds.last?.finish()
+
+        let expected = [1]
+        #expect(await Self.values(of: stream) == expected)
+    }
+
+    @Test("A class's marked functions and subscripts are fed")
+    func classDoubleIsFed() async throws {
+        let service = SpyLevels()
+
+        let levels = service.levels()
+        service.levelsFeeds.last?.yield(7)
+        service.levelsFeeds.last?.finish()
+        let depths = try service.depths(of: "ACME")
+        service.depthsFeeds.last?.yield(8)
+        service.depthsFeeds.last?.finish()
+
+        let expectedLevels = [7]
+        let expectedDepths = [8]
+        #expect(await Self.values(of: levels) == expectedLevels)
+        #expect(try await Self.values(of: depths) == expectedDepths)
+    }
+
+    @Test("An actor's stream is fed without await")
+    func actorSpyIsFed() async {
+        let service = MeterSpy()
+
+        let stream = await service.readings()
+        service.readingsFeeds.last?.yield(2)
+        service.readingsFeeds.last?.finish()
+
+        let expected = [2]
+        #expect(await Self.values(of: stream) == expected)
+    }
+
+    @Test("A main-actor protocol's stream is fed on the main actor")
+    @MainActor
+    func mainActorSpyIsFed() async {
+        let service = DialSpy()
+
+        let stream = service.turns()
+        service.turnsFeeds.last?.yield(4)
+        service.turnsFeeds.last?.finish()
+
+        let expected = [4]
+        #expect(await Self.values(of: stream) == expected)
+    }
+
+    @Test("A static function's stream is fed, and each test has feeds of its own")
+    func staticSpyIsFed() async throws {
+        try await LighthouseSpy.withFreshSpies {
+            let stream = LighthouseSpy.pulses()
+            LighthouseSpy.pulsesFeeds.last?.yield(9)
+            LighthouseSpy.pulsesFeeds.last?.finish()
+
+            let expected = [9]
+            #expect(await Self.values(of: stream) == expected)
+            #expect(LighthouseSpy.count() == 0)
+            try await LighthouseSpy.withFreshSpies {
+                #expect(LighthouseSpy.pulsesFeeds.all.isEmpty)
+            }
+        }
+    }
+
+    @Test("A child protocol's spy reaches the feeds of its parent's stream")
+    func childSpyReachesTheParentsFeeds() async {
+        let service = MarketSpy(ticker: TickerSpy())
+
+        let stream = service.prices(for: "ACME")
+        service.pricesFeeds.last?.yield(1)
+        service.pricesFeeds.last?.finish()
+
+        let expected = [1]
+        #expect(await Self.values(of: stream) == expected)
+        #expect(service.tickerSpy.pricesFeeds.all.count == 1)
+    }
+
+    @Test("A stream of an associated type is fed with that type")
+    func associatedTypeStreamIsFed() async {
+        let source = SourceSpy<String>()
+
+        let stream = source.changes()
+        source.changesFeeds.last?.yield("new")
+        source.changesFeeds.last?.finish()
+
+        let expected = ["new"]
+        #expect(await Self.values(of: stream) == expected)
+    }
+
+    @Test("A protocol's own init builds a double whose streams are fed")
+    func protocolInitBuildsAFedDouble() async {
+        let service = ThermometerSpy(name: "main")
+
+        let stream = service.values()
+        service.valuesFeeds.last?.yield(5)
+        service.valuesFeeds.last?.finish()
+
+        let expected = [5]
+        #expect(await Self.values(of: stream) == expected)
+    }
+}
+
+/// Prices as they change, in every way a function can return a stream.
+///
+/// Requirements:
+/// - `Sendable`, so a test can call it from a task of its own.
+@GenerateSpies
+private protocol Ticker: Sendable {
+    subscript(symbol: String) -> AsyncStream<Int> { get }
+
+    func prices(for symbol: String) -> AsyncStream<Int>
+    func trades() async throws -> AsyncThrowingStream<Int, any Error>
+    func news() -> AsyncStream<String>?
+}
+
+/// A ticker with a requirement of its own.
+@GenerateSpies
+private protocol Market: Ticker {
+    func open()
+}
+
+/// The levels of an order book.
+private protocol Levels {
+    func levels() -> AsyncStream<Int>
+    func depths(of symbol: String) throws -> AsyncThrowingStream<Int, any Error>
+}
+
+/// Levels whose streams the test feeds, with the streams' names written with their modules.
+///
+/// Conformances:
+/// - `Levels`, so a test can pass it where levels are expected.
+@GenerateSpies
+private final class SpyLevels: Levels {
+    @Spied func levels() -> _Concurrency.AsyncStream<Int>
+    @Spied func depths(of symbol: String) throws -> _Concurrency.AsyncThrowingStream<Int, any Swift.Error>
+}
+
+/// A meter read on its own actor.
+@GenerateSpies
+private protocol Meter: Actor {
+    func readings() -> AsyncStream<Int>
+}
+
+/// A dial turned on the main actor.
+@MainActor
+@GenerateSpies
+private protocol Dial {
+    func turns() -> AsyncStream<Int>
+}
+
+/// A lighthouse the whole app shares.
+@GenerateSpies
+private protocol Lighthouse {
+    static func pulses() -> AsyncStream<Int>
+    static func count() -> Int
+}
+
+/// Changes to values of one type.
+@GenerateSpies
+private protocol Source {
+    associatedtype Item
+
+    func changes() -> AsyncStream<Item>
+}
+
+/// A thermometer made by its name.
+@GenerateSpies
+private protocol Thermometer {
+    init(name: String)
+
+    func values() -> AsyncStream<Int>
+}
