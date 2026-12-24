@@ -67,10 +67,11 @@ is the one home for these rules:
   as written. A read that can't tell which reviewers the head needs, because the commits
   couldn't be read, counts as a failed call too: the status it sets waits for every reviewer,
   and the run reads again instead of taking that status as settled. Once CALL_ATTEMPTS calls
-  failed since the last write GitHub took, or a call fails after SETTLE_LIMIT_SECONDS, the run
-  fails, so a stale status never stands behind a passing run. All its calls also share
-  STATUS_LIMIT_SECONDS, so the run ends inside its job's 5-minute limit however slowly GitHub
-  answers.
+  failed since the last write GitHub took, or a call fails once STATUS_LIMIT_SECONDS, the time
+  all its calls share, has run out, the run fails, so a stale status never stands behind a
+  passing run. SETTLE_LIMIT_SECONDS ends only the looking again, never the retries of a failed
+  call, so a write that fails late is still tried again. The shared time ends the run inside its
+  job's 5-minute limit however slowly GitHub answers.
 - Main's check runs the copy of this script on the pull request's base branch, so a pull
   request can't change the rule that holds it.
 - A repository's auto-merge script, which its Auto-merge workflow runs from main, can run
@@ -205,6 +206,10 @@ class CallLimit:
         """Gives the run's calls seconds from now, and each call at most each, when set."""
         self.deadline = time.monotonic() + seconds
         self.each = each
+
+    def expired(self) -> bool:
+        """Whether the run's shared time has run out."""
+        return self.deadline is not None and time.monotonic() >= self.deadline
 
     def seconds(self) -> float:
         """The time the next call may take. Past the deadline it is too short for any call."""
@@ -647,7 +652,7 @@ def run_status() -> None:
         except GITHUB_FAILURES as failure:
             failed += 1
             print(f"::warning::GitHub could not be read: {failure_detail(failure)}")
-            retry_or_fail(failed, deadline)
+            retry_or_fail(failed)
             continue
         if decision.draft:
             print(f"#{number} is a draft, which neither bot reviews, so it gets no status.")
@@ -669,7 +674,7 @@ def run_status() -> None:
                 if isinstance(failure, subprocess.TimeoutExpired):
                     written = None
                 print(f"::warning::The status could not be set: {failure_detail(failure)}")
-                retry_or_fail(failed, deadline)
+                retry_or_fail(failed)
                 continue
             written = (decision.head, decision.state, decision.description)
             failed = 0
@@ -690,21 +695,21 @@ def run_status() -> None:
             # isn't settled until a read shows the commits.
             failed += 1
             print(f"::warning::The commits of #{number} could not be read, so they are read again.")
-            retry_or_fail(failed, deadline)
+            retry_or_fail(failed)
             continue
         if not decision.settling or time.monotonic() >= deadline:
             return
         pause(POLL_SECONDS)
 
 
-def retry_or_fail(failed: int, deadline: float) -> None:
+def retry_or_fail(failed: int) -> None:
     """Waits before --status tries a failed call again, or fails the run when it has tried enough.
 
     failed counts the calls that failed since the last write GitHub took. The run fails once
-    CALL_ATTEMPTS have, or once a call fails after the deadline, so with each call's
-    CALL_TIMEOUT_SECONDS it ends inside its job's time.
+    CALL_ATTEMPTS have, or once a call fails after the run's shared STATUS_LIMIT_SECONDS, so with
+    one POLL_SECONDS wait after it the run ends inside its job's time.
     """
-    if failed >= CALL_ATTEMPTS or time.monotonic() >= deadline:
+    if failed >= CALL_ATTEMPTS or CALL_LIMIT.expired():
         print(
             f"::error::{failed} GitHub calls failed since the last status GitHub took, so it may still "
             "show an older decision.",
@@ -1380,13 +1385,24 @@ def read_failures() -> int:
                 f"got {outcome.exit_status}, {state or 'no status'}",
                 file=sys.stderr,
             )
-    # A call that fails after the settle limit ends the run at once, so it ends inside its job.
+    # A call that fails once the run's time has run out ends the run at once, so it ends inside
+    # its job.
     late = github(BOTH_APPROVED)
-    late["first"] = {"reviews": [{"fail": True}]}
-    outcome = run_script(late, "--status", REVIEWER_APPROVALS_SETTLE_SECONDS="0")
+    outcome = run_script(late, "--status", REVIEWER_APPROVALS_STATUS_SECONDS="0")
     if outcome.exit_status != 1 or outcome.statuses:
         failures += 1
-        print(f"FAIL: a read that fails after the settle limit ends the run: {outcome.exit_status}", file=sys.stderr)
+        print(f"FAIL: a call that fails after the run's time ends the run: {outcome.exit_status}", file=sys.stderr)
+    # The settle limit ends only the looking again, so a write refused after it is still tried.
+    refused_late = github(BOTH_APPROVED)
+    refused_late["writes"] = "ra"
+    outcome = run_script(refused_late, "--status", REVIEWER_APPROVALS_SETTLE_SECONDS="0")
+    if outcome.exit_status != 0 or last_status(outcome)[0] != "success":
+        failures += 1
+        print(
+            f"FAIL: a write refused after the settle limit is tried again: {outcome.exit_status}, "
+            f"{last_status(outcome)[0] or 'no status'}",
+            file=sys.stderr,
+        )
     # The run's calls share one budget, so reads that each answer within a call's time still
     # can't hold the run past it.
     slow = github(BOTH_APPROVED)
@@ -1428,18 +1444,78 @@ def unread_commit_status_failures() -> int:
                 f"got {outcome.exit_status}, {state or 'no status'}",
                 file=sys.stderr,
             )
-    # An account that isn't an object fails the read, so the run says why instead of crashing.
-    malformed = github([{"user": "gitar-bot[bot]", "state": "APPROVED", "commit_id": HEAD}])
-    for arguments, promise in (((), "a decision"), (("--status",), "a status run")):
-        outcome = run_script(malformed, *arguments)
-        if outcome.exit_status != 1 or "Traceback" in outcome.output:
+    return failures + malformed_account_failures()
+
+
+def malformed_account_failures() -> int:
+    """Runs decisions and status runs on GitHub answers whose accounts aren't accounts.
+
+    Returns how many failed. Such an answer fails the read, so the run ends undecided and says
+    why instead of crashing or taking the account as a deleted one.
+    """
+    failures = 0
+    for name, scenario in MALFORMED_ACCOUNT_CASES:
+        for arguments, run_name in (((), "a decision"), (("--status",), "a status run")):
+            outcome = run_script(scenario, *arguments)
+            if outcome.exit_status != 1 or "Traceback" in outcome.output or "account" not in outcome.output:
+                failures += 1
+                print(
+                    f"FAIL: {run_name} fails {name}: {outcome.exit_status}",
+                    outcome.output,
+                    sep="\n  ",
+                    file=sys.stderr,
+                )
+    return failures
+
+
+def authored_by(author: object) -> dict[str, Any]:
+    """A scenario where both bots approved a pull request whose author GitHub gives as author."""
+    scenario = github(BOTH_APPROVED)
+    scenario["pull"][0][1]["json"]["user"] = author
+    return scenario
+
+
+def malformed_commit(**accounts: object) -> dict[str, Any]:
+    """Dependabot's own commit, with the accounts given in place of its own."""
+    return commit("dependabot[bot]") | accounts
+
+
+# (what is malformed, a scenario where it decides the run). The commits are read only for
+# Dependabot's pull request with Gitar's approval alone.
+MALFORMED_ACCOUNT_CASES = [
+    ("a review whose account isn't one", github([{"user": "gitar-bot[bot]", "state": "APPROVED", "commit_id": HEAD}])),
+    ("a review whose account is an empty list", github([{"user": [], "state": "APPROVED", "commit_id": HEAD}])),
+    ("a pull request whose author isn't an account", authored_by("JoeOCT91")),
+    ("a pull request whose author is an empty list", authored_by([])),
+    (
+        "a commit whose author isn't an account",
+        github([review(GITAR, "APPROVED")], DEPENDABOT, commits=[malformed_commit(author="dependabot[bot]")]),
+    ),
+    (
+        "a commit whose committer is an empty list",
+        github([review(GITAR, "APPROVED")], DEPENDABOT, commits=[malformed_commit(committer=[])]),
+    ),
+]
+
+
+def setting_failures() -> int:
+    """Runs the script with time settings it must refuse, and returns how many cases failed.
+
+    A setting can only shorten a wait, so a run with any other value stops before it calls GitHub
+    and names the setting.
+    """
+    failures = 0
+    for value in ("soon", "-1", "61", "nan"):
+        outcome = run_script(github(BOTH_APPROVED), REVIEWER_APPROVALS_CALL_SECONDS=value)
+        named = "REVIEWER_APPROVALS_CALL_SECONDS" in outcome.output
+        if outcome.exit_status in {0, None} or not named or outcome.statuses:
             failures += 1
-            print(
-                f"FAIL: {promise} fails a review whose account isn't one: {outcome.exit_status}",
-                outcome.output,
-                sep="\n  ",
-                file=sys.stderr,
-            )
+            print(f"FAIL: a call time of {value!r} is refused: {outcome.exit_status}", outcome.output, file=sys.stderr)
+    for value in ("0", "30"):
+        outcome = run_script(github(BOTH_APPROVED), REVIEWER_APPROVALS_CALL_SECONDS=value)
+        if outcome.exit_status != 0:
+            failures += 1
+            print(f"FAIL: a call time of {value!r} is taken: {outcome.exit_status}", outcome.output, file=sys.stderr)
     return failures
 
 
@@ -1470,7 +1546,7 @@ def timed_out_write_failures() -> int:
 
 def self_check() -> None:
     """Runs the script's own cases, and exits with a failure when one fails."""
-    failures = decision_failures() + stalled_read_failures() + status_failures()
+    failures = decision_failures() + stalled_read_failures() + status_failures() + setting_failures()
     if failures:
         sys.exit(1)
     count = (
@@ -1483,7 +1559,8 @@ def self_check() -> None:
         + len(WAIT_CASES)
         + len(WRITE_CASES)
         + len(READ_CASES)
-        + 14
+        + 2 * len(MALFORMED_ACCOUNT_CASES)
+        + 19
     )
     print(f"All {count} cases pass.")
 
