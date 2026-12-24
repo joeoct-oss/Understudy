@@ -146,8 +146,8 @@ struct InitializerRequirement: Requirement {
                 """
         }
         return """
-            /// The protocol's `init`: builds the double with its first answers, then records the call
-            /// on `\(raw: spy)`.
+            /// The protocol's `init`: builds the double with its first answers, then records the
+            /// call on `\(raw: spy)`.
             \(raw: prefix)\(raw: keyword)init\(raw: signature) {
             \(raw: call)
             \(raw: body(on: spy))
@@ -159,7 +159,7 @@ struct InitializerRequirement: Requirement {
     /// `init` is async, with the spy's error rethrown as the typed `throws` names. A failable
     /// `init` gives `nil` when the spy answers `false`.
     private func body(on spy: String) -> String {
-        let answer = parameters.call(on: "Self.\(spy)", attempt: throwsError ? "try " : "", isAsync: isAsync)
+        let answer = parameters.call(on: "Self", spy: spy, attempt: throwsError ? "try " : "", isAsync: isAsync)
         let call = isFailable ? "guard \(answer) else {\nreturn nil\n}" : answer
         let writingBack = parameters.writingBack(from: spy)
         guard let typedError else {

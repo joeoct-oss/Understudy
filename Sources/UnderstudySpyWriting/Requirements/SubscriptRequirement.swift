@@ -231,7 +231,7 @@ struct SubscriptRequirement: SpiedMember {
     /// The call that records the indices and gives the get spy's answer: through `respond(to:)`
     /// when the `get` is async, so the test can hold the get.
     private func getCall(on spy: String) -> String {
-        parameters.call(on: "self.\(spy)", attempt: throwsError ? "try " : "", isAsync: isAsync)
+        parameters.call(on: "self", spy: spy, attempt: throwsError ? "try " : "", isAsync: isAsync)
     }
 
     /// The getter and setter that call the spies. The getter has the `get`'s effects, awaits the
