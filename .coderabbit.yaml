@@ -32,11 +32,18 @@ reviews:
     # CodeRabbit approves a PR once no finding of major severity or worse is open and no
     # pre-merge check in error mode fails, and requests changes otherwise. The required
     # "Reviewer approvals" check (scripts/check-reviewer-approvals.py) holds a PR until both
-    # CodeRabbit and Gitar have approved its head commit (Yousef, 2026-11-28). The author can't
-    # approve with "@coderabbitai approve" (Yousef, 2026-11-27). A skipped review doesn't approve.
+    # CodeRabbit and Gitar have approved its head commit (Yousef, 2026-11-28). The author can
+    # post "@coderabbitai resolve" or "@coderabbitai approve" once every finding of major severity
+    # or worse is fixed and each minor one is answered with its engineering-standards
+    # review-follow-up issue, so a pull request held only by minor findings can land (Yousef,
+    # 2026-12-24; refused from 2026-11-27). CodeRabbit has one switch for both commands, so the
+    # author can also approve past an open major or critical finding: that rule is the author's to keep, and
+    # nothing enforces it. Gitar's own approval at the head, which the "Reviewer approvals" check
+    # still needs, is then the one check no author can wave through. A skipped review doesn't
+    # approve.
     auto_approvals:
       enabled: true
-      allow_author_approval: false
+      allow_author_approval: true
       approve_on_skipped_review: false
       min_blocking_severity: major
     # Facts for the merge risk and security risk ratings in each review. They only rate the PR.
