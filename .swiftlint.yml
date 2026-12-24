@@ -23,6 +23,7 @@ included:
   - Swift5Mode
   - Plugins
   - PluginFixtures
+  - Examples
   - PluginSample
   - Package.swift
 
@@ -34,5 +35,6 @@ excluded:
   - ApplePlatforms/.build
   - Tools/ExpansionRecord/.build
   - PluginFixtures/*/.build
+  - Examples/*/.build
   - PluginFixtures/*/Packages/*/.build
   - PluginSample/Packages/*/.build

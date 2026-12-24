@@ -84,6 +84,11 @@ legs = ["linux"]
 pattern = 'PluginFixtures/.*|scripts/test-plugin-fixtures\.sh'
 legs = ["linux"]
 
+# The example app: only the Linux checks build it.
+[[rules]]
+pattern = 'Examples/.*'
+legs = ["linux"]
+
 [[rules]]
 pattern = 'scripts/(check-coverage|check-generated-code)\.sh'
 legs = ["linux"]
@@ -211,6 +216,10 @@ legs = ["linux"]
 
 [[cases]]
 paths = ["PluginFixtures/Regeneration/Sources/Domain/Inbox.swift", "scripts/test-plugin-fixtures.sh"]
+legs = ["linux"]
+
+[[cases]]
+paths = ["Examples/Bookshop/Package.swift", "Examples/Bookshop/Tests/BookshopTests/CheckoutTests.swift"]
 legs = ["linux"]
 
 [[cases]]

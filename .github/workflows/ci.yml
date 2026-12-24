@@ -35,6 +35,8 @@
 # - Spy plugin fixtures: the packages under PluginFixtures/ run GenerateSpiesPlugin from this
 #   checkout (scripts/test-plugin-fixtures.sh) on Swift 6.0 with the lowest swift-syntax, 6.2,
 #   the first with default isolation, and 6.4.
+# - Example app: the tests of Examples/Bookshop, the sample app readers copy from, against this
+#   checkout.
 # - Public API kept: the Understudy library's public API against the latest released version, so
 #   a change that would break a user's code fails here. A deliberate break belongs in a new major
 #   version: list each one, as the job prints it, in .github/api-breakage-allowlist.txt, and
@@ -325,6 +327,28 @@ jobs:
             scripts/test-plugin-fixtures.sh
           fi
 
+  example:
+    name: Example app (Swift 6.4)
+    if: ${{ !inputs.skip-tests }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    container:
+      image: swift:6.4.3@sha256:e0f67c4120502628d4ced5058df25d334332e21501ae1a0797fd0c0a96486e79
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Examples/Bookshop is the sample readers copy from, so it builds against this checkout, with
+      # the package's pins.
+      - name: Test the example app, with warnings as errors
+        run: |
+          cp Package.resolved Examples/Bookshop/
+          swift test --package-path Examples/Bookshop --force-resolved-versions -Xswiftc -warnings-as-errors
+
   api:
     name: Public API kept (Swift 6.4)
     if: ${{ !inputs.skip-tests }}
@@ -386,7 +410,7 @@ jobs:
 
   gate:
     name: Linux build and tests
-    needs: [coverage, budget, tsan, swift, lowest, swift5, plugin, api, docs]
+    needs: [coverage, budget, tsan, swift, lowest, swift5, plugin, example, api, docs]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -407,7 +431,8 @@ jobs:
           TEST_RESULTS: >-
             ${{ needs.coverage.result }} ${{ needs.budget.result }} ${{ needs.tsan.result }}
             ${{ needs.lowest.result }}
-            ${{ needs.swift5.result }} ${{ needs.plugin.result }} ${{ needs.api.result }}
+            ${{ needs.swift5.result }} ${{ needs.plugin.result }} ${{ needs.example.result }}
+            ${{ needs.api.result }}
           DOCS_RESULT: ${{ needs.docs.result }}
         run: |
           RESULTS=""

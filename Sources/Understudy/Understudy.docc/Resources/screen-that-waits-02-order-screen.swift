@@ -37,13 +37,16 @@ public final class OrderScreen {
             return
         }
         isLoading = true
+        let line: String
         do {
-            text = try await board.status(ofOrder: number)
-        } catch is CancellationError {
-            // The guest left: keep the last line.
+            line = try await board.status(ofOrder: number)
         } catch {
-            text = "No connection"
+            line = "No connection"
         }
         isLoading = false
+        // A guest who left keeps the last line.
+        if !Task.isCancelled {
+            text = line
+        }
     }
 }
