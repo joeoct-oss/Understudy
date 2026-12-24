@@ -106,6 +106,22 @@ class ExampleError(Exception):
     """An example the site can't show as the manifest asks."""
 
 
+def swift_source(file: str) -> str:
+    """Returns the text of a Swift file the manifest names.
+
+    Args:
+        file: The file's path from the repository's root.
+
+    Raises:
+        ExampleError: There is no such file.
+    """
+    path = REPOSITORY / file
+    if not path.is_file():
+        message = f"there is no file {file}"
+        raise ExampleError(message)
+    return path.read_text(encoding="utf-8")
+
+
 def declaration_lines(lines: list[str], pattern: re.Pattern[str], name: str) -> range:
     """Returns where one declaration is, from its attributes to its closing brace.
 
@@ -148,7 +164,8 @@ def test_code(source: str, function: str, *, with_suite: bool = False) -> str:
         The test's lines, with the indentation they share removed.
 
     Raises:
-        ExampleError: The file has no such function, its braces don't close, or it is in no suite.
+        ExampleError: The file has no such function, its braces don't close, it is in no
+            suite, or it has no `@Test`.
     """
     lines = source.splitlines()
     pattern = re.compile(rf"^\s*(?:@\w+\s+)*func {re.escape(function)}\(")
@@ -164,10 +181,13 @@ def test_code(source: str, function: str, *, with_suite: bool = False) -> str:
     first = opening
     while first > 0 and lines[first - 1].strip().startswith("@"):
         first -= 1
-    first_test = next(index for index in range(opening, test.stop) if lines[index].strip().startswith("@Test"))
+    tests = [index for index in range(opening, test.stop) if lines[index].strip().startswith("@Test")]
+    if not tests:
+        message = f"{function} has no @Test"
+        raise ExampleError(message)
     closing = lines[opening][: len(lines[opening]) - len(lines[opening].lstrip())] + "}"
     helpers = called_helpers(lines, "\n".join(test_lines))
-    return dedent([*lines[first:first_test], *test_lines, *helpers, closing])
+    return dedent([*lines[first : tests[0]], *test_lines, *helpers, closing])
 
 
 def called_helpers(lines: list[str], test: str) -> list[str]:
@@ -364,19 +384,16 @@ def load_examples() -> list[Example]:
         The examples, in the manifest's order.
 
     Raises:
-        ExampleError: An example's test is gone or no longer holds its card or spotlit lines.
+        ExampleError: An example's file or test is gone, or the test no longer holds its card or spotlit lines.
     """
     with MANIFEST.open("rb") as manifest:
         tables = tomllib.load(manifest)["examples"]
     examples = []
     for settings in tables:
-        source = (REPOSITORY / settings["file"]).read_text(encoding="utf-8")
         try:
+            source = swift_source(settings["file"])
             code = test_code(source, settings["function"], with_suite=settings.get("suite", False))
-            subjects = [
-                (file, subject_code((REPOSITORY / file).read_text(encoding="utf-8"), name))
-                for file, name in settings.get("tests", [])
-            ]
+            subjects = [(file, subject_code(swift_source(file), name)) for file, name in settings.get("tests", [])]
         except ExampleError as error:
             message = f"{settings['slug']}: {error}, for the test in {settings['file']}"
             raise ExampleError(message) from error
