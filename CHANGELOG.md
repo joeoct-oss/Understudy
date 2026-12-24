@@ -28,7 +28,7 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 - Docs: `UnderstudyHTTP` has seven guides of its own: stub your first request, answer by what the request holds, test a token refresh, test a body that arrives in parts, test a download, follow a redirect, and what differs by platform. They hold what the README's Network section used to, with the code under test beside each test, and the tests compile and run their examples ([`UnderstudyHTTP.docc`](Sources/UnderstudyHTTP/UnderstudyHTTP.docc)).
 
-- Docs: two new tutorials, *Script answers and check calls* and *Test a screen that waits*, follow *Write your first test double*. They build the tests of a small restaurant app step by step: the four ways to script an answer, reading and expecting calls, holding a call to check a loading state, and moving a test clock. The tests compile and run their code ([`Tutorials`](Sources/Understudy/Understudy.docc/Tutorials)).
+- Docs: four new tutorials follow *Write your first test double*, and build the tests of a small restaurant app step by step. *Script answers and check calls* shows the ways to script an answer, and reading and expecting calls. *Test a screen that waits* holds a call to check a loading state and moves a test clock. *Test a network client* answers a client's requests with a stub server and reads what it sent. *Fill tests with sample values* builds values with `@Sample`. The tests compile and run their code ([`Tutorials`](Sources/Understudy/Understudy.docc/Tutorials)).
 
 - Docs: a sample app, [`Examples/Bookshop`](Examples/Bookshop), with a search screen, a checkout, a network client and a price tag, each beside its tests. CI builds it and runs its tests on every pull request that can change them.
 

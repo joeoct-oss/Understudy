@@ -1,0 +1,111 @@
+@Tutorial(time: 20) {
+    @Intro(title: "Test a network client") {
+        A client asks the restaurant's server for tonight's bookings and books a table. In this tutorial you test it through a real `URLSession` with no network: the test decides what the server answers, and reads what the client sent.
+    }
+
+    @Section(title: "Add the stub server") {
+        @ContentAndMedia {
+            `UnderstudyHTTP` is a product of its own, so tests that make no requests don't build it.
+        }
+
+        @Steps {
+            @Step {
+                Add the `UnderstudyHTTP` product to your test target, next to `Understudy`.
+
+                @Code(name: "Package.swift", file: "network-client-01-package.swift")
+            }
+        }
+    }
+
+    @Section(title: "Meet the client") {
+        @ContentAndMedia {
+            Any client can be tested this way when it takes its `URLSession` from outside instead of using `URLSession.shared`.
+        }
+
+        @Steps {
+            @Step {
+                This is what the server sends and takes, in the `Restaurant` target.
+
+                @Code(name: "Booking.swift", file: "network-client-02-booking.swift")
+            }
+
+            @Step {
+                The app names what can go wrong in its own words. `forStatus` turns a status into one of these errors.
+
+                @Code(name: "BookingError.swift", file: "network-client-03-booking-error.swift")
+            }
+
+            @Step {
+                This is the code under test. `send` is the one place that talks to the session, and turns a status that isn't 200 into the app's error.
+
+                @Code(name: "BookingClient.swift", file: "network-client-04-booking-client.swift")
+            }
+
+            @Step {
+                `book` sends a `POST` with the guest's token and the booking as JSON.
+
+                @Code(name: "BookingClient.swift", file: "network-client-05-booking-client.swift")
+            }
+        }
+    }
+
+    @Section(title: "Decide what the server answers") {
+        @ContentAndMedia {
+            A route is a spy for one method and path. It is scripted like the spies you know from the earlier tutorials.
+        }
+
+        @Steps {
+            @Step {
+                Make a `StubServer` for the suite, and give the client the server's own session. Swift Testing makes a new suite for each test, and each server answers only its own sessions, so the tests can run at the same time.
+
+                @Code(name: "BookingListTests.swift", file: "network-client-06-booking-list-tests.swift")
+            }
+
+            @Step {
+                Script the route with the values you expect to read back. `.json` encodes them, the client decodes them, and the comparison covers the whole trip.
+
+                @Code(name: "BookingListTests.swift", file: "network-client-07-booking-list-tests.swift")
+            }
+
+            @Step {
+                A status is an answer too. `.status(503)` stands for a server that is down, and the test checks that the app gets its own error.
+
+                @Code(name: "BookingListTests.swift", file: "network-client-08-booking-list-tests.swift")
+            }
+
+            @Step {
+                Without a connection there is no status at all, so the route throws what `URLSession` would.
+
+                When a client asks for a route you didn't script, the test fails and lists the routes the server has, so a wrong path is never taken for a lost connection.
+
+                @Code(name: "BookingListTests.swift", file: "network-client-09-booking-list-tests.swift")
+            }
+        }
+    }
+
+    @Section(title: "Check what the client sent") {
+        @ContentAndMedia {
+            For a request that changes something, what matters is what reached the server.
+        }
+
+        @Steps {
+            @Step {
+                Keep the route in a constant, and read its last request. `bearerToken` reads the `Authorization` header, and `jsonField` reads one value of the body, so the test needs no type of its own to decode it.
+
+                @Code(name: "BookATableTests.swift", file: "network-client-10-book-a-table-tests.swift")
+            }
+
+            @Step {
+                An answer can depend on the request: only a party of 12 gets the 409. Script the answer for everyone else first, as a plain `willReturn` drops the conditions before it.
+
+                @Code(name: "BookATableTests.swift", file: "network-client-11-book-a-table-tests.swift")
+            }
+
+            @Step {
+                `.unauthorized(.invalidToken)` answers as a real server does for a token that is too old, with the 401 and its header.
+
+                @Code(name: "BookATableTests.swift", file: "network-client-12-book-a-table-tests.swift")
+            }
+        }
+    }
+}
