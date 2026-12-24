@@ -21,23 +21,6 @@ extension [FunctionRequirement.Parameter] {
         }
     }
 
-    /// The argument a body passes its spy for these parameters, in the shape of ``recordedType``.
-    var recordedArgument: String {
-        switch count {
-        case 0:
-            return ""
-        case 1:
-            return self[0].recordedValue
-        default:
-            return "(" + recordedFields.joined(separator: ", ") + ")"
-        }
-    }
-
-    /// Each argument as a field of the tuple the spy records, such as `level: level`.
-    private var recordedFields: [String] {
-        map { parameter in "\(parameter.name): \(parameter.recordedValue)" }
-    }
-
     /// Whether any is `inout`, so the body calls its spy with `changing:`.
     private var hasInout: Bool {
         contains { parameter in parameter.inoutArgument != nil }
@@ -54,6 +37,23 @@ extension [FunctionRequirement.Parameter] {
         count == 1 && first?.inoutArgument != nil && first?.inoutArgument?.erased == nil ? first : nil
     }
 
+    /// The argument a body passes `spy` for these parameters, in the shape of ``recordedType``.
+    private func recordedArgument(on spy: String) -> String {
+        switch count {
+        case 0:
+            return ""
+        case 1:
+            return self[0].recordedValue(on: spy)
+        default:
+            return "(" + recordedFields(on: spy).joined(separator: ", ") + ")"
+        }
+    }
+
+    /// Each argument as a field of the tuple the spy records, such as `level: level`.
+    private func recordedFields(on spy: String) -> [String] {
+        map { parameter in "\(parameter.name): \(parameter.recordedValue(on: spy))" }
+    }
+
     /// `name`, with as many underscores after it as it takes for no parameter to have that name, so
     /// the body's own variable never hides one.
     private func unusedName(_ name: String) -> String {
@@ -61,20 +61,21 @@ extension [FunctionRequirement.Parameter] {
         return isTaken ? unusedName(name + "_") : name
     }
 
-    /// The call that records these arguments on `spy`, such as `self.saveSpy`, and gives its
-    /// answer: through `respond` when the requirement is async, so the test can hold the call.
-    /// `attempt` is `try ` when the spy throws. With an `inout` argument, the spy may change its
-    /// input, and ``writingBack(from:)`` goes before the call.
-    func call(on spy: String, attempt: String, isAsync: Bool) -> String {
+    /// The call that records these arguments on `spy`, a member of `owner` such as `self`, and
+    /// gives its answer: through `respond` when the requirement is async, so the test can hold the
+    /// call. `attempt` is `try ` when the spy throws. With an `inout` argument, the spy may change
+    /// its input, and ``writingBack(from:)`` goes before the call.
+    func call(on owner: String, spy: String, attempt: String, isAsync: Bool) -> String {
+        let member = "\(owner).\(spy)"
         guard hasInout else {
             return isAsync
-                ? "\(attempt)await \(spy).respond(to: \(isEmpty ? "()" : recordedArgument))"
-                : "\(attempt)\(spy)(\(recordedArgument))"
+                ? "\(attempt)await \(member).respond(to: \(isEmpty ? "()" : recordedArgument(on: spy)))"
+                : "\(attempt)\(member)(\(recordedArgument(on: spy)))"
         }
         let changed = "&" + (changedInPlace?.reference ?? changedInput)
         return isAsync
-            ? "\(attempt)await \(spy).respond(toChanging: \(changed))"
-            : "\(attempt)\(spy)(changing: \(changed))"
+            ? "\(attempt)await \(member).respond(toChanging: \(changed))"
+            : "\(attempt)\(member)(changing: \(changed))"
     }
 
     /// The statements that go before the call on `spy` when it may change more than one plain
@@ -113,7 +114,7 @@ extension [FunctionRequirement.Parameter] {
                 """
         }
         return """
-            var \(changedInput): \(recordedType) = \(recordedArgument)
+            var \(changedInput): \(recordedType) = \(recordedArgument(on: spy))
             defer {
             \(writes.joined(separator: "\n"))
             }

@@ -128,11 +128,7 @@ extension FunctionRequirement {
                 && !isEscaping(parameter.type) && parameter.ellipsis == nil
         }
         if let kept {
-            let keptName = (kept.secondName ?? kept.firstName).text
-            let message =
-                "\(subject) takes '\(keptName)', a closure its spy can't keep; "
-                + "make it @escaping or write it by hand"
-            throw UnderstudyError(message, at: kept.secondName ?? kept.firstName)
+            throw closureNotKept(kept, in: subject)
         }
     }
 
@@ -146,7 +142,7 @@ extension FunctionRequirement {
     }
 
     /// Whether a type is marked `inout` or `@autoclosure`, such as `inout () throws -> Void`.
-    private static func isInoutOrAutoclosure(_ type: TypeSyntax) -> Bool {
+    static func isInoutOrAutoclosure(_ type: TypeSyntax) -> Bool {
         guard let attributed = type.as(AttributedTypeSyntax.self) else {
             return false
         }
@@ -154,7 +150,7 @@ extension FunctionRequirement {
     }
 
     /// Whether a type is marked `@escaping`, such as `@escaping () -> Void`.
-    private static func isEscaping(_ type: TypeSyntax) -> Bool {
+    static func isEscaping(_ type: TypeSyntax) -> Bool {
         type.as(AttributedTypeSyntax.self)?.attributes.contains { attribute in
             attribute.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "escaping"
         } ?? false

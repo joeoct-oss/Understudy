@@ -8,7 +8,7 @@ The macros write the same spies for these as for any other function, with a few 
 
 ### Generic functions
 
-A generic function can be ``Spied()`` when each generic parameter is a whole type (`Value`), or sits inside an array, an optional, a dictionary's value, a set, a `Result`'s success or a tuple (`[Value]`, `Value?`, `[String: Value]`, `Set<Value>`, `Result<Value, LoadError>`, `(Value, Int)`), or inside a mix of them, such as `Result<[Value], LoadError>?`. A set holds only the parameter itself, so `Set<[Value]>` is refused. The spy records the parameter as `any` of its constraints, or `Any`, in the same container, and casts the answer back to the type the caller asks for. A constraint that names another generic parameter, such as `Item: Wrapped<Value>`, is refused where the spy would write it, for a value, a returned or a thrown generic, but not for a set of it, except a set a class's or an actor's ``Spied()`` function returns; <doc:WhatTheMacrosRefuse> lists every shape the macros refuse:
+A generic function can be ``Spied()`` when each generic parameter is a whole type (`Value`), or sits inside an array, an optional, a dictionary's value, a set, a `Result`'s success, a tuple or a closure (`[Value]`, `Value?`, `[String: Value]`, `Set<Value>`, `Result<Value, LoadError>`, `(Value, Int)`, `(Value) -> Void`), or inside a mix of them, such as `Result<[Value], LoadError>?`. A set holds only the parameter itself, so `Set<[Value]>` is refused. The spy records the parameter as `any` of its constraints, or `Any`, in the same container, and casts the answer back to the type the caller asks for. A constraint that names another generic parameter, such as `Item: Wrapped<Value>`, is refused where the spy would write it, for a value, a returned or a thrown generic, but not for a set of it, except a set a class's or an actor's ``Spied()`` function returns; <doc:WhatTheMacrosRefuse> lists every shape the macros refuse:
 
 ```swift
 @GenerateSpies
@@ -84,6 +84,35 @@ leaderboard.rank((item: "Ada", score: 7))
 #expect(leaderboard.rankSpy.lastCall?.item as? String == "Ada")
 #expect(leaderboard.rankSpy.lastCall?.score == 7)
 ```
+
+### Completion handlers
+
+A closure over a generic parameter, such as a completion handler, is recorded as a closure over `any` of its constraints. The test calls the recorded one to finish the call, and the caller's closure gets the value as its own type:
+
+```swift
+@GenerateSpies
+protocol Loader {
+    func load<Value: Decodable & Sendable>(
+        _ key: String,
+        completion: @escaping @Sendable (Result<Value, any Error>) -> Void
+    )
+}
+```
+
+```swift
+screen.appear()
+let call = try #require(loader.loadSpy.lastCall)
+call.completion(.success(Profile(name: "Ada")))
+#expect(screen.title == "Ada")
+```
+
+A closure called with a value of another type stops the test with a message naming the closure, the spy and both types. The recorded closure keeps `async`, `throws`, `@Sendable` and a global actor, and what the caller's closure gives reaches the test.
+
+- The closure must escape, since the spy keeps it. Mark one that is a parameter of its own `@escaping`, or make it optional. One inside an array, a tuple or another container, a variadic one, and one an `@autoclosure` gives always escape, so they need nothing.
+- A `rethrows` function's throwing closures are the exception: its spy leaves them out, as "Functions that rethrow" below says, so they don't have to escape.
+- Give the generic parameter of a `@Sendable` closure a `Sendable` constraint, as above. Without it, Swift 6.2 and later can warn in the spy that the closure captures the type `Value.Type`.
+- A closure that throws a typed error, `throws(LoadError)`, needs macOS 15, iOS 18, tvOS 18, watchOS 11 or visionOS 2 on Apple's platforms, since the spy stores a value of that closure type. If your tests support older ones, mark the protocol, or the class and its test, `@available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)`.
+- A function can't return such a closure or take one `inout`: the spy can't turn a closure of the test's back into one of the caller's type.
 
 ### Functions that throw a generic error type
 
