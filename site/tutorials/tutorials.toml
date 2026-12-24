@@ -83,8 +83,49 @@ steps = [
     "Check that nothing happens too early",
 ]
 done_title = "You tested waiting without waiting"
-done_text = "The guide lists what the test clock promises. Retries and timeouts use the same clock with a stub server."
+done_text = "Next, test a client that talks to a server. The guide lists what the test clock promises."
 next = [
-    ["Test retries and timeouts", "/documentation/understudy/testretriesandtimeouts"],
+    ["Test a network client", "/tutorials/understudy/testanetworkclient/"],
     ["Test code that waits", "/documentation/understudy/testcodethatwaits"],
+]
+
+[tutorials.TestANetworkClient]
+steps = [
+    "Add UnderstudyHTTP to your test target",
+    "Read what the server sends",
+    "Read how a status becomes an error",
+    "Read the client",
+    "Read how it books a table",
+    "Give the client the server's session",
+    "Answer with JSON",
+    "Answer with an error status",
+    "Lose the connection",
+    "Read the request that arrived",
+    "Answer by what the request holds",
+    "Refuse an old token",
+]
+done_title = "You tested a client without a server"
+done_text = "The guides go on from here: a token refresh that several requests share, and requests that time out."
+next = [
+    ["Test a token refresh", "/documentation/understudyhttp/testatokenrefresh"],
+    ["Fill tests with sample values", "/tutorials/understudy/filltestswithsamplevalues/"],
+]
+
+[tutorials.FillTestsWithSampleValues]
+steps = [
+    "Add UnderstudySamples to your app's target",
+    "Read the type",
+    "Mark it with @Sample",
+    "Mark the types inside it",
+    "Choose a default of your own",
+    "Read the code under test",
+    "Pass only what the rule is about",
+    "Leave the rest to the defaults",
+    "Make a list",
+]
+done_title = "Your tests say only what they are about"
+done_text = "The @Sample page lists the default of every type, and what a class or a type with its own init gets."
+next = [
+    ["See every default", "/documentation/understudysamples/sample()"],
+    ["Browse examples", "/examples/"],
 ]

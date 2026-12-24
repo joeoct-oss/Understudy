@@ -26,4 +26,20 @@
 
         @TutorialReference(tutorial: "doc:TestAScreenThatWaits")
     }
+
+    @Chapter(name: "Network requests") {
+        Answer a client's requests in the test, and read what it sent.
+
+        @Image(source: "understudy-tutorials.png", alt: "Understudy: plays the part, remembers every line. A mask with a dashed second mask behind it.")
+
+        @TutorialReference(tutorial: "doc:TestANetworkClient")
+    }
+
+    @Chapter(name: "Sample values") {
+        Build complete values in a test by naming only what the test is about.
+
+        @Image(source: "understudy-tutorials.png", alt: "Understudy: plays the part, remembers every line. A mask with a dashed second mask behind it.")
+
+        @TutorialReference(tutorial: "doc:FillTestsWithSampleValues")
+    }
 }

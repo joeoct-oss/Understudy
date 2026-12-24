@@ -54,14 +54,17 @@ public final class OrderScreen {
             return
         }
         isLoading = true
+        let line: String
         do {
-            text = try await board.status(ofOrder: number)
-        } catch is CancellationError {
-            // The guest left: keep the last line.
+            line = try await board.status(ofOrder: number)
         } catch {
-            text = "No connection"
+            line = "No connection"
         }
         isLoading = false
+        // A guest who left keeps the last line.
+        if !Task.isCancelled {
+            text = line
+        }
     }
 
     /// Asks the board every 30 seconds
@@ -178,22 +181,36 @@ struct OrderScreenFollowTests {
     }
 }
 
-// Not a step of the tutorial: it holds the screen's `catch is CancellationError`.
+// Not a step of the tutorial: it holds what the screen does when its task is cancelled.
 @MainActor
 @Suite("When the guest leaves the order screen")
 struct OrderScreenLeavingTests {
     let board = SpyOrderBoard()
 
-    @Test("Leaving while the screen loads keeps the last line and ends the spinner")
-    func keepsTheLastLine() async {
-        board.statusSpy.willGiveNext(
-            .success("In the oven"),
-            then: .failure(CancellationError())
-        )
+    @Test(
+        "Leaving while the screen loads keeps the last line and ends the spinner",
+        arguments: [
+            Result<String, any Error>.success("On its way"),
+            .failure(URLError(.notConnectedToInternet)),
+            .failure(CancellationError()),
+        ]
+    )
+    func keepsTheLastLine(whenTheBoardGives outcome: Result<String, any Error>) async {
+        board.statusSpy.willReturn("In the oven")
         let screen = OrderScreen(number: 7, board: board)
         await screen.refresh()
+        let status = board.statusSpy.holdNextCall()
+        let refresh = Task { await screen.refresh() }
+        await status.arrived()
 
-        await screen.refresh()
+        refresh.cancel()
+        switch outcome {
+        case .success(let line):
+            status.resume(returning: line)
+        case .failure(let error):
+            status.resume(throwing: error)
+        }
+        await refresh.value
 
         #expect(screen.text == "In the oven")
         #expect(!screen.isLoading)
