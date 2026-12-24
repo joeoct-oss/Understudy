@@ -20,6 +20,25 @@ extension Ledger {
         case changing(@Sendable (inout Input) -> Output)
     }
 
+    /// What a call gets when no rule and no queued answer takes it.
+    enum StandingAnswer {
+        /// The answer the test scripted, or the spy started with.
+        case scripted(Answer)
+        /// A new stream for each call, made as the call is recorded, so its feed is there as soon
+        /// as the test sees the call.
+        case fed(() -> Output)
+
+        /// The answer for one call, with a new stream made when the call gets one.
+        func answerForNextCall() -> Answer {
+            switch self {
+            case .scripted(let answer):
+                answer
+            case .fed(let makeStream):
+                .value(makeStream())
+            }
+        }
+    }
+
     /// An answer for the calls a test names: the calls it matches, and what they get.
     struct Rule {
         /// Whether the rule answers a call. A test's own closure comes in `@Sendable`; the equality

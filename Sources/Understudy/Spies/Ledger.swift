@@ -28,7 +28,10 @@ final class Ledger<Input, Output> {
 
     /// The answer for every call once the queue is empty. `var` because a test can replace it;
     /// only ``answerEveryCall(with:)`` changes it.
-    private var standingAnswer: Answer
+    private var standingAnswer: StandingAnswer
+
+    /// Runs on ``reset()``, outside the lock: finishes the feeds of a spy that answers with them.
+    private let onReset: () -> Void
 
     /// Answers by argument, oldest first, in front of the queued and standing answers: a call
     /// gets the newest one that matches it. `var` because a test adds rules; only
@@ -81,8 +84,8 @@ final class Ledger<Input, Output> {
         }
     }
 
-    /// Creates a ledger with no calls that answers with `answer`.
-    init(answer: Answer) {
+    /// Creates a ledger with no calls and a standing answer, which runs `onReset` on each reset.
+    init(standing: StandingAnswer, onReset: @escaping () -> Void) {
         lock = NSLock()
         recordedCalls = []
         rules = []
@@ -95,7 +98,8 @@ final class Ledger<Input, Output> {
         expectations = []
         isStrict = false
         reported = []
-        standingAnswer = answer
+        standingAnswer = standing
+        self.onReset = onReset
     }
 
     /// Runs `body` while holding the lock.
@@ -194,12 +198,13 @@ final class Ledger<Input, Output> {
         return resolve(call.answer, for: input)
     }
 
-    /// The next queued answer, or else the standing one. Called under the lock.
+    /// The next queued answer, or else the standing one, with a new stream made for a call that
+    /// gets one. Called under the lock.
     private func nextAnswer() -> Answer {
         guard queuedAnswers.isEmpty else {
             return Answer.value(queuedAnswers.removeFirst())
         }
-        return standingAnswer
+        return standingAnswer.answerForNextCall()
     }
 
     /// The watchers to run for a call, copied so they run outside the lock; no copy when there are
@@ -233,7 +238,7 @@ final class Ledger<Input, Output> {
     /// Answers every later call with `answer`, dropping any rules and queued answers.
     func answerEveryCall(with answer: Answer) {
         synchronized {
-            standingAnswer = answer
+            standingAnswer = .scripted(answer)
             rules.removeAll()
             hasRules = false
             queuedAnswers.removeAll()
@@ -274,7 +279,7 @@ final class Ledger<Input, Output> {
     }
 
     /// Forgets every call, what ``nextCall(within:)`` handed out, and every expectation, and keeps
-    /// the answers, the rules, the held calls and the watchers.
+    /// the answers, the rules, the held calls and the watchers. Then finishes the spy's feeds.
     func reset() {
         synchronized {
             recordedCalls.removeAll()
@@ -283,6 +288,7 @@ final class Ledger<Input, Output> {
             isStrict = false
             reported.removeAll()
         }
+        onReset()
     }
 
     /// Adds an expectation, which makes the spy strict, and lists the spy with `.verifiesMocks`
@@ -293,12 +299,6 @@ final class Ledger<Input, Output> {
             isStrict = true
         }
         MockRegistry.current.get()?.register(self)
-    }
-
-    /// Expects `count` calls that `matches` accepts, set at `site`, named "a matching input" in a
-    /// report: the `where:` form of each spy's `expect`.
-    func expect(_ count: CallCount, where matches: @escaping (Input) -> Bool, site: ExpectationSite?) {
-        expect(Expectation(matches: matches, count: count, description: "a matching input", site: site))
     }
 
     /// Makes the spy strict with no expectations, so any call is unexpected, and lists the spy

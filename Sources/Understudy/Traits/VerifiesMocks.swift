@@ -55,27 +55,33 @@ protocol VerifiableLedger: AnyObject {
 extension Ledger: VerifiableLedger { }
 
 /// The strict spies of one test that runs with `.verifiesMocks`: each one is listed when the
-/// test first gives it an expectation, and checked when the test ends.
+/// test first gives it an expectation, and checked when the test ends. It also lists the stream
+/// feeds made during the test, which are finished then.
 ///
 /// Conformances:
-/// - `@unchecked Sendable`, so a task local can hold it: its list is read and written only under
-///   `lock`, and each ledger in it keeps its own state behind its own lock, the reasoning that
-///   makes a spy safe to share.
+/// - `@unchecked Sendable`, so a task local can hold it: its lists are read and written only
+///   under `lock`, and each ledger and feed in them keeps its own state behind its own lock, the
+///   reasoning that makes a spy safe to share.
 final class MockRegistry: @unchecked Sendable {
     /// The registry of the test running now; `nil` outside `.verifiesMocks`.
     static let current = TaskLocal<MockRegistry?>(wrappedValue: nil)
 
-    /// Guards `ledgers`.
+    /// Guards every stored `var` below.
     private let lock: NSLock
 
     /// Every ledger given an expectation in this test, in the order it first was. `var` because
     /// spies are listed as the test runs; only ``register(_:)`` adds.
     private var ledgers: [any VerifiableLedger]
 
-    /// Creates an empty registry, with no ledger to verify yet.
+    /// Everything to finish when the test ends, in the order it was made. `var` because feeds are
+    /// listed as the test runs; only ``endWithTest(_:)`` adds.
+    private var open: [any EndsWithTest]
+
+    /// Creates an empty registry, with no ledger to verify and nothing to finish yet.
     init() {
         lock = NSLock()
         ledgers = []
+        open = []
     }
 
     /// Lists `ledger`, unless it is listed already.
@@ -96,6 +102,23 @@ final class MockRegistry: @unchecked Sendable {
         lock.unlock()
         return listed.flatMap { listedLedger in listedLedger.unreportedProblems() }
     }
+
+    /// Lists `feed`, to be finished when the test ends.
+    func endWithTest(_ feed: any EndsWithTest) {
+        lock.lock()
+        open.append(feed)
+        lock.unlock()
+    }
+
+    /// Finishes everything listed, once the test has ended.
+    func endOpen() {
+        lock.lock()
+        let listed = open
+        lock.unlock()
+        for feed in listed {
+            feed.endWithTest()
+        }
+    }
 }
 
 #if canImport(Testing) && compiler(>=6.1)
@@ -106,6 +129,9 @@ final class MockRegistry: @unchecked Sendable {
     /// checked: each expectation not met is reported at its `expect` line, and each call nobody
     /// expected at the test. A spy with no expectations is never checked, and a problem `verify()`
     /// already reported isn't reported again.
+    ///
+    /// Every ``StreamFeed`` and ``ThrowingStreamFeed`` made during the test is finished too, after
+    /// the checks, so no task keeps waiting on a stream the test left open.
     ///
     /// Conformances:
     /// - `TestTrait` and `SuiteTrait`, so it goes on a test or on a suite, where every test in the
@@ -125,7 +151,8 @@ final class MockRegistry: @unchecked Sendable {
 
         /// Runs the test, or one case of it, with a list of the spies given an expectation in it,
         /// then reports each of their problems that `verify(sourceLocation:)` didn't. The spies are
-        /// checked even when the test throws, and its error then goes on to Swift Testing.
+        /// checked even when the test throws, and its error then goes on to Swift Testing. Last, it
+        /// finishes every stream feed the test left open.
         public func provideScope(
             for test: Test,
             testCase _: Test.Case?,
@@ -140,6 +167,9 @@ final class MockRegistry: @unchecked Sendable {
                         sourceLocation: problem.site ?? test.sourceLocation
                     )
                 }
+                // After the checks, so code that reacts to the end of a stream can't add a call to
+                // them.
+                registry.endOpen()
             }
             try await MockRegistry.current.withValue(registry) {
                 try await function()

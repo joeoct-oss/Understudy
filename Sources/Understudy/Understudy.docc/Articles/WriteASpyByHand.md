@@ -25,6 +25,7 @@ The spy records each call and answers as a macro's would, so a test scripts and 
 - ``ThrowingSpy`` does the same for functions that throw.
 - In an `async` function, call `await productSpy.respond(to: productID)`, so the test can hold the call. See <doc:TestCodeThatWaits>.
 - For an `inout` parameter, call `normalizeSpy(changing: &text)`, or `await normalizeSpy.respond(toChanging: &text)` in an `async` function, so an answer scripted with ``Spy/willAnswerChanging(_:)`` changes it. See <doc:ScriptASpyAndReadItsCalls>.
+- For a function that returns an `AsyncStream` or an `AsyncThrowingStream`, hold a ``StreamFeeds`` next to the spy and create the spy with ``Spy/init(returning:feeding:)``. Each call then gets a stream of its own, and the test yields its values and ends it through the call's ``StreamFeed`` or ``ThrowingStreamFeed``.
 - For a property, use the ``Recorded`` property wrapper. See <doc:DoublePropertiesAndSubscripts>.
 
 All three spies work under Swift 6 strict concurrency, in main-actor and `Sendable` doubles alike.
