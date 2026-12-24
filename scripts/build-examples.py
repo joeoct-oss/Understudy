@@ -164,13 +164,16 @@ def test_code(source: str, function: str, *, with_suite: bool = False) -> str:
         The test's lines, with the indentation they share removed.
 
     Raises:
-        ExampleError: The file has no such function, its braces don't close, it is in no
-            suite, or it has no `@Test`.
+        ExampleError: The file has no such function, its braces don't close, it has no
+            `@Test` of its own, or it is in no suite.
     """
     lines = source.splitlines()
     pattern = re.compile(rf"^\s*(?:@\w+\s+)*func {re.escape(function)}\(")
     test = declaration_lines(lines, pattern, function)
     test_lines = lines[test.start : test.stop]
+    if not any(line.strip().startswith("@Test") for line in test_lines):
+        message = f"{function} has no @Test of its own, so it never runs"
+        raise ExampleError(message)
     if not with_suite:
         return dedent(test_lines)
     suites = [index for index in range(test.start) if re.match(r"^\s*(?:\w+ )*struct \w+ \{$", lines[index])]
@@ -181,13 +184,10 @@ def test_code(source: str, function: str, *, with_suite: bool = False) -> str:
     first = opening
     while first > 0 and lines[first - 1].strip().startswith("@"):
         first -= 1
-    tests = [index for index in range(opening, test.stop) if lines[index].strip().startswith("@Test")]
-    if not tests:
-        message = f"{function} has no @Test"
-        raise ExampleError(message)
+    first_test = next(index for index in range(opening, test.stop) if lines[index].strip().startswith("@Test"))
     closing = lines[opening][: len(lines[opening]) - len(lines[opening].lstrip())] + "}"
     helpers = called_helpers(lines, "\n".join(test_lines))
-    return dedent([*lines[first : tests[0]], *test_lines, *helpers, closing])
+    return dedent([*lines[first:first_test], *test_lines, *helpers, closing])
 
 
 def called_helpers(lines: list[str], test: str) -> list[str]:
