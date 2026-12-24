@@ -222,5 +222,51 @@ struct StreamFeedsTests {
 
             #expect(await readings.calls[0].value == 0)
         }
+
+        @Test("Feeds that many tasks make at once are all finished")
+        func feedsMadeAtOnceAreAllFinished() async throws {
+            let test = try #require(Test.current)
+            let feedsOfTasks = (0..<8).map { _ in StreamFeeds<StreamFeed<Int>>() }
+            let callsOfEach = 500
+
+            try await trait.provideScope(for: test, testCase: nil) {
+                await withTaskGroup(of: Void.self) { group in
+                    for feeds in feedsOfTasks {
+                        group.addTask {
+                            let spy = Spy<Void, AsyncStream<Int>>(feeding: feeds)
+                            for _ in 0..<callsOfEach {
+                                _ = spy()
+                            }
+                        }
+                    }
+                }
+            }
+
+            for feeds in feedsOfTasks {
+                #expect(feeds.all.count == callsOfEach)
+                let last = try #require(feeds.last)
+                #expect(await last.stream.reduce(0, +) == 0)
+            }
+        }
+
+        @Test("Code still running when the test ends can make another feed")
+        func feedCanBeMadeAfterTheTestEnds() async throws {
+            let test = try #require(Test.current)
+            let readings = Spy<Task<Int, Never>, Void>()
+
+            try await trait.provideScope(for: test, testCase: nil) {
+                let feed = StreamFeed<Int>()
+                let reading = Task {
+                    _ = await feed.stream.reduce(0, +)
+                    let next = StreamFeed<Int>()
+                    next.yield(1)
+                    next.finish()
+                    return await next.stream.reduce(0, +)
+                }
+                readings(reading)
+            }
+
+            #expect(await readings.calls[0].value == 1)
+        }
     }
 #endif
