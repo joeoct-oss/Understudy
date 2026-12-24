@@ -19,23 +19,16 @@ import Testing
 ///   stored value is read and written under `lock`.
 final class ProblemLog: @unchecked Sendable {
     /// Guards every stored value below.
-    private let lock: NSLock
+    private let lock = NSLock()
 
     /// The problems not reported yet and where each is reported. `var` because
     /// ``record(_:at:)`` adds each one and a report takes them all, so a route's answer still
     /// running keeps no problem that was already reported.
-    private var problems: [(message: String, site: SourceLocation)]
+    private var problems: [(message: String, site: SourceLocation)] = []
 
     /// Whether the server is gone, so no later ``report()`` would come. `var` because
     /// ``close()`` sets it.
-    private var isClosed: Bool
-
-    /// Creates an open log with no problems in it.
-    init() {
-        lock = NSLock()
-        problems = []
-        isClosed = false
-    }
+    private var isClosed = false
 
     /// Keeps `message`, to report at `problemSite`, or reports it at once if the log is closed.
     func record(_ message: String, at problemSite: SourceLocation) {

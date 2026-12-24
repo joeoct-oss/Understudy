@@ -19,34 +19,29 @@ import UnderstudyHTTP
 /// it whole joined, on every platform; a connection can drop after the parts.
 @Suite("Bodies sent in parts")
 struct PartResponseTests {
-    /// The three parts most tests send.
-    static let tickerParts = [Data("first ".utf8), Data("second ".utf8), Data("third".utf8)]
-
     // Swift Testing makes a new suite instance for each test, so no test shares this with another.
-    let server: StubServer
+    let server = StubServer()
 
-    /// Starts each test with a server of its own.
-    init() {
-        server = StubServer()
-    }
+    /// The three parts most tests send.
+    let tickerParts = [Data("first ".utf8), Data("second ".utf8), Data("third".utf8)]
 
     @Test("Parts reach a data delegate in order, and data(for:) gets them joined")
     func partsArriveInOrder() async throws {
-        server.route(.get, "/ticker").willReturn(.parts(Self.tickerParts, status: 206))
+        server.route(.get, "/ticker").willReturn(.parts(tickerParts, status: 206))
 
         let read = await readParts("https://api.example.com/ticker", from: server)
         let reply = try await fetch("https://api.example.com/ticker", through: server.session())
 
         #expect(read.error == nil)
         #expect(String(bytes: read.body, encoding: .utf8) == "first second third")
-        expectEachPartAlone(read, sent: Self.tickerParts)
+        expectEachPartAlone(read, sent: tickerParts)
         #expect(String(bytes: reply.body, encoding: .utf8) == "first second third")
         #expect(reply.status == 206)
     }
 
     @Test("A completion handler gets the parts joined")
     func completionHandlerGetsThePartsJoined() async throws {
-        server.route(.get, "/ticker").willReturn(.parts(Self.tickerParts))
+        server.route(.get, "/ticker").willReturn(.parts(tickerParts))
         let session = server.session()
 
         let body = await withCheckedContinuation { continuation in
@@ -75,19 +70,19 @@ struct PartResponseTests {
     func partsAreNeverSniffed() async throws {
         let ownHeader = ["x-content-type-options": "other"]
         let plainText = ["Content-Type": "text/plain"]
-        let ticker = StubResponse.parts(Self.tickerParts, headers: plainText)
+        let ticker = StubResponse.parts(tickerParts, headers: plainText)
 
         let expectedHeaders = ["Content-Type": "text/plain", "X-Content-Type-Options": "nosniff"]
         #expect(ticker.headers == expectedHeaders)
-        #expect(StubResponse.parts(Self.tickerParts, headers: ownHeader).headers == ownHeader)
+        #expect(StubResponse.parts(tickerParts, headers: ownHeader).headers == ownHeader)
     }
 
     @Test("A response in parts has the parts joined as its body, and compares by its parts")
     func partsJoinIntoTheBody() {
-        let ticker = StubResponse.parts(Self.tickerParts)
+        let ticker = StubResponse.parts(tickerParts)
         let joined = StubResponse.data(Data("first second third".utf8), headers: ticker.headers)
 
-        #expect(ticker.parts == Self.tickerParts)
+        #expect(ticker.parts == tickerParts)
         #expect(ticker.body == joined.body)
         #expect(ticker != joined)
         let wholeBody = [joined.body]
@@ -167,7 +162,7 @@ struct PartResponseTests {
 
     @Test("A failure after the parts fails the read, after the parts on Linux")
     func failAfterPartsFailsTheRead() async throws {
-        let dropped = StubResponse.parts(Self.tickerParts).failing(with: URLError(.networkConnectionLost))
+        let dropped = StubResponse.parts(tickerParts).failing(with: URLError(.networkConnectionLost))
         server.route(.get, "/ticker").willReturn(dropped)
 
         let read = await readParts("https://api.example.com/ticker", from: server)
@@ -175,11 +170,11 @@ struct PartResponseTests {
 
         // Apple's loading system can drop parts sent right before a failure, so only Linux pins
         // them here.
-        expectEachPartAlone(read, sent: Self.tickerParts)
+        expectEachPartAlone(read, sent: tickerParts)
         #expect(read.error?.code == .networkConnectionLost)
         #expect(fetchFailure?.code == .networkConnectionLost)
         #expect(dropped.failure == URLError(.networkConnectionLost))
-        #expect(dropped != .parts(Self.tickerParts))
+        #expect(dropped != .parts(tickerParts))
     }
 
     @Test("A delay keeps the parts and the failure")
@@ -198,7 +193,7 @@ struct PartResponseTests {
     @Test("A response in parts is recorded and counted like any other")
     func partsAreRecordedLikeAnyRequest() async throws {
         let tickerRoute = server.route(.get, "/ticker")
-        tickerRoute.willReturn(.parts(Self.tickerParts))
+        tickerRoute.willReturn(.parts(tickerParts))
 
         _ = try await fetch("https://api.example.com/ticker?symbol=AAPL", through: server.session())
         _ = await readParts("https://api.example.com/ticker?symbol=MSFT", from: server)

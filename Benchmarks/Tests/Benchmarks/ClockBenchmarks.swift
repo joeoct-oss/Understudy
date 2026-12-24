@@ -83,12 +83,7 @@ struct ClockBenchmarks {
 /// An actor for woken work to hop to.
 private actor Counter {
     /// How many hops so far. `var` because each hop adds one.
-    private var hops: Int
-
-    /// Creates a counter that has counted no hops.
-    init() {
-        hops = 0
-    }
+    private var hops = 0
 
     /// Adds one hop.
     func add() {

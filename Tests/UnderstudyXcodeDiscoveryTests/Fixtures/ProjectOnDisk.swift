@@ -15,10 +15,10 @@ final class ProjectOnDisk {
     /// The folder everything is in. The project is in `App/`, so packages can sit beside it.
     let root: URL
     /// The project file's objects, by id. `var` because each test adds its own.
-    private var objects: [String: [String: Any]]
+    private var objects: [String: [String: Any]] = [:]
     /// The Swift files of each target, as Xcode would give them to a plugin. `var` because each
     /// target added brings its own.
-    private(set) var swiftFiles: [String: [URL]]
+    private(set) var swiftFiles: [String: [URL]] = [:]
 
     /// The project's folder.
     var projectFolder: URL {
@@ -26,8 +26,6 @@ final class ProjectOnDisk {
     }
 
     init() throws {
-        objects = [:]
-        swiftFiles = [:]
         root =
             FileManager.default.temporaryDirectory
             .appendingPathComponent("understudy-project-\(UUID().uuidString)")

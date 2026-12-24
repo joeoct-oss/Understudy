@@ -36,21 +36,13 @@ struct ReadParts {
 /// ``ending`` are read and written only under ``lock``.
 private final class PartReader: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     /// Guards ``pieces``, ``headers`` and ``ending``.
-    private let lock: NSLock
+    private let lock = NSLock()
     /// The pieces read so far. `var` because each piece is added as it comes.
-    private var pieces: [Data]
+    private var pieces: [Data] = []
     /// The response's headers. `var` because they come after the reader is made.
-    private var headers: [String: String]
+    private var headers: [String: String] = [:]
     /// Resumed with what was read once the task ends. `var` because it is set once, then taken.
     private var ending: CheckedContinuation<ReadParts, Never>?
-
-    /// Creates a reader that has read no parts and no headers yet.
-    override init() {
-        lock = NSLock()
-        pieces = []
-        headers = [:]
-        super.init()
-    }
 
     /// Starts `task` and gives what it read once it ends.
     func read(_ task: URLSessionDataTask) async -> ReadParts {

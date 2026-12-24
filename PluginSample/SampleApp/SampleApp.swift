@@ -12,7 +12,7 @@ import SwiftUI
 /// The sample app: it greets the user who signs in.
 @main struct SampleApp: App {
     private let signIn: SignIn
-    private let linkOpener: BrowserLinkOpener
+    private let linkOpener = BrowserLinkOpener()
 
     var body: some Scene {
         WindowGroup {
@@ -21,7 +21,6 @@ import SwiftUI
     }
 
     init() {
-        linkOpener = BrowserLinkOpener()
         let storage = InMemoryUserStorage()
         signIn = SignIn(storage: storage)
     }

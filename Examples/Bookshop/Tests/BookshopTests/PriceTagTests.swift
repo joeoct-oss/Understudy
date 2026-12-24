@@ -14,11 +14,10 @@ import Understudy
 /// is one.
 @Suite("Price tags")
 struct PriceTagTests {
-    let settings: SpySettings
+    let settings = SpySettings()
     let priceTag: PriceTag
 
     init() {
-        settings = SpySettings()
         priceTag = PriceTag(settings: settings)
     }
 

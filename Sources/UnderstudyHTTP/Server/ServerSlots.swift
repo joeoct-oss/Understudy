@@ -112,21 +112,14 @@ final class ServerRegistry: @unchecked Sendable {
     static let shared = ServerRegistry()
 
     /// Guards every stored value below.
-    private let lock: NSLock
+    private let lock = NSLock()
 
     /// The live servers, by slot. `var` because servers come and go; only ``place(_:inSlot:)``
     /// and ``releaseSlot(_:)`` change it.
-    private var servers: [Int: WeakServer]
+    private var servers: [Int: WeakServer] = [:]
 
     /// The lowest slot no server has taken yet. `var` because ``claimSlot()`` moves it on.
-    private var nextSlot: Int
-
-    /// Creates an empty registry whose first server takes slot 0.
-    init() {
-        lock = NSLock()
-        servers = [:]
-        nextSlot = 0
-    }
+    private var nextSlot = 0
 
     /// A slot no server had before, for a new server. A slot is never taken again: each costs
     /// one small generic class for the rest of the run, and in return a session that outlives

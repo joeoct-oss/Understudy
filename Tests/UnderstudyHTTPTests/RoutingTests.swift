@@ -20,11 +20,7 @@ import UnderstudyHTTP
 @Suite("Routes answer and record requests")
 struct RoutingTests {
     // Swift Testing makes a new suite instance for each test, so no test shares this with another.
-    let server: StubServer
-
-    init() {
-        server = StubServer()
-    }
+    let server = StubServer()
 
     @Test("A route answers a request through a real session with its status, headers and body")
     func routeAnswersARequestThroughARealSession() async throws {

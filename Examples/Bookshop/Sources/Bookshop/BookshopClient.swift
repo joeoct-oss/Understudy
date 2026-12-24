@@ -17,11 +17,10 @@ import Foundation
 /// Conformances:
 /// - `BookSearch`, so the search screen can use it.
 public struct BookshopClient: BookSearch {
-    private static let tries = 3
-
     private let address: URL
     private let session: URLSession
     private let clock: any Clock<Duration>
+    private let tries = 3
 
     /// Makes a client for the server at `address`.
     public init(
@@ -37,7 +36,7 @@ public struct BookshopClient: BookSearch {
     /// The books that match the text. Waits 1 second after the first busy answer and 2 after
     /// the second, then gives up.
     public func books(matching text: String) async throws -> [Book] {
-        for attempt in 1..<Self.tries {
+        for attempt in 1..<tries {
             do {
                 return try await search(for: text)
             } catch BookshopError.busy {

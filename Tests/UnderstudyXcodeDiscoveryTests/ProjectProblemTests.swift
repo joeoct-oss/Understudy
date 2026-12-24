@@ -13,12 +13,12 @@ import UnderstudyXcodeDiscovery
 /// What stops the build, said once with what to do, and what must not stop it.
 @Suite("A project the plugin can't use stops the build with one message")
 struct ProjectProblemTests {
+    let project: ProjectOnDisk
+
     /// What to do when the project file leads nowhere.
-    private static let listFileAdvice =
+    private let listFileAdvice =
         "List the modules to read in understudy-spies.txt in the test target's folder, one a line, such as "
         + "'Domain ../Packages/Domain/Sources/Domain'."
-
-    let project: ProjectOnDisk
 
     init() throws {
         project = try ProjectOnDisk()
@@ -95,7 +95,7 @@ struct ProjectProblemTests {
         let modules = try read(broken, target: "AppTests")
 
         let place = "\(broken.path)/project.pbxproj"
-        #expect(failure == "GenerateSpiesPlugin: can't read \(place). \(Self.listFileAdvice)")
+        #expect(failure == "GenerateSpiesPlugin: can't read \(place). \(listFileAdvice)")
         let expected = ["Domain: Domain/Store.swift"]
         #expect(modules == expected)
     }

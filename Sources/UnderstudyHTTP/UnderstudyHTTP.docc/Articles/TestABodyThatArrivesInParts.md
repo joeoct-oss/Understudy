@@ -29,13 +29,11 @@ final class PriceTicker: NSObject, URLSessionDataDelegate,
 {
     let prices: AsyncThrowingStream<Int, any Error>
     private let newPrice: AsyncThrowingStream<Int, any Error>.Continuation
-    private let lock: NSLock
+    private let lock = NSLock()
     // `var` because each part adds to it, and a finished line leaves it.
-    private var unfinishedLine: Data
+    private var unfinishedLine = Data()
 
     override init() {
-        lock = NSLock()
-        unfinishedLine = Data()
         (prices, newPrice) = AsyncThrowingStream.makeStream()
         super.init()
     }

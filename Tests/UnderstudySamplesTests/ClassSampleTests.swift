@@ -158,7 +158,6 @@ class Carton<Content> {
 @Sample
 final class Preferences {
     static let defaultTheme = "light"
-    // Default because `@Sample` leaves a property with a default out of the sample.
     let theme = Preferences.defaultTheme
     // `var` because an optional `var` starts as `nil`, which is its value for the implicit init;
     // two names share one type, which Swift writes on the last name only.
@@ -180,7 +179,6 @@ final class CartScreen {
 @propertyWrapper
 struct StartsAtZero {
     // `var` because a property wrapper's wrapped value is set through the property.
-    // Default because the class under test gets its value from the wrapper's own default.
     var wrappedValue = 0
 }
 

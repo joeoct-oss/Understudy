@@ -19,25 +19,24 @@ import UnderstudyHTTP
 /// request's timeout fails the request as timed out, with no test waiting on real time.
 @Suite("Bodies paced on the server's clock")
 struct PacedPartTests {
-    // The lines the price route sends: two prices, or only the first.
-    static let prices = ["10", "12"]
-    static let firstPrice = ["10"]
-
     // Swift Testing makes a new suite instance for each test, so no test shares these with
     // another.
-    let clock: TestClock
+    let clock = TestClock()
     let server: StubServer
     let pricesRoute: StubServer.Route
 
+    // The lines the price route sends: two prices, or only the first.
+    let prices = ["10", "12"]
+    let firstPrice = ["10"]
+
     init() {
-        clock = TestClock()
         server = StubServer(clock: clock)
         pricesRoute = server.route(.get, "/prices")
     }
 
     @Test("Each paced part reaches a delegate once the clock passes its wait, then the body ends")
     func pacedPartsArriveOnTheClock() async throws {
-        pricesRoute.willReturn(.lines(Self.prices).paced(every: .seconds(5)))
+        pricesRoute.willReturn(.lines(prices).paced(every: .seconds(5)))
         let reader = LiveReader("https://api.example.com/prices", from: server)
 
         try #require(await pricesRoute.nextCall(within: requestWindow) != nil)
@@ -54,7 +53,7 @@ struct PacedPartTests {
 
     @Test("A part whose wait the clock hasn't passed isn't sent, and cancelling then sends nothing more")
     func partWaitsForTheClock() async throws {
-        pricesRoute.willReturn(.lines(Self.prices).paced(every: .seconds(5)))
+        pricesRoute.willReturn(.lines(prices).paced(every: .seconds(5)))
         let reader = LiveReader("https://api.example.com/prices", from: server)
 
         try #require(await pricesRoute.nextCall(within: requestWindow) != nil)
@@ -70,7 +69,7 @@ struct PacedPartTests {
 
     @Test("A cancelled request gets no paced part, even when the clock passes the next wait")
     func cancelledRequestGetsNoLaterPart() async throws {
-        pricesRoute.willReturn(.lines(Self.prices).paced(every: .seconds(5)))
+        pricesRoute.willReturn(.lines(prices).paced(every: .seconds(5)))
         let reader = LiveReader("https://api.example.com/prices", from: server)
 
         try #require(await pricesRoute.nextCall(within: requestWindow) != nil)
@@ -86,7 +85,7 @@ struct PacedPartTests {
 
     @Test("data(for:) gets the paced parts joined once the clock passes every wait")
     func wholeBodyReaderGetsThePartsJoined() async throws {
-        pricesRoute.willReturn(.lines(Self.prices).paced(every: .seconds(5)))
+        pricesRoute.willReturn(.lines(prices).paced(every: .seconds(5)))
         let session = server.session()
 
         let fetching = Task {
@@ -106,7 +105,7 @@ struct PacedPartTests {
     @Test("A paced body scripted to fail fails with its error after the parts")
     func pacedBodyFailsAfterTheParts() async throws {
         let droppedConnection = URLError(.networkConnectionLost)
-        pricesRoute.willReturn(.lines(Self.firstPrice).paced(every: .seconds(5)).failing(with: droppedConnection))
+        pricesRoute.willReturn(.lines(firstPrice).paced(every: .seconds(5)).failing(with: droppedConnection))
         let session = server.session()
 
         let fetching = Task {
@@ -126,7 +125,7 @@ struct PacedPartTests {
     func clockFailureFailsTheRequest() async throws {
         let failingServer = StubServer(clock: FailingClock(failingWithin: .seconds(30)))
         let failingRoute = failingServer.route(.get, "/prices")
-        failingRoute.willReturn(.lines(Self.prices).paced(every: .seconds(5)))
+        failingRoute.willReturn(.lines(prices).paced(every: .seconds(5)))
         let session = failingServer.session()
 
         let fetching = Task {
@@ -150,7 +149,7 @@ struct PacedPartTests {
 
     @Test("A wait that reaches the request's timeout fails the request as timed out once the clock reaches the timeout")
     func waitPastTheTimeoutTimesOut() async throws {
-        pricesRoute.willReturn(.lines(Self.prices).paced(every: .seconds(450)))
+        pricesRoute.willReturn(.lines(prices).paced(every: .seconds(450)))
         let session = server.session()
         let endings = Spy<URLError.Code?, Void>()
 
@@ -174,7 +173,7 @@ struct PacedPartTests {
 
     @Test("A delegate gets the headers, then the timeout, when the first wait reaches it")
     func delegateSeesTheTimeoutAfterTheHeaders() async throws {
-        pricesRoute.willReturn(.lines(Self.firstPrice).paced(every: .seconds(60)))
+        pricesRoute.willReturn(.lines(firstPrice).paced(every: .seconds(60)))
         let reader = LiveReader("https://api.example.com/prices", from: server)
 
         try #require(await pricesRoute.nextCall(within: requestWindow) != nil)
@@ -198,7 +197,7 @@ struct PacedPartTests {
 
     @Test("A paced response keeps its parts, failure and delay, and each of those keeps its pace")
     func pacedResponseKeepsItsParts() {
-        let lines = StubResponse.lines(Self.prices)
+        let lines = StubResponse.lines(prices)
         let paced = lines.paced(every: .seconds(5))
         let failingThenDelayed = paced.failing(with: URLError(.timedOut)).delayed(by: .seconds(1))
 

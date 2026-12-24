@@ -15,20 +15,16 @@ import Understudy
 @MainActor
 @Suite("Checkout")
 struct CheckoutTests {
-    let till: SpyTill
-    let shelf: SpyShelf
-    let analytics: SpyAnalytics
-    let books: [Book]
+    let till = SpyTill()
+    let shelf = SpyShelf()
+    let analytics = SpyAnalytics()
+    let books = [
+        Book.sample(title: "Emma", priceInCents: 905),
+        Book.sample(title: "The Cairo Trilogy", priceInCents: 1_850),
+    ]
     let checkout: Checkout
 
     init() {
-        till = SpyTill()
-        shelf = SpyShelf()
-        analytics = SpyAnalytics()
-        books = [
-            Book.sample(title: "Emma", priceInCents: 905),
-            Book.sample(title: "The Cairo Trilogy", priceInCents: 1_850),
-        ]
         checkout = Checkout(
             basket: books,
             till: till,

@@ -85,7 +85,7 @@ actor APIClient {
     /// How many times new tokens went in, so a request knows whether the tokens it sent are
     /// still current even when a later refresh hands back the same pair. `var` because each
     /// refresh counts up.
-    private var tokensVersion: Int
+    private var tokensVersion = 0
 
     /// The refresh in flight and the version of the tokens it replaces. Only a request that sent
     /// that version waits for it. `var` because a refresh starts and ends.
@@ -97,12 +97,10 @@ actor APIClient {
 
     /// Whether a refresh failed, so a request whose 401 comes after it signs out too, instead
     /// of starting another refresh. `var` because a failed refresh sets it.
-    private var isSignedOut: Bool
+    private var isSignedOut = false
 
     /// Creates a client that sends `tokens` through `session`.
     init(session: URLSession, tokens: Tokens = Tokens(access: "old", refresh: "first"), tokenStore: any TokenStore) {
-        tokensVersion = 0
-        isSignedOut = false
         self.session = session
         self.tokens = tokens
         self.tokenStore = tokenStore

@@ -26,12 +26,7 @@ struct RedirectTests {
     static let postToGetStatuses = [301, 302, 303]
 
     // Swift Testing makes a new suite instance for each test, so no test shares this with another.
-    let server: StubServer
-
-    /// Starts each test with a server of its own.
-    init() {
-        server = StubServer()
-    }
+    let server = StubServer()
 
     @Test("A redirect lands on another route, and each route records its own request")
     func redirectIsFollowedToAnotherRoute() async throws {

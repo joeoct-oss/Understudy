@@ -20,11 +20,7 @@ import UnderstudyHTTP
 @Suite("Bodies and redirects on every platform")
 struct PlatformTests {
     // Swift Testing makes a new suite instance for each test, so no test shares this with another.
-    let server: StubServer
-
-    init() {
-        server = StubServer()
-    }
+    let server = StubServer()
 
     @Test("A body sent as a stream is recorded in full")
     func postBodyIsRecordedFromTheStream() async throws {

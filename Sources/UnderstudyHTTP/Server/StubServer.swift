@@ -80,26 +80,22 @@ public final class StubServer: @unchecked Sendable {
     private let site: SourceLocation
 
     /// Guards every stored value below.
-    private let lock: NSLock
+    private let lock = NSLock()
 
     /// The routes, by method, path and host, each with where the test made it. `var` because
     /// the test adds routes; only ``route(_:_:host:sourceLocation:)`` adds.
-    private var routes: [RouteKey: (route: Route, site: SourceLocation)]
+    private var routes: [RouteKey: (route: Route, site: SourceLocation)] = [:]
 
     /// The routes in the order the test made them, for a report. `var` because
     /// ``route(_:_:host:sourceLocation:)`` adds each new route's key.
-    private var routeOrder: [RouteKey]
+    private var routeOrder: [RouteKey] = []
 
     /// What went wrong and where it is reported. A route's answer still running after its
     /// request was cancelled holds it, not the server.
-    private let problemLog: ProblemLog
+    private let problemLog = ProblemLog()
 
     /// Creates a server with no routes, whose delayed answers and timeouts wait on `clock`.
     public init(clock: any Clock<Duration> = ContinuousClock(), sourceLocation: SourceLocation = #_sourceLocation) {
-        lock = NSLock()
-        routes = [:]
-        routeOrder = []
-        problemLog = ProblemLog()
         self.clock = clock
         site = sourceLocation
         slot = ServerRegistry.shared.claimSlot()
@@ -383,7 +379,7 @@ struct RouteAnswer: Sendable {
 ///   stored value is read and written under `lock`.
 private final class RouteOutcome: @unchecked Sendable {
     /// Guards every stored value below.
-    private let lock: NSLock
+    private let lock = NSLock()
 
     /// The answer, once given. `var` because ``finish(_:)`` sets it once.
     private var result: Result<RouteAnswer, any Error>?
@@ -391,11 +387,6 @@ private final class RouteOutcome: @unchecked Sendable {
     /// The task waiting in ``value()``, until the answer is given. `var` because ``value()`` sets
     /// it and ``finish(_:)`` takes it.
     private var waiting: CheckedContinuation<Result<RouteAnswer, any Error>, Never>?
-
-    /// Creates an outcome with no answer yet and no task waiting for one.
-    init() {
-        lock = NSLock()
-    }
 
     /// Gives `answer`, unless an answer was already given, and says whether it was taken.
     @discardableResult
