@@ -15,11 +15,13 @@ import Understudy
 @MainActor
 @Suite("The search screen", .timeLimit(.minutes(1)))
 struct SearchScreenTests {
-    let search = SpySearch()
-    let clock = TestClock()
+    let search: SpySearch
+    let clock: TestClock
     let screen: SearchScreen
 
     init() {
+        search = SpySearch()
+        clock = TestClock()
         screen = SearchScreen(search: search, clock: clock)
     }
 

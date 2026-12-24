@@ -114,10 +114,11 @@ public struct BookingClient {
 
 @Suite("Tonight's bookings")
 struct BookingListTests {
-    let server = StubServer()
+    let server: StubServer
     let client: BookingClient
 
     init() throws {
+        server = StubServer()
         let address = try #require(
             URL(string: "https://api.example.com/bookings")
         )
@@ -165,10 +166,11 @@ struct BookingListTests {
 
 @Suite("Booking a table")
 struct BookATableTests {
-    let server = StubServer()
+    let server: StubServer
     let client: BookingClient
 
     init() throws {
+        server = StubServer()
         let address = try #require(
             URL(string: "https://api.example.com/bookings")
         )
