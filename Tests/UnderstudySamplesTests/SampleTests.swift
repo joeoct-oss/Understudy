@@ -286,9 +286,11 @@ struct Product: Equatable {
     let price: Decimal
     let tags: [String]
     // `var` because `@Sample` treats a `var` with a default as a kind of its own.
+    // Default because that kind is the case under test.
     var stock: Int = 5
     @SampleDefault("EGP") let currency: String
     let seller: Seller
+    // Default because `@Sample` leaves a `let` with a default out of the sample.
     let kind = "physical"
 
     var isFree: Bool {

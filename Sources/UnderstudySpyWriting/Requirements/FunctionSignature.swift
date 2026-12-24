@@ -217,6 +217,13 @@ extension FunctionRequirement {
                 self.init(output: GeneratedName.void, isNothing: true)
                 return
             }
+            // `(Value?)` is `Value?`, so its spy starts at `nil` too.
+            if let only = FunctionRequirement.onlyPart(of: returnType),
+                FunctionRequirement.mentionsGeneric(returnType, generics)
+            {
+                try self.init(only, generics: generics, in: subject, at: name)
+                return
+            }
             // `T!` is an optional too, so a spy answers it as it answers `T?`.
             let unwrapped =
                 returnType.as(OptionalTypeSyntax.self)?.wrappedType
@@ -225,14 +232,7 @@ extension FunctionRequirement {
                 // A protocol's spy answers a set as `Set<AnyHashable>`, with no constraint; a
                 // class's forwarder still keeps it, so `refuseForwardedConstraint()` refuses it
                 // there.
-                if erased.writesConstraint {
-                    try FunctionRequirement.refuseConstraintNamingGeneric(
-                        erased.parameter,
-                        near: returnType,
-                        generics: generics,
-                        in: subject
-                    )
-                }
+                try FunctionRequirement.refuseConstraints(of: erased, near: returnType, generics: generics, in: subject)
                 let optional =
                     returnType.is(OptionalTypeSyntax.self) || returnType.is(ImplicitlyUnwrappedOptionalTypeSyntax.self)
                 self.init(

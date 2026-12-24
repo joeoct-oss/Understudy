@@ -12,11 +12,12 @@ The client takes its session, its clock and its timeout, with the real clock as 
 
 ```swift
 final class ProfileClient: Sendable {
+    private static let attempts = 3
+
     private let session: URLSession
     private let profileURL: URL
     private let clock: any Clock<Duration>
     private let timeout: TimeInterval
-    private let attempts = 3
 
     init(
         session: URLSession,
@@ -31,7 +32,7 @@ final class ProfileClient: Sendable {
     }
 
     func currentUser() async throws -> User {
-        for attempt in 1..<attempts {
+        for attempt in 1..<Self.attempts {
             do {
                 return try await fetchUser()
             } catch let error as URLError where error.code == .timedOut {

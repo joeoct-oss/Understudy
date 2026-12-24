@@ -13,8 +13,13 @@ import Understudy
 /// both forms: next to a protocol and on a class or an actor.
 @Suite("Doubles of functions with inout parameters")
 struct InoutParameterTests {
-    private let editor = EditorSpy()
-    private let spyEditor = SpyEditor()
+    private let editor: EditorSpy
+    private let spyEditor: SpyEditor
+
+    init() {
+        editor = EditorSpy()
+        spyEditor = SpyEditor()
+    }
 
     @Test("The spy records the argument as it was before the call, and the answer's change reaches the caller")
     func inoutAnswerWritesBack() {

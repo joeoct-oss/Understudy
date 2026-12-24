@@ -8,7 +8,11 @@ The macros write calls to ``Spy``, ``ThrowingSpy`` and ``PropertySpy``. Use them
 
 ```swift
 final class SpyCatalog: Catalog {
-    let productSpy = Spy<Int, Product?>(returning: nil)
+    let productSpy: Spy<Int, Product?>
+
+    init() {
+        productSpy = Spy<Int, Product?>(returning: nil)
+    }
 
     func product(id productID: Int) -> Product? {
         productSpy(productID)

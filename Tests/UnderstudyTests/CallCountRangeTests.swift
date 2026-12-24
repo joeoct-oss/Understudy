@@ -25,7 +25,11 @@ struct CallCountRangeTests {
     ]
 
     // Swift Testing makes a new suite instance for each test, so no test shares this with another.
-    let spy = Spy<Int, Void>()
+    let spy: Spy<Int, Void>
+
+    init() {
+        spy = Spy<Int, Void>()
+    }
 
     @Test("A lower-bounded range is met by one call and by more", arguments: Self.someCallCounts)
     func lowerBoundedRangeIsMetByOneAndMore(callCount: Int) {

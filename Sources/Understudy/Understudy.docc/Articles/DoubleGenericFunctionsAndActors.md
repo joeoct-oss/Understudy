@@ -8,7 +8,7 @@ The macros write the same spies for these as for any other function, with a few 
 
 ### Generic functions
 
-A generic function can be ``Spied()`` when each generic parameter is a whole type (`Value`), or sits inside an array, an optional, a dictionary's value, a set or a `Result`'s success (`[Value]`, `Value?`, `[String: Value]`, `Set<Value>`, `Result<Value, LoadError>`), or inside a mix of them, such as `Result<[Value], LoadError>?`. A set holds only the parameter itself, so `Set<[Value]>` is refused. The spy records the parameter as `any` of its constraints, or `Any`, in the same container, and casts the answer back to the type the caller asks for. A constraint that names another generic parameter, such as `Item: Wrapped<Value>`, is refused where the spy would write it, for a value, a returned or a thrown generic, but not for a set of it, except a set a class's or an actor's ``Spied()`` function returns; <doc:WhatTheMacrosRefuse> lists every shape the macros refuse:
+A generic function can be ``Spied()`` when each generic parameter is a whole type (`Value`), or sits inside an array, an optional, a dictionary's value, a set, a `Result`'s success or a tuple (`[Value]`, `Value?`, `[String: Value]`, `Set<Value>`, `Result<Value, LoadError>`, `(Value, Int)`), or inside a mix of them, such as `Result<[Value], LoadError>?`. A set holds only the parameter itself, so `Set<[Value]>` is refused. The spy records the parameter as `any` of its constraints, or `Any`, in the same container, and casts the answer back to the type the caller asks for. A constraint that names another generic parameter, such as `Item: Wrapped<Value>`, is refused where the spy would write it, for a value, a returned or a thrown generic, but not for a set of it, except a set a class's or an actor's ``Spied()`` function returns; <doc:WhatTheMacrosRefuse> lists every shape the macros refuse:
 
 ```swift
 @GenerateSpies
@@ -67,6 +67,24 @@ let name: Result<String, ArchiveError> = archive.open("name")
 #expect(name == .failure(.locked))
 ```
 
+A tuple is recorded part by part, under its labels, and only the parts with a generic parameter in them change type:
+
+```swift
+@GenerateSpies
+protocol Leaderboard {
+    // rankSpy records (item: any Hashable, score: Int)
+    func rank<Item: Hashable>(
+        _ entry: (item: Item, score: Int)
+    )
+}
+```
+
+```swift
+leaderboard.rank((item: "Ada", score: 7))
+#expect(leaderboard.rankSpy.lastCall?.item as? String == "Ada")
+#expect(leaderboard.rankSpy.lastCall?.score == 7)
+```
+
 ### Functions that throw a generic error type
 
 A function that throws its own generic parameter, `throws(Failure)` with `<Failure: Error>`, gets a ``ThrowingSpy``, as any throwing function does. Swift needs such a function to take or return its `Failure` somewhere besides the `throws`, usually as a type, `Failure.Type`; the spy records that parameter as `Any.Type`, which any metatype converts to:
@@ -119,7 +137,11 @@ A spy can't keep a closure that doesn't escape, and doesn't know which arguments
 
 ```swift
 final class RunningDatabase: Database {
-    let transactionSpy = Spy<String, Int>(returning: 0)
+    let transactionSpy: Spy<String, Int>
+
+    init() {
+        transactionSpy = Spy<String, Int>(returning: 0)
+    }
 
     func transaction(
         named name: String,

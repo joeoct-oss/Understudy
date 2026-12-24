@@ -45,21 +45,26 @@ final class MarkedProtocolFinder: SyntaxVisitor {
     }
 
     /// The marked protocols, in file order. `var` because the walk adds each one as it finds it.
-    private(set) var found: [Found] = []
+    private(set) var found: [Found]
     /// The protocols that carry `@GenerateSpies`, marked or not. `var` because the walk adds each
     /// one as it finds it.
-    private(set) var macroSpied: [String] = []
+    private(set) var macroSpied: [String]
     /// The file's top-level imports. `var` because the walk adds each one as it finds it.
-    private(set) var imports: [Import] = []
+    private(set) var imports: [Import]
 
     /// The `#if` clauses the walk is inside. `var` because it changes as the walk enters and leaves
     /// each clause.
-    private var conditions = CompilationConditions.none
+    private var conditions: CompilationConditions
     /// How many types, functions and closures the walk is inside. `var` because it changes as the
     /// walk enters and leaves each one.
-    private var scopeDepth = 0
+    private var scopeDepth: Int
 
     init() {
+        found = []
+        macroSpied = []
+        imports = []
+        conditions = CompilationConditions.none
+        scopeDepth = 0
         super.init(viewMode: .sourceAccurate)
     }
 

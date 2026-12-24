@@ -17,7 +17,7 @@ public final class Checkout {
     private let shelf: any Shelf
     private let analytics: any Analytics
     // `var` because a payment sets it for as long as it runs.
-    private var isPaying = false
+    private var isPaying: Bool
 
     /// Starts a checkout with these books.
     public init(
@@ -26,6 +26,7 @@ public final class Checkout {
         shelf: any Shelf,
         analytics: any Analytics
     ) {
+        isPaying = false
         self.basket = basket
         self.till = till
         self.shelf = shelf
