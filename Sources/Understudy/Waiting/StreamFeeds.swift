@@ -20,14 +20,15 @@ import Foundation
 /// feed.yield(10)
 /// ```
 ///
-/// A call's feed is here as soon as the call is recorded. When other calls can come before the test
-/// reads ``last``, take the feed by the call's place in ``all`` instead: `all[0]` is the first
-/// call's. A call the test answers with a stream of its own adds none.
+/// A call's feed is here as soon as the call is recorded. A call the test answers with a stream of
+/// its own adds none. When other calls can come before the test reads ``last``, take the feed from
+/// ``all`` instead, by the call's place among those that got a feed: `all[0]` is the first one's.
 ///
 /// The spy's `reset()` finishes every feed here and forgets them. A test that runs with
 /// `.verifiesMocks` finishes them when it ends, so create the list during the test: one created
-/// before it misses the calls of a detached task. A call made after the test has ended gets a
-/// stream that stays open, so code that reads again each time a stream ends waits instead of
+/// before it misses the calls of a detached task. Don't share it between tests either: the one that
+/// created it finishes every feed here, the other's too. A call made once these feeds are finished
+/// gets a stream that stays open, so code that reads again each time a stream ends waits instead of
 /// spinning.
 ///
 /// Constraint: `Feed: SpyFeed`, so a new feed can be made for each call, and finished.

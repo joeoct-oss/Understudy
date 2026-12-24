@@ -74,7 +74,7 @@ let expected = [10, 11]
 #expect(ticker.shown == expected)
 ```
 
-A call's feed is in the list as soon as `nextCall()` returns. With more than one call, `pricesFeeds.all` holds the feeds in the order of the calls.
+A call's feed is in the list as soon as `nextCall()` returns. With more than one call, `pricesFeeds.all` holds the feeds in the order of the calls that got one.
 
 `yield(_:)` returns at once, and a value yielded before the code listens waits for it. So a test that checks what one value did waits for the reaction itself, such as a call the code makes on another spy.
 
