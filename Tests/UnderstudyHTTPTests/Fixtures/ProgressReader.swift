@@ -42,14 +42,21 @@ struct ReadDownload {
 /// and ``ending`` are read and written only under ``lock``.
 final class ProgressReader: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     /// Guards ``steps``, ``fileRead`` and ``ending``.
-    private let lock = NSLock()
+    private let lock: NSLock
     /// The progress steps so far. `var` because each step is added as it comes.
-    private var steps: [ProgressStep] = []
+    private var steps: [ProgressStep]
     /// How reading the downloaded file went. `var` because it comes once the download ends.
     private var fileRead: Result<Data, any Error>?
     /// Resumed with what was seen once the download ends. `var` because it is set once, then
     /// taken.
     private var ending: CheckedContinuation<ReadDownload, Never>?
+
+    /// Creates a reader that has seen no progress yet.
+    override init() {
+        lock = NSLock()
+        steps = []
+        super.init()
+    }
 
     /// The progress steps so far.
     func recordedSteps() -> [ProgressStep] {

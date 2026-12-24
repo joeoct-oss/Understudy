@@ -33,7 +33,7 @@ import Foundation
 /// plain `URLProtocol`, to give back the answer, so the task captures no slot type.
 final class StubProtocol<Slot: ServerSlot>: URLProtocol {
     /// Guards ``answering``, ``gate`` and ``attemptDownloadFile``.
-    private let lock = NSLock()
+    private let lock: NSLock
 
     /// The gate of the loading attempt under way, until ``stopLoading()`` closes it. `var`
     /// because each ``startLoading()`` sets a new one and ``stopLoading()`` takes it.
@@ -47,6 +47,21 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
     /// The task that works out the answer, until ``stopLoading()`` cancels it. `var` because
     /// ``startLoading()`` sets it and ``stopLoading()`` takes it.
     private var answering: Task<Void, Never>?
+
+    #if canImport(FoundationNetworking)
+        /// Creates the protocol for one loading attempt of `request`, as the loading system does.
+        /// Linux's `URLProtocol` requires it of every subclass.
+        required init(request: URLRequest, cachedResponse: CachedURLResponse?, client: (any URLProtocolClient)?) {
+            lock = NSLock()
+            super.init(request: request, cachedResponse: cachedResponse, client: client)
+        }
+    #else
+        /// Creates the protocol for one loading attempt of `request`, as the loading system does.
+        override init(request: URLRequest, cachedResponse: CachedURLResponse?, client: (any URLProtocolClient)?) {
+            lock = NSLock()
+            super.init(request: request, cachedResponse: cachedResponse, client: client)
+        }
+    #endif
 
     /// Takes every request: a session that lists this class sends only to this slot's server.
     override static func canInit(with _: URLRequest) -> Bool {
@@ -135,14 +150,21 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
 final class DeliveryGate: @unchecked Sendable {
     /// Guards ``closed`` and ``closingActions``. Recursive, since the loading system may stop the
     /// request from inside a callback the answer gives, on the same thread.
-    private let lock = NSRecursiveLock()
+    private let lock: NSRecursiveLock
 
     /// Whether the attempt was stopped. `var` because ``close()`` sets it.
-    private var closed = false
+    private var closed: Bool
 
     /// What runs when the attempt is stopped. `var` because ``whenClosed(_:)`` adds to it and
     /// ``close()`` takes it.
-    private var closingActions: [@Sendable () -> Void] = []
+    private var closingActions: [@Sendable () -> Void]
+
+    /// Creates an open gate with nothing to run when it closes.
+    init() {
+        lock = NSRecursiveLock()
+        closed = false
+        closingActions = []
+    }
 
     /// Runs `callback`, unless the attempt was stopped, and keeps it from being stopped until
     /// `callback` returns; runs `skipped` instead once the attempt was stopped.

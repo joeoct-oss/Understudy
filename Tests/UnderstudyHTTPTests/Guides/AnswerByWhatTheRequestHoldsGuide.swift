@@ -18,7 +18,11 @@ import UnderstudyHTTP
 /// The examples of the "Answer by what the request holds" guide, as the guide shows them.
 @Suite("Guide: answer by what the request holds")
 struct AnswerByWhatTheRequestHoldsGuide {
-    let server = StubServer()
+    let server: StubServer
+
+    init() {
+        server = StubServer()
+    }
 
     @Test("A header picks the answer")
     func answersByHeader() async throws {

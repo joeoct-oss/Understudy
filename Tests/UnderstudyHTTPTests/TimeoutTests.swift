@@ -21,14 +21,16 @@ import UnderstudyHTTP
 struct TimeoutTests {
     // Swift Testing makes a new suite instance for each test, so no test shares these with
     // another.
-    let clock = TestClock()
+    let clock: TestClock
     let server: StubServer
     let profileRoute: StubServer.Route
 
     // What each request in a test ended with, in order: `nil` for an answer, or its error's code.
-    let endings = Spy<URLError.Code?, Void>()
+    let endings: Spy<URLError.Code?, Void>
 
     init() {
+        clock = TestClock()
+        endings = Spy<URLError.Code?, Void>()
         server = StubServer(clock: clock)
         profileRoute = server.route(.get, "/me")
     }
