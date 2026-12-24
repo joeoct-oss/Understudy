@@ -46,6 +46,15 @@ struct DoubleGenericFunctionsAndActorsGuide {
         #expect(name == .failure(.locked))
     }
 
+    @Test("A tuple with a generic parameter in it is recorded part by part")
+    func genericTupleIsRecordedPartByPart() {
+        let leaderboard = LeaderboardSpy()
+
+        leaderboard.rank((item: "Ada", score: 7))
+        #expect(leaderboard.rankSpy.lastCall?.item as? String == "Ada")
+        #expect(leaderboard.rankSpy.lastCall?.score == 7)
+    }
+
     // A protocol requirement that throws its generic parameter needs Swift 6.2 or later.
     #if compiler(>=6.2)
         @Test("A function that throws a generic error type throws the scripted error as the caller's type")
@@ -166,6 +175,18 @@ private protocol Archive {
     func open<Value: Decodable>(
         _ key: String
     ) -> Result<Value, ArchiveError>
+}
+
+/// Ranks items of any type by their scores.
+///
+/// Constraints:
+/// - `rank` needs `Hashable`, because a leaderboard keeps each item once.
+@GenerateSpies
+private protocol Leaderboard {
+    // rankSpy records (item: any Hashable, score: Int)
+    func rank<Item: Hashable>(
+        _ entry: (item: Item, score: Int)
+    )
 }
 
 // A protocol requirement that throws its generic parameter needs Swift 6.2 or later.

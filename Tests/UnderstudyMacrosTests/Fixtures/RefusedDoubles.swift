@@ -33,8 +33,8 @@ extension ExpansionTests {
             column: 40
         ),
         refusedRequirement(
-            "a generic inside a tuple",
-            "func pair<Value>(_ both: (Value, Value))",
+            "a generic inside another generic type in a tuple",
+            "func pair<Value>(_ both: (Value, Page<Value>))",
             "'pair' uses 'Value' inside another type; write its double by hand",
             column: 37
         ),
