@@ -24,7 +24,7 @@ needs = [
     "A package or app with a test target",
     "Nothing to install by hand: SwiftPM fetches Understudy",
 ]
-builds = "A double of a restaurant's `Menu`, and three tests for the screen that uses it."
+builds = "The tests of a small restaurant app, one chapter at a time, starting with a double of its `Menu`."
 
 [tutorials.WriteYourFirstTestDouble]
 steps = [
@@ -38,8 +38,94 @@ steps = [
     "Turn the double into a strict mock",
 ]
 done_title = "You wrote a double without writing its code"
-done_text = "Next, script answers by argument, or see a real test file."
+done_text = "Next, decide what a double answers and check what your code asked it for."
 next = [
-    ["Script answers by argument", "/documentation/understudy/scriptanswersbyargument"],
+    ["Script answers and check calls", "/tutorials/understudy/scriptanswersandcheckcalls/"],
+    ["Browse examples", "/examples/"],
+]
+
+[tutorials.ScriptAnswersAndCheckCalls]
+steps = [
+    "Read what the waiter depends on",
+    "Read the waiter's code",
+    "Write a double for the kitchen",
+    "Write a double for the bill",
+    "Share the doubles between the tests",
+    "Give every call the same answer",
+    "Throw for one argument",
+    "Answer the next calls one by one",
+    "Work the answer out",
+    "Compare the calls with what you expect",
+    "Read each parameter by its name",
+    "Check that a call never happened",
+    "Expect a call before it happens",
+    "Expect no calls at all",
+]
+done_title = "You decide the answers, and you know what was asked"
+done_text = "Next, test code that waits: a spinner, and a screen that refreshes on a timer."
+next = [
+    ["Test a screen that waits", "/tutorials/understudy/testascreenthatwaits/"],
+    ["Which answer a call gets", "/documentation/understudy/scriptanswersbyargument"],
+]
+
+[tutorials.TestAScreenThatWaits]
+steps = [
+    "Read what the screen asks",
+    "Read how the screen loads",
+    "Read how the screen keeps up",
+    "Write a double for the board",
+    "Hold the answer, then let it go",
+    "Check the spinner in between",
+    "Resume with an error",
+    "Give the screen a clock you control",
+    "Wait for a call from other work",
+    "Move the clock 30 seconds",
+    "Check that nothing happens too early",
+]
+done_title = "You tested waiting without waiting"
+done_text = "Next, test a client that talks to a server. The guide lists what the test clock promises."
+next = [
+    ["Test a network client", "/tutorials/understudy/testanetworkclient/"],
+    ["Test code that waits", "/documentation/understudy/testcodethatwaits"],
+]
+
+[tutorials.TestANetworkClient]
+steps = [
+    "Add UnderstudyHTTP to your test target",
+    "Read what the server sends",
+    "Read how a status becomes an error",
+    "Read the client",
+    "Read how it books a table",
+    "Give the client the server's session",
+    "Answer with JSON",
+    "Answer with an error status",
+    "Lose the connection",
+    "Read the request that arrived",
+    "Answer by what the request holds",
+    "Refuse an old token",
+]
+done_title = "You tested a client without a server"
+done_text = "The guides go on from here: a token refresh that several requests share, and requests that time out."
+next = [
+    ["Test a token refresh", "/documentation/understudyhttp/testatokenrefresh"],
+    ["Fill tests with sample values", "/tutorials/understudy/filltestswithsamplevalues/"],
+]
+
+[tutorials.FillTestsWithSampleValues]
+steps = [
+    "Add UnderstudySamples to your app's target",
+    "Read the type",
+    "Mark it with @Sample",
+    "Mark the types inside it",
+    "Choose a default of your own",
+    "Read the code under test",
+    "Pass only what the rule is about",
+    "Leave the rest to the defaults",
+    "Make a list",
+]
+done_title = "Your tests say only what they are about"
+done_text = "The @Sample page lists the default of every type, and what a class or a type with its own init gets."
+next = [
+    ["See every default", "/documentation/understudysamples/sample()"],
     ["Browse examples", "/examples/"],
 ]

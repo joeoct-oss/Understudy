@@ -230,11 +230,13 @@ def highlight(code: str) -> str:
     for match in SWIFT_TOKEN.finditer(code):
         kind = match.lastgroup
         text = html.escape(match.group(), quote=False)
+        # In `willReturn(.lamp, for: 1)`, for is an argument's label.
+        is_label = code.startswith(":", match.end())
         if kind == "comment":
             pieces.append(f'<span class="us-code-comment">{text}</span>')
         elif kind == "string":
             pieces.append(f'<span class="us-code-string">{text}</span>')
-        elif kind == "attribute" or (kind == "word" and text in SWIFT_KEYWORDS):
+        elif kind == "attribute" or (kind == "word" and text in SWIFT_KEYWORDS and not is_label):
             pieces.append(f'<span class="us-code-keyword">{text}</span>')
         elif kind == "word" and text in SPY_CALLS:
             pieces.append(f'<span class="us-code-call">{text}</span>')
@@ -413,8 +415,7 @@ def write_page(site: Path, address: str, title: str, description: str, content: 
     """Writes one page, in the frame, at an address in the site folder.
 
     The address's first part, examples or tutorials, is the page's section: the page loads
-    /css/<section>.css and /js/<section>.js, and the main menu marks the link to /<section>/ if
-    it has one.
+    /css/<section>.css and /js/<section>.js.
 
     Args:
         site: The site folder.
@@ -426,8 +427,6 @@ def write_page(site: Path, address: str, title: str, description: str, content: 
     section = address.strip("/").split("/")[0]
     frame = FRAME.read_text(encoding="utf-8")
     frame = frame[frame.index("<html") :]
-    own_link = f'<a href="/{section}/">'
-    frame = frame.replace(own_link, f'<a href="/{section}/" aria-current="page">')
     filled = (
         frame.replace("{{title}}", html.escape(title))
         .replace("{{description}}", html.escape(description))

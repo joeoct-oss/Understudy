@@ -24,9 +24,12 @@ struct CallCountRangeTests {
         CountRange.halfOpen(5..<5), .upTo(..<0), .upTo(..<(-1)), .closed(-3...(-1)), .through(...(-1)),
     ]
 
-    // Swift Testing makes a new suite instance for each test, so no test shares these with another.
-    let spy = Spy<Int, Void>()
-    let loader = ThrowingSpy<String, Int>(returning: 0)
+    // Swift Testing makes a new suite instance for each test, so no test shares this with another.
+    let spy: Spy<Int, Void>
+
+    init() {
+        spy = Spy<Int, Void>()
+    }
 
     @Test("A lower-bounded range is met by one call and by more", arguments: Self.someCallCounts)
     func lowerBoundedRangeIsMetByOneAndMore(callCount: Int) {
@@ -175,6 +178,7 @@ struct CallCountRangeTests {
 
     @Test("A throwing spy takes ranges with an input and with a condition")
     func throwingSpyTakesRanges() throws {
+        let loader = ThrowingSpy<String, Int>(returning: 0)
         loader.expect("/settings", times: ...1)
         loader.expect(times: 2..., where: { path in path.hasPrefix("/cache") })
 
@@ -196,6 +200,7 @@ struct CallCountRangeTests {
 
     @Test("A throwing spy's range with no condition counts every call")
     func throwingSpyRangeWithNoConditionCountsEveryCall() throws {
+        let loader = ThrowingSpy<String, Int>(returning: 0)
         loader.expect(times: 1...)
 
         _ = try loader("/settings")

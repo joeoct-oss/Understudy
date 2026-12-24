@@ -123,7 +123,7 @@ struct EffectfulSubscriptTests {
         let task = Task {
             await inbox["drafts"]
         }
-        let folder = await held.arrived()
+        let folder = await held.arrived(within: callWindow)
         held.resume(returning: 4)
         let count = await task.value
 
@@ -177,7 +177,7 @@ struct EffectfulSubscriptTests {
         let task = Task {
             try await shelf[1]
         }
-        let slot = await held.arrived()
+        let slot = await held.arrived(within: callWindow)
         held.resume(throwing: SettingsError.unavailable)
         let result = await task.result
 
@@ -252,7 +252,7 @@ struct EffectfulSubscriptTests {
             let task = Task {
                 try await mailbox["inbox"]
             }
-            let folder = await held.arrived()
+            let folder = await held.arrived(within: callWindow)
             held.resume(returning: 9)
             let count = try await task.value
             let item = await rack[2]

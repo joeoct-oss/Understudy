@@ -6,6 +6,7 @@
 //  Copyright © 2026 Yousef Mohamed. MIT License.
 //
 
+import Foundation
 import Testing
 import Understudy
 
@@ -15,15 +16,29 @@ import Understudy
 /// stalling it. The sleeping work runs in `async let` children, which the limit cancels.
 @Suite("Test clock")
 struct TestClockTests {
+    // The environment variable that says how many times the actor-hop test runs.
+    private static let hopRunsVariable = "UNDERSTUDY_CLOCK_HOP_RUNS"
+
     // How many times the actor-hop test runs, one after another, so the runs measure the clock
-    // rather than a thousand tests competing for threads: the release gate for `advance`.
-    private static let hopRuns = 1_000
+    // rather than many tests competing for threads. The Stress workflow and the macOS checks ask
+    // for 1,000, the release gate for `advance`; any other run hops enough to show the path works.
+    private static let hopRuns = max(askedHopRuns ?? 20, 1)
+
+    // The count the environment asks for, or `nil` when it asks for none. A count that isn't a
+    // whole number reads as zero, so the hop test fails on it in place of passing with too few
+    // runs.
+    private static let askedHopRuns = ProcessInfo.processInfo.environment[hopRunsVariable].map { asked in
+        Int(asked) ?? 0
+    }
 
     // Swift Testing makes a new suite instance for each test, so no test shares these with another.
-    let clock = TestClock()
-    let log = Spy<String, Void>()
-    let wokeAt = Spy<TestClock.Instant, Void>()
-    let gate = Spy<Int, Void>()
+    let clock: TestClock
+    let log: Spy<String, Void>
+
+    init() {
+        clock = TestClock()
+        log = Spy<String, Void>()
+    }
 
     @Test("A sleep wakes only when the clock reaches its deadline", .timeLimit(.minutes(1)))
     func sleeperWakesOnlyAtItsDeadline() async throws {
@@ -69,6 +84,7 @@ struct TestClockTests {
         .timeLimit(.minutes(1))
     )
     func nowIsTheDeadlineOfEachWokenSleeper() async throws {
+        let wokeAt = Spy<TestClock.Instant, Void>()
         async let early: Void = napThenReadTheTime(on: clock, for: .seconds(2), to: wokeAt)
         async let late: Void = napThenReadTheTime(on: clock, for: .seconds(7), to: wokeAt)
         await clock.advance(by: .seconds(10))
@@ -184,6 +200,10 @@ struct TestClockTests {
         arguments: 0..<hopRuns
     )
     func wokenWorkThatHopsAcrossActorsSettles(_ run: Int) async throws {
+        let wokeAt = Spy<TestClock.Instant, Void>()
+        let askedOrDefaultRuns = Self.askedHopRuns ?? Self.hopRuns
+        try #require(askedOrDefaultRuns > 0, "\(Self.hopRunsVariable) must be a whole number above zero")
+
         async let hopped: Void = napAndHop(on: clock, times: 3, to: wokeAt)
         await clock.advance(by: .seconds(3))
         try await hopped
@@ -197,11 +217,13 @@ struct TestClockTests {
         .timeLimit(.minutes(1))
     )
     func lateSleepCountsFromTheWakeDeadline() async throws {
+        let gate = Spy<Int, Void>()
+        let wokeAt = Spy<TestClock.Instant, Void>()
         let held = gate.holdNextCall()
 
         async let napped: Void = napPastTheAdvance(on: clock, behind: gate, to: wokeAt)
         await clock.advance(by: .seconds(5))
-        _ = await held.arrived()
+        _ = await held.arrived(within: callWindow)
         held.resume(returning: ())
         try await napped
 
@@ -215,12 +237,13 @@ struct TestClockTests {
         .timeLimit(.minutes(1))
     )
     func wokenTimeLastsOnlyUntilTheNextAdvanceEnds() async throws {
+        let gate = Spy<Int, Void>()
         let held = gate.holdNextCall()
         let readAt = Spy<TestClock.Instant, Void>()
 
         async let napped: Void = napWaitThenReadTheTime(on: clock, behind: gate, to: readAt)
         await clock.advance(by: .seconds(5))
-        _ = await held.arrived()
+        _ = await held.arrived(within: callWindow)
         await clock.advance(by: .seconds(5))
         held.resume(returning: ())
         try await napped
@@ -231,6 +254,7 @@ struct TestClockTests {
 
     @Test("A woken task's time never goes back when it sleeps until an instant already passed", .timeLimit(.minutes(1)))
     func wokenTaskTimeNeverGoesBack() async throws {
+        let wokeAt = Spy<TestClock.Instant, Void>()
         async let napped: Void = napUntilThreeThenTwo(on: clock, to: wokeAt)
         await clock.advance(by: .seconds(5))
         try await napped
@@ -245,11 +269,12 @@ struct TestClockTests {
         .timeLimit(.minutes(1))
     )
     func advanceByFromAWokenTaskStartsAtTheClocksTime() async throws {
+        let gate = Spy<Int, Void>()
         let held = gate.holdNextCall()
 
         async let napped: Void = napThenAdvance(on: clock, behind: gate)
         await clock.advance(by: .seconds(5))
-        _ = await held.arrived()
+        _ = await held.arrived(within: callWindow)
         held.resume(returning: ())
         try await napped
 
@@ -261,6 +286,7 @@ struct TestClockTests {
         .timeLimit(.minutes(1))
     )
     func sleepStartedDuringAdvanceIsWoken() async throws {
+        let wokeAt = Spy<TestClock.Instant, Void>()
         let (signals, signal) = AsyncStream.makeStream(of: Void.self)
 
         async let listened: Void = napOnSignal(on: clock, from: signals, to: wokeAt)
@@ -296,6 +322,7 @@ struct TestClockTests {
 
     @Test("waitForSleep returns once a sleep due within the span waits", .timeLimit(.minutes(1)))
     func waitForSleepSeesALateSleep() async throws {
+        let wokeAt = Spy<TestClock.Instant, Void>()
         await clock.advance(by: .seconds(10))
         let (signals, signal) = AsyncStream.makeStream(of: Void.self)
         async let napped: Void = napOnSignal(on: clock, from: signals, to: wokeAt)
@@ -387,39 +414,6 @@ private actor Outbox {
     }
 }
 
-private func nap(on clock: TestClock, for delay: Duration, logging name: String, to log: Spy<String, Void>)
-    async throws
-{
-    try await clock.sleep(for: delay)
-    log(name)
-}
-
-/// Sleeps until 10, then until 30, logging each wake.
-private func napTwice(on clock: TestClock, log: Spy<String, Void>) async throws {
-    try await nap(on: clock, for: .seconds(10), logging: "first, at 10", to: log)
-    try await nap(on: clock, for: .seconds(20), logging: "first, at 30", to: log)
-}
-
-private func napThenReadTheTime(on clock: TestClock, for delay: Duration, to wokeAt: Spy<TestClock.Instant, Void>)
-    async throws
-{
-    try await clock.sleep(for: delay)
-    wokeAt(clock.now)
-}
-
-private func napInALoop(on clock: TestClock, times: Int, to log: Spy<String, Void>) async throws {
-    for round in 1...times {
-        try await nap(on: clock, for: .seconds(1), logging: "round \(round)", to: log)
-    }
-}
-
-@MainActor
-private func napOnTheMainActor(on clock: TestClock, to log: Spy<String, Void>) async throws {
-    try await clock.sleep(for: .seconds(1))
-    MainActor.assertIsolated()
-    log("main actor")
-}
-
 /// Sleeps a second at a time, and after each wake hops to two actors and the main actor before
 /// the next sleep.
 private func napAndHop(on clock: TestClock, times: Int, to wokeAt: Spy<TestClock.Instant, Void>) async throws {
@@ -431,62 +425,5 @@ private func napAndHop(on clock: TestClock, times: Int, to wokeAt: Spy<TestClock
         await MainActor.run {
             wokeAt(clock.now)
         }
-    }
-}
-
-/// Sleeps a second, then waits behind `gate`, which the test opens only after its advance has
-/// returned, then sleeps another second.
-private func napPastTheAdvance(
-    on clock: TestClock,
-    behind gate: Spy<Int, Void>,
-    to wokeAt: Spy<TestClock.Instant, Void>
-) async throws {
-    try await napThenReadTheTime(on: clock, for: .seconds(1), to: wokeAt)
-    await gate.respond(to: 1)
-    try await napThenReadTheTime(on: clock, for: .seconds(1), to: wokeAt)
-}
-
-/// Sleeps a second, waits behind `gate`, which the test opens only after two advances have
-/// returned, then reads the time without sleeping again.
-private func napWaitThenReadTheTime(
-    on clock: TestClock,
-    behind gate: Spy<Int, Void>,
-    to readAt: Spy<TestClock.Instant, Void>
-) async throws {
-    try await clock.sleep(for: .seconds(1))
-    await gate.respond(to: 1)
-    readAt(clock.now)
-}
-
-/// Sleeps until 3, then until 2, which has passed, reading the time after each.
-private func napUntilThreeThenTwo(on clock: TestClock, to wokeAt: Spy<TestClock.Instant, Void>) async throws {
-    try await clock.sleep(until: TestClock.Instant(offset: .seconds(3)))
-    wokeAt(clock.now)
-    try await clock.sleep(until: TestClock.Instant(offset: .seconds(2)))
-    wokeAt(clock.now)
-}
-
-/// Sleeps one second, waits at the gate while the test advances, then advances by one second.
-private func napThenAdvance(on clock: TestClock, behind gate: Spy<Int, Void>) async throws {
-    try await clock.sleep(for: .seconds(1))
-    await gate.respond(to: 1)
-    await clock.advance(by: .seconds(1))
-}
-
-/// Sleeps until 1, then signals the listener, which the clock never woke.
-private func napThenSignal(on clock: TestClock, with signal: AsyncStream<Void>.Continuation) async throws {
-    try await clock.sleep(for: .seconds(1))
-    signal.yield()
-    signal.finish()
-}
-
-/// Waits for the signal, then sleeps two seconds on the clock.
-private func napOnSignal(
-    on clock: TestClock,
-    from signals: AsyncStream<Void>,
-    to wokeAt: Spy<TestClock.Instant, Void>
-) async throws {
-    for await _ in signals {
-        try await napThenReadTheTime(on: clock, for: .seconds(2), to: wokeAt)
     }
 }

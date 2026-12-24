@@ -20,7 +20,7 @@ struct FailingClock: Clock {
     let failingWithin: Duration
 
     /// The real clock that gives the time and the longer waits.
-    private let realClock = ContinuousClock()
+    private let realClock: ContinuousClock
 
     var now: ContinuousClock.Instant {
         realClock.now
@@ -31,6 +31,7 @@ struct FailingClock: Clock {
     }
 
     init(failingWithin: Duration) {
+        realClock = ContinuousClock()
         self.failingWithin = failingWithin
     }
 

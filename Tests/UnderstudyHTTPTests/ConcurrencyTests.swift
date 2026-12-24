@@ -22,6 +22,12 @@ struct ConcurrencyTests {
     // How many servers answer at once in the parallel test.
     private static let parallelServers = 200
 
+    // How many servers are made and dropped one after another.
+    private static let serversInARow = 300
+
+    // How many newer servers run after the one a request was made for is gone.
+    private static let newerServers = 200
+
     // How many rounds of requests share one session in the busy session test, and how many
     // requests each round sends at once. Enough that, before #146 was fixed, a run on Linux often
     // crashed.
@@ -29,7 +35,11 @@ struct ConcurrencyTests {
     private static let requestsPerRound = 200
 
     // Swift Testing makes a new suite instance for each test, so no test shares this with another.
-    let server = StubServer()
+    let server: StubServer
+
+    init() {
+        server = StubServer()
+    }
 
     @Test("Servers in parallel each get only their own requests")
     func twoServersInParallelDoNotSeeEachOther() async throws {
@@ -55,14 +65,14 @@ struct ConcurrencyTests {
     func serversMadeOneAfterAnotherAnswerOnlyTheirOwn() async throws {
         // `var` because each server adds whether it answered its own request.
         var ownAnswers: [Bool] = []
-        for serverNumber in 0..<300 {
+        for serverNumber in 0..<Self.serversInARow {
             let serverForThisRun = StubServer()
             serverForThisRun.route(.get, "/whoami").willReturn(.data(Data("\(serverNumber)".utf8)))
             let reply = try await fetch("https://api.example.com/whoami", through: serverForThisRun.session())
             ownAnswers.append(String(bytes: reply.body, encoding: .utf8) == "\(serverNumber)")
         }
 
-        #expect(ownAnswers.count == 300)
+        #expect(ownAnswers.count == Self.serversInARow)
         #expect(ownAnswers.allSatisfy { isOwnAnswer in isOwnAnswer })
     }
 
@@ -71,13 +81,13 @@ struct ConcurrencyTests {
         let session = StubServer().session()
         // `var` because each newer server adds the error the gone server's session got.
         var errorCodes: [URLError.Code?] = []
-        for _ in 0..<200 {
+        for _ in 0..<Self.newerServers {
             let newerServer = StubServer()
             newerServer.route(.get, "/me").willReturn(.status(200))
             errorCodes.append(await fetchError("https://api.example.com/me", through: session)?.code)
         }
 
-        let cannotConnect: [URLError.Code?] = Array(repeating: .cannotConnectToHost, count: 200)
+        let cannotConnect: [URLError.Code?] = Array(repeating: .cannotConnectToHost, count: Self.newerServers)
         #expect(errorCodes == cannotConnect)
     }
 
@@ -93,7 +103,7 @@ struct ConcurrencyTests {
             let reply = try await fetch("https://api.example.com/me", through: session)
             finished(reply.status)
         }
-        let heldRequest = await held.arrived()
+        let heldRequest = await held.arrived(within: requestWindow)
         let status = try await fetch("https://api.example.com/status", through: session).status
         let finishedWhileHeld = finished.wasCalled
         held.resume(returning: .status(200))
@@ -115,7 +125,7 @@ struct ConcurrencyTests {
         let profile = Task {
             await fetchError("https://api.example.com/me", through: session)
         }
-        _ = await held.arrived()
+        _ = await held.arrived(within: requestWindow)
         profile.cancel()
         let error = await profile.value
         held.resume(returning: .status(200))
@@ -131,7 +141,7 @@ struct ConcurrencyTests {
         let profile = Task {
             await fetchError("https://api.example.com/me", through: session)
         }
-        _ = await held.arrived()
+        _ = await held.arrived(within: requestWindow)
         profile.cancel()
         let error = await profile.value
         let problems = server.verify()
@@ -156,7 +166,7 @@ struct ConcurrencyTests {
                 }
                 task.resume()
                 Task {
-                    _ = await held.arrived()
+                    _ = await held.arrived(within: requestWindow)
                     task.resume()
                     held.resume(returning: .status(200))
                 }
@@ -206,7 +216,7 @@ struct ConcurrencyTests {
         let slow = Task {
             finished(try await fetch("https://api.example.com/slow", through: session).status)
         }
-        _ = await route.nextCall(within: 5)
+        _ = await route.nextCall(within: requestWindow)
         await clock.advance(by: .seconds(29))
         let finishedEarly = finished.wasCalled
         await clock.advance(by: .seconds(1))
@@ -215,7 +225,7 @@ struct ConcurrencyTests {
         let cancelled = Task {
             await fetchError("https://api.example.com/slow", through: session)
         }
-        _ = await route.nextCall(within: 5)
+        _ = await route.nextCall(within: requestWindow)
         await clock.advance()
         cancelled.cancel()
 

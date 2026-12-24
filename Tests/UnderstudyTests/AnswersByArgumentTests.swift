@@ -16,9 +16,12 @@ struct AnswersByArgumentTests {
     // How many tasks script and call at once.
     private static let concurrentTaskCount = 1_000
 
-    // Swift Testing makes a new suite instance for each test, so no test shares these with another.
-    let spy = Spy<Int, String>(returning: "standing")
-    let throwingSpy = ThrowingSpy<Int, String>(returning: "standing")
+    // Swift Testing makes a new suite instance for each test, so no test shares this with another.
+    let spy: Spy<Int, String>
+
+    init() {
+        spy = Spy<Int, String>(returning: "standing")
+    }
 
     @Test("An answer for one argument answers that argument and no other")
     func answerForOneArgument() {
@@ -90,6 +93,7 @@ struct AnswersByArgumentTests {
 
     @Test("A throwing spy throws for one argument and returns for another")
     func throwingSpyAnswersByArgument() throws {
+        let throwingSpy = ThrowingSpy<Int, String>(returning: "standing")
         throwingSpy.willThrow(LookupError.locked, for: 1)
         throwingSpy.willReturn("open", for: 2)
         throwingSpy.willThrow(LookupError.missing, when: { productID in productID > 100 })
@@ -108,6 +112,7 @@ struct AnswersByArgumentTests {
 
     @Test("A throwing spy's answers for every later call drop its answers by argument")
     func throwingEveryCallAnswersDropAnswersByArgument() throws {
+        let throwingSpy = ThrowingSpy<Int, String>(returning: "standing")
         throwingSpy.willReturn("matched", for: 1)
         throwingSpy.willThrow(LookupError.locked)
         let computing = ThrowingSpy<Int, String>(returning: "standing")
@@ -126,6 +131,7 @@ struct AnswersByArgumentTests {
 
     @Test("A queued result is for the calls no answer by argument names")
     func throwingQueueIsForUnmatchedCalls() throws {
+        let throwingSpy = ThrowingSpy<Int, String>(returning: "standing")
         throwingSpy.willGiveNext(.success("queued"))
         throwingSpy.willThrow(LookupError.locked, for: 1)
 
@@ -138,6 +144,7 @@ struct AnswersByArgumentTests {
 
     @Test("A held call resumed with its scripted answer gets the answer by argument")
     func heldCallGetsTheAnswerByArgument() async throws {
+        let throwingSpy = ThrowingSpy<Int, String>(returning: "standing")
         spy.willReturn("matched", for: 7)
         throwingSpy.willThrow(LookupError.locked, for: 7)
         let held = spy.holdNextCall()
@@ -149,8 +156,8 @@ struct AnswersByArgumentTests {
         let throwingTask = Task {
             try await throwingSpy.respond(to: 7)
         }
-        let heldInput = await held.arrived()
-        let heldThrowingInput = await heldThrowing.arrived()
+        let heldInput = await held.arrived(within: callWindow)
+        let heldThrowingInput = await heldThrowing.arrived(within: callWindow)
         held.resumeWithScriptedAnswer()
         heldThrowing.resumeWithScriptedAnswer()
 
@@ -164,6 +171,7 @@ struct AnswersByArgumentTests {
 
     @Test("A call that isn't async leaves the hold for the next async call, with answers by argument too")
     func callThatIsNotAsyncLeavesTheHold() async throws {
+        let throwingSpy = ThrowingSpy<Int, String>(returning: "standing")
         spy.willReturn("matched", for: 7)
         throwingSpy.willReturn("matched", for: 7)
         let held = spy.holdNextCall()
@@ -177,8 +185,8 @@ struct AnswersByArgumentTests {
         let throwingTask = Task {
             try await throwingSpy.respond(to: 8)
         }
-        let heldInput = await held.arrived()
-        let heldThrowingInput = await heldThrowing.arrived()
+        let heldInput = await held.arrived(within: callWindow)
+        let heldThrowingInput = await heldThrowing.arrived(within: callWindow)
         held.resumeWithScriptedAnswer()
         heldThrowing.resumeWithScriptedAnswer()
 

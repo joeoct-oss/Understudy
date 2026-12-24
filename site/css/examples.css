@@ -29,7 +29,7 @@
 
 .examples-back {
     margin: 0;
-    font-size: 14px;
+    font-size: var(--us-size-small);
 }
 
 .examples-back a::before {
@@ -62,7 +62,7 @@
     background: transparent;
     color: var(--us-text-soft);
     font: inherit;
-    font-size: 14.5px;
+    font-size: var(--us-size-note);
     font-weight: 600;
     cursor: pointer;
 }
@@ -79,6 +79,7 @@
 
 .examples-search {
     display: flex;
+    box-sizing: border-box;
     flex: 0 1 300px;
     align-items: center;
     gap: var(--us-space-8);
@@ -97,12 +98,13 @@
 
 .examples-search input {
     flex-grow: 1;
+    width: 100%;
     min-width: 0;
     border: 0;
     background: transparent;
     color: var(--us-text);
     font: inherit;
-    font-size: 15px;
+    font-size: var(--us-size-note);
     outline: none;
 }
 
@@ -113,6 +115,17 @@
     grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
     gap: var(--us-space-16);
     padding-bottom: 80px;
+}
+
+/* Two across, an odd card at the end takes the whole row, so no card is alone beside a gap. */
+@media (37.5em <= width < 75em) {
+    .examples-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .examples-card:nth-child(odd of .examples-card:not([hidden])):nth-last-child(1 of .examples-card:not([hidden])) {
+        grid-column: 1 / -1;
+    }
 }
 
 .examples-card {
@@ -176,7 +189,7 @@
     gap: var(--us-space-8);
     margin: 0;
     color: var(--us-text-muted);
-    font-size: 12.5px;
+    font-size: var(--us-size-code-compact);
     font-weight: 600;
 }
 
@@ -185,14 +198,14 @@
 }
 
 .examples-card-title {
-    font-size: 18px;
+    font-size: 1.125rem;
     font-weight: 700;
     line-height: 1.3;
 }
 
 .examples-card-text {
     color: var(--us-text-soft);
-    font-size: 14.5px;
+    font-size: var(--us-size-note);
     line-height: 1.55;
 }
 
@@ -203,24 +216,13 @@
     margin: 0 var(--us-space-12) var(--us-space-12);
     padding: 10px var(--us-space-12);
     overflow-x: auto;
-    border-radius: 10px;
+    overscroll-behavior-x: contain;
+    border-radius: var(--us-radius-button);
     background: var(--us-bg);
     color: var(--us-code-text);
-    font-size: 12.5px;
+    font-size: var(--us-size-code-compact);
     line-height: 1.6;
     white-space: pre;
-}
-
-.examples-card-line .us-code-keyword {
-    color: var(--us-code-keyword);
-}
-
-.examples-card-line .us-code-call {
-    color: var(--us-code-call);
-}
-
-.examples-card-line .us-code-string {
-    color: var(--us-code-string);
 }
 
 .examples-empty {
@@ -255,7 +257,7 @@
     padding: 0;
     list-style: none;
     color: var(--us-text-soft);
-    font-size: 15px;
+    font-size: var(--us-size-note);
     line-height: 1.55;
 }
 
@@ -272,7 +274,7 @@
     margin: 0;
     color: var(--us-highlight);
     font-family: var(--us-font-code);
-    font-size: 12px;
+    font-size: var(--us-size-caption);
     letter-spacing: 0.08em;
     text-transform: uppercase;
 }
@@ -299,10 +301,10 @@
 .examples-run {
     padding: 10px var(--us-space-12);
     border: 1px solid var(--us-border);
-    border-radius: 10px;
+    border-radius: var(--us-radius-button);
     background: var(--us-surface);
     color: var(--us-code-text);
-    font-size: 13px;
+    font-size: var(--us-size-label);
     overflow-wrap: anywhere;
 }
 
@@ -322,7 +324,7 @@
 }
 
 .examples-code .us-code {
-    font-size: 13.5px;
+    font-size: var(--us-size-code);
     line-height: 1.75;
 }
 
@@ -332,16 +334,17 @@
     gap: var(--us-space-16);
 }
 
-@media (width <= 640px) {
+@media (width < 37.5em) {
     .examples-intro {
         padding-top: 40px;
     }
 
     .examples-search {
+        min-width: 0;
         flex-basis: 100%;
     }
 
     .examples-code .us-code {
-        font-size: 11.5px;
+        font-size: var(--us-size-code-phone);
     }
 }

@@ -31,6 +31,17 @@ import Understudy
         @Spied nonisolated(nonsending) func load(_ section: String) async
     }
 
+    /// A till kept by an actor, opened with a `nonisolated(nonsending)` async failable init.
+    ///
+    /// Requirements:
+    /// - `Actor`, so the tests check an actor spy's async failable init made off the actor.
+    @GenerateSpies
+    protocol Till: Actor {
+        nonisolated(nonsending) init?(owner: String) async
+
+        func balance() -> Int
+    }
+
     /// Doubles whose `nonisolated(nonsending)` members run on the caller's actor and record.
     @Suite("Nonsending members")
     struct NonsendingMemberTests {
@@ -46,6 +57,21 @@ import Understudy
                 let expectedSections = ["sport"]
                 #expect(GazetteSpy.initSpy.calls == expectedEditions)
                 #expect(feed.loadSpy.calls == expectedSections)
+            }
+        }
+
+        @Test("An actor's nonisolated(nonsending) async init? fails when scripted and records the call")
+        func actorNonisolatedNonsendingAsyncFailableInit() async throws {
+            try await TillSpy.withFreshSpies {
+                TillSpy.initSpy.willReturnNext(false, then: true)
+
+                let refused = await TillSpy(owner: "ana")
+                let opened = await TillSpy(owner: "bo")
+
+                let expectedOwners = ["ana", "bo"]
+                #expect(refused == nil)
+                #expect(await opened?.balance() == 0)
+                #expect(TillSpy.initSpy.calls == expectedOwners)
             }
         }
     }

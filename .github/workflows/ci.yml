@@ -13,7 +13,9 @@
 #   below passed.
 # - Swift 6.4: warnings as errors and every line of Sources/ covered (scripts/check-coverage.sh),
 #   with the thread sanitizer in its own job beside it. The macro sources must be covered by the
-#   macro tests alone, so the gate also proves the macro expansion tests ran. The measured lines
+#   macro tests alone, so the gate also proves the macro expansion tests ran. The spy writer the
+#   spy macros hand their work to is covered by the macro tests and its own tests together, and
+#   the spy tool's commands by the spy writer's tests. The measured lines
 #   are kept as the "coverage" artifact, which the checks workflow uploads to Codecov, so coverage
 #   is measured once per run.
 # - Generated code budget: the size of the code the macros write, in its own job beside the
@@ -24,11 +26,17 @@
 #   Only on a manual run, or from the release workflow for a push to main that skipped the merge
 #   queue (older-swift input), never on a pull request or in the merge queue: the lowest and the
 #   newest version, with the Swift 5 mode, cover the ones in between, so running them there only
-#   repeats those (Yousef, 2026-12-04).
+#   repeats those (Yousef, 2026-12-04). The spy plugin fixtures below are the exception: they run
+#   on 6.2 on every pull request and in the queue.
 # - Lowest versions: Swift 6.0, the tools version in Package.swift, with the lowest swift-syntax
 #   Package.swift allows (read from Package.swift, its one home).
 # - Swift 5 language mode: the package's tests built as a Swift 5 mode project builds them
 #   (Swift5Mode/Package.swift), since the code the macros write compiles in the user's mode.
+# - Spy plugin fixtures: the packages under PluginFixtures/ run GenerateSpiesPlugin from this
+#   checkout (scripts/test-plugin-fixtures.sh) on Swift 6.0 with the lowest swift-syntax, 6.2,
+#   the first with default isolation, and 6.4.
+# - Example app: the tests of Examples/Bookshop, the sample app readers copy from, against this
+#   checkout.
 # - Public API kept: the Understudy library's public API against the latest released version, so
 #   a change that would break a user's code fails here. A deliberate break belongs in a new major
 #   version: list each one, as the job prints it, in .github/api-breakage-allowlist.txt, and
@@ -36,8 +44,8 @@
 # - Docs build: each product's DocC catalog (Sources/<module>/<module>.docc) and its API docs,
 #   with warnings as errors (scripts/build-docs.sh). It is the docs leg in .github/ci-legs.toml,
 #   decided apart from the other jobs (skip-docs input), since a change to a catalog can fail only
-#   it (engineering-standards#78). The fast checks compare the Understudy catalog's examples with
-#   the guide tests (scripts/check-doc-examples.py), which the coverage job runs.
+#   it (engineering-standards#78). The fast checks compare the catalogs' examples with the tests
+#   that hold them (scripts/check-doc-examples.py), which the coverage job runs.
 # - Workflow lint and the size limits (SwiftLint) run in the checks workflow's fast checks, before
 #   this one, on pull requests and pushes to main; the merge queue skips them (Yousef, 2026-12-04).
 # Hardening: free GitHub-hosted Linux runners only; the Apple checks (apple.yml) have the macOS
@@ -275,6 +283,72 @@ jobs:
           swift test --package-path Swift5Mode --force-resolved-versions -Xswiftc -warnings-as-errors
 
 
+  plugin:
+    name: Spy plugin fixtures (Swift ${{ matrix.swift }})
+    if: ${{ !inputs.skip-tests }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - swift: "6.0, lowest swift-syntax"
+            image: swift:6.0.3@sha256:e6aab687b7ec16a68abcf485c6bca8afd481e33fb9c8bd9e74e7abffded12bc4
+            lowest: true
+          - swift: "6.2"
+            image: swift:6.2.4@sha256:576698469fd3cf95b2abdeb91a7571d3afcd91806c87283dd01d564803554c0f
+            lowest: false
+          - swift: "6.4"
+            image: swift:6.4.3@sha256:e0f67c4120502628d4ced5058df25d334332e21501ae1a0797fd0c0a96486e79
+            lowest: false
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Each fixture package under PluginFixtures/ runs GenerateSpiesPlugin from this checkout;
+      # MissingUnderstudy must fail with the plugin's own message, and Regeneration edits its
+      # module between builds and puts it back.
+      - name: Build and test the spy plugin's fixture packages
+        # The step uses `[[`, so it names bash rather than relying on the container's default.
+        shell: bash
+        env:
+          LOWEST: ${{ matrix.lowest }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          if [[ "$LOWEST" == "true" ]]; then
+            scripts/test-plugin-fixtures.sh --lowest-swift-syntax
+          else
+            scripts/test-plugin-fixtures.sh
+          fi
+
+  example:
+    name: Example app (Swift 6.4)
+    if: ${{ !inputs.skip-tests }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    container:
+      image: swift:6.4.3@sha256:e0f67c4120502628d4ced5058df25d334332e21501ae1a0797fd0c0a96486e79
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Examples/Bookshop is the sample readers copy from, so it builds against this checkout, with
+      # the package's pins.
+      - name: Test the example app, with warnings as errors
+        run: |
+          cp Package.resolved Examples/Bookshop/
+          swift test --package-path Examples/Bookshop --force-resolved-versions -Xswiftc -warnings-as-errors
+
   api:
     name: Public API kept (Swift 6.4)
     if: ${{ !inputs.skip-tests }}
@@ -330,13 +404,13 @@ jobs:
           persist-credentials: false
 
       # Each product's DocC catalog and its API docs, with warnings as errors, so a broken link or
-      # tutorial directive fails here instead of on the Swift Package Index.
+      # tutorial directive fails here, before the website, which is built from the same docs.
       - name: Build the docs, with warnings as errors
         run: scripts/build-docs.sh
 
   gate:
     name: Linux build and tests
-    needs: [coverage, budget, tsan, swift, lowest, swift5, api, docs]
+    needs: [coverage, budget, tsan, swift, lowest, swift5, plugin, example, api, docs]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -357,7 +431,8 @@ jobs:
           TEST_RESULTS: >-
             ${{ needs.coverage.result }} ${{ needs.budget.result }} ${{ needs.tsan.result }}
             ${{ needs.lowest.result }}
-            ${{ needs.swift5.result }} ${{ needs.api.result }}
+            ${{ needs.swift5.result }} ${{ needs.plugin.result }} ${{ needs.example.result }}
+            ${{ needs.api.result }}
           DOCS_RESULT: ${{ needs.docs.result }}
         run: |
           RESULTS=""

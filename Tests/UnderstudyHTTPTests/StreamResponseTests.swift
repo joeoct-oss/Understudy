@@ -21,14 +21,16 @@ import UnderstudyHTTP
 @Suite("Bodies the test sends part by part")
 struct StreamResponseTests {
     // Swift Testing makes a new suite instance for each test, so no test shares these with another.
-    let server = StubServer()
+    let server: StubServer
 
     /// The stream most tests answer with.
-    let priceStream = StubBodyStream()
+    let priceStream: StubBodyStream
 
-    /// How long a part may wait for its request: the default second is too short for a busy CI
-    /// runner to start the request while the whole suite runs at once.
-    let requestWindow = 10.0
+    /// Starts each test with a server and a price stream of its own.
+    init() {
+        server = StubServer()
+        priceStream = StubBodyStream()
+    }
 
     @Test("A sent part reaches a data delegate before the next part is sent")
     func pushedPartReachesTheReaderBeforeTheNext() async throws {

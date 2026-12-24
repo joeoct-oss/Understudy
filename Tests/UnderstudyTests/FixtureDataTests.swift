@@ -19,7 +19,7 @@ import Understudy
 @Suite("Fixture files are read from the test bundle")
 struct FixtureDataTests {
     /// Every `.json` file the test bundle holds, as the lookup lists them.
-    let bundledFiles = [
+    static let bundledFiles = [
         "JSONFixtures/Archive/v1/receipt.json",
         "JSONFixtures/Archive/v2/receipt.json",
         "JSONFixtures/Broken/not-json.json",
@@ -100,10 +100,10 @@ struct FixtureDataTests {
 
         #expect(failure != nil)
         #expect(failure?.name == "profil")
-        #expect(failure?.availableFiles == bundledFiles)
+        #expect(failure?.availableFiles == Self.bundledFiles)
         #expect(failure?.sourceLocation == lookupSite)
         let bundleName = Bundle.module.bundleURL.lastPathComponent
-        let listedFiles = bundledFiles.joined(separator: ", ")
+        let listedFiles = Self.bundledFiles.joined(separator: ", ")
         let expected = "No fixture named \"profil\" in \(bundleName). Its .json files: \(listedFiles)."
         #expect(failure?.description == expected)
     }

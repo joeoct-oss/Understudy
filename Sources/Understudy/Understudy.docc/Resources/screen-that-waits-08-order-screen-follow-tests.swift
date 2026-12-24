@@ -1,0 +1,34 @@
+//
+//  screen-that-waits-08-order-screen-follow-tests.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import Restaurant
+import Testing
+import Understudy
+
+@MainActor
+@Suite("While the order screen follows an order", .timeLimit(.minutes(1)))
+struct OrderScreenFollowTests {
+    let board: SpyOrderBoard
+    let clock: TestClock
+    let screen: OrderScreen
+
+    init() {
+        board = SpyOrderBoard()
+        clock = TestClock()
+        screen = OrderScreen(
+            number: 7,
+            board: board,
+            clock: clock
+        )
+    }
+
+    @Test("The screen asks again after 30 seconds")
+    func asksAgain() async throws {
+        async let _: Void = screen.follow()
+    }
+}

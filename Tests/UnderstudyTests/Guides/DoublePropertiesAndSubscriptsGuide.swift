@@ -119,7 +119,11 @@ private final class HandWrittenSession: Session {
     // `var` because the protocol asks for a settable token.
     var token: String?
     // `var` because the protocol asks for a settable theme.
-    var theme = "light"
+    var theme: String
+
+    init() {
+        theme = "light"
+    }
 }
 
 /// An item on a list.

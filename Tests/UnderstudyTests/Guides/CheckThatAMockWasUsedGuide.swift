@@ -13,11 +13,12 @@
     /// The examples of the "Check that a mock was used" guide, as the guide shows them.
     @Suite("Guide: check that a mock was used")
     struct CheckThatAMockWasUsedGuide {
-        private let analytics = AnalyticsSpy()
+        private let analytics: AnalyticsSpy
         private let checkout: TrackedCheckout
         private let payment: TrackedPayment
 
         init() {
+            analytics = AnalyticsSpy()
             checkout = TrackedCheckout(analytics: analytics)
             payment = TrackedPayment(analytics: analytics)
         }

@@ -1,0 +1,37 @@
+# documentation.toml
+# Understudy website
+#
+# Created by Yousef Mohamed youseef.elserwey@gmail.com.
+# Copyright © 2026 Yousef Mohamed. MIT License.
+#
+# The words the documentation pages need that DocC's data doesn't hold, from the approved "Docs"
+# boards. scripts/build-docs-pages.py reads everything else from the archive DocC built. The build
+# fails when a product here isn't in the archive, or one there isn't here.
+#
+# [package] is the /documentation/ page:
+# - title, summary: its heading and the line under it.
+# - tutorial: the "Start here" card's title, address and note.
+#
+# Each [products.<module>] table is one product, named by its module in lower case:
+# - short: its name in the navigator's switch on a phone.
+# - text: the sentence on its card.
+# Every product's page shows platforms, the same as Package.swift's.
+
+platforms = "Swift 6.0+ · iOS 16+ · macOS 13+ · tvOS 16+ · watchOS 9+ · visionOS 1+ · Linux"
+
+[package]
+title = "Understudy"
+summary = "Mocks and fakes for your Swift tests, written for you."
+tutorial = { title = "Write your first test double", link = "/tutorials/understudy/", note = "First tutorial · 10 min" }
+
+[products.understudy]
+short = "Understudy"
+text = "Spies written for you, scripted answers, checks on every call, and a clock your test moves."
+
+[products.understudyhttp]
+short = "HTTP"
+text = "A stub server that gives a test a real URLSession with scripted routes and no network."
+
+[products.understudysamples]
+short = "Samples"
+text = "@Sample writes sample(...) for a struct, so a test names only the values it is about."

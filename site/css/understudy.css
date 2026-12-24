@@ -6,152 +6,15 @@
   Copyright © 2026 Yousef Mohamed. MIT License.
 
   The site's design system, built from the approved "Foundations" and "Components" boards of
-  the site design canvas: the identity's --us-* colour tokens, the type scale, space and shape,
-  layout widths, and the parts every page is built from. Motion follows the approved "Motion"
+  the site design canvas: the type scale, layout widths, and the parts every page is built from.
+  The --us-* tokens and the top bar are in parts/, to keep this file to a size to read; the site
+  build (scripts/finish-site.py) puts each @import's file in its place. Motion follows the approved "Motion"
   boards: four durations, two curves, and only opacity and transform ever animate. The hero
   entrance alone adds timings of its own, listed in the design system page's Motion section.
-
-  Schemes: night is the default and the landing page always uses it. A docs page sets
-  data-theme on <html>: "day" or "night" when the reader picked one, "auto" to follow the
-  system setting.
 */
 
-/* Fonts: self-hosted variable fonts, latin subset, SIL Open Font License (see site/fonts). */
-
-@font-face {
-    font-family: "Inter";
-    font-style: normal;
-    font-weight: 100 900;
-    font-display: swap;
-    src: url("../fonts/inter-latin-variable.woff2") format("woff2");
-}
-
-@font-face {
-    font-family: "JetBrains Mono";
-    font-style: normal;
-    font-weight: 100 800;
-    font-display: swap;
-    src: url("../fonts/jetbrains-mono-latin-variable.woff2") format("woff2");
-}
-
-/* Tokens */
-
-:root {
-    /* Night colours (Backstage). */
-    --us-bg: #0f172a;
-    --us-surface: #1e293b;
-    --us-border: #334155;
-    --us-text: #f1f5f9;
-    --us-text-soft: #cbd5e1;
-    --us-text-muted: #94a3b8;
-    --us-accent: #38bdf8;
-    --us-accent-hover: #7dd3fc;
-    --us-on-accent: #0f172a;
-    --us-highlight: #fbbf24;
-    --us-http: #2dd4bf;
-    --us-samples: #a78bfa;
-    --us-pass: #4ade80;
-    --us-fail: #f87171;
-    --us-code-text: #e2e8f0;
-    --us-code-keyword: #7dd3fc;
-    --us-code-call: #fcd34d;
-    --us-code-string: #a7f3d0;
-    --us-code-comment: #94a3b8;
-    --us-spotlight-line: rgb(251 191 36 / 12%);
-
-    /* Type. */
-    --us-font-text: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
-    --us-font-code: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
-
-    /* Space: steps of 4. */
-    --us-space-4: 4px;
-    --us-space-8: 8px;
-    --us-space-12: 12px;
-    --us-space-16: 16px;
-    --us-space-24: 24px;
-    --us-space-32: 32px;
-    --us-space-48: 48px;
-    --us-space-72: 72px;
-    --us-space-96: 96px;
-
-    /* Shape. Depth comes from a border line and a lighter surface, never shadows. */
-    --us-radius-chip: 8px;
-    --us-radius-control: 12px;
-    --us-radius-card: 16px;
-    --us-radius-badge: 999px;
-
-    /* Layout. */
-    --us-content-width: 1120px;
-    --us-side-padding: 24px;
-    --us-navigator-width: 280px;
-    --us-reading-width: 760px;
-    --us-code-width: 920px;
-    --us-top-bar-height: 64px;
-    --us-target-size: 44px;
-
-    /* Motion: four durations and two curves. Only the hero entrance adds timings of its own. */
-    --us-motion-quick: 120ms;
-    --us-motion-base: 200ms;
-    --us-motion-reveal: 400ms;
-    --us-motion-entrance: 1900ms;
-    --us-ease-enter: cubic-bezier(0.2, 0.8, 0.2, 1);
-    --us-ease-move: cubic-bezier(0.4, 0, 0.2, 1);
-
-    color-scheme: dark;
-}
-
-/* Day colours (House lights): only the token values change. */
-:root[data-theme="day"] {
-    --us-bg: #fff;
-    --us-surface: #f1f5f9;
-    --us-border: #e2e8f0;
-    --us-text: #0f172a;
-    --us-text-soft: #334155;
-    --us-text-muted: #475569;
-    --us-accent: #0369a1;
-    --us-accent-hover: #075985;
-    --us-on-accent: #fff;
-    --us-highlight: #b45309;
-    --us-http: #0f766e;
-    --us-samples: #6d28d9;
-    --us-pass: #15803d;
-    --us-fail: #b91c1c;
-    --us-code-text: #0f172a;
-    --us-code-keyword: #0369a1;
-    --us-code-call: #92400e;
-    --us-code-string: #047857;
-    --us-code-comment: #475569;
-    --us-spotlight-line: rgb(180 83 9 / 10%);
-
-    color-scheme: light;
-}
-
-@media (prefers-color-scheme: light) {
-    :root[data-theme="auto"] {
-        --us-bg: #fff;
-        --us-surface: #f1f5f9;
-        --us-border: #e2e8f0;
-        --us-text: #0f172a;
-        --us-text-soft: #334155;
-        --us-text-muted: #475569;
-        --us-accent: #0369a1;
-        --us-accent-hover: #075985;
-        --us-on-accent: #fff;
-        --us-highlight: #b45309;
-        --us-http: #0f766e;
-        --us-samples: #6d28d9;
-        --us-pass: #15803d;
-        --us-fail: #b91c1c;
-        --us-code-text: #0f172a;
-        --us-code-keyword: #0369a1;
-        --us-code-call: #92400e;
-        --us-code-string: #047857;
-        --us-code-comment: #475569;
-        --us-spotlight-line: rgb(180 83 9 / 10%);
-
-        color-scheme: light;
-    }
-}
+@import "parts/tokens.css";
+@import "parts/top-bar.css";
 
 /* Base */
 
@@ -164,7 +27,7 @@
 html {
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
-    scroll-padding-top: calc(var(--us-top-bar-height) + var(--us-space-16));
+    scroll-padding-top: calc(var(--us-top-bar-height) + var(--us-fade-height) + var(--us-space-8));
 }
 
 body {
@@ -175,7 +38,7 @@ body {
         background-color var(--us-motion-base),
         color var(--us-motion-base);
     font-family: var(--us-font-text);
-    font-size: 17px;
+    font-size: 1.0625rem;
     line-height: 1.65;
 }
 
@@ -218,23 +81,6 @@ pre {
     font-family: var(--us-font-code);
 }
 
-.us-skip-link {
-    position: absolute;
-    top: var(--us-space-8);
-    left: var(--us-space-8);
-    z-index: 20;
-    padding: var(--us-space-8) var(--us-space-16);
-    border-radius: var(--us-radius-control);
-    background: var(--us-accent);
-    color: var(--us-on-accent);
-    font-weight: 600;
-    transform: translateY(-200%);
-}
-
-.us-skip-link:focus {
-    transform: none;
-}
-
 .us-visually-hidden {
     position: absolute;
     width: 1px;
@@ -244,11 +90,17 @@ pre {
     white-space: nowrap;
 }
 
+/* A long name in a sentence breaks only when it is wider than the whole line. */
+p code,
+li code {
+    overflow-wrap: anywhere;
+}
+
 /* Type scale */
 
 .us-display {
     margin: 0;
-    font-size: 60px;
+    font-size: 3.75rem;
     font-weight: 800;
     line-height: 1.04;
     letter-spacing: -0.03em;
@@ -257,7 +109,7 @@ pre {
 h1,
 .us-heading-1 {
     margin: 0;
-    font-size: 40px;
+    font-size: 2.5rem;
     font-weight: 800;
     line-height: 1.1;
     letter-spacing: -0.02em;
@@ -266,7 +118,7 @@ h1,
 h2,
 .us-heading-2 {
     margin: 0;
-    font-size: 28px;
+    font-size: 1.75rem;
     font-weight: 800;
     line-height: 1.2;
     letter-spacing: -0.02em;
@@ -275,19 +127,19 @@ h2,
 h3,
 .us-heading-3 {
     margin: 0;
-    font-size: 20px;
+    font-size: 1.25rem;
     font-weight: 700;
     line-height: 1.3;
 }
 
 .us-lead {
-    font-size: 19px;
+    font-size: 1.1875rem;
     line-height: 1.55;
     color: var(--us-text-soft);
 }
 
 .us-small {
-    font-size: 14px;
+    font-size: var(--us-size-small);
     font-weight: 500;
     line-height: 1.5;
     color: var(--us-text-muted);
@@ -296,7 +148,7 @@ h3,
 .us-eyebrow {
     margin: 0;
     font-family: var(--us-font-code);
-    font-size: 13px;
+    font-size: var(--us-size-label);
     font-weight: 500;
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -312,120 +164,6 @@ h3,
     padding-inline: var(--us-side-padding);
 }
 
-/* Top bar: 64 px, sticky, on a solid background. No blur: a backdrop filter repaints the page
-   under the bar on every scroll frame. */
-
-.us-top-bar {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    border-bottom: 1px solid var(--us-border);
-    background: var(--us-bg);
-}
-
-.us-top-bar-inner {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--us-space-12);
-    min-height: var(--us-top-bar-height);
-}
-
-.us-brand {
-    display: flex;
-    flex-grow: 1;
-    align-items: center;
-    gap: 10px;
-    min-height: var(--us-target-size);
-    color: var(--us-text);
-    font-size: 19px;
-    font-weight: 800;
-    letter-spacing: -0.02em;
-    text-decoration: none;
-}
-
-.us-brand:hover {
-    color: var(--us-text);
-}
-
-.us-main-nav {
-    display: flex;
-    gap: var(--us-space-4);
-    font-size: 15px;
-}
-
-.us-main-nav a {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--us-target-size);
-    padding-inline: var(--us-space-12);
-    color: var(--us-text-soft);
-    text-decoration: none;
-}
-
-.us-main-nav a:hover {
-    color: var(--us-text);
-}
-
-.us-main-nav a[aria-current="page"] {
-    color: var(--us-text);
-    box-shadow: inset 0 -2px 0 var(--us-accent);
-}
-
-.us-icon-link {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: var(--us-target-size);
-    height: var(--us-target-size);
-    color: var(--us-text-soft);
-}
-
-.us-icon-link:hover {
-    color: var(--us-text);
-}
-
-/* On a wide screen the menu panel is only a wrapper: its links and button sit in the top bar. */
-.us-menu-panel {
-    display: contents;
-}
-
-.us-menu-scrim {
-    display: none;
-}
-
-/* The menu button only shows on a phone, where it opens the top bar's links in a drawer. */
-.us-menu-button {
-    display: none;
-    align-items: center;
-    justify-content: center;
-    width: var(--us-target-size);
-    height: var(--us-target-size);
-    border: 1px solid var(--us-border);
-    border-radius: 10px;
-    background: transparent;
-    color: var(--us-text);
-    cursor: pointer;
-}
-
-/* The mark: its dashed outline drifts, off with reduced motion. */
-
-.us-mark-outline {
-    animation: us-outline-drift 4s linear infinite;
-}
-
-@keyframes us-outline-drift {
-    to {
-        stroke-dashoffset: -1;
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .us-mark-outline {
-        animation: none;
-    }
-}
-
 /* Buttons and links */
 
 .us-button {
@@ -438,7 +176,7 @@ h3,
     border: 1px solid transparent;
     border-radius: var(--us-radius-control);
     font: inherit;
-    font-size: 16px;
+    font-size: 1rem;
     font-weight: 600;
     line-height: 1.2;
     text-decoration: none;
@@ -474,14 +212,6 @@ h3,
 .us-button-secondary:hover {
     border-color: var(--us-accent);
     color: var(--us-text);
-}
-
-/* The "Get started" pill in the top bar. */
-.us-button-pill {
-    min-height: var(--us-target-size);
-    padding: 0 18px;
-    border-radius: var(--us-radius-badge);
-    font-size: 15px;
 }
 
 /* A link that goes somewhere: bold, no underline, a chevron after it. */
@@ -523,7 +253,7 @@ h3,
 /* Labels and badges */
 
 .us-kind-label {
-    font-size: 13px;
+    font-size: var(--us-size-label);
     font-weight: 600;
     color: var(--us-highlight);
 }
@@ -536,7 +266,7 @@ h3,
     border-radius: var(--us-radius-badge);
     background: var(--us-bg);
     color: var(--us-product, var(--us-accent));
-    font-size: 12.5px;
+    font-size: var(--us-size-code-compact);
     font-weight: 600;
     line-height: 1.4;
 }
@@ -555,10 +285,10 @@ h3,
     justify-content: center;
     width: 22px;
     height: 22px;
-    border-radius: 6px;
+    border-radius: var(--us-radius-tag);
     color: var(--us-on-accent);
     font-family: var(--us-font-code);
-    font-size: 12px;
+    font-size: var(--us-size-caption);
     font-weight: 700;
     line-height: 1;
 }
@@ -597,7 +327,7 @@ h3,
 .us-install-box code {
     flex-grow: 1;
     color: var(--us-code-text);
-    font-size: 13px;
+    font-size: var(--us-size-label);
     white-space: nowrap;
 }
 
@@ -611,7 +341,7 @@ h3,
 
 .us-install-label {
     color: var(--us-text-muted);
-    font-size: 11px;
+    font-size: var(--us-size-micro);
     font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -621,7 +351,7 @@ h3,
    the gap and the copy button, with 2 px to spare. */
 .us-install-text code {
     color: var(--us-code-string);
-    font-size: min(12px, calc((100cqi - 56px) / 25));
+    font-size: min(0.75rem, calc((100cqi - 56px) / 25));
 }
 
 .us-copy-button {
@@ -634,11 +364,11 @@ h3,
     height: var(--us-target-size);
     padding-inline: 12px;
     border: 1px solid var(--us-border);
-    border-radius: 10px;
+    border-radius: var(--us-radius-button);
     background: var(--us-surface);
     color: var(--us-text-soft);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--us-size-label);
     cursor: pointer;
 }
 
@@ -684,7 +414,11 @@ h3,
     }
 }
 
-/* Code blocks with tabs */
+/* Code blocks with tabs. The tab list is only a name for the tabs among what else is in the row. */
+
+.us-code-tab-list {
+    display: contents;
+}
 
 .us-code-block {
     overflow: hidden;
@@ -700,7 +434,7 @@ h3,
     gap: var(--us-space-4);
     padding: var(--us-space-8) 10px;
     border-bottom: 1px solid var(--us-border);
-    font-size: 13px;
+    font-size: var(--us-size-label);
 }
 
 .us-code-tab {
@@ -756,32 +490,43 @@ h3,
     margin-left: auto;
     color: var(--us-text-muted);
     font-family: var(--us-font-code);
-    font-size: 12px;
+    font-size: var(--us-size-caption);
 }
 
 .us-code {
     margin: 0;
     padding: var(--us-space-16) 18px;
     color: var(--us-code-text);
-    font-size: 14px;
+    font-size: var(--us-size-small);
     line-height: 1.7;
     white-space: pre;
     overflow-x: auto;
+    /* A swipe that reaches the end of the code stays here, rather than turning into Back. */
+    overscroll-behavior-x: contain;
+    /* A line longer than the box fades out at its right edge, over the box's own padding. */
+    mask-image: linear-gradient(to left, transparent, #000 18px);
 }
 
-.us-code .us-code-keyword {
+/* The keyboard's focus ring shows on every side. */
+.us-code:focus-visible,
+.docs-code .us-code:focus-visible,
+.tutorial-code:focus-visible {
+    mask-image: none;
+}
+
+.us-code-keyword {
     color: var(--us-code-keyword);
 }
 
-.us-code .us-code-call {
+.us-code-call {
     color: var(--us-code-call);
 }
 
-.us-code .us-code-string {
+.us-code-string {
     color: var(--us-code-string);
 }
 
-.us-code .us-code-comment {
+.us-code-comment {
     color: var(--us-code-comment);
 }
 
@@ -805,7 +550,7 @@ h3,
     border-radius: var(--us-radius-control);
     background: var(--us-bg);
     color: var(--us-text-soft);
-    font-size: 15px;
+    font-size: var(--us-size-note);
     line-height: 1.55;
 }
 
@@ -893,7 +638,7 @@ h3,
 .us-feature-card p {
     margin: 0;
     color: var(--us-text-soft);
-    font-size: 15px;
+    font-size: var(--us-size-note);
     line-height: 1.55;
 }
 
@@ -904,7 +649,7 @@ h3,
     width: 40px;
     height: 40px;
     border: 1px solid var(--us-border);
-    border-radius: 10px;
+    border-radius: var(--us-radius-button);
     background: var(--us-bg);
     color: var(--us-accent);
 }
@@ -928,18 +673,32 @@ h3,
 .us-product-card-body p {
     margin: 0;
     color: var(--us-text-soft);
-    font-size: 15px;
+    font-size: var(--us-size-note);
     line-height: 1.55;
 }
 
 .us-product-card-import {
     color: var(--us-text-muted);
-    font-size: 13px;
+    font-size: var(--us-size-label);
 }
 
 /* The product half of a name, such as HTTP in UnderstudyHTTP. */
 .us-product-name {
     color: var(--us-product, var(--us-accent));
+}
+
+/* The page for an address the site doesn't have. */
+
+.us-not-found {
+    min-height: 56vh;
+    padding-block: var(--us-space-48);
+}
+
+.us-not-found-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--us-space-12);
+    margin-top: var(--us-space-32);
 }
 
 /* Page footer: the copyright and the DocC credit, on every page the site build frames. */
@@ -955,7 +714,7 @@ h3,
     gap: var(--us-space-12);
     padding-block: var(--us-space-24);
     color: var(--us-text-muted);
-    font-size: 13px;
+    font-size: var(--us-size-label);
 }
 
 /* Docs navigator */
@@ -964,7 +723,7 @@ h3,
     display: flex;
     flex-direction: column;
     gap: var(--us-space-4);
-    font-size: 14px;
+    font-size: var(--us-size-small);
 }
 
 .us-navigator-filter {
@@ -1001,14 +760,14 @@ h3,
 .us-navigator-filter kbd {
     padding: 1px 6px;
     border: 1px solid var(--us-border);
-    border-radius: 6px;
-    font-size: 12px;
+    border-radius: var(--us-radius-tag);
+    font-size: var(--us-size-caption);
 }
 
 .us-navigator-group {
     margin: var(--us-space-8) 0 0;
     color: var(--us-text-muted);
-    font-size: 12px;
+    font-size: var(--us-size-caption);
     font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -1061,105 +820,40 @@ h3,
     }
 }
 
-/* Breakpoints: 1024 (the navigator becomes a drawer, built with the docs pages) and 640 (one
-   column, buttons full width). */
+/* Wide desktop: text is one size up, body text 18 px. The layout steps are in parts/tokens.css. */
+@media (width >= 100em) {
+    html {
+        font-size: 105.9%;
+    }
+}
 
-@media (width <= 640px) {
+/* Phone: one column, buttons full width. */
+
+@media (width < 37.5em) {
     .us-display {
-        font-size: 40px;
+        font-size: 2.5rem;
     }
 
     h1,
     .us-heading-1 {
-        font-size: 30px;
+        font-size: 1.875rem;
     }
 
     h2,
     .us-heading-2 {
-        font-size: 24px;
+        font-size: 1.5rem;
     }
 
     h3,
     .us-heading-3 {
-        font-size: 19px;
+        font-size: 1.1875rem;
     }
 
     .us-lead {
-        font-size: 17px;
+        font-size: 1.0625rem;
     }
 
-    .us-button:not(.us-button-pill) {
+    .us-button {
         width: 100%;
-    }
-
-    /* Without the script, the links wrap onto their own row under the brand. */
-    .us-top-bar:not(.has-menu) .us-main-nav {
-        flex-basis: 100%;
-        flex-wrap: wrap;
-        order: 1;
-    }
-
-    /* Once the script sets up the menu, the top bar keeps the brand and the menu button, and the
-       menu is a drawer that slides in from the left over the dimmed page. */
-    .us-top-bar.has-menu .us-menu-button {
-        display: inline-flex;
-    }
-
-    .us-top-bar.has-menu .us-menu-panel {
-        position: fixed;
-        inset: 0 auto 0 0;
-        z-index: 2;
-        display: flex;
-        flex-direction: column;
-        gap: var(--us-space-16);
-        width: min(320px, 85vw);
-        padding: var(--us-space-16);
-        overflow-y: auto;
-        border-right: 1px solid var(--us-border);
-        background: var(--us-bg);
-        visibility: hidden;
-        transform: translateX(-100%);
-        transition:
-            transform var(--us-motion-base) var(--us-ease-move),
-            visibility 0s var(--us-motion-base);
-    }
-
-    .us-top-bar.has-menu .us-main-nav {
-        flex-direction: column;
-    }
-
-    .us-top-bar.has-menu .us-button-pill {
-        width: 100%;
-    }
-
-    .us-top-bar.has-menu .us-menu-scrim {
-        position: fixed;
-        inset: 0;
-        z-index: 1;
-        display: block;
-        background: rgb(2 6 23 / 40%);
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity var(--us-motion-base) var(--us-ease-move);
-    }
-
-    .us-top-bar.is-menu-open .us-menu-panel {
-        visibility: visible;
-        transform: none;
-        transition: transform var(--us-motion-base) var(--us-ease-move);
-    }
-
-    .us-top-bar.is-menu-open .us-menu-scrim {
-        opacity: 1;
-        pointer-events: auto;
-    }
-}
-
-/* Reduced motion: the drawer shows and hides at once. This comes after the phone rules, whose
-   selectors it matches, so it wins on source order. */
-@media (prefers-reduced-motion: reduce) {
-    .us-top-bar.has-menu .us-menu-panel,
-    .us-top-bar.is-menu-open .us-menu-panel {
-        transition: none;
     }
 }

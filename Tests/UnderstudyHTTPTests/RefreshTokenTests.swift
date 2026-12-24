@@ -21,11 +21,13 @@ import UnderstudyHTTP
     struct RefreshTokenTests {
         // Swift Testing makes a new suite instance for each test, so no test shares these with
         // another.
-        let server = StubServer()
-        let tokenStore = TokenStoreSpy()
+        let server: StubServer
+        let tokenStore: TokenStoreSpy
         let apiClient: APIClient
 
         init() {
+            server = StubServer()
+            tokenStore = TokenStoreSpy()
             apiClient = APIClient(session: server.session(), tokenStore: tokenStore)
         }
 
@@ -47,9 +49,9 @@ import UnderstudyHTTP
             async let secondProfile = apiClient.currentUser()
             async let thirdProfile = apiClient.currentUser()
 
-            let refreshRequest = await heldRefresh.arrived()
+            let refreshRequest = await heldRefresh.arrived(within: requestWindow)
             for _ in 1...3 {
-                _ = await profileRoute.nextCall(within: 5)
+                _ = await profileRoute.nextCall(within: requestWindow)
             }
             heldRefresh.resume(
                 returning: .oauthToken(
@@ -94,11 +96,11 @@ import UnderstudyHTTP
             let heldSave = tokenStore.saveSpy.holdNextCall()
 
             async let firstProfile = outcome { try await apiClient.currentUser() }
-            _ = await heldSave.arrived(within: 5)
-            _ = await tokenStore.saveSpy.nextCall(within: 5)
+            _ = await heldSave.arrived(within: requestWindow)
+            _ = await tokenStore.saveSpy.nextCall(within: requestWindow)
             async let secondProfile = outcome { try await apiClient.currentUser() }
             for _ in 1...2 {
-                _ = await tokenRoute.nextCall(within: 5)
+                _ = await tokenRoute.nextCall(within: requestWindow)
             }
             let saveWhileHeld = await tokenStore.saveSpy.nextCall(within: 0.5)
             heldSave.resume(returning: ())
@@ -122,9 +124,9 @@ import UnderstudyHTTP
             async let firstProfile = outcome { try await apiClient.currentUser() }
             async let secondProfile = outcome { try await apiClient.currentUser() }
 
-            _ = await heldRefresh.arrived()
+            _ = await heldRefresh.arrived(within: requestWindow)
             for _ in 1...2 {
-                _ = await profileRoute.nextCall(within: 5)
+                _ = await profileRoute.nextCall(within: requestWindow)
             }
             heldRefresh.resume(returning: .oauthError(.invalidGrant))
             let failures = await [firstProfile, secondProfile]
@@ -145,9 +147,9 @@ import UnderstudyHTTP
             async let firstProfile = outcome { try await apiClient.currentUser() }
             async let secondProfile = outcome { try await apiClient.currentUser() }
 
-            _ = await heldRefresh.arrived()
+            _ = await heldRefresh.arrived(within: requestWindow)
             for _ in 1...2 {
-                _ = await profileRoute.nextCall(within: 5)
+                _ = await profileRoute.nextCall(within: requestWindow)
             }
             heldRefresh.resume(returning: .status(200))
             let failures = await [firstProfile, secondProfile]

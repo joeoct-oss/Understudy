@@ -1,0 +1,43 @@
+//
+//  network-client-10-book-a-table-tests.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import Foundation
+import Restaurant
+import Testing
+import UnderstudyHTTP
+
+@Suite("Booking a table")
+struct BookATableTests {
+    let server: StubServer
+    let client: BookingClient
+
+    init() throws {
+        server = StubServer()
+        let address = try #require(
+            URL(string: "https://api.example.com/bookings")
+        )
+        client = BookingClient(
+            address: address,
+            token: "guest",
+            session: server.session()
+        )
+    }
+
+    @Test("The booking goes out with the guest's token")
+    func sendsTheBooking() async throws {
+        let bookRoute = server.route(.post, "/bookings")
+        bookRoute.willReturn(.status(200))
+
+        try await client.book(Booking(name: "Mona", guests: 4))
+
+        let request = try #require(bookRoute.lastCall)
+        #expect(request.bearerToken == "guest")
+        #expect(request.jsonField("name") == "Mona")
+        #expect(request.jsonField("guests") == 4)
+    }
+}

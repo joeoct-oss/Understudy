@@ -75,6 +75,24 @@ struct InitRequirementExpansionTests {
         #expect(diagnostics.isEmpty)
     }
 
+    @Test("A failable init keeps its ? or ! where the spy writes it, with no diagnostic")
+    func failableInitKeepsItsMark() {
+        let (expanded, diagnostics) = expand(
+            """
+            @GenerateSpies
+            public protocol Document {
+                init?(contents: String) throws
+                init!(name: String)
+                func title() -> String
+            }
+            """
+        )
+
+        #expect(diagnostics.isEmpty)
+        #expect(expanded.description.contains("public convenience init?(contents: String) throws {"))
+        #expect(expanded.description.contains("public convenience init!(name: String) {"))
+    }
+
     // The isolation these shapes are written with is checked where the compiler builds the
     // doubles, in `InitRequirementTests` and `StaticDoubleTests`.
     @Test("Inits and statics under a global actor or in an actor are written with no diagnostic")

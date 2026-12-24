@@ -21,10 +21,10 @@ final class Ledger<Input, Output> {
     typealias Hold = (isolated (any Actor)?, Input, Output) async -> Output
 
     /// Guards every stored value below.
-    private let lock = NSLock()
+    private let lock: NSLock
 
     /// Every input, oldest first. `var` because each call adds one; only ``record(_:)`` adds.
-    private var recordedCalls: [Input] = []
+    private var recordedCalls: [Input]
 
     /// The answer for every call once the queue is empty. `var` because a test can replace it;
     /// only ``answerEveryCall(with:)`` changes it.
@@ -33,46 +33,46 @@ final class Ledger<Input, Output> {
     /// Answers by argument, oldest first, in front of the queued and standing answers: a call
     /// gets the newest one that matches it. `var` because a test adds rules; only
     /// ``answer(_:whenCallMatches:)`` adds, and ``answerEveryCall(with:)`` drops them.
-    private var rules: [Rule] = []
+    private var rules: [Rule]
 
     /// Whether ``rules`` holds any, kept beside it because a call reads it first: in a debug build,
     /// asking a generic array whether it is empty costs a call about a third more. `var` because
     /// it follows ``rules``; only ``answer(_:whenCallMatches:)`` and ``answerEveryCall(with:)``
     /// change it.
-    private var hasRules = false
+    private var hasRules: Bool
 
     /// One-off answers in front of the standing one, next first. `var` because each call takes
     /// one; only ``record(_:)`` and the two `answer…` functions change it.
-    private var queuedAnswers: [Output] = []
+    private var queuedAnswers: [Output]
 
     /// Runs on each later call, outside the lock, with the call's input: for ``CallOrder`` and
     /// for tasks waiting on a call. `var` because watchers come and go; only ``watch(_:)`` and the
     /// waiting code change it.
-    private var watchers: [Int: (Input) -> Void] = [:]
+    private var watchers: [Int: (Input) -> Void]
 
     /// The key the next watcher gets. `var` because each watcher takes one.
-    private var nextWatcherKey = 0
+    private var nextWatcherKey: Int
 
     /// How many calls ``nextCall(within:)`` has handed out, oldest first. `var` because each
     /// handed-out call moves it on.
-    private var handedOut = 0
+    private var handedOut: Int
 
     /// Calls the test holds, next first: each takes one call's input and the answer the spy would
     /// have given, and gives the answer the call returns once the test resumes it. `var` because
     /// each held call takes one; only ``holdNextCall(_:)`` adds.
-    private var holds: [Hold] = []
+    private var holds: [Hold]
 
     /// What the test expects, in the order it said so. `var` because each expectation adds one.
-    private var expectations: [Expectation] = []
+    private var expectations: [Expectation]
 
     /// Whether the spy is strict: set once the test expects anything, even no calls at all. `var`
     /// because ``expect(_:)`` and ``expectNoCalls()`` set it, and ``reset()`` clears it.
-    private var isStrict = false
+    private var isStrict: Bool
 
     /// The identity of each problem ``verify(sourceLocation:)`` has reported, so
     /// `.verifiesMocks` reports only the rest. `var` because each report adds its problems; only
     /// ``reportProblems()`` adds, and ``reset()`` clears.
-    private var reported: Set<VerificationProblem.Identity> = []
+    private var reported: Set<VerificationProblem.Identity>
 
     /// Every input, oldest first.
     var calls: [Input] {
@@ -83,6 +83,18 @@ final class Ledger<Input, Output> {
 
     /// Creates a ledger with no calls that answers with `answer`.
     init(answer: Answer) {
+        lock = NSLock()
+        recordedCalls = []
+        rules = []
+        hasRules = false
+        queuedAnswers = []
+        watchers = [:]
+        nextWatcherKey = 0
+        handedOut = 0
+        holds = []
+        expectations = []
+        isStrict = false
+        reported = []
         standingAnswer = answer
     }
 
@@ -145,6 +157,15 @@ final class Ledger<Input, Output> {
         return (await hold(isolation, input, scripted), true)
     }
 
+    /// Records a call with `input` under the newest rule that matches it, for a call that may
+    /// change its input.
+    func recordMatching(_ input: Input, holding: Bool) -> RecordedCall {
+        let scriptedRules = synchronized {
+            rules
+        }
+        return recordMatching(input, by: scriptedRules, holding: holding)
+    }
+
     /// Finds the newest of `scriptedRules` that matches `input`, outside the lock, then records
     /// the call under it. The call is recorded and takes its queued answer in one hold of the
     /// lock, so calls that match no rule take the queue in the order ``calls`` shows them, and a
@@ -196,13 +217,16 @@ final class Ledger<Input, Output> {
         return nextWatcherKey
     }
 
-    /// The output `answer` gives for `input`.
-    private func resolve(_ answer: Answer, for input: Input) -> Output {
+    /// The output `answer` gives for `input`. A `changing` answer changes a copy, since this call
+    /// has no `inout` argument to write it back to.
+    func resolve(_ answer: Answer, for input: Input) -> Output {
         switch answer {
         case .value(let output):
             return output
         case .computed(let compute):
             return compute(input)
+        case .changing(let change):
+            return Self.output(of: change, onCopyOf: input)
         }
     }
 
@@ -329,17 +353,6 @@ final class Ledger<Input, Output> {
             return VerificationProblem(id: .unexpected(index), message: message, site: nil)
         }
         return missed + unexpected
-    }
-}
-
-// Constraint: `Input: Equatable`, because the expectation matches a call by equality.
-extension Ledger where Input: Equatable {
-    /// Expects `count` calls with `input`, set at `site`, named by `input` in a report: the input
-    /// form of each spy's `expect`.
-    func expect(_ count: CallCount, of input: Input, site: ExpectationSite?) {
-        let description = String(describing: input)
-        let matches: (Input) -> Bool = { recorded in recorded == input }
-        expect(Expectation(matches: matches, count: count, description: description, site: site))
     }
 }
 

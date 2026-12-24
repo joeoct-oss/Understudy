@@ -11,17 +11,17 @@
 extension ExpansionTests {
     /// Each refused `init`, with the message the macros give and the line and column it points to.
     static let refusedInitializers: [Refused] = [
-        refusedInit(
-            "a failable init",
-            "init?(user: String)",
-            "'init(user:)' is failable, and its spy has no answer that means fail; write its double by hand"
-        ),
-        refusedInit(
-            "an implicitly unwrapped failable init",
-            "init!(user: String)",
-            "'init(user:)' is failable, and its spy has no answer that means fail; write its double by hand"
-        ),
         refusedInit("a generic init", "init<User>(user: User)", "'init(user:)' is generic; write its double by hand"),
+        refusedInit(
+            "a generic failable init",
+            "init?<User>(user: User)",
+            "'init(user:)' is generic; write its double by hand"
+        ),
+        refusedInit(
+            "a failable init that rethrows",
+            "init?(make: () throws -> String) rethrows",
+            "'init(make:)' rethrows; write its double by hand"
+        ),
         refusedInit(
             "an init with a where clause",
             "init(user: String) where Self: Equatable",
@@ -31,6 +31,20 @@ extension ExpansionTests {
             "an init that rethrows",
             "init(make: () throws -> String) rethrows",
             "'init(make:)' rethrows; write its double by hand"
+        ),
+        refusedInit(
+            "an init that can't await its async autoclosure",
+            "init(title: @autoclosure () async -> String)",
+            "'init(title:)' takes an async autoclosure and isn't async, so its spy can't evaluate it; "
+                + "write its double by hand",
+            column: 10
+        ),
+        refusedInit(
+            "an init that can't throw its autoclosure's error",
+            "init(title: @autoclosure () throws -> String)",
+            "'init(title:)' takes an autoclosure that throws an error it can't throw itself, so its spy "
+                + "can't pass that error on; write its double by hand",
+            column: 10
         ),
         Refused(
             name: "an init next to an associated type",
@@ -106,14 +120,20 @@ extension ExpansionTests {
         ),
     ]
 
-    /// A protocol whose one requirement, the `init` on line 3, is refused at its `init` keyword.
-    private static func refusedInit(_ name: String, _ member: String, _ message: String) -> Refused {
+    /// A protocol whose one requirement, the `init` on line 3, is refused at its `init` keyword,
+    /// or at `column`.
+    private static func refusedInit(
+        _ name: String,
+        _ member: String,
+        _ message: String,
+        column: Int = 5
+    ) -> Refused {
         Refused(
             name: name,
             source: "@GenerateSpies\nprotocol Session {\n    \(member)\n}",
             message: message,
             line: 3,
-            column: 5
+            column: column
         )
     }
 }

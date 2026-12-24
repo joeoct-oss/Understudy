@@ -9,7 +9,8 @@
 /// Every shape of double the macros must refuse, with the message and the place it points to.
 extension ExpansionTests {
     /// Each refused double, with the message the macros give and the line and column it points to.
-    static let refused: [Refused] = refusedMembers + refusedShapes + refusedInitializers
+    static let refused: [Refused] =
+        refusedMembers + refusedArguments + refusedThrows + refusedShapes + refusedInitializers
 
     /// The members the macros can't write, each refused at that member.
     private static let refusedMembers: [Refused] = [
@@ -26,14 +27,14 @@ extension ExpansionTests {
             column: 17
         ),
         refusedRequirement(
-            "a generic inside a closure",
+            "a generic inside a closure that doesn't escape",
             "func save<Value>(_ handler: (Value) -> Void)",
-            "'save' uses 'Value' inside another type; write its double by hand",
-            column: 40
+            "'save' takes 'handler', a closure its spy can't keep; make it @escaping or write it by hand",
+            column: 31
         ),
         refusedRequirement(
-            "a generic inside a tuple",
-            "func pair<Value>(_ both: (Value, Value))",
+            "a generic inside another generic type in a tuple",
+            "func pair<Value>(_ both: (Value, Page<Value>))",
             "'pair' uses 'Value' inside another type; write its double by hand",
             column: 37
         ),
@@ -45,7 +46,7 @@ extension ExpansionTests {
         ),
         refusedRequirement(
             "a generic inside another generic type",
-            "func load<Value>(_ key: String) -> Result<Value, Error>",
+            "func load<Value>(_ key: String) -> Page<Value>",
             "'load' uses 'Value' inside another type; write its double by hand",
             column: 47
         ),
@@ -63,16 +64,10 @@ extension ExpansionTests {
             column: 26
         ),
         refusedRequirement(
-            "a typed throws of a generic parameter",
-            "func load<Failure: Error>() throws(Failure)",
-            "'load' throws its generic parameter 'Failure'; write its double by hand",
-            column: 47
-        ),
-        refusedRequirement(
-            "rethrows",
-            "func each(_ body: () throws -> Void) rethrows",
-            "'each' rethrows; write its double by hand",
-            column: 17
+            "a constraint on a recorded generic that names another generic parameter",
+            "func keep<Value, Item: Wrapped<Value>>(_ value: Value, _ item: Item)",
+            "'keep' constrains 'Item' with its generic parameter 'Value'; write its double by hand",
+            column: 43
         ),
         refusedRequirement(
             "a parameter with no name",
@@ -85,18 +80,6 @@ extension ExpansionTests {
             "func body() -> some View",
             "'body' returns an opaque type; write its double by hand",
             column: 17
-        ),
-        refusedRequirement(
-            "an inout parameter",
-            "func bump(_ value: inout Int)",
-            "'bump' takes an inout parameter; write its double by hand",
-            column: 22
-        ),
-        refusedRequirement(
-            "an autoclosure",
-            "func log(_ text: @autoclosure () -> String)",
-            "'log' takes an autoclosure; write its double by hand",
-            column: 21
         ),
         refusedProperty(
             "a let",
@@ -318,6 +301,14 @@ extension ExpansionTests {
             column: 17
         ),
         refusedProtocol(
+            "a protocol that inherits two parents of the same name",
+            "protocol Shelf: Depot.Store, Store {",
+            "'Shelf' inherits 'Depot.Store' and 'Store', whose spies both go by 'storeSpy', so its spy "
+                + "can't forward to both; \(classForm) 'Shelf' instead",
+            line: 2,
+            column: 30
+        ),
+        refusedProtocol(
             "an actor protocol that inherits another",
             "protocol Store: Actor, Base {",
             "'Store' is an actor protocol that inherits 'Base', which its spy can't forward to across "
@@ -370,7 +361,7 @@ extension ExpansionTests {
     }
 
     /// A double whose one requirement, on line 3, the macros can't write.
-    private static func refusedRequirement(
+    static func refusedRequirement(
         _ name: String,
         _ requirement: String,
         _ message: String,

@@ -65,7 +65,7 @@ legs = []
 
 # The website, its build scripts and its deploy workflow (site.yml): no leg reads them.
 [[rules]]
-pattern = 'site/.*|scripts/build-(site\.sh|examples\.py|tutorials\.py)|\.github/workflows/site\.yml'
+pattern = 'site/.*|scripts/(build-(site\.sh|examples\.py|tutorials\.py|docs-pages\.py)|finish-site\.py|check-site-speed\.sh|site-speed/.*)|\.github/workflows/site\.yml'
 legs = []
 
 # ci.yml holds the docs build too.
@@ -78,16 +78,33 @@ legs = ["linux", "docs"]
 pattern = '\.github/api-breakage-allowlist\.txt|Swift5Mode/.*'
 legs = ["linux"]
 
+# The spy plugin's fixture packages and their script: only the Linux checks build them. The
+# plugin itself (Plugins/) matches no rule, so every leg reads it, as the package's sources.
+[[rules]]
+pattern = 'PluginFixtures/.*|scripts/test-plugin-fixtures\.sh'
+legs = ["linux"]
+
+# The example app: only the Linux checks build it.
+[[rules]]
+pattern = 'Examples/.*'
+legs = ["linux"]
+
 [[rules]]
 pattern = 'scripts/(check-coverage|check-generated-code)\.sh'
 legs = ["linux"]
 
-# The DocC catalogs: only the docs build reads them, and the fast checks compare the Understudy
-# catalog's examples with the guide tests on every pull request. A tutorial's Swift files there
-# are never compiled into the package, so no Swift job reads them either.
+# The DocC catalogs: only the docs build reads them, and the fast checks compare each catalog's
+# examples with the test folder that holds them (scripts/check-doc-examples.py) on every pull
+# request. A tutorial's Swift files there are never compiled into the package, so no Swift job
+# reads them either.
 [[rules]]
 pattern = 'Sources/(Understudy/Understudy|UnderstudySamples/UnderstudySamples|UnderstudyHTTP/UnderstudyHTTP)\.docc/.*|scripts/build-docs\.sh'
 legs = ["docs"]
+
+# The spy plugin's sample app and its script: only a Mac builds an Xcode project.
+[[rules]]
+pattern = 'PluginSample/.*|scripts/test-plugin-sample\.sh'
+legs = ["apple"]
 
 # The Apple leg installs Tuist at the version .mise.toml pins.
 [[rules]]
@@ -114,7 +131,7 @@ paths = ["CHANGELOG.md", ".gitignore"]
 legs = []
 
 [[cases]]
-paths = ["site/index.html", "scripts/build-site.sh", "scripts/build-examples.py", "scripts/build-tutorials.py", ".github/workflows/site.yml"]
+paths = ["site/index.html", "scripts/build-site.sh", "scripts/build-examples.py", "scripts/build-tutorials.py", "scripts/build-docs-pages.py", "scripts/finish-site.py", "scripts/check-site-speed.sh", "scripts/site-speed/package-lock.json", ".github/workflows/site.yml"]
 legs = []
 
 [[cases]]
@@ -196,6 +213,22 @@ legs = ["linux", "docs"]
 [[cases]]
 paths = [".github/api-breakage-allowlist.txt", "Swift5Mode/Package.swift"]
 legs = ["linux"]
+
+[[cases]]
+paths = ["PluginFixtures/Regeneration/Sources/Domain/Inbox.swift", "scripts/test-plugin-fixtures.sh"]
+legs = ["linux"]
+
+[[cases]]
+paths = ["Examples/Bookshop/Package.swift", "Examples/Bookshop/Tests/BookshopTests/CheckoutTests.swift"]
+legs = ["linux"]
+
+[[cases]]
+paths = ["PluginSample/Account/SignIn.swift", "PluginSample/PluginSample.xcodeproj/project.pbxproj", "scripts/test-plugin-sample.sh"]
+legs = ["apple"]
+
+[[cases]]
+paths = ["Plugins/GenerateSpiesPlugin/GenerateSpiesPlugin.swift"]
+legs = ["*"]
 
 [[cases]]
 paths = [".github/workflows/codeql.yml", "scripts/sonar-scan.sh"]

@@ -13,9 +13,12 @@ import Understudy
 /// happen, and what happened that nobody expected, as test issues.
 @Suite("Strict spies")
 struct StrictSpyTests {
-    // Swift Testing makes a new suite instance for each test, so no test shares these with another.
-    let spy = Spy<Int, Void>()
-    let loader = ThrowingSpy<String, Int>(returning: 0)
+    // Swift Testing makes a new suite instance for each test, so no test shares this with another.
+    let spy: Spy<Int, Void>
+
+    init() {
+        spy = Spy<Int, Void>()
+    }
 
     @Test("verify reports nothing when every expectation is met, in any order")
     func verifyReportsNothingWhenEveryExpectationIsMet() {
@@ -32,6 +35,7 @@ struct StrictSpyTests {
 
     @Test("An expectation of a number of calls with no matcher counts every call")
     func expectationWithNoMatcherCountsEveryCall() throws {
+        let loader = ThrowingSpy<String, Int>(returning: 0)
         spy.expect(times: 2)
         loader.expect(times: 1)
 
@@ -45,6 +49,7 @@ struct StrictSpyTests {
 
     @Test("verify reports missing, extra and unexpected calls")
     func verifyReportsMissingExtraAndUnexpectedCalls() throws {
+        let loader = ThrowingSpy<String, Int>(returning: 0)
         loader.expect("a")
         loader.expect("b")
 
@@ -75,6 +80,7 @@ struct StrictSpyTests {
 
     @Test("expectNoCalls reports every call")
     func expectNoCallsReportsEveryCall() throws {
+        let loader = ThrowingSpy<String, Int>(returning: 0)
         spy.expectNoCalls()
         loader.expectNoCalls()
 

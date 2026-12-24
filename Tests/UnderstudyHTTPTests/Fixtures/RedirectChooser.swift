@@ -39,11 +39,11 @@ final class RedirectChooser: NSObject, URLSessionTaskDelegate, @unchecked Sendab
     let choice: RedirectChoice
 
     /// Guards ``askedRequests``, ``heldAnswer`` and ``askWaiters``.
-    private let lock = NSLock()
+    private let lock: NSLock
 
     /// The new request of each redirect it was asked about, in order. `var` because each one is
     /// added as it comes.
-    private var askedRequests: [URLRequest] = []
+    private var askedRequests: [URLRequest]
 
     /// The answer a ``RedirectChoice/hold`` chooser holds: the completion handler and the request
     /// it follows to. `var` because it is set when asked and taken by ``followHeld()``.
@@ -51,7 +51,7 @@ final class RedirectChooser: NSObject, URLSessionTaskDelegate, @unchecked Sendab
 
     /// The tasks waiting in ``waitUntilAsked()``. `var` because each waiter is added, then all
     /// are taken when it is asked.
-    private var askWaiters: [CheckedContinuation<Void, Never>] = []
+    private var askWaiters: [CheckedContinuation<Void, Never>]
 
     /// The new requests it was asked about so far.
     var asked: [URLRequest] {
@@ -64,6 +64,9 @@ final class RedirectChooser: NSObject, URLSessionTaskDelegate, @unchecked Sendab
 
     /// A delegate that makes `choice` for every redirect.
     init(_ choice: RedirectChoice) {
+        lock = NSLock()
+        askedRequests = []
+        askWaiters = []
         self.choice = choice
     }
 
