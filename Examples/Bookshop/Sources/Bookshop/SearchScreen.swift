@@ -26,18 +26,21 @@ public final class SearchScreen {
 
     // `var` because typing changes it.
     /// What the reader typed last.
-    public private(set) var text = ""
+    public private(set) var text: String
     // `var` because each search changes it.
     /// What the list shows now.
-    public private(set) var state = State.empty
+    public private(set) var state: State
 
     private let search: any BookSearch
     private let clock: any Clock<Duration>
     // `var` because each search takes the next number.
-    private var latestSearch = 0
+    private var latestSearch: Int
 
     /// Makes the screen with the search it asks.
     public init(search: any BookSearch, clock: any Clock<Duration> = ContinuousClock()) {
+        text = ""
+        state = .empty
+        latestSearch = 0
         self.search = search
         self.clock = clock
     }
