@@ -154,6 +154,30 @@ extension ExpansionTests {
             column: 34
         ),
         refusedRequirement(
+            "an answered tuple with a closure over a generic parameter",
+            "func save<Value>() -> (done: (Value) -> Void, count: Int)",
+            "'save' uses 'Value' inside another type; write its double by hand",
+            column: 34
+        ),
+        refusedRequirement(
+            "an inout tuple with a closure over a generic parameter",
+            "func save<Value>(_ steps: inout (done: (Value) -> Void, count: Int))",
+            "'save' uses 'Value' inside another type; write its double by hand",
+            column: 44
+        ),
+        refusedRequirement(
+            "a closure that takes a Result whose error is a generic parameter",
+            "func save<Failure: Error>(_ handler: @escaping (Result<Int, Failure>) -> Void)",
+            "'save' uses its generic parameter 'Failure' as a Result's error; write its double by hand",
+            column: 72
+        ),
+        refusedRequirement(
+            "a closure over a generic whose constraint names another generic parameter",
+            "func save<Value, Item: Wrapped<Value>>(_ value: Value, _ handler: @escaping (Item) -> Void)",
+            "'save' constrains 'Item' with its generic parameter 'Value'; write its double by hand",
+            column: 43
+        ),
+        refusedRequirement(
             "a closure over a generic parameter next to a parameter named like the Swift module",
             "func save<Value>(_ handler: @escaping (Value) -> Void, _ Swift: Int)",
             "'save' has a parameter named 'Swift', a module its spy uses; rename it",

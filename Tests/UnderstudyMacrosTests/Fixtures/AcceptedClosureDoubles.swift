@@ -35,6 +35,7 @@ extension ExpansionTests {
                         later: Result<(Value) -> Void, any Error>
                     )
                     func finish<Value: Sendable>(_ steps: (show: (Value) -> Void, done: @Sendable (Value) -> Void))
+                    static func prepare<Value: Sendable>(_ done: @escaping @Sendable (Value) -> Void)
                 }
 
                 @GenerateSpies
@@ -61,6 +62,7 @@ extension ExpansionTests {
                     @Spied func finish<Value: Sendable>(
                         _ steps: (show: (Value) -> Void, done: @Sendable (Value) -> Void)
                     )
+                    @Spied static func prepare<Value: Sendable>(_ done: @escaping @Sendable (Value) -> Void)
                 }
 
                 @GenerateSpies

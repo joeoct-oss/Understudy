@@ -180,6 +180,24 @@ struct GenericClosureTests {
         }
     }
 
+    @Test("A static function's handler is recorded and can be called")
+    func staticHandlerIsRecorded() async throws {
+        let received = Received<Int>()
+        try await LoaderSpy.withFreshSpies {
+            LoaderSpy.prepare { (value: Int) in received.add(value) }
+            let done = try #require(LoaderSpy.prepareSpy.lastCall)
+            done(1)
+        }
+        try await SpyLoader.withFreshSpies {
+            SpyLoader.prepare { (value: Int) in received.add(value) }
+            let done = try #require(SpyLoader.prepareSpy.lastCall)
+            done(2)
+        }
+
+        let expected = [1, 2]
+        #expect(received.values == expected)
+    }
+
     @Test("An actor's completion handler is recorded and can be called")
     func actorHandlerIsRecorded() async {
         let vault = SpyVault()
@@ -245,6 +263,7 @@ private final class Received<Value>: @unchecked Sendable {
 
 @GenerateSpies
 private protocol Loader {
+    static func prepare<Value: Sendable>(_ done: @escaping @Sendable (Value) -> Void)
     func load<Value: Decodable & Sendable>(
         _ key: String,
         completion: @escaping @Sendable (Result<Value, any Error>) -> Void
@@ -267,6 +286,7 @@ private protocol Loader {
 
 @GenerateSpies
 private final class SpyLoader: Loader {
+    @Spied static func prepare<Value: Sendable>(_ done: @escaping @Sendable (Value) -> Void)
     @Spied func load<Value: Decodable & Sendable>(
         _ key: String,
         completion: @escaping @Sendable (Result<Value, any Error>) -> Void
