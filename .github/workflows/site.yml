@@ -7,9 +7,9 @@
 #   runner, which has the Python the page scripts need, makes the site: the pages in site/, the
 #   documentation pages from the archives' data, the examples pages from the tests they show, and
 #   the tutorial pages from the .tutorial files they show. Any change under
-#   Sources/ or Tests/ can change the docs or an example, so it rebuilds the site too. The deploy
-#   job only uploads the built folder. The speed job then opens the deployed site as a phone would
-#   and fails when a page is over its budget (scripts/check-site-speed.sh).
+#   Sources/, Tests/ or Examples/ can change the docs or an example, so it rebuilds the site too.
+#   The deploy job only uploads the built folder. The speed job then opens the deployed site as a
+#   phone would and fails when a page is over its budget (scripts/check-site-speed.sh).
 # - The Cloudflare token is UNDERSTUDY_CLOUDFLARE_PAGES_TOKEN, a secret of two environments
 #   (Yousef, 2026-12-05): cloudflare-pages-production, which only main may use, for the production
 #   deployment, and cloudflare-pages, which every branch may use, for previews. Cloudflare can't
@@ -34,6 +34,7 @@ on:
       - "site/**"
       - "Sources/**"
       - "Tests/**"
+      - "Examples/**"
       - "scripts/build-site.sh"
       - "scripts/build-examples.py"
       - "scripts/build-tutorials.py"
@@ -51,6 +52,7 @@ on:
       - "site/**"
       - "Sources/**"
       - "Tests/**"
+      - "Examples/**"
       - "scripts/build-site.sh"
       - "scripts/build-examples.py"
       - "scripts/build-tutorials.py"

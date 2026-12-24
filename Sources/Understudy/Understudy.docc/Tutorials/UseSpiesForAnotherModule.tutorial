@@ -1,0 +1,67 @@
+@Tutorial(time: 10) {
+    @Intro(title: "Use spies for another module") {
+        An app split into modules keeps its protocols in one of them, such as `Domain`, which ships to your users and should know nothing about tests. In this tutorial a build plugin writes the spies for those protocols into the test target, and nowhere else.
+    }
+
+    @Section(title: "Mark the protocol") {
+        @ContentAndMedia {
+            The tutorials before this one write each double as a class in the tests. With the plugin there is no class to write, and still nothing to import in the module.
+        }
+
+        @Steps {
+            @Step {
+                This is a protocol in the `Domain` module, which has no dependency on Understudy.
+
+                @Code(name: "Pantry.swift", file: "other-modules-01-pantry.swift")
+            }
+
+            @Step {
+                Put the line `// understudy:spy` right above the protocol and its documentation, with no blank line between. It is a comment, so the module that ships doesn't change at all.
+
+                @Code(name: "Pantry.swift", file: "other-modules-02-pantry.swift")
+            }
+
+            @Step {
+                This is the code under test, in the `Restaurant` module. It imports `Domain` and takes any pantry.
+
+                @Code(name: "Chef.swift", file: "other-modules-03-chef.swift")
+            }
+        }
+    }
+
+    @Section(title: "Run the plugin on your tests") {
+        @ContentAndMedia {
+            The plugin reads the modules the test target depends on, and writes a spy for each protocol with the mark. It needs Understudy 1.7 or later.
+        }
+
+        @Steps {
+            @Step {
+                List `Domain` in the test target's dependencies, and add `GenerateSpiesPlugin` to its plugins. The test target needs the `Understudy` product too, as the spies use it.
+
+                For a test target in an Xcode project, open its Build Phases, then Run Build Tool Plug-ins, press + and choose `GenerateSpiesPlugin`. Xcode asks once to trust it.
+
+                @Code(name: "Package.swift", file: "other-modules-04-package.swift")
+            }
+        }
+    }
+
+    @Section(title: "Use the spy") {
+        @ContentAndMedia {
+            Build the tests, and the spy is there. It is named after the protocol, with `Spy` at the end.
+        }
+
+        @Steps {
+            @Step {
+                `PantrySpy` is the spy of `Pantry`. It works like the ones you marked yourself: `amountSpy` and `takeSpy` are named after the functions, and each records its calls.
+
+                @Code(name: "ChefTests.swift", file: "other-modules-05-chef-tests.swift")
+            }
+
+            @Step {
+                Every test makes its own. When you add a function to `Pantry`, the next build writes the spy again, so there is no file to keep up to date and none to commit.
+
+                @Code(name: "ChefTests.swift", file: "other-modules-06-chef-tests.swift")
+            }
+        }
+    }
+}

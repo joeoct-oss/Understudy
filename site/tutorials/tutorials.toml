@@ -124,8 +124,24 @@ steps = [
     "Make a list",
 ]
 done_title = "Your tests say only what they are about"
-done_text = "The @Sample page lists the default of every type, and what a class or a type with its own init gets."
+done_text = "The @Sample page lists the default of every type, and what a class or a type with its own init gets. Next, get spies for the protocols of your other modules."
 next = [
+    ["Use spies for another module", "/tutorials/understudy/usespiesforanothermodule/"],
     ["See every default", "/documentation/understudysamples/sample()"],
+]
+
+[tutorials.UseSpiesForAnotherModule]
+steps = [
+    "Read the protocol",
+    "Mark it with a comment",
+    "Read the code under test",
+    "Add the plugin to the test target",
+    "Use the spy in a test",
+    "Let the build keep it up to date",
+]
+done_title = "Your modules ship without a trace of the tests"
+done_text = "The guide covers what the plugin reads, projects with several test targets, and every message it gives."
+next = [
+    ["Read the plugin's guide", "/documentation/understudy/generatespiesforprotocolsinothermodules"],
     ["Browse examples", "/examples/"],
 ]
