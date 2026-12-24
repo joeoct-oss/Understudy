@@ -136,6 +136,18 @@ extension ExpansionTests {
             column: 45
         ),
         refusedRequirement(
+            "an answered tuple with a Result whose error is a generic parameter",
+            "func load<Failure: Error>(as failure: Failure.Type) -> (Result<Int, Failure>, count: Int)",
+            "'load' uses its generic parameter 'Failure' as a Result's error; write its double by hand",
+            column: 80
+        ),
+        refusedRequirement(
+            "an answered tuple of a generic whose constraint names another generic parameter",
+            "func make<Value, Item: Wrapped<Value>>(_ value: Value) -> (value: Value, item: Item)",
+            "'make' constrains 'Item' with its generic parameter 'Value'; write its double by hand",
+            column: 43
+        ),
+        refusedRequirement(
             "a dictionary of Results whose error is a generic parameter",
             "func finish<Failure: Error>(_ results: [String: Result<Int, Failure>])",
             "'finish' uses its generic parameter 'Failure' as a Result's error; write its double by hand",

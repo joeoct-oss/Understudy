@@ -150,6 +150,20 @@ struct GenericTupleTests {
         }
     }
 
+    @Test("A type in parentheses labelled _ is recorded as the type, and a tuple keeps a part labelled _")
+    func partsLabelledWithAnUnderscoreAreRecorded() {
+        let board = makeBoardSpy()
+        let spyBoard = makeSpyBoard()
+        for (wrapSpy, double) in [(board.wrapSpy, board as any Board), (spyBoard.wrapSpy, spyBoard)] {
+            wrapSpy.willReturn(("Alan", count: 2))
+
+            let wrapped = double.wrap("Ada")
+
+            #expect(wrapped == ("Alan", count: 2))
+            #expect(wrapSpy.lastCall as? String == "Ada")
+        }
+    }
+
     @Test("An actor's tuple is recorded and answered")
     func actorTupleIsRecordedAndAnswered() async {
         let vault = SpyVault(open: ("gold", 2))
@@ -175,11 +189,11 @@ struct GenericTupleTests {
 }
 
 private func makeBoardSpy() -> BoardSpy {
-    BoardSpy(rank: (item: "first", score: 1), file: (kept: [:], last: .success(0)))
+    BoardSpy(rank: (item: "first", score: 1), file: (kept: [:], last: .success(0)), wrap: (0, count: 0))
 }
 
 private func makeSpyBoard() -> SpyBoard {
-    SpyBoard(rank: (item: "first", score: 1), file: (kept: [:], last: .success(0)))
+    SpyBoard(rank: (item: "first", score: 1), file: (kept: [:], last: .success(0)), wrap: (0, count: 0))
 }
 
 @GenerateSpies
@@ -197,6 +211,7 @@ private protocol Board {
         _ entry: (kept: [String: Item], last: Result<Item, any Error>)
     ) -> (kept: [String: Item], last: Result<Item, any Error>)
     func swap<First, Second>(_ both: inout (First, Second), _ single: inout (First))
+    func wrap<Value>(_ single: (_: Value)) -> (_: Value, count: Int)
 }
 
 @GenerateSpies
@@ -214,6 +229,7 @@ private final class SpyBoard: Board {
         _ entry: (kept: [String: Item], last: Result<Item, any Error>)
     ) -> (kept: [String: Item], last: Result<Item, any Error>)
     @Spied func swap<First, Second>(_ both: inout (First, Second), _ single: inout (First))
+    @Spied func wrap<Value>(_ single: (_: Value)) -> (_: Value, count: Int)
 }
 
 @GenerateSpies

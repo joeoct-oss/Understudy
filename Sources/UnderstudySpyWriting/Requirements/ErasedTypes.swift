@@ -129,12 +129,12 @@ extension FunctionRequirement {
     /// or by ``erasedMetatype(_:generics:)``; a type in parentheses is recorded as the type; `nil`
     /// for any other type.
     private static func erasedTuple(_ type: TypeSyntax, generics: [String: String]) -> Erased? {
-        guard type.is(TupleTypeSyntax.self), mentionsGeneric(type, generics) else {
+        guard let tuple = type.as(TupleTypeSyntax.self), mentionsGeneric(type, generics) else {
             return nil
         }
-        let inner = withoutParentheses(type)
-        guard let tuple = inner.as(TupleTypeSyntax.self) else {
-            return erased(inner, generics: generics)
+        // Swift has no tuple of one part: `(Value)` and `(_: Value)` are both `Value`.
+        if tuple.elements.count == 1, let only = tuple.elements.first {
+            return erased(only.type, generics: generics)
         }
         // `var` because the loop below adds each part.
         var (parts, types): ([Part], [String]) = ([], [])
