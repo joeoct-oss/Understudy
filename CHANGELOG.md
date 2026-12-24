@@ -36,7 +36,7 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 - Docs: four new tutorials follow *Write your first test double*, and build the tests of a small restaurant app step by step. *Script answers and check calls* shows the ways to script an answer, and reading and expecting calls. *Test a screen that waits* holds a call to check a loading state and moves a test clock. *Test a network client* answers a client's requests with a stub server and reads what it sent. *Fill tests with sample values* builds values with `@Sample`. The tests compile and run their code ([`Tutorials`](Sources/Understudy/Understudy.docc/Tutorials)).
 
-- Docs: a sample app, [`Examples/Bookshop`](Examples/Bookshop), with a search screen, a checkout, a network client and a price tag, each beside its tests. CI builds it and runs its tests on every pull request that can change them.
+- Docs: a sample app, [`Examples/Bookshop`](Examples/Bookshop), with a search screen, a checkout, a network client and a price tag, each beside its tests. CI builds and tests it ([`ci.yml`](.github/workflows/ci.yml), [`ci-legs.toml`](.github/ci-legs.toml)).
 
 - For contributors: a new target, `UnderstudyXcodeDiscovery`, finds the modules a test target in an Xcode project tests, with their Swift files, so the spy plugin can run there next. Xcode tells a plugin nothing about what a target depends on, so it reads the project file, the `Package.swift` of each local package the target links, and an `understudy-spies.txt` file that names any module the others don't lead to. The target is not a product; `GenerateSpiesPlugin` compiles its files through a link, since a build plugin can't link a library ([`Sources/UnderstudyXcodeDiscovery`](Sources/UnderstudyXcodeDiscovery)).
 
