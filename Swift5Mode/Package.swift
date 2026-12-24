@@ -23,6 +23,7 @@ let package = Package(
             dependencies: [
                 .product(name: "Understudy", package: "Understudy"),
                 .product(name: "UnderstudyHTTP", package: "Understudy"),
+                .product(name: "UnderstudySamples", package: "Understudy"),
             ],
             resources: [.copy("JSONFixtures")],
             swiftSettings: compilerChecks
