@@ -29,7 +29,11 @@ struct AsyncControlTests {
     private static let raceRuns = 200
 
     // Swift Testing makes a new suite instance for each test, so no test shares this with another.
-    let spy = Spy<Int, String>(returning: "scripted")
+    let spy: Spy<Int, String>
+
+    init() {
+        spy = Spy<Int, String>(returning: "scripted")
+    }
 
     @Test("A held call waits until the test resumes it, then returns what the test gave")
     func heldCallWaitsUntilTheTestResumesIt() async {

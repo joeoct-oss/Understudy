@@ -12,11 +12,12 @@ import Understudy
 /// The examples of the "Expect a range of calls" guide, as the guide shows them.
 @Suite("Guide: expect a range of calls")
 struct ExpectARangeOfCallsGuide {
-    private let analytics = GalleryAnalyticsSpy()
+    private let analytics: GalleryAnalyticsSpy
     private let gallery: PhotoGallery
     private let payment: DebuggedPayment
 
     init() {
+        analytics = GalleryAnalyticsSpy()
         gallery = PhotoGallery(analytics: analytics)
         payment = DebuggedPayment(analytics: analytics)
     }

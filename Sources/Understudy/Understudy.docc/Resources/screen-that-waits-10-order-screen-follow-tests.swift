@@ -13,11 +13,13 @@ import Understudy
 @MainActor
 @Suite("While the order screen follows an order", .timeLimit(.minutes(1)))
 struct OrderScreenFollowTests {
-    let board = SpyOrderBoard()
-    let clock = TestClock()
+    let board: SpyOrderBoard
+    let clock: TestClock
     let screen: OrderScreen
 
     init() {
+        board = SpyOrderBoard()
+        clock = TestClock()
         screen = OrderScreen(
             number: 7,
             board: board,
