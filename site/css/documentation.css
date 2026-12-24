@@ -36,9 +36,12 @@
     display: flex;
     flex-direction: column;
     gap: var(--docs-gap);
+    /* 860 px of text, and the column's own edges, in the middle of the space the navigator leaves:
+       the whole page when it is folded. */
+    width: 100%;
     min-width: 0;
-    /* 860 px of text, and the column's own edges. */
     max-width: calc(860px + 2 * clamp(20px, 4vw, 56px));
+    margin-inline: auto;
     padding: 40px clamp(20px, 4vw, 56px) 72px;
 }
 

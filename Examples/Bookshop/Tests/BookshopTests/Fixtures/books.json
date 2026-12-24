@@ -1,0 +1,14 @@
+[
+  {
+    "id": 7,
+    "title": "The Cairo Trilogy",
+    "author": "Naguib Mahfouz",
+    "price_in_cents": 1850
+  },
+  {
+    "id": 12,
+    "title": "Emma",
+    "author": "Jane Austen",
+    "price_in_cents": 905
+  }
+]
