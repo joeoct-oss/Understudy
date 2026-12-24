@@ -125,6 +125,16 @@ extension FunctionRequirement {
         return erasedResult(type, generics: generics) ?? erasedTuple(type, generics: generics)
     }
 
+    /// The type in a pair of parentheses that holds one type, which Swift reads as that type,
+    /// because it has no tuple of one part: `Value` for `(Value)` and for `(_: Value)`; `nil` for
+    /// any other type.
+    static func onlyPart(of type: TypeSyntax) -> TypeSyntax? {
+        guard let tuple = type.as(TupleTypeSyntax.self), tuple.elements.count == 1 else {
+            return nil
+        }
+        return tuple.elements.first?.type
+    }
+
     /// How a spy records a tuple whose parts are recorded as they are, by ``erased(_:generics:)``
     /// or by ``erasedMetatype(_:generics:)``; a type in parentheses is recorded as the type; `nil`
     /// for any other type.
@@ -132,9 +142,8 @@ extension FunctionRequirement {
         guard let tuple = type.as(TupleTypeSyntax.self), mentionsGeneric(type, generics) else {
             return nil
         }
-        // Swift has no tuple of one part: `(Value)` and `(_: Value)` are both `Value`.
-        if tuple.elements.count == 1, let only = tuple.elements.first {
-            return erased(only.type, generics: generics)
+        if let only = onlyPart(of: type) {
+            return erased(only, generics: generics)
         }
         // `var` because the loop below adds each part.
         var (parts, types): ([Part], [String]) = ([], [])
@@ -196,6 +205,9 @@ extension FunctionRequirement {
     /// protocol, a composition or a class, so a function that throws or returns a type its caller
     /// names can take that type; `nil` for any other type.
     static func erasedMetatype(_ type: TypeSyntax, generics: [String: String]) -> Erased? {
+        if let only = onlyPart(of: type) {
+            return erasedMetatype(only, generics: generics)
+        }
         guard let metatype = type.as(MetatypeTypeSyntax.self), metatype.metatypeSpecifier.text == "Type",
             let name = generic(named: metatype.baseType.trimmedDescription, in: generics)
         else {
