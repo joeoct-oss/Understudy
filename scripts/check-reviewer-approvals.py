@@ -62,17 +62,20 @@ is the one home for these rules:
   has replaced (EVENT_HEAD_SHA, the commit of the event that started it) writes nothing, since
   the new head's own run decides.
   Each of its GitHub calls stops after CALL_TIMEOUT_SECONDS, so a stalled one is tried again.
-  A repository's ruleset may require the status, so a write GitHub refuses is never taken as
-  written: it is tried again after POLL_SECONDS, and once WRITE_ATTEMPTS writes in a row were
-  refused the run fails, so a stale status never stands behind a passing run.
+  A read or write that GitHub refuses or doesn't answer in time is tried again after
+  POLL_SECONDS. A repository's ruleset may require the status, so a failed write is never taken
+  as written. Once CALL_ATTEMPTS calls failed since the last write GitHub took, or a call fails
+  after SETTLE_LIMIT_SECONDS, the run fails, so a stale status never stands behind a passing run
+  and the run ends inside its job's 5-minute limit.
 - Main's check runs the copy of this script on the pull request's base branch, so a pull
   request can't change the rule that holds it.
 - A repository's auto-merge script, which its Auto-merge workflow runs from main, can run
   main's copy too, with no argument and REQUIRED_HEAD_SHA set to the head commit it read. It
   passes only when that commit is the head this run reads and both bots approved it, so its
   verdict and that commit are the same read. It exits with 3 when an approval is missing or the
-  head moved, and with any other status when it couldn't decide, as after a failed call or an
-  answer from GitHub it can't read, so auto-merge is turned off only on a verdict.
+  head moved, and with 1 when it couldn't decide, as after a failed call or an answer from GitHub
+  it can't read, so auto-merge is turned off only on a verdict. An undecided run still says why
+  in its summary and in an error line.
 
 It reads the pull request, its reviews and the check runs on its head commit through the API, and
 runs no code from them. With --status it also writes the one commit status.
@@ -105,7 +108,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Mapping
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, NoReturn
 
 
 def seconds_setting(name: str, default: float) -> float:
@@ -162,10 +165,14 @@ DESCRIPTION_LIMIT = 140
 # check run going, and how often it looks.
 SETTLE_LIMIT_SECONDS = seconds_setting("REVIEWER_APPROVALS_SETTLE_SECONDS", 2 * 60)
 POLL_SECONDS = seconds_setting("REVIEWER_APPROVALS_POLL_SECONDS", 15)
-WRITE_ATTEMPTS = 4
+# How many GitHub calls --status lets fail since the last write GitHub took before it fails.
+CALL_ATTEMPTS = 4
 # The review states that set a reviewer's standing. COMMENTED and PENDING don't.
 DECIDING_STATES = {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}
 GITHUB_CLI = shutil.which("gh") or "gh"
+# What a GitHub call raises when GitHub refuses it, doesn't answer in time, or answers with
+# something other than what its API documents.
+GITHUB_FAILURES = (subprocess.CalledProcessError, subprocess.TimeoutExpired, KeyError, TypeError, ValueError)
 # The exit status of a verdict that the head commit isn't approved by both bots, or isn't the
 # commit REQUIRED_HEAD_SHA names. Only this status is a verdict: any other failure, such as a
 # failed call or an answer from GitHub this script can't read, ends with another status, so a
@@ -254,8 +261,11 @@ def reviewers_for(
         return REQUIRED_REVIEWERS, True
     try:
         commits = pull_request_commits(repository, number)
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, TypeError, ValueError) as failure:
-        print(f"::warning::The commits of #{number} could not be read, so every reviewer is needed: {failure}")
+    except GITHUB_FAILURES as failure:
+        print(
+            f"::warning::The commits of #{number} could not be read, so every reviewer is needed: "
+            f"{failure_detail(failure)}"
+        )
         return REQUIRED_REVIEWERS, False
     return required_reviewers(author, commits, head), True
 
@@ -321,6 +331,15 @@ def github_output(path: str, *, paginate: bool) -> str:
         arguments[2:2] = ["--paginate", "--slurp"]
     # The arguments are this script's own: a fixed API path and a checked number.
     return subprocess.run(arguments, check=True, capture_output=True, text=True, timeout=CALL_LIMIT.seconds()).stdout
+
+
+def failure_detail(failure: Exception) -> str:
+    """What a failed GitHub call said, or the failure itself when it said nothing."""
+    detail = getattr(failure, "stderr", None)
+    # A timed-out call holds what it captured as bytes, even with text=True.
+    if isinstance(detail, bytes):
+        detail = detail.decode(errors="replace")
+    return (detail or str(failure)).strip()
 
 
 def github_object(path: str) -> dict[str, Any]:
@@ -515,9 +534,12 @@ def run() -> None:
     number = pull_request_number()
     repository = os.environ["GITHUB_REPOSITORY"]
     CALL_LIMIT.deadline = time.monotonic() + DECISION_LIMIT_SECONDS
-    # The reviews are read before the head, so they are never older than the head they meet.
-    reviews = pull_request_reviews(repository, number)
-    current_head, author = head_and_author(repository, number)
+    try:
+        # The reviews are read before the head, so they are never older than the head they meet.
+        reviews = pull_request_reviews(repository, number)
+        current_head, author = head_and_author(repository, number)
+    except GITHUB_FAILURES as failure:
+        undecided(number, f"#{number} or its reviews could not be read: {failure_detail(failure)}")
     required_head = os.environ.get("REQUIRED_HEAD_SHA", "")
     if wrong_head(required_head, current_head):
         print(
@@ -539,12 +561,11 @@ def run() -> None:
     print(report)
     write_summary(report)
     if not passed and not known:
-        print(
-            f"::error::The commits of #{number} could not be read, so whether its author's own approvals "
-            "are enough isn't known, so this run decides nothing and fails; a later run reads them again.",
-            file=sys.stderr,
+        undecided(
+            number,
+            f"The commits of #{number} could not be read, so whether its author's own approvals "
+            "are enough isn't known.",
         )
-        sys.exit(1)
     if not passed:
         print(
             f"::error::{names} must approve the head commit. The Auto-merge workflow turns "
@@ -552,6 +573,14 @@ def run() -> None:
             file=sys.stderr,
         )
         sys.exit(NOT_APPROVED)
+
+
+def undecided(number: str, reason: str) -> NoReturn:
+    """Ends a run that couldn't decide with exit 1, saying why in the summary and an error line."""
+    message = f"{reason} This run decides nothing and fails; a later run reads GitHub again."
+    write_summary("\n".join([f"### Reviewer approvals: #{number}", "", message]))
+    print(f"::error::{message}", file=sys.stderr)
+    sys.exit(1)
 
 
 def pause(seconds: float) -> None:
@@ -570,9 +599,15 @@ def run_status() -> None:
     event_head = os.environ.get("EVENT_HEAD_SHA", "")
     deadline = time.monotonic() + SETTLE_LIMIT_SECONDS
     written: tuple[str, str, str] | None = None
-    refused = 0
+    failed = 0
     while True:
-        decision = read_decision(repository, number)
+        try:
+            decision = read_decision(repository, number)
+        except GITHUB_FAILURES as failure:
+            failed += 1
+            print(f"::warning::GitHub could not be read: {failure_detail(failure)}")
+            retry_or_fail(failed, deadline)
+            continue
         if decision.draft:
             print(f"#{number} is a draft, which neither bot reviews, so it gets no status.")
             return
@@ -586,28 +621,17 @@ def run_status() -> None:
                 write_status(repository, decision)
             except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as failure:
                 # A ruleset may require the status, so a refused or timed-out write is never
-                # recorded as written: it is tried again, and the run fails once WRITE_ATTEMPTS
-                # writes in a row failed. GitHub may still have stored a write that timed out, so
-                # after a timeout no write counts as confirmed and the next read is written again.
-                refused += 1
+                # recorded as written: it is tried again. GitHub may still have stored a write
+                # that timed out, so after a timeout no write counts as confirmed and the next
+                # read is written again.
+                failed += 1
                 if isinstance(failure, subprocess.TimeoutExpired):
                     written = None
-                # A timed-out call holds what it captured as bytes, even with text=True.
-                detail = failure.stderr
-                if isinstance(detail, bytes):
-                    detail = detail.decode(errors="replace")
-                print(f"::warning::The status could not be set: {(detail or str(failure)).strip()}")
-                if refused >= WRITE_ATTEMPTS:
-                    print(
-                        f"::error::GitHub refused the status {WRITE_ATTEMPTS} times, so it may still "
-                        "show an older decision.",
-                        file=sys.stderr,
-                    )
-                    sys.exit(1)
-                pause(POLL_SECONDS)
+                print(f"::warning::The status could not be set: {failure_detail(failure)}")
+                retry_or_fail(failed, deadline)
                 continue
             written = (decision.head, decision.state, decision.description)
-            refused = 0
+            failed = 0
             report = "\n".join(
                 [
                     f"### Reviewer approvals so far: #{number}",
@@ -623,6 +647,23 @@ def run_status() -> None:
         if not decision.settling or time.monotonic() >= deadline:
             return
         pause(POLL_SECONDS)
+
+
+def retry_or_fail(failed: int, deadline: float) -> None:
+    """Waits before --status tries a failed call again, or fails the run when it has tried enough.
+
+    failed counts the calls that failed since the last write GitHub took. The run fails once
+    CALL_ATTEMPTS have, or once a call fails after the deadline, so with each call's
+    CALL_TIMEOUT_SECONDS it ends inside its job's time.
+    """
+    if failed >= CALL_ATTEMPTS or time.monotonic() >= deadline:
+        print(
+            f"::error::{failed} GitHub calls failed since the last status GitHub took, so it may still "
+            "show an older decision.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    pause(POLL_SECONDS)
 
 
 # The self-check runs this script as its callers do, as a separate process, against a stand-in
@@ -644,6 +685,8 @@ STALL_SECONDS = 60
 # {"stall": true}. Its "writes" letters answer the status writes in order: "a" stores one, "r"
 # refuses it and "t" stores it but never answers, as when GitHub took a write whose answer was
 # lost. Writes past the letters are stored. An answer with "slow" comes after that many seconds.
+# Its "first" maps a read's kind to the answers its first calls get, in order, before the tagged
+# answers apply, as when a read fails once and GitHub answers the next.
 FAKE_GH = """
 import json, os, sys, time, urllib.parse
 
@@ -684,7 +727,15 @@ def main():
         kind = "commits"
     else:
         kind = "pull"
-    answer = [entry for after, entry in scenario[kind] if after <= len(stored)][-1]
+    first = scenario.get("first", {}).get(kind, [])
+    with open(stored_path + "." + kind.replace(":", "-"), "a+", encoding="utf-8") as calls_file:
+        calls_file.seek(0)
+        call = len(calls_file.read())
+        calls_file.write(".")
+    if call < len(first):
+        answer = first[call]
+    else:
+        answer = [entry for after, entry in scenario[kind] if after <= len(stored)][-1]
     time.sleep(answer.get("slow", 0))
     if answer.get("stall"):
         time.sleep(float(os.environ["FAKE_GH_STALL"]))
@@ -781,7 +832,7 @@ def run_script(
     """Runs this script with arguments against the stand-in gh answering scenario.
 
     Its waits between reads take no time, and a bot still settling is looked at again for up to
-    5 seconds. call_seconds shortens each call's time limit, for cases where a call stalls.
+    10 seconds. call_seconds shortens each call's time limit, for cases where a call stalls.
     environment adds variables such as REQUIRED_HEAD_SHA.
     """
     with tempfile.TemporaryDirectory() as folder:
@@ -802,7 +853,7 @@ def run_script(
             "GITHUB_REPOSITORY": "owner/repo",
             "PULL_REQUEST_NUMBER": "1",
             "REVIEWER_APPROVALS_POLL_SECONDS": "0",
-            "REVIEWER_APPROVALS_SETTLE_SECONDS": "5",
+            "REVIEWER_APPROVALS_SETTLE_SECONDS": "10",
             "FAKE_GH_SCENARIO": str(place / "scenario.json"),
             "FAKE_GH_STORED": str(stored_path),
             "FAKE_GH_STALL": str(STALL_SECONDS),
@@ -1113,15 +1164,26 @@ def changing_decision(writes: str) -> dict[str, Any]:
 
 # (GitHub's answers to the status writes, the run's exit status, promise)
 WRITE_CASES = [
-    ("r" * (WRITE_ATTEMPTS - 1) + "a", 0, "a refused write is tried again until GitHub takes it"),
-    ("r" * WRITE_ATTEMPTS, 1, "the run fails once GitHub refused every attempt, so no stale status passes"),
+    ("r" * (CALL_ATTEMPTS - 1) + "a", 0, "a refused write is tried again until GitHub takes it"),
+    ("r" * CALL_ATTEMPTS, 1, "the run fails once GitHub refused every attempt, so no stale status passes"),
     (
-        "r" * (WRITE_ATTEMPTS - 1) + "a" + "r" * (WRITE_ATTEMPTS - 1) + "a",
+        "r" * (CALL_ATTEMPTS - 1) + "a" + "r" * (CALL_ATTEMPTS - 1) + "a",
         0,
         "only refusals in a row count, so an accepted write starts the count again",
     ),
-    ("t" * (WRITE_ATTEMPTS - 1) + "a", 0, "a write that times out is tried again like a refused one"),
-    ("t" * WRITE_ATTEMPTS, 1, "the run fails once every write timed out, so no stale status passes"),
+    ("t" * (CALL_ATTEMPTS - 1) + "a", 0, "a write that times out is tried again like a refused one"),
+    ("t" * CALL_ATTEMPTS, 1, "the run fails once every write timed out, so no stale status passes"),
+]
+
+# (the read that fails, how its first calls fail, the run's exit status, promise). Both bots
+# finished and CodeRabbit didn't approve, so every read is needed, and a run that reads GitHub in
+# the end sets the status to failure.
+READ_CASES = [
+    ("reviews", [{"fail": True}], 0, "a refused read is tried again"),
+    ("pull", [{"stall": True}], 0, "a read that never answers is tried again"),
+    ("checks:Gitar", [{"fail": True}] * (CALL_ATTEMPTS - 1), 0, "a read is tried until GitHub answers it"),
+    ("reviews", [{"fail": True}] * CALL_ATTEMPTS, 1, "the run fails once every read failed"),
+    ("pull", [{"fail": True}, {"stall": True}] * CALL_ATTEMPTS, 1, "refused and stalled reads count together"),
 ]
 
 
@@ -1174,11 +1236,26 @@ def stalled_read_failures() -> int:
     stalled_pull["pull"] = [[0, {"stall": True}]]
     stalled_reviews = github(BOTH_APPROVED)
     stalled_reviews["reviews"] = [[0, {"stall": True}]]
-    for scenario, promise in ((stalled_pull, "a read"), (stalled_reviews, "a paged read")):
+    refused_pull = github(BOTH_APPROVED)
+    refused_pull["pull"] = [[0, {"fail": True}]]
+    refused_reviews = github(BOTH_APPROVED)
+    refused_reviews["reviews"] = [[0, {"fail": True}]]
+    reads = (
+        (stalled_pull, "a read that never answers"),
+        (stalled_reviews, "a paged read that never answers"),
+        (refused_pull, "a refused read"),
+        (refused_reviews, "a refused paged read"),
+    )
+    for scenario, promise in reads:
         outcome = run_script(scenario, call_seconds=1)
-        if outcome.exit_status in {None, 0, NOT_APPROVED}:
+        if outcome.exit_status != 1 or "::error::" not in outcome.output or "could not be read" not in outcome.output:
             failures += 1
-            print(f"FAIL: {promise} that never answers ends the run undecided: {outcome.exit_status}", file=sys.stderr)
+            print(
+                f"FAIL: {promise} ends the run undecided and says why: {outcome.exit_status}",
+                outcome.output,
+                sep="\n  ",
+                file=sys.stderr,
+            )
     # A decision's calls share its time, so a read slower than one --status call may take still
     # decides when GitHub answers it in time.
     slow_reviews = github(BOTH_APPROVED)
@@ -1236,7 +1313,33 @@ def status_failures() -> int:
             print(
                 f"FAIL: {promise}: expected exit {expected_exit}, got {outcome.exit_status}, {state}", file=sys.stderr
             )
-    return failures + timed_out_write_failures()
+    return failures + read_failures() + timed_out_write_failures()
+
+
+def read_failures() -> int:
+    """Runs --status against reads that fail, and returns how many cases failed."""
+    failures = 0
+    for kind, answers, expected_exit, promise in READ_CASES:
+        scenario = github([review(RABBIT, "CHANGES_REQUESTED", OLD), review(GITAR, "APPROVED")])
+        scenario["first"] = {kind: answers}
+        outcome = run_script(scenario, "--status", call_seconds=1)
+        state = last_status(outcome)[0]
+        expected_state = "failure" if expected_exit == 0 else ""
+        if outcome.exit_status != expected_exit or state != expected_state:
+            failures += 1
+            print(
+                f"FAIL: {promise}: expected exit {expected_exit} with {expected_state or 'no status'}, "
+                f"got {outcome.exit_status}, {state or 'no status'}",
+                file=sys.stderr,
+            )
+    # A call that fails after the settle limit ends the run at once, so it ends inside its job.
+    late = github(BOTH_APPROVED)
+    late["first"] = {"reviews": [{"fail": True}]}
+    outcome = run_script(late, "--status", REVIEWER_APPROVALS_SETTLE_SECONDS="0")
+    if outcome.exit_status != 1 or outcome.statuses:
+        failures += 1
+        print(f"FAIL: a read that fails after the settle limit ends the run: {outcome.exit_status}", file=sys.stderr)
+    return failures
 
 
 def timed_out_write_failures() -> int:
@@ -1278,7 +1381,8 @@ def self_check() -> None:
         + len(STATUS_CASES)
         + len(WAIT_CASES)
         + len(WRITE_CASES)
-        + 6
+        + len(READ_CASES)
+        + 9
     )
     print(f"All {count} cases pass.")
 

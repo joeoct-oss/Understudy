@@ -39,13 +39,14 @@ if [[ ! -f "$rules_script" ]]; then
 fi
 
 PR_TITLE=$(gh api "repos/$repository/pulls/$pull_request" --jq '.title')
-branch=$(gh api "repos/$repository/pulls/$pull_request" --jq '.head.ref')
 export PR_TITLE
 type_labels=$(python3 -I "$rules_script" --type-labels)
 wanted=$(python3 -I "$rules_script" --type-label)
 if [[ -n "$wanted" ]]; then
     echo "The title's purpose names $wanted."
 else
+    # The branch is read only when the title names no type, so a title's type never waits on it.
+    branch=$(gh api "repos/$repository/pulls/$pull_request" --jq '.head.ref')
     branch_type="${branch%%/*}"
     if [[ "$branch" == */* ]] && grep -qxF -- "$branch_type" <<< "$type_labels"; then
         wanted="$branch_type"
