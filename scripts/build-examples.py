@@ -384,7 +384,8 @@ def load_examples() -> list[Example]:
         The examples, in the manifest's order.
 
     Raises:
-        ExampleError: An example's file or test is gone, or the test no longer holds its card or spotlit lines.
+        ExampleError: An example's file or test is gone, or the test no longer holds its card
+            or spotlit lines.
     """
     with MANIFEST.open("rb") as manifest:
         tables = tomllib.load(manifest)["examples"]
