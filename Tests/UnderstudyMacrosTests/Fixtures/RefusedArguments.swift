@@ -154,6 +154,12 @@ extension ExpansionTests {
             column: 31
         ),
         refusedRequirement(
+            "a closure in parentheses under an attribute, which Swift doesn't apply to it",
+            "func save<Value: Sendable>(_ handler: @escaping @Sendable ((Value) -> Void))",
+            "'save' uses 'Value' inside another type; write its double by hand",
+            column: 50
+        ),
+        refusedRequirement(
             "an inout closure over a generic parameter",
             "func save<Value>(_ handler: inout (Value) -> Void)",
             "'save' uses 'Value' inside another type; write its double by hand",

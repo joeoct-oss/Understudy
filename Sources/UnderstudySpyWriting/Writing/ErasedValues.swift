@@ -127,7 +127,7 @@ extension FunctionRequirement.Closure {
         // A tuple's closure is taken out of it first: a `@Sendable` closure can't hold the whole
         // tuple, whose other parts may not be `Sendable`. One named like an argument of the closure
         // gets another name, since the argument would hide it.
-        let needsName = name.contains(".") || names.contains(name)
+        let needsName = name.contains(".") || names.contains(FunctionRequirement.unescaped(name))
         let called = needsName ? "__understudy_called" : name
         let captured = needsName ? "[\(called) = \(name)] " : ""
         let call = "\(attempt)\(called)(\(passed.joined(separator: ", ")))"

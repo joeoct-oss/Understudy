@@ -108,7 +108,8 @@ call.completion(.success(Profile(name: "Ada")))
 
 A closure called with a value of another type stops the test with a message naming the closure, the spy and both types. The recorded closure keeps `async`, `throws`, `@Sendable` and a global actor, and what the caller's closure gives reaches the test.
 
-- The closure must be `@escaping` or optional, since the spy keeps it.
+- The closure must escape, since the spy keeps it. Mark one that is a parameter of its own `@escaping`, or make it optional. One inside an array, a tuple or another container, a variadic one, and one an `@autoclosure` gives always escape, so they need nothing.
+- A `rethrows` function's throwing closures are the exception: its spy leaves them out, as "Functions that rethrow" below says, so they don't have to escape.
 - Give the generic parameter of a `@Sendable` closure a `Sendable` constraint, as above. Without it, Swift 6.2 and later can warn in the spy that the closure captures the type `Value.Type`.
 - A function can't return such a closure or take one `inout`: the spy can't turn a closure of the test's back into one of the caller's type.
 
