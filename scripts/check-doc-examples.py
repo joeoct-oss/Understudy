@@ -41,11 +41,16 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
-# Each product's catalog, with the folder of the tests that hold its examples.
+# Each product's catalog, with the folders of the tests that hold its examples. The tutorial on
+# the spy plugin needs modules of its own, so its code is in one of the plugin's fixture packages.
 CATALOGS = {
-    "Sources/Understudy/Understudy.docc": "Tests/UnderstudyTests/Guides",
-    "Sources/UnderstudyHTTP/UnderstudyHTTP.docc": "Tests/UnderstudyHTTPTests",
-    "Sources/UnderstudySamples/UnderstudySamples.docc": "Tests/UnderstudySamplesTests",
+    "Sources/Understudy/Understudy.docc": (
+        "Tests/UnderstudyTests/Guides",
+        "PluginFixtures/RestaurantTutorial/Sources",
+        "PluginFixtures/RestaurantTutorial/Tests",
+    ),
+    "Sources/UnderstudyHTTP/UnderstudyHTTP.docc": ("Tests/UnderstudyHTTPTests",),
+    "Sources/UnderstudySamples/UnderstudySamples.docc": ("Tests/UnderstudySamplesTests",),
 }
 
 BLOCK = re.compile(r"^ {0,3}(`{3,})swift\s*$")
@@ -188,7 +193,9 @@ def section_problems(
     return errors, []
 
 
-def read_tree(catalog: Path, tests: Path) -> tuple[dict[str, str], dict[str, str], dict[str, str], dict[str, str]]:
+def read_tree(
+    catalog: Path, tests: list[Path]
+) -> tuple[dict[str, str], dict[str, str], dict[str, str], dict[str, str]]:
     """A catalog's articles, tutorials and code files, and the tests that hold its examples."""
 
     def texts(folder: Path, pattern: str, key: Callable[[Path], str]) -> dict[str, str]:
@@ -200,7 +207,7 @@ def read_tree(catalog: Path, tests: Path) -> tuple[dict[str, str], dict[str, str
     articles = texts(catalog, "*.md", relative)
     tutorials = texts(catalog, "*.tutorial", relative)
     resources = texts(catalog, "*.swift", lambda path: path.name)
-    guides = texts(tests, "*.swift", relative)
+    guides = {name: text for folder in tests for name, text in texts(folder, "*.swift", relative).items()}
     return articles, tutorials, resources, guides
 
 
@@ -309,7 +316,7 @@ def main() -> int:
     errors = []
     skipped = []
     for catalog, tests in CATALOGS.items():
-        catalog_errors, catalog_skipped = problems(*read_tree(ROOT / catalog, ROOT / tests))
+        catalog_errors, catalog_skipped = problems(*read_tree(ROOT / catalog, [ROOT / folder for folder in tests]))
         errors += catalog_errors
         skipped += catalog_skipped
     for line in skipped:
@@ -317,7 +324,7 @@ def main() -> int:
     for line in errors:
         print(f"error: {line}", file=sys.stderr)
     if errors:
-        folders = ", ".join(f"{tests}/ for {Path(catalog).stem}" for catalog, tests in CATALOGS.items())
+        folders = ", ".join(f"{'/ or '.join(tests)}/ for {Path(catalog).stem}" for catalog, tests in CATALOGS.items())
         print(f"Write each example in a test exactly as the docs show it, under {folders}.", file=sys.stderr)
         return 1
     print("Every example in the docs is in a test.")
