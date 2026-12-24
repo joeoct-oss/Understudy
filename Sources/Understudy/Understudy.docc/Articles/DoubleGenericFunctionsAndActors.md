@@ -164,7 +164,11 @@ A spy can't keep a closure that doesn't escape, and doesn't know which arguments
 
 ```swift
 final class RunningDatabase: Database {
-    let transactionSpy = Spy<String, Int>(returning: 0)
+    let transactionSpy: Spy<String, Int>
+
+    init() {
+        transactionSpy = Spy<String, Int>(returning: 0)
+    }
 
     func transaction(
         named name: String,
