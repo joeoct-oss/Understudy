@@ -180,6 +180,23 @@ struct GenericClosureTests {
         }
     }
 
+    @Test("A closure in parentheses is recorded as the closure and can be called")
+    func closureInParenthesesIsRecorded() throws {
+        let loader = LoaderSpy(fill: 0)
+        let spyLoader = SpyLoader(fill: 0)
+        for (tapSpy, double) in [(loader.tapSpy, loader as any Loader), (spyLoader.tapSpy, spyLoader)] {
+            let received = Received<String>()
+
+            double.tap({ (value: Int) in received.add("show \(value)") }, { value in received.add("done \(value)") })
+
+            let handlers = try #require(tapSpy.lastCall)
+            handlers.show(1)
+            handlers.done(2)
+            let expected = ["show 1", "done 2"]
+            #expect(received.values == expected)
+        }
+    }
+
     @Test("A static function's handler is recorded and can be called")
     func staticHandlerIsRecorded() async throws {
         let received = Received<Int>()
@@ -277,6 +294,7 @@ private protocol Loader {
     func show<Value: Sendable>(_ render: @escaping @MainActor @Sendable (Value) -> Void)
     func chain<Value>(_ steps: (Value) -> Void..., named: [String: (Value.Type) -> Void])
     func later<Value>(_ handler: @autoclosure () -> (Value) -> Void)
+    func tap<Value>(_ show: @escaping ((Value) -> Void), _ done: @escaping (_: (Value) -> Void))
     func gather<Value: Hashable>(
         _ receive: @escaping (Value?, [Value], (first: Value, named: [String: Value]), Set<Value>) -> Void,
         later: Result<(Value) -> Void, any Error>
@@ -300,6 +318,7 @@ private final class SpyLoader: Loader {
     @Spied func show<Value: Sendable>(_ render: @escaping @MainActor @Sendable (Value) -> Void)
     @Spied func chain<Value>(_ steps: (Value) -> Void..., named: [String: (Value.Type) -> Void])
     @Spied func later<Value>(_ handler: @autoclosure () -> (Value) -> Void)
+    @Spied func tap<Value>(_ show: @escaping ((Value) -> Void), _ done: @escaping (_: (Value) -> Void))
     @Spied func gather<Value: Hashable>(
         _ receive: @escaping (Value?, [Value], (first: Value, named: [String: Value]), Set<Value>) -> Void,
         later: Result<(Value) -> Void, any Error>

@@ -41,6 +41,19 @@ extension FunctionRequirement {
         return generics
     }
 
+    /// Refuses `erased` when a generic parameter whose constraint it writes has one that
+    /// ``refuseConstraintNamingGeneric(_:near:generics:in:)`` refuses.
+    static func refuseConstraints(
+        of erased: Erased,
+        near node: some SyntaxProtocol,
+        generics: [String: String],
+        in subject: String
+    ) throws {
+        for constrained in erased.constrained {
+            try refuseConstraintNamingGeneric(constrained, near: node, generics: generics, in: subject)
+        }
+    }
+
     /// Refuses the generic parameter `name` when its constraint names another generic parameter, as
     /// in `Item: Wrapped<Value>`. Call it only where a spy writes that constraint: a value recorded
     /// as `any` of it, a returned or a thrown generic, which a class's forwarder keeps without the
@@ -161,9 +174,7 @@ extension FunctionRequirement {
             if erased.holdsClosure {
                 try refuseNonescapingClosure(parameter, in: subject)
             }
-            for constrained in erased.constrained {
-                try refuseConstraintNamingGeneric(constrained, near: parameter, generics: generics, in: subject)
-            }
+            try refuseConstraints(of: erased, near: parameter, generics: generics, in: subject)
             // A variadic argument arrives as an array.
             let stored = parameter.ellipsis == nil ? erased : .array(of: erased)
             return Stored(type: stored.type, erased: stored)

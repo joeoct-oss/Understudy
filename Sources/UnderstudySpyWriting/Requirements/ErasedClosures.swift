@@ -114,7 +114,8 @@ extension FunctionRequirement {
     /// can't keep. An optional or variadic one always escapes, and an `@autoclosure` gives its
     /// closure to the spy.
     static func refuseNonescapingClosure(_ parameter: FunctionParameterSyntax, in subject: String) throws {
-        guard isFunction(parameter.type), parameter.ellipsis == nil, !isEscaping(parameter.type),
+        let inner = onlyPart(of: parameter.type) ?? parameter.type
+        guard isFunction(inner), parameter.ellipsis == nil, !isEscaping(parameter.type),
             !isInoutOrAutoclosure(parameter.type)
         else {
             return
