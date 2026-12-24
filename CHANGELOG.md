@@ -22,6 +22,8 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ### Changed
 
+- For contributors: a pull request's author can post `@coderabbitai resolve` or `@coderabbitai approve` again, once every major finding is fixed and each minor one is answered with a follow-up issue in engineering-standards. Gitar still has to approve the head. Nothing in the package changes.
+
 - For contributors: **Leave the merge queue without both approvals** ([`reviewer-approvals.yml`](.github/workflows/reviewer-approvals.yml)) takes the pull request out of the queue when its last attempt still can't read the approvals, instead of leaving it there. The queue tested the entry once and doesn't look at the reviews again, so an entry with no verdict no longer stays to merge. When that run ends, Auto-merge reads the approvals again and puts the pull request back once it reads both; if that read fails too, the next review or push tries again. Each of its calls now gets 30 seconds and the job 10 minutes, and the last attempt reads the approvals even when it couldn't look up the queue entry, so a slow GitHub can't skip that last attempt.
 
 - Docs: the README is a front door now: what Understudy is, a picture of how a test uses a double, one example, what is inside, and a table that leads each task to its page on [the website](https://understudy.yousefmohamed.com). What it held on setup, on Xcode and CI, and on the exceptions to *What 1.x promises* moved into two new articles, [`SetUpUnderstudy.md`](Sources/Understudy/Understudy.docc/Articles/SetUpUnderstudy.md) and [`WhatVersionOnePromises.md`](Sources/Understudy/Understudy.docc/Articles/WhatVersionOnePromises.md).
