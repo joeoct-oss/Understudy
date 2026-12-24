@@ -11,10 +11,10 @@
 public final class OrderScreen {
     // `var` because `refresh()` sets it.
     /// The line the guest reads.
-    public private(set) var text = ""
+    public private(set) var text: String
     // `var` because `refresh()` sets it.
     /// Whether the screen shows a spinner.
-    public private(set) var isLoading = false
+    public private(set) var isLoading: Bool
     private let number: Int
     private let board: any OrderBoard
     private let clock: any Clock<Duration>
@@ -25,6 +25,8 @@ public final class OrderScreen {
         board: any OrderBoard,
         clock: any Clock<Duration> = ContinuousClock()
     ) {
+        text = ""
+        isLoading = false
         self.number = number
         self.board = board
         self.clock = clock

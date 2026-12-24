@@ -67,10 +67,11 @@ private protocol Feed: Sendable {
 @MainActor
 private final class FeedScreen {
     // `var` because `reload()` sets it while the feed refreshes.
-    private(set) var isLoading = false
+    private(set) var isLoading: Bool
     private let feed: any Feed
 
     init(feed: any Feed) {
+        isLoading = false
         self.feed = feed
     }
 

@@ -124,7 +124,7 @@ let redirectLimit = 20
 ///   queue, as Foundation calls it. The checked form can't hold them.
 final class RedirectDecider: @unchecked Sendable {
     /// Guards ``asking``.
-    private let lock = NSLock()
+    private let lock: NSLock
 
     /// Whether the task has a delegate that can refuse a redirect, its own or its session's;
     /// without one, every redirect is followed.
@@ -140,6 +140,7 @@ final class RedirectDecider: @unchecked Sendable {
     /// Foundation stops the process when a task's delegate is set after the task started. Call
     /// it on the task's queue.
     init(for task: URLSessionTask?) {
+        lock = NSLock()
         let taskSession = task.flatMap(session(of:))
         let taskDelegate = redirectDelegate(of: task, in: taskSession)
         hasDelegate = taskDelegate != nil
@@ -248,7 +249,7 @@ struct DelegateCall {
 ///   take it: ``choice`` and ``waiting`` are read and written only under `lock`.
 private final class DecidedRequest: @unchecked Sendable {
     /// Guards ``choice`` and ``waiting``.
-    private let lock = NSLock()
+    private let lock: NSLock
 
     /// The choice, once given: `.some(nil)` for a refusal or a cancel. `var` because the
     /// first answer sets it.
@@ -266,6 +267,11 @@ private final class DecidedRequest: @unchecked Sendable {
             lock.unlock()
         }
         return choice != nil
+    }
+
+    /// Creates a request with no choice given and no task waiting for one.
+    init() {
+        lock = NSLock()
     }
 
     /// Makes `continuation` wait for the choice, or resumes it at once when it was given.

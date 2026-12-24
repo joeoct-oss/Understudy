@@ -36,7 +36,7 @@ struct FunctionRequirement: SpiedMember {
         /// `try message()`, as the type the spy records.
         var recordedValue: String {
             let value = autoclosure.map { closure in "\(closure.effects)\(reference)()" } ?? reference
-            return erased?.recording(value) ?? value
+            return erased?.recording(value, isCall: autoclosure != nil) ?? value
         }
 
         /// The parameter as a class's forwarder takes it: an autoclosure's value in its place, and
@@ -178,12 +178,12 @@ struct FunctionRequirement: SpiedMember {
         ]
     }
 
-    /// The generic parameters a class's forwarder keeps: the one it returns, the one it throws and
+    /// The generic parameters a class's forwarder keeps: those it returns, the one it throws and
     /// those its `inout` parameters take. The others reach the spy as their `any` type, which the
     /// forwarder takes.
     var forwardedGenerics: [String] {
-        [returnedErased?.parameter, thrownGeneric].compactMap(\.self)
-            + parameters.compactMap { parameter in parameter.inoutArgument?.erased?.parameter }
+        (returnedErased?.parameters ?? []) + [thrownGeneric].compactMap(\.self)
+            + parameters.flatMap { parameter in parameter.inoutArgument?.erased?.parameters ?? [] }
     }
 
     /// Reads a requirement, or explains why it can't be written.

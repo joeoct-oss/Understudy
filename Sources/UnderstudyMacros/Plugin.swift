@@ -12,9 +12,13 @@ import SwiftSyntaxMacros
 /// The compiler plugin that serves Understudy's macros.
 @main
 struct UnderstudyPlugin: CompilerPlugin {
-    let providingMacros: [any Macro.Type] = [
-        GenerateSpiesMacro.self,
-        SpiedMacro.self,
-        SpiedPropertyMacro.self,
-    ]
+    let providingMacros: [any Macro.Type]
+
+    init() {
+        providingMacros = [
+            GenerateSpiesMacro.self,
+            SpiedMacro.self,
+            SpiedPropertyMacro.self,
+        ]
+    }
 }

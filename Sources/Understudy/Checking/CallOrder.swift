@@ -37,10 +37,10 @@ import Foundation
 ///   read and written under `lock`.
 public final class CallOrder: @unchecked Sendable {
     /// Guards every stored value below.
-    private let lock = NSLock()
+    private let lock: NSLock
 
     /// The name of each call, oldest first. `var` because each call adds one.
-    private var recorded: [String] = []
+    private var recorded: [String]
 
     /// The name of each call to a watched spy, oldest first.
     public var names: [String] {
@@ -52,7 +52,10 @@ public final class CallOrder: @unchecked Sendable {
     }
 
     /// Creates an empty call order.
-    public init() { }
+    public init() {
+        lock = NSLock()
+        recorded = []
+    }
 
     /// Creates a call order that watches every spy in `watches`, as `watch(_:as:)` would.
     public convenience init(@CallOrderBuilder _ watches: () -> [Watched]) {
