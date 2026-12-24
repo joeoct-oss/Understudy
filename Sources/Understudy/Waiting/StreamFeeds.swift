@@ -57,11 +57,6 @@ public final class StreamFeeds<Feed: SpyFeed> {
         MockRegistry.current.get()?.endWithTest(self)
     }
 
-    /// Finishes `feed`.
-    private static func finish(_ feed: Feed) {
-        feed.finish()
-    }
-
     /// Makes a feed for one call, keeps it, and gives its stream.
     func nextStream() -> Feed.Stream {
         let feed = Feed()
@@ -77,7 +72,9 @@ public final class StreamFeeds<Feed: SpyFeed> {
         let made = feeds
         feeds = []
         lock.unlock()
-        made.forEach(Self.finish)
+        for feed in made {
+            feed.finish()
+        }
     }
 }
 
@@ -89,6 +86,8 @@ extension StreamFeeds: @unchecked Sendable where Feed: Sendable { }
 extension StreamFeeds: EndsWithTest {
     /// Finishes every feed, once the test has ended, and keeps them for the test to read.
     func endWithTest() {
-        all.forEach(Self.finish)
+        for feed in all {
+            feed.finish()
+        }
     }
 }
