@@ -70,13 +70,13 @@ struct GenericClosureTests {
         }
     }
 
-    @Test("A recorded closure keeps its effects: async, a throw, a typed throw and a global actor")
+    @Test("A recorded closure keeps its effects: async, a throw and a global actor")
     func closureKeepsItsEffects() async throws {
         let loader = LoaderSpy(fill: 0)
         let spyLoader = SpyLoader(fill: 0)
-        for (refreshSpy, parseSpy, showSpy, double) in [
-            (loader.refreshSpy, loader.parseSpy, loader.showSpy, loader as any Loader),
-            (spyLoader.refreshSpy, spyLoader.parseSpy, spyLoader.showSpy, spyLoader),
+        for (refreshSpy, showSpy, double) in [
+            (loader.refreshSpy, loader.showSpy, loader as any Loader),
+            (spyLoader.refreshSpy, spyLoader.showSpy, spyLoader),
         ] {
             let received = Received<Int>()
             await double.refresh { (value: Int) in
@@ -85,12 +85,6 @@ struct GenericClosureTests {
                 }
                 return (value, value + 1)
             }
-            double.parse { (value: Int) throws(LoadError) in
-                guard value > 0 else {
-                    throw .offline
-                }
-                return [value]
-            }
             double.show { (value: Int) in received.add(value) }
 
             let fetch = try #require(refreshSpy.lastCall)
@@ -98,13 +92,31 @@ struct GenericClosureTests {
             #expect(fetched.0 as? Int == 1)
             #expect(fetched.1 == 2)
             await #expect(throws: LoadError.offline) { _ = try await fetch(0) }
+            await showSpy.lastCall?(5)
+            let shown = [5]
+            #expect(received.values == shown)
+        }
+    }
+
+    // Recording a closure that throws a typed error needs the runtime support for typed throws
+    // function types that Apple's platforms gained in their 2024 releases.
+    @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
+    @Test("A recorded closure keeps its typed throw")
+    func closureKeepsItsTypedThrow() throws {
+        let parser = ParserSpy()
+        let spyParser = SpyParser()
+        for (parseSpy, double) in [(parser.parseSpy, parser as any Parser), (spyParser.parseSpy, spyParser)] {
+            double.parse { (value: Int) throws(LoadError) in
+                guard value > 0 else {
+                    throw .offline
+                }
+                return [value]
+            }
+
             let read = try #require(parseSpy.lastCall)
             let parsed = [3]
             #expect(try read(3) as? [Int] == parsed)
             #expect(throws: LoadError.offline) { _ = try read(0) }
-            await showSpy.lastCall?(5)
-            let shown = [5]
-            #expect(received.values == shown)
         }
     }
 
@@ -273,7 +285,6 @@ private protocol Loader {
     func refresh<Value: Sendable>(
         _ fetch: @escaping @Sendable (Value) async throws -> (Value, Int)
     ) async
-    func parse<Value>(_ read: @escaping (Value) throws(LoadError) -> [Value]?)
     func show<Value: Sendable>(_ render: @escaping @MainActor @Sendable (Value) -> Void)
     func chain<Value>(_ steps: (Value) -> Void..., named: [String: (Value.Type) -> Void])
     func later<Value>(_ handler: @autoclosure () -> (Value) -> Void)
@@ -296,7 +307,6 @@ private final class SpyLoader: Loader {
     @Spied func refresh<Value: Sendable>(
         _ fetch: @escaping @Sendable (Value) async throws -> (Value, Int)
     ) async
-    @Spied func parse<Value>(_ read: @escaping (Value) throws(LoadError) -> [Value]?)
     @Spied func show<Value: Sendable>(_ render: @escaping @MainActor @Sendable (Value) -> Void)
     @Spied func chain<Value>(_ steps: (Value) -> Void..., named: [String: (Value.Type) -> Void])
     @Spied func later<Value>(_ handler: @autoclosure () -> (Value) -> Void)
@@ -305,6 +315,22 @@ private final class SpyLoader: Loader {
         later: Result<(Value) -> Void, any Error>
     )
     @Spied func finish<Value: Sendable>(_ steps: (show: (Value) -> Void, done: @Sendable (Value) -> Void))
+}
+
+/// Takes a closure that throws a typed error.
+///
+/// It lives apart from ``Loader`` so that only it needs the newer platforms: its spy stores that
+/// closure, whose type older Apple runtimes can't describe.
+@available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
+@GenerateSpies
+private protocol Parser {
+    func parse<Value>(_ read: @escaping (Value) throws(LoadError) -> [Value]?)
+}
+
+@available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
+@GenerateSpies
+private final class SpyParser: Parser {
+    @Spied func parse<Value>(_ read: @escaping (Value) throws(LoadError) -> [Value]?)
 }
 
 @GenerateSpies
