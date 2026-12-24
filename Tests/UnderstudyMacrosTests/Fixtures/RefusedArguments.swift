@@ -124,6 +124,54 @@ extension ExpansionTests {
             column: 88
         ),
         refusedRequirement(
+            "a tuple with a Result whose error is a generic parameter",
+            "func finish<Failure: Error>(_ last: (Result<Int, Failure>, count: Int))",
+            "'finish' uses its generic parameter 'Failure' as a Result's error; write its double by hand",
+            column: 61
+        ),
+        refusedRequirement(
+            "a tuple of a generic whose constraint names another generic parameter",
+            "func finish<Value, Item: Wrapped<Value>>(_ last: (value: Value, item: Item))",
+            "'finish' constrains 'Item' with its generic parameter 'Value'; write its double by hand",
+            column: 45
+        ),
+        refusedRequirement(
+            "an answered tuple with a Result whose error is a generic parameter",
+            "func load<Failure: Error>(as failure: Failure.Type) -> (Result<Int, Failure>, count: Int)",
+            "'load' uses its generic parameter 'Failure' as a Result's error; write its double by hand",
+            column: 80
+        ),
+        refusedRequirement(
+            "an answered tuple of a generic whose constraint names another generic parameter",
+            "func make<Value, Item: Wrapped<Value>>(_ value: Value) -> (value: Value, item: Item)",
+            "'make' constrains 'Item' with its generic parameter 'Value'; write its double by hand",
+            column: 43
+        ),
+        refusedRequirement(
+            "an array of tuples of a generic whose constraint names another generic parameter",
+            "func finish<Value, Item: Wrapped<Value>>(_ last: [(value: Value, item: Item)])",
+            "'finish' constrains 'Item' with its generic parameter 'Value'; write its double by hand",
+            column: 45
+        ),
+        refusedRequirement(
+            "an optional tuple of a generic whose constraint names another generic parameter",
+            "func finish<Value, Item: Wrapped<Value>>(_ last: (value: Value, item: Item)?)",
+            "'finish' constrains 'Item' with its generic parameter 'Value'; write its double by hand",
+            column: 45
+        ),
+        refusedRequirement(
+            "a dictionary of tuples of a generic whose constraint names another generic parameter",
+            "func finish<Value, Item: Wrapped<Value>>(_ last: [String: (value: Value, item: Item)])",
+            "'finish' constrains 'Item' with its generic parameter 'Value'; write its double by hand",
+            column: 45
+        ),
+        refusedRequirement(
+            "a Result of a tuple of a generic whose constraint names another generic parameter",
+            "func finish<Value, Item: Wrapped<Value>>(_ last: Result<(value: Value, item: Item), any Error>)",
+            "'finish' constrains 'Item' with its generic parameter 'Value'; write its double by hand",
+            column: 45
+        ),
+        refusedRequirement(
             "a dictionary of Results whose error is a generic parameter",
             "func finish<Failure: Error>(_ results: [String: Result<Int, Failure>])",
             "'finish' uses its generic parameter 'Failure' as a Result's error; write its double by hand",
