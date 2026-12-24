@@ -27,10 +27,10 @@ extension ExpansionTests {
             column: 17
         ),
         refusedRequirement(
-            "a generic inside a closure",
+            "a generic inside a closure that doesn't escape",
             "func save<Value>(_ handler: (Value) -> Void)",
-            "'save' uses 'Value' inside another type; write its double by hand",
-            column: 40
+            "'save' takes 'handler', a closure its spy can't keep; make it @escaping or write it by hand",
+            column: 31
         ),
         refusedRequirement(
             "a generic inside another generic type in a tuple",

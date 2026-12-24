@@ -32,20 +32,13 @@ struct FunctionRequirement: SpiedMember {
         /// has already evaluated.
         let autoclosure: AutoclosureArgument?
 
-        /// The value the body records: the parameter's own, or what its autoclosure gives, such as
-        /// `try message()`, as the type the spy records.
-        var recordedValue: String {
-            let value = autoclosure.map { closure in "\(closure.effects)\(reference)()" } ?? reference
-            return erased?.recording(value, isCall: autoclosure != nil) ?? value
-        }
-
         /// The parameter as a class's forwarder takes it: an autoclosure's value in its place, and
-        /// in the type the spy records, unless it is `inout`.
+        /// in the type the spy records, unless the forwarder takes it as written.
         var evaluated: Self {
             Self(
                 name: name,
                 type: type,
-                erased: inoutArgument == nil ? nil : erased,
+                erased: isForwardedAsWritten ? erased : nil,
                 escapes: escapes,
                 inoutArgument: inoutArgument,
                 autoclosure: nil
@@ -145,7 +138,8 @@ struct FunctionRequirement: SpiedMember {
                 return "\(names): inout \(inoutArgument.type)"
             }
             let escaping = parameter.escapes ? "@escaping " : ""
-            return "\(names): \(escaping)\(parameter.type)"
+            let type = parameter.isForwardedAsWritten ? parameter.erased?.written : nil
+            return "\(names): \(escaping)\(type ?? parameter.type)"
         }
         let thrown = thrownGeneric.map { generic in "_ _: \(generic).Type" }
         return (written + [thrown].compactMap(\.self)).joined(separator: ", ")
@@ -155,8 +149,7 @@ struct FunctionRequirement: SpiedMember {
     /// when that is a generic parameter.
     var forwarderArguments: String {
         let written = zip(recordedLabels, parameters).map { label, parameter in
-            let value = parameter.inoutArgument == nil ? parameter.recordedValue : "&" + parameter.reference
-            return label == "_" ? value : "\(label): \(value)"
+            label == "_" ? parameter.forwardedValue : "\(label): \(parameter.forwardedValue)"
         }
         let thrown = thrownGeneric.map { generic in "\(generic).self" }
         return (written + [thrown].compactMap(\.self)).joined(separator: ", ")
@@ -179,11 +172,11 @@ struct FunctionRequirement: SpiedMember {
     }
 
     /// The generic parameters a class's forwarder keeps: those it returns, the one it throws and
-    /// those its `inout` parameters take. The others reach the spy as their `any` type, which the
-    /// forwarder takes.
+    /// those its `inout` parameters and its closures take. The others reach the spy as their `any`
+    /// type, which the forwarder takes.
     var forwardedGenerics: [String] {
         (returnedErased?.parameters ?? []) + [thrownGeneric].compactMap(\.self)
-            + parameters.flatMap { parameter in parameter.inoutArgument?.erased?.parameters ?? [] }
+            + parameters.filter(\.isForwardedAsWritten).flatMap { parameter in parameter.erased?.parameters ?? [] }
     }
 
     /// Reads a requirement, or explains why it can't be written.
@@ -256,19 +249,21 @@ struct FunctionRequirement: SpiedMember {
         }
     }
 
-    /// Refuses a requirement that returns a generic parameter, or takes one `inout`, while a
-    /// parameter or a generic parameter is named `Swift`: its body casts the value back and stops
-    /// the test with `Swift.type(of:)` and `Swift.fatalError` where both are in scope, so that one
-    /// would hide the module. This covers a `rethrows` requirement's closures too, which the spy
-    /// keeps in its declaration though it neither records nor calls them.
+    /// Refuses a requirement that returns a generic parameter, or takes one `inout` or in a
+    /// closure, while a parameter or a generic parameter is named `Swift`: its body casts the value
+    /// back and stops the test with `Swift.type(of:)` and `Swift.fatalError` where both are in
+    /// scope, so that one would hide the module. This covers a `rethrows` requirement's closures
+    /// too, which the spy keeps in its declaration though it neither records nor calls them.
     private static func refuseSwiftNames(
         returning returnedErased: Erased?,
         _ parameters: [Parameter],
         of declaration: FunctionDeclSyntax,
         generics: [String: String]
     ) throws {
-        let writesGenericBack = parameters.contains { parameter in parameter.inoutArgument?.erased != nil }
-        guard returnedErased != nil || writesGenericBack else {
+        let turnsGenericBack = parameters.contains { parameter in
+            parameter.isForwardedAsWritten && parameter.erased != nil
+        }
+        guard returnedErased != nil || turnsGenericBack else {
             return
         }
         let subject = "'\(declaration.name.text)'"
@@ -363,6 +358,6 @@ struct FunctionRequirement: SpiedMember {
     /// The call that records the input and gives the answer: through `respond(to:)` when the
     /// requirement is async, so the test can hold the call.
     private func call(on spy: String, passing arguments: [Parameter]) -> String {
-        arguments.call(on: "self.\(spy)", attempt: throwsError ? "try " : "", isAsync: isAsync)
+        arguments.call(on: "self", spy: spy, attempt: throwsError ? "try " : "", isAsync: isAsync)
     }
 }
