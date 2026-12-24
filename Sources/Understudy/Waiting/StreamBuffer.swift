@@ -124,14 +124,17 @@ final class StreamBuffer<Element, Failure: Error>: EndsWithTest, @unchecked Send
         return try result.get()
     }
 
-    /// Whether the stream was asked for a value, waiting up to `seconds` for it.
-    func isListenedTo(within seconds: Double) async -> Bool {
+    /// Waits until the stream was asked for a value, and throws ``StreamNotListenedTo`` when
+    /// nothing asks within `seconds`.
+    func untilListening(within seconds: Double) async throws {
         let wait = Delivery<Bool>()
         guard addListenerWait(wait) else {
-            return true
+            return
         }
         wait.expire(after: seconds)
-        return await wait.value() ?? false
+        guard await wait.value() == true else {
+            throw StreamNotListenedTo(seconds: seconds)
+        }
     }
 
     /// Notes that the stream was asked for a value, and ends every wait for that.

@@ -67,9 +67,7 @@ public struct ThrowingStreamFeed<Element>: SpyFeed {
     /// - Parameter seconds: How long to wait in real time, a second unless the test gives more.
     /// - Throws: ``StreamNotListenedTo`` when nothing asks in time.
     public func untilListening(within seconds: Double = 1) async throws {
-        guard await buffer.isListenedTo(within: seconds) else {
-            throw StreamNotListenedTo(seconds: seconds)
-        }
+        try await buffer.untilListening(within: seconds)
     }
 }
 
