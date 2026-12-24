@@ -6,6 +6,7 @@
 //  Copyright © 2026 Yousef Mohamed. MIT License.
 //
 
+import Foundation
 import Testing
 import Understudy
 
@@ -53,6 +54,17 @@ struct DoubleGenericFunctionsAndActorsGuide {
         leaderboard.rank((item: "Ada", score: 7))
         #expect(leaderboard.rankSpy.lastCall?.item as? String == "Ada")
         #expect(leaderboard.rankSpy.lastCall?.score == 7)
+    }
+
+    @Test("A test finishes a call through its recorded completion handler")
+    func recordedCompletionHandlerFinishesTheCall() throws {
+        let loader = LoaderSpy()
+        let screen = ProfileScreen(loader: loader)
+
+        screen.appear()
+        let call = try #require(loader.loadSpy.lastCall)
+        call.completion(.success(Profile(name: "Ada")))
+        #expect(screen.title == "Ada")
     }
 
     // A protocol requirement that throws its generic parameter needs Swift 6.2 or later.
@@ -187,6 +199,51 @@ private protocol Leaderboard {
     func rank<Item: Hashable>(
         _ entry: (item: Item, score: Int)
     )
+}
+
+/// Whose profile the completion handler example shows.
+///
+/// Conformances:
+/// - `Decodable`, so a loader can read it.
+/// - `Sendable`, so a completion handler can carry it.
+private struct Profile: Decodable, Sendable {
+    let name: String
+}
+
+/// Loads values of any type and hands them to a completion handler.
+@GenerateSpies
+private protocol Loader {
+    func load<Value: Decodable & Sendable>(
+        _ key: String,
+        completion: @escaping @Sendable (Result<Value, any Error>) -> Void
+    )
+}
+
+/// A screen that shows a profile's name once it is loaded.
+///
+/// Conformances:
+/// - `@unchecked Sendable`, so its loader's handler can hold it: `lock` guards `loadedTitle`.
+private final class ProfileScreen: @unchecked Sendable {
+    private let loader: any Loader
+    private let lock: NSLock
+    // `var` because the title changes when the profile arrives.
+    private var loadedTitle: String
+
+    var title: String {
+        lock.withLock { loadedTitle }
+    }
+
+    init(loader: any Loader) {
+        self.loader = loader
+        self.lock = NSLock()
+        self.loadedTitle = ""
+    }
+
+    func appear() {
+        loader.load("profile") { [self] (result: Result<Profile, any Error>) in
+            lock.withLock { loadedTitle = (try? result.get().name) ?? "" }
+        }
+    }
 }
 
 // A protocol requirement that throws its generic parameter needs Swift 6.2 or later.
