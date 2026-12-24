@@ -41,7 +41,11 @@ private protocol Catalog {
 /// Conformances:
 /// - `Catalog`, so it stands in for the real catalog.
 private final class SpyCatalog: Catalog {
-    let productSpy = Spy<Int, Product?>(returning: nil)
+    let productSpy: Spy<Int, Product?>
+
+    init() {
+        productSpy = Spy<Int, Product?>(returning: nil)
+    }
 
     func product(id productID: Int) -> Product? {
         productSpy(productID)

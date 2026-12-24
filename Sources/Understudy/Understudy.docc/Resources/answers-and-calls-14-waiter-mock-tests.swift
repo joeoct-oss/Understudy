@@ -12,11 +12,13 @@ import Understudy
 
 @Suite("What the waiter must do", .verifiesMocks)
 struct WaiterMockTests {
-    let kitchen = SpyKitchen()
-    let bill = SpyBill()
+    let kitchen: SpyKitchen
+    let bill: SpyBill
     let waiter: Waiter
 
     init() {
+        kitchen = SpyKitchen()
+        bill = SpyBill()
         waiter = Waiter(kitchen: kitchen, bill: bill)
     }
 

@@ -16,10 +16,11 @@ import Understudy
 // framework.
 
 @Suite struct SignInTests {
-    let users = UserStorageSpy()
+    let users: UserStorageSpy
     let signIn: SignIn
 
     init() {
+        users = UserStorageSpy()
         // The child's spy forwards the parent protocol's functions to `users`.
         let storage = SyncedUserStorageSpy(userStorage: users)
         signIn = SignIn(storage: storage)

@@ -90,12 +90,14 @@ final class TopLevelTypeFinder: SyntaxVisitor {
     }
 
     /// The names found. `var` because the walk adds each one as it finds it.
-    private(set) var found: [Found] = []
+    private(set) var found: [Found]
     /// The `#if` clauses the walk is inside. `var` because it changes as the walk enters and leaves
     /// each clause.
-    private var conditions = CompilationConditions.none
+    private var conditions: CompilationConditions
 
     init() {
+        found = []
+        conditions = CompilationConditions.none
         super.init(viewMode: .sourceAccurate)
     }
 

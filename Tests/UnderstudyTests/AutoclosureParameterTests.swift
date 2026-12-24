@@ -13,8 +13,13 @@ import Understudy
 /// macros in both forms: next to a protocol and on a class or an actor.
 @Suite("Doubles of functions with autoclosure parameters")
 struct AutoclosureParameterTests {
-    private let log = LogSpy(pick: "scripted")
-    private let spyLog = SpyLog(pick: "scripted")
+    private let log: LogSpy
+    private let spyLog: SpyLog
+
+    init() {
+        log = LogSpy(pick: "scripted")
+        spyLog = SpyLog(pick: "scripted")
+    }
 
     @Test("The closure runs once per call, and the spy records its value")
     func autoclosureIsEvaluatedOnceAndRecorded() {
