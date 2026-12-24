@@ -15,6 +15,19 @@ extension Ledger {
         return change(&changed)
     }
 
+    /// The output `answer` gives for `input`. A `changing` answer changes a copy, since this call
+    /// has no `inout` argument to write it back to.
+    func resolve(_ answer: Answer, for input: Input) -> Output {
+        switch answer {
+        case .value(let output):
+            return output
+        case .computed(let compute):
+            return compute(input)
+        case .changing(let change):
+            return Self.output(of: change, onCopyOf: input)
+        }
+    }
+
     /// Keeps `input` like ``record(_:)``, as it was before the call, and lets a `changing` answer
     /// change it.
     func record(changing input: inout Input) -> Output {

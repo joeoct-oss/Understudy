@@ -129,6 +129,25 @@ struct StreamFeedsTests {
         #expect(feeds.all.count == 1)
     }
 
+    @Test("A call made while the spy resets keeps its feed, or is forgotten with it")
+    func callsAndFeedsAreForgottenTogether() async {
+        for _ in 0..<300 {
+            await withTaskGroup(of: Void.self) { group in
+                for _ in 0..<3 {
+                    group.addTask { [spy] in
+                        for _ in 0..<40 {
+                            _ = spy("ACME")
+                        }
+                    }
+                }
+                group.addTask { [spy] in
+                    spy.reset()
+                }
+            }
+            #expect(spy.callCount == feeds.all.count)
+        }
+    }
+
     @Test("A held call's feed is there while the test holds it")
     func heldCallHasItsFeed() async throws {
         let held = spy.holdNextCall()
@@ -181,6 +200,9 @@ struct StreamFeedsTests {
     /// trait's own `provideScope`, as Swift Testing does, and read the streams after it.
     @Suite("Stream feeds left open", .timeLimit(.minutes(2)))
     struct OpenStreamFeedTests {
+        // A value whose release a test can see.
+        private final class Quote: Sendable { }
+
         // Swift Testing makes a new suite instance for each test, so no test shares this.
         let trait: VerifiesMocks
 
@@ -223,6 +245,44 @@ struct StreamFeedsTests {
             #expect(await readings.calls[0].value == 0)
         }
 
+        @Test("The feed of a spy made before the test is finished too")
+        func earlierSpysFeedIsFinished() async throws {
+            let test = try #require(Test.current)
+            let feeds = StreamFeeds<StreamFeed<Int>>()
+            let spy = Spy<Void, AsyncStream<Int>>(feeding: feeds)
+            let answers = Spy<AsyncStream<Int>, Void>()
+
+            try await trait.provideScope(for: test, testCase: nil) {
+                answers(spy())
+                feeds.last?.yield(1)
+            }
+
+            #expect(await answers.calls[0].reduce(0, +) == 1)
+        }
+
+        @Test("Resetting a spy lets go of the values nobody read, while the test goes on")
+        func resetReleasesUnreadValues() async throws {
+            let test = try #require(Test.current)
+
+            try await trait.provideScope(for: test, testCase: nil) {
+                let feeds = StreamFeeds<StreamFeed<Quote>>()
+                let spy = Spy<Void, AsyncStream<Quote>>(feeding: feeds)
+                // `var` because it is weak: it becomes `nil` once nothing holds the quote.
+                weak var unread: Quote?
+                do {
+                    let quote = Quote()
+                    unread = quote
+                    _ = spy()
+                    feeds.last?.yield(quote)
+                }
+                #expect(unread != nil)
+
+                spy.reset()
+
+                #expect(unread == nil)
+            }
+        }
+
         @Test("Feeds that many tasks make at once are all finished")
         func feedsMadeAtOnceAreAllFinished() async throws {
             let test = try #require(Test.current)
@@ -247,6 +307,31 @@ struct StreamFeedsTests {
                 let last = try #require(feeds.last)
                 #expect(await last.stream.reduce(0, +) == 0)
             }
+        }
+
+        @Test("Code that calls again once the test has ended gets a stream that stays open")
+        func callAfterTheTestEndsStaysOpen() async throws {
+            let test = try #require(Test.current)
+            let feeds = StreamFeeds<StreamFeed<Int>>()
+            let spy = Spy<Void, AsyncStream<Int>>(feeding: feeds)
+            let readings = Spy<Task<Int, Never>, Void>()
+
+            try await trait.provideScope(for: test, testCase: nil) {
+                let first = spy()
+                let reading = Task {
+                    _ = await first.reduce(0, +)
+                    return await spy().reduce(0, +)
+                }
+                readings(reading)
+            }
+
+            _ = await spy.nextCall(within: callWindow)
+            _ = await spy.nextCall(within: callWindow)
+            let late = try #require(feeds.last)
+            try await late.untilListening(within: callWindow)
+            late.yield(1)
+            late.finish()
+            #expect(await readings.calls[0].value == 1)
         }
 
         @Test("Code still running when the test ends can make another feed")

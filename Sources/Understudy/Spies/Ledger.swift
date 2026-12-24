@@ -30,8 +30,10 @@ final class Ledger<Input, Output> {
     /// only ``answerEveryCall(with:)`` changes it.
     private var standingAnswer: StandingAnswer
 
-    /// Runs on ``reset()``, outside the lock: finishes the feeds of a spy that answers with them.
-    private let onReset: () -> Void
+    /// Forgets the feeds of a spy that answers with them, and gives what finishes them. ``reset()``
+    /// calls it under the lock, with the calls, so a call made during a reset keeps its feed, and
+    /// runs what it gives outside the lock.
+    private let forgetFeeds: () -> () -> Void
 
     /// Answers by argument, oldest first, in front of the queued and standing answers: a call
     /// gets the newest one that matches it. `var` because a test adds rules; only
@@ -84,8 +86,9 @@ final class Ledger<Input, Output> {
         }
     }
 
-    /// Creates a ledger with no calls and a standing answer, which runs `onReset` on each reset.
-    init(standing: StandingAnswer, onReset: @escaping () -> Void) {
+    /// Creates a ledger with no calls and a standing answer, which runs `forgetFeeds` on each
+    /// reset.
+    init(standing: StandingAnswer, forgetFeeds: @escaping () -> () -> Void) {
         lock = NSLock()
         recordedCalls = []
         rules = []
@@ -99,7 +102,7 @@ final class Ledger<Input, Output> {
         isStrict = false
         reported = []
         standingAnswer = standing
-        self.onReset = onReset
+        self.forgetFeeds = forgetFeeds
     }
 
     /// Runs `body` while holding the lock.
@@ -222,19 +225,6 @@ final class Ledger<Input, Output> {
         return nextWatcherKey
     }
 
-    /// The output `answer` gives for `input`. A `changing` answer changes a copy, since this call
-    /// has no `inout` argument to write it back to.
-    func resolve(_ answer: Answer, for input: Input) -> Output {
-        switch answer {
-        case .value(let output):
-            return output
-        case .computed(let compute):
-            return compute(input)
-        case .changing(let change):
-            return Self.output(of: change, onCopyOf: input)
-        }
-    }
-
     /// Answers every later call with `answer`, dropping any rules and queued answers.
     func answerEveryCall(with answer: Answer) {
         synchronized {
@@ -281,14 +271,15 @@ final class Ledger<Input, Output> {
     /// Forgets every call, what ``nextCall(within:)`` handed out, and every expectation, and keeps
     /// the answers, the rules, the held calls and the watchers. Then finishes the spy's feeds.
     func reset() {
-        synchronized {
+        let finishFeeds = synchronized {
             recordedCalls.removeAll()
             handedOut = 0
             expectations.removeAll()
             isStrict = false
             reported.removeAll()
+            return forgetFeeds()
         }
-        onReset()
+        finishFeeds()
     }
 
     /// Adds an expectation, which makes the spy strict, and lists the spy with `.verifiesMocks`
