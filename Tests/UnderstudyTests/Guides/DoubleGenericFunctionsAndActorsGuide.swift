@@ -6,6 +6,7 @@
 //  Copyright © 2026 Yousef Mohamed. MIT License.
 //
 
+import Foundation
 import Testing
 import Understudy
 
@@ -44,6 +45,26 @@ struct DoubleGenericFunctionsAndActorsGuide {
         archive.openSpy.willReturn(.failure(.locked))
         let name: Result<String, ArchiveError> = archive.open("name")
         #expect(name == .failure(.locked))
+    }
+
+    @Test("A tuple with a generic parameter in it is recorded part by part")
+    func genericTupleIsRecordedPartByPart() {
+        let leaderboard = LeaderboardSpy()
+
+        leaderboard.rank((item: "Ada", score: 7))
+        #expect(leaderboard.rankSpy.lastCall?.item as? String == "Ada")
+        #expect(leaderboard.rankSpy.lastCall?.score == 7)
+    }
+
+    @Test("A test finishes a call through its recorded completion handler")
+    func recordedCompletionHandlerFinishesTheCall() throws {
+        let loader = LoaderSpy()
+        let screen = ProfileScreen(loader: loader)
+
+        screen.appear()
+        let call = try #require(loader.loadSpy.lastCall)
+        call.completion(.success(Profile(name: "Ada")))
+        #expect(screen.title == "Ada")
     }
 
     // A protocol requirement that throws its generic parameter needs Swift 6.2 or later.
@@ -168,6 +189,63 @@ private protocol Archive {
     ) -> Result<Value, ArchiveError>
 }
 
+/// Ranks items of any type by their scores.
+///
+/// Constraints:
+/// - `rank` needs `Hashable`, because a leaderboard keeps each item once.
+@GenerateSpies
+private protocol Leaderboard {
+    // rankSpy records (item: any Hashable, score: Int)
+    func rank<Item: Hashable>(
+        _ entry: (item: Item, score: Int)
+    )
+}
+
+/// Whose profile the completion handler example shows.
+///
+/// Conformances:
+/// - `Decodable`, so a loader can read it.
+/// - `Sendable`, so a completion handler can carry it.
+private struct Profile: Decodable, Sendable {
+    let name: String
+}
+
+/// Loads values of any type and hands them to a completion handler.
+@GenerateSpies
+private protocol Loader {
+    func load<Value: Decodable & Sendable>(
+        _ key: String,
+        completion: @escaping @Sendable (Result<Value, any Error>) -> Void
+    )
+}
+
+/// A screen that shows a profile's name once it is loaded.
+///
+/// Conformances:
+/// - `@unchecked Sendable`, so its loader's handler can hold it: `lock` guards `loadedTitle`.
+private final class ProfileScreen: @unchecked Sendable {
+    private let loader: any Loader
+    private let lock: NSLock
+    // `var` because the title changes when the profile arrives.
+    private var loadedTitle: String
+
+    var title: String {
+        lock.withLock { loadedTitle }
+    }
+
+    init(loader: any Loader) {
+        self.loader = loader
+        self.lock = NSLock()
+        self.loadedTitle = ""
+    }
+
+    func appear() {
+        loader.load("profile") { [self] (result: Result<Profile, any Error>) in
+            lock.withLock { loadedTitle = (try? result.get().name) ?? "" }
+        }
+    }
+}
+
 // A protocol requirement that throws its generic parameter needs Swift 6.2 or later.
 #if compiler(>=6.2)
     /// Why a keychain couldn't give a secret.
@@ -209,7 +287,11 @@ private struct ImportFailure: Error { }
 /// Conformances:
 /// - `Database`, so it stands in for the real database.
 private final class RunningDatabase: Database {
-    let transactionSpy = Spy<String, Int>(returning: 0)
+    let transactionSpy: Spy<String, Int>
+
+    init() {
+        transactionSpy = Spy<String, Int>(returning: 0)
+    }
 
     func transaction(
         named name: String,

@@ -16,7 +16,7 @@ import Foundation
 ///   every stored value is read and written under `lock`, and `Value` is `Sendable`.
 final class Delivery<Value: Sendable>: @unchecked Sendable {
     /// Guards every stored value below.
-    private let lock = NSLock()
+    private let lock: NSLock
 
     /// The outcome once there is one. `var` because it is set once, by the first of a delivery and
     /// the timeout.
@@ -24,7 +24,13 @@ final class Delivery<Value: Sendable>: @unchecked Sendable {
 
     /// The tasks waiting for the outcome. `var` because each task that waits adds itself, and the
     /// outcome takes them all.
-    private var waiters: [CheckedContinuation<Value?, Never>] = []
+    private var waiters: [CheckedContinuation<Value?, Never>]
+
+    /// Creates a delivery that holds no value and has no waiter yet.
+    init() {
+        lock = NSLock()
+        waiters = []
+    }
 
     /// Delivers `value`, unless an outcome came first, and says whether it was delivered.
     func deliver(_ value: Value) -> Bool {

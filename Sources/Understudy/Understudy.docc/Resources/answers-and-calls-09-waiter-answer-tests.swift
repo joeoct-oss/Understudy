@@ -12,10 +12,11 @@ import Understudy
 
 @Suite("What the waiter tells the table")
 struct WaiterAnswerTests {
-    let kitchen = SpyKitchen()
+    let kitchen: SpyKitchen
     let waiter: Waiter
 
     init() {
+        kitchen = SpyKitchen()
         waiter = Waiter(
             kitchen: kitchen,
             bill: SpyBill()

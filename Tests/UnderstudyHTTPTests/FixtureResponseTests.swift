@@ -23,7 +23,11 @@ import UnderstudyHTTP
 @Suite("Routes answer with fixture files")
 struct FixtureResponseTests {
     // Swift Testing makes a new suite instance for each test, so no test shares this with another.
-    let server = StubServer()
+    let server: StubServer
+
+    init() {
+        server = StubServer()
+    }
 
     @Test("A fixture response serves the file's bytes, its status and the JSON content type")
     func fixtureResponseServesTheBytes() async throws {

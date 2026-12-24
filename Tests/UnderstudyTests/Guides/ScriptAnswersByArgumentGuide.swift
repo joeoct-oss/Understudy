@@ -12,9 +12,15 @@ import Understudy
 /// The examples of the "Script answers by argument" guide, as the guide shows them.
 @Suite("Guide: script answers by argument")
 struct ScriptAnswersByArgumentGuide {
-    private let catalog = CatalogSpy()
-    private let auth = AuthSpy()
-    private let orders = OrdersSpy(place: .pending)
+    private let catalog: CatalogSpy
+    private let auth: AuthSpy
+    private let orders: OrdersSpy
+
+    init() {
+        catalog = CatalogSpy()
+        auth = AuthSpy()
+        orders = OrdersSpy(place: .pending)
+    }
 
     @Test("A catalog answers each product id as scripted")
     func catalogAnswersByProductID() {

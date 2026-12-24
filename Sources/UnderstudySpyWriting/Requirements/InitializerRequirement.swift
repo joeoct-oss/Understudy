@@ -48,10 +48,16 @@ struct InitializerRequirement: Requirement {
     /// How it builds the double; the protocol's spy reads the `init` again with it once it knows
     /// the double's own initializer.
     let delegation: Delegation
+
     /// Its spy is static, so the double's initializer never asks for an answer.
-    let needsAnswer = false
+    var needsAnswer: Bool {
+        false
+    }
+
     /// Static: the code under test calls it before any double exists.
-    let isStatic = true
+    var isStatic: Bool {
+        true
+    }
 
     /// Its spy starts answering `()`, or `true`, which builds the double, when it is failable.
     let defaultAnswer: String
@@ -140,8 +146,8 @@ struct InitializerRequirement: Requirement {
                 """
         }
         return """
-            /// The protocol's `init`: builds the double with its first answers, then records the call
-            /// on `\(raw: spy)`.
+            /// The protocol's `init`: builds the double with its first answers, then records the
+            /// call on `\(raw: spy)`.
             \(raw: prefix)\(raw: keyword)init\(raw: signature) {
             \(raw: call)
             \(raw: body(on: spy))
@@ -153,7 +159,7 @@ struct InitializerRequirement: Requirement {
     /// `init` is async, with the spy's error rethrown as the typed `throws` names. A failable
     /// `init` gives `nil` when the spy answers `false`.
     private func body(on spy: String) -> String {
-        let answer = parameters.call(on: "Self.\(spy)", attempt: throwsError ? "try " : "", isAsync: isAsync)
+        let answer = parameters.call(on: "Self", spy: spy, attempt: throwsError ? "try " : "", isAsync: isAsync)
         let call = isFailable ? "guard \(answer) else {\nreturn nil\n}" : answer
         let writingBack = parameters.writingBack(from: spy)
         guard let typedError else {

@@ -117,22 +117,22 @@ public final class TestClock: Clock, @unchecked Sendable {
     private static let firstSleepTime = Duration.milliseconds(100)
 
     /// Guards every stored value below.
-    private let lock = NSLock()
+    private let lock: NSLock
 
     /// The clock's time. `var` because the clock moves; only ``takeSleeper(dueBy:)`` and
     /// ``moveNow(to:)`` move it, and never back.
-    private var current = Instant(offset: .zero)
+    private var current: Instant
 
     /// The sleeps waiting for the clock, in the order they started. `var` because sleeps start
     /// and wake; only ``wait(_:)``, ``takeSleeper(dueBy:)`` and ``cancelSleeper(_:)``
     /// change it.
-    private var sleepers: [Sleeper] = []
+    private var sleepers: [Sleeper]
 
     /// The sleeps that have been called but don't wait yet. A sleep cancelled in that moment
     /// leaves it, and throws as soon as it would wait. `var` because sleeps start and get
     /// cancelled; only ``sleep(until:tolerance:)``, ``wait(_:)`` and
     /// ``cancelSleeper(_:)`` change it.
-    private var starting: Set<Int> = []
+    private var starting: Set<Int>
 
     /// The time each woken task reads as ``now`` until it sleeps again: the deadline it woke at,
     /// with the number of advances that had finished when it woke. So the task's next sleep
@@ -143,30 +143,30 @@ public final class TestClock: Clock, @unchecked Sendable {
     /// task that ends without sleeping again can't lend its time to a later one beyond that.
     /// `var` because tasks wake and sleep; only ``wait(_:)``, ``takeSleeper(dueBy:)`` and
     /// ``forgetOldWakes()`` change it.
-    private var wokenAt: [Int: (instant: Instant, advance: Int)] = [:]
+    private var wokenAt: [Int: (instant: Instant, advance: Int)]
 
     /// How many advances, and runs, have finished. `var` because each one adds one; only
     /// ``forgetOldWakes()`` changes it.
-    private var finishedAdvances = 0
+    private var finishedAdvances: Int
 
     /// The id the next sleep gets. `var` because each sleep takes one.
-    private var nextSleeperID = 0
+    private var nextSleeperID: Int
 
     /// The ``waitForSleep(endingWithin:within:)`` waits still watching for a sleep, by id. `var`
     /// because waits start and end; only ``waitForSleep(endingWithin:within:)``,
     /// ``takeDueWatchers()`` and ``stopWatching(_:)`` change it.
-    private var sleepWatchers: [Int: SleepWatcher] = [:]
+    private var sleepWatchers: [Int: SleepWatcher]
 
     /// The waits a sleep has matched, by id, kept until each wait returns. A sleep matches under
     /// the same lock that it starts waiting in, so the match stands even when the sleep is
     /// cancelled or woken, or the wait runs out of time, before the wait hears of it. `var`
     /// because waits get matched and return; only ``takeDueWatchers()`` and
     /// ``waitForSleep(endingWithin:within:)`` change it.
-    private var matchedWatchers: Set<Int> = []
+    private var matchedWatchers: Set<Int>
 
     /// The id the next ``waitForSleep(endingWithin:within:)`` wait gets. `var` because each wait
     /// takes one.
-    private var nextWatcherID = 0
+    private var nextWatcherID: Int
 
     /// The clock's time, which starts at zero and moves only when the test moves it. A task the
     /// clock woke reads the deadline it woke at, until it sleeps again or the next advance ends.
@@ -183,7 +183,18 @@ public final class TestClock: Clock, @unchecked Sendable {
     }
 
     /// Creates a clock at zero, with nothing waiting.
-    public init() { }
+    public init() {
+        lock = NSLock()
+        current = Instant(offset: .zero)
+        sleepers = []
+        starting = []
+        wokenAt = [:]
+        finishedAdvances = 0
+        nextSleeperID = 0
+        sleepWatchers = [:]
+        matchedWatchers = []
+        nextWatcherID = 0
+    }
 
     /// Waits until the test moves the clock to `deadline`, or returns at once when it is already
     /// there. `tolerance` is ignored: the clock wakes a sleep exactly at its deadline.

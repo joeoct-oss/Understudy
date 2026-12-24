@@ -60,7 +60,7 @@ struct StubDownload: Sendable {
 ///   owner to let go of it runs `deinit` wherever that is.
 final class DownloadFile: @unchecked Sendable {
     /// Guards ``written``, ``byteCount`` and ``handedOver``.
-    private let lock = NSLock()
+    private let lock: NSLock
 
     /// Where the file is, in the temporary folder, as Foundation's own loader keeps it.
     let location: URL
@@ -70,13 +70,16 @@ final class DownloadFile: @unchecked Sendable {
     private var written: Result<Void, any Error>
 
     /// The bytes of the parts so far. `var` because each part adds to it.
-    private var byteCount: Int64 = 0
+    private var byteCount: Int64
 
     /// Whether Foundation took the file. `var` because ``handOver(to:)`` sets it.
-    private var handedOver = false
+    private var handedOver: Bool
 
     /// Makes an empty file with a name no other download has.
     init() {
+        lock = NSLock()
+        byteCount = 0
+        handedOver = false
         let name = "Understudy_download_\(UUID().uuidString).tmp"
         location = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(name)
         // Read and write for its owner alone, since other users can read the temporary folder.

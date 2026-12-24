@@ -54,11 +54,11 @@ import Foundation
 ///   equal only when they are the same stream.
 public final class StubBodyStream: @unchecked Sendable, Equatable {
     /// Guards every stored `var`.
-    private let lock = NSLock()
+    private let lock: NSLock
 
     /// The parts not handed to the reader yet, oldest first. `var` because the test adds to it and
     /// the reader takes from it.
-    private var pendingParts: [PendingPart] = []
+    private var pendingParts: [PendingPart]
 
     /// The end the test asked for, once it did: the error to fail with, or `nil` to end normally.
     /// `var` because ``finish()`` or ``fail(with:)`` sets it.
@@ -69,26 +69,34 @@ public final class StubBodyStream: @unchecked Sendable, Equatable {
     private var reader: StreamReader?
 
     /// Where the stream is in its life. `var` because the test's and the reader's calls move it on.
-    private var phase = StreamPhase.open
+    private var phase: StreamPhase
 
     /// Whether a run of ``handOutPending()`` is under way, so parts reach the reader one at a time
     /// and in order. `var` because each run sets it and clears it.
-    private var handingOut = false
+    private var handingOut: Bool
 
     /// The parts kept for a reader that takes the body whole, joined. `var` because each part is
     /// added as it comes.
-    private var heldBody = Data()
+    private var heldBody: Data
 
     /// The key the next part's send gets. `var` because each send takes one.
-    private var nextPartKey = 0
+    private var nextPartKey: Int
 
     /// Each send still waiting for its part to reach the session, by its part's key. `var` because
     /// sends are added and taken as their parts are handed over.
-    private var waitingSends: [Int: CheckedContinuation<Void, any Error>] = [:]
+    private var waitingSends: [Int: CheckedContinuation<Void, any Error>]
 
     /// Creates a stream with no parts, which a route answers with through
     /// ``StubResponse/stream(_:status:headers:)``.
-    public init() { }
+    public init() {
+        lock = NSLock()
+        pendingParts = []
+        phase = StreamPhase.open
+        handingOut = false
+        heldBody = Data()
+        nextPartKey = 0
+        waitingSends = [:]
+    }
 
     /// Whether `lhs` and `rhs` are the same stream.
     public static func == (lhs: StubBodyStream, rhs: StubBodyStream) -> Bool {

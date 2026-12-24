@@ -35,7 +35,11 @@ struct ConcurrencyTests {
     private static let requestsPerRound = 200
 
     // Swift Testing makes a new suite instance for each test, so no test shares this with another.
-    let server = StubServer()
+    let server: StubServer
+
+    init() {
+        server = StubServer()
+    }
 
     @Test("Servers in parallel each get only their own requests")
     func twoServersInParallelDoNotSeeEachOther() async throws {

@@ -216,9 +216,10 @@
     /// A suite whose `init` sets an expectation, which every test in it must meet.
     @Suite("Mocks that verify themselves, set in a suite's init", .verifiesMocks)
     struct CheckoutSuite {
-        let analytics = Spy<String, Void>()
+        let analytics: Spy<String, Void>
 
         init() {
+            analytics = Spy<String, Void>()
             analytics.expect("checkout")
         }
 

@@ -14,7 +14,11 @@ import Understudy
 @Suite("Generated doubles of functions")
 struct FunctionDoubleTests {
     // Swift Testing makes a new suite instance for each test, so no test shares this with another.
-    private let catalog = SpyCatalog(product: "apple")
+    private let catalog: SpyCatalog
+
+    init() {
+        catalog = SpyCatalog(product: "apple")
+    }
 
     @Test("A generated requirement records its input and gives the standing answer")
     func requirementRecordsItsInputAndGivesTheStandingAnswer() {

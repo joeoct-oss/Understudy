@@ -39,10 +39,10 @@ public final class HeldCall<Input: Sendable, Output: Sendable, Failure: Error>: 
     }
 
     /// Guards every stored value below.
-    private let lock = NSLock()
+    private let lock: NSLock
 
     /// The call's input, once it arrives.
-    private let arrival = Delivery<Input>()
+    private let arrival: Delivery<Input>
 
     /// How the test resumed the call, if it did before the call arrived. `var` because the test
     /// sets it once.
@@ -57,7 +57,10 @@ public final class HeldCall<Input: Sendable, Output: Sendable, Failure: Error>: 
         )?
 
     /// Created by a spy's `holdNextCall()`.
-    init() { }
+    init() {
+        lock = NSLock()
+        arrival = Delivery<Input>()
+    }
 
     /// The result `decision` gives a call scripted to give `scripted`.
     private static func result(of decision: Decision, scripted: Result<Output, Failure>) -> Result<Output, Failure> {

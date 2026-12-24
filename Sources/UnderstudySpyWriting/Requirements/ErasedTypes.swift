@@ -16,33 +16,56 @@ extension FunctionRequirement {
         /// The value's own `method`, `map` or `mapValues`, converts the value inside it, since
         /// Swift casts no `Result` to a `Result` of another type.
         case mapping(method: String, Erased)
+        /// Each part of a tuple converts on its own.
+        case parts([Part])
+        /// A closure that takes and gives what the spy records calls the one the caller passed.
+        case calling(Closure)
     }
 
-    /// A type with a generic parameter in it, as its spy records it, and the code that turns a
-    /// value of it into what the spy records and back.
-    struct Erased {
-        /// The name of the value a mapping converts. Mappings inside one another share it, since
-        /// each reads only its own.
-        private static let part = "__understudy_part"
+    /// One part of a tuple.
+    struct Part {
+        /// Its label with the colon after it, such as `count: `; empty when it has none.
+        let label: String
+        /// How it converts; `nil` when it has no generic parameter in it, so it stays as it is.
+        let erased: Erased?
+    }
 
+    /// A type with a generic parameter in it, as its spy records it. `ErasedValues.swift` writes
+    /// the code that turns a value of it into what the spy records and back.
+    struct Erased {
         /// The type as the function writes it, such as `[T]`.
         let written: String
         /// The type the spy records, such as `[any Tag]` for `[T]`.
         let type: String
-        /// The generic parameter's name, such as `T`.
-        let parameter: String
-        /// Whether ``type`` holds the generic parameter's constraint: `false` for a set of it,
-        /// recorded as `Set<AnyHashable>`, and for its metatype, recorded as `Any.Type`.
-        let writesConstraint: Bool
+        /// The names of the generic parameters in it, such as `T`.
+        let parameters: [String]
+        /// The generic parameters whose constraint ``type`` holds: not one of a set, recorded as
+        /// `Set<AnyHashable>`, nor one of a metatype, recorded as `Any.Type`.
+        let constrained: [String]
         /// How a value of it converts.
         let conversion: Conversion
+
+        /// Whether it is a closure or holds one, which turns into what the spy records but not
+        /// back. A class's forwarder takes it as written, and the forwarder's body turns it.
+        var holdsClosure: Bool {
+            switch conversion {
+            case .cast:
+                return false
+            case .mapping(_, let held):
+                return held.holdsClosure
+            case .parts(let parts):
+                return parts.contains { part in part.erased?.holdsClosure == true }
+            case .calling:
+                return true
+            }
+        }
 
         /// A type with a generic parameter in it that Swift converts and casts.
         init(casting written: String, to type: String, parameter: String, writesConstraint: Bool) {
             self.written = written
             self.type = type
-            self.parameter = parameter
-            self.writesConstraint = writesConstraint
+            parameters = [parameter]
+            constrained = writesConstraint ? [parameter] : []
             conversion = .cast
         }
 
@@ -51,13 +74,32 @@ extension FunctionRequirement {
         init(written: String, type: String, holding held: Self, method: String, isCastable: Bool = true) {
             self.written = written
             self.type = type
-            parameter = held.parameter
-            writesConstraint = held.writesConstraint
+            parameters = held.parameters
+            constrained = held.constrained
             if isCastable, case .cast = held.conversion {
                 conversion = .cast
             } else {
                 conversion = .mapping(method: method, held)
             }
+        }
+
+        /// A closure, recorded as one of `type`.
+        init(written: String, type: String, closure: Closure) {
+            self.written = written
+            self.type = type
+            let erased = closure.arguments.map(\.erased) + [closure.result]
+            parameters = erased.flatMap { part in part?.parameters ?? [] }
+            constrained = erased.flatMap { part in part?.constrained ?? [] }
+            conversion = .calling(closure)
+        }
+
+        /// A tuple of `parts`.
+        init(written: String, type: String, parts: [Part]) {
+            self.written = written
+            self.type = type
+            parameters = parts.flatMap { part in part.erased?.parameters ?? [] }
+            constrained = parts.flatMap { part in part.erased?.constrained ?? [] }
+            conversion = .parts(parts)
         }
 
         /// An array of values of a type with a generic parameter in it.
@@ -69,60 +111,29 @@ extension FunctionRequirement {
                 method: "map"
             )
         }
-
-        /// The expression that turns `value` into what the spy records, such as
-        /// `result.map { part in part as any Tag }`.
-        func recording(_ value: String) -> String {
-            guard case .mapping(let method, let held) = conversion else {
-                return value
-            }
-            let converted: String
-            if case .cast = held.conversion {
-                converted = "\(Self.part) as \(held.type)"
-            } else {
-                converted = held.recording(Self.part)
-            }
-            return "\(value).\(method) { \(Self.part) in \(converted) }"
-        }
-
-        /// The expression that turns `value`, of the type the spy records, back into the type the
-        /// function writes; `nil` when `as?` does. A value inside it of a type the caller didn't
-        /// ask for runs what `stopping` writes for that value and the type the caller asked for.
-        func restoring(_ value: String, stopping: (_ value: String, _ type: String) -> String) -> String? {
-            guard case .mapping(let method, let held) = conversion else {
-                return nil
-            }
-            let typed = "__understudy_typed"
-            let restored =
-                held.restoring(Self.part, stopping: stopping).map { inner in "return \(inner)" }
-                    ?? """
-                    guard let \(typed) = \(Self.part) as? \(held.written) else {
-                    \(stopping(Self.part, held.written))
-                    }
-                    return \(typed)
-                    """
-            return "\(value).\(method) { (\(Self.part)) -> \(held.written) in\n\(restored)\n}"
-        }
     }
 
     /// How a spy records a type that is a generic parameter, a set of one, or an array, an
-    /// optional, a dictionary's value or a `Result`'s success of any of these; `nil` for any other
-    /// type. A set is recorded as `Set<AnyHashable>`, because `any` of a protocol isn't `Hashable`.
-    static func erased(_ type: TypeSyntax, generics: [String: String]) -> Erased? {
+    /// optional, a dictionary's value, a `Result`'s success or a tuple of any of these; `nil` for
+    /// any other type. A set is recorded as `Set<AnyHashable>`, because `any` of a protocol isn't
+    /// `Hashable`.
+    /// A closure with a generic parameter in it is recorded only when `keepingClosures` is true: a
+    /// spy can hand a test the closure its caller passed, but can't turn one a test wrote back.
+    static func erased(_ type: TypeSyntax, generics: [String: String], keepingClosures: Bool) -> Erased? {
         let written = type.trimmedDescription
         if let name = generic(named: written, in: generics), let constraint = generics[name] {
             return Erased(casting: written, to: constraint, parameter: name, writesConstraint: true)
         }
         if let array = type.as(ArrayTypeSyntax.self) {
-            return erased(array.element, generics: generics).map(Erased.array(of:))
+            return erased(array.element, generics: generics, keepingClosures: keepingClosures).map(Erased.array(of:))
         }
         if let optional = type.as(OptionalTypeSyntax.self) {
-            return erased(optional.wrappedType, generics: generics).map { wrapped in
+            return erased(optional.wrappedType, generics: generics, keepingClosures: keepingClosures).map { wrapped in
                 Erased(written: written, type: "(\(wrapped.type))?", holding: wrapped, method: "map")
             }
         }
         if let dictionary = type.as(DictionaryTypeSyntax.self), !mentionsGeneric(dictionary.key, generics) {
-            return erased(dictionary.value, generics: generics).map { value in
+            return erased(dictionary.value, generics: generics, keepingClosures: keepingClosures).map { value in
                 let recorded = "[\(dictionary.key.trimmedDescription): \(value.type)]"
                 return Erased(written: written, type: recorded, holding: value, method: "mapValues")
             }
@@ -140,14 +151,67 @@ extension FunctionRequirement {
                 writesConstraint: false
             )
         }
-        return erasedResult(type, generics: generics)
+        if keepingClosures, let closure = erasedClosure(type, generics: generics) {
+            return closure
+        }
+        return erasedResult(type, generics: generics, keepingClosures: keepingClosures)
+            ?? erasedTuple(type, generics: generics, keepingClosures: keepingClosures)
     }
 
-    /// How a spy records a `Result` whose success ``erased(_:generics:)`` records and whose
-    /// failure names no generic parameter; `nil` for any other type.
-    private static func erasedResult(_ type: TypeSyntax, generics: [String: String]) -> Erased? {
+    /// The type in a pair of parentheses that holds one type, which Swift reads as that type,
+    /// because it has no tuple of one part: `Value` for `(Value)` and for `(_: Value)`; `nil` for
+    /// any other type.
+    static func onlyPart(of type: TypeSyntax) -> TypeSyntax? {
+        guard let tuple = type.as(TupleTypeSyntax.self), tuple.elements.count == 1 else {
+            return nil
+        }
+        return tuple.elements.first?.type
+    }
+
+    /// How a spy records a tuple whose parts are recorded as they are, by
+    /// ``erased(_:generics:keepingClosures:)`` or by ``erasedMetatype(_:generics:)``; a type in
+    /// parentheses is recorded as the type; `nil` for any other type.
+    private static func erasedTuple(
+        _ type: TypeSyntax,
+        generics: [String: String],
+        keepingClosures: Bool
+    ) -> Erased? {
+        guard let tuple = type.as(TupleTypeSyntax.self), mentionsGeneric(type, generics) else {
+            return nil
+        }
+        if let only = onlyPart(of: type) {
+            return erased(only, generics: generics, keepingClosures: keepingClosures)
+        }
+        // `var` because the loop below adds each part.
+        var (parts, types): ([Part], [String]) = ([], [])
+        for element in tuple.elements {
+            let label = element.firstName.map { name in "\(name.text): " } ?? ""
+            let erased =
+                erased(element.type, generics: generics, keepingClosures: keepingClosures)
+                ?? erasedMetatype(element.type, generics: generics)
+            if erased == nil, mentionsGeneric(element.type, generics) {
+                return nil
+            }
+            parts.append(Part(label: label, erased: erased))
+            types.append(label + (erased?.type ?? element.type.trimmedDescription))
+        }
+        return Erased(
+            written: type.trimmedDescription,
+            type: "(" + types.joined(separator: ", ") + ")",
+            parts: parts
+        )
+    }
+
+    /// How a spy records a `Result` whose success ``erased(_:generics:keepingClosures:)`` records
+    /// and whose failure names no generic parameter; `nil` for any other type.
+    private static func erasedResult(
+        _ type: TypeSyntax,
+        generics: [String: String],
+        keepingClosures: Bool
+    ) -> Erased? {
         guard let result = standardGeneric("Result", in: type), result.count == 2,
-            !mentionsGeneric(result[1], generics), let success = erased(result[0], generics: generics)
+            !mentionsGeneric(result[1], generics),
+            let success = erased(result[0], generics: generics, keepingClosures: keepingClosures)
         else {
             return nil
         }
@@ -184,6 +248,9 @@ extension FunctionRequirement {
     /// protocol, a composition or a class, so a function that throws or returns a type its caller
     /// names can take that type; `nil` for any other type.
     static func erasedMetatype(_ type: TypeSyntax, generics: [String: String]) -> Erased? {
+        if let only = onlyPart(of: type) {
+            return erasedMetatype(only, generics: generics)
+        }
         guard let metatype = type.as(MetatypeTypeSyntax.self), metatype.metatypeSpecifier.text == "Type",
             let name = generic(named: metatype.baseType.trimmedDescription, in: generics)
         else {

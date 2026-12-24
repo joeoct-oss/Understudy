@@ -14,7 +14,11 @@ import Understudy
 @Suite("Strict spies")
 struct StrictSpyTests {
     // Swift Testing makes a new suite instance for each test, so no test shares this with another.
-    let spy = Spy<Int, Void>()
+    let spy: Spy<Int, Void>
+
+    init() {
+        spy = Spy<Int, Void>()
+    }
 
     @Test("verify reports nothing when every expectation is met, in any order")
     func verifyReportsNothingWhenEveryExpectationIsMet() {

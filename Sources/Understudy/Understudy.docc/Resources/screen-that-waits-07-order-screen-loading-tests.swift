@@ -14,10 +14,11 @@ import Understudy
 @MainActor
 @Suite("While the order screen loads")
 struct OrderScreenLoadingTests {
-    let board = SpyOrderBoard()
+    let board: SpyOrderBoard
     let screen: OrderScreen
 
     init() {
+        board = SpyOrderBoard()
         screen = OrderScreen(number: 7, board: board)
     }
 
