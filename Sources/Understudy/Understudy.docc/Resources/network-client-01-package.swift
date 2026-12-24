@@ -1,6 +1,6 @@
 // swift-tools-version: 6.0
 //
-//  Package.swift
+//  network-client-01-package.swift
 //  Understudy
 //
 //  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
