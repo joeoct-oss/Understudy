@@ -46,7 +46,7 @@ extension ExpansionTests {
         ),
         refusedRequirement(
             "a generic inside another generic type",
-            "func load<Value>(_ key: String) -> Result<Value, Error>",
+            "func load<Value>(_ key: String) -> Page<Value>",
             "'load' uses 'Value' inside another type; write its double by hand",
             column: 47
         ),

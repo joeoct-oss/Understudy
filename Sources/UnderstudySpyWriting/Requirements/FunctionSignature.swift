@@ -195,10 +195,9 @@ extension FunctionRequirement {
     struct Returned {
         /// The spy's output type.
         let output: String
-        /// The type the body casts the answer back to, when it returns a generic parameter.
-        let generic: String?
-        /// The generic parameter in ``generic``.
-        let parameter: String?
+        /// How the answer turns back into the type the caller asks for, when it returns a type with
+        /// a generic parameter in it.
+        let erased: Erased?
         /// Whether it returns nothing.
         let isNothing: Bool
         /// Whether it returns an optional.
@@ -226,7 +225,7 @@ extension FunctionRequirement {
                 // A protocol's spy answers a set as `Set<AnyHashable>`, with no constraint; a
                 // class's forwarder still keeps it, so `refuseForwardedConstraint()` refuses it
                 // there.
-                if erased.type != FunctionRequirement.setOfAnyHashable {
+                if erased.writesConstraint {
                     try FunctionRequirement.refuseConstraintNamingGeneric(
                         erased.parameter,
                         near: returnType,
@@ -238,8 +237,7 @@ extension FunctionRequirement {
                     returnType.is(OptionalTypeSyntax.self) || returnType.is(ImplicitlyUnwrappedOptionalTypeSyntax.self)
                 self.init(
                     output: optional ? "(\(erased.type))?" : erased.type,
-                    generic: unwrapped.trimmedDescription,
-                    parameter: erased.parameter,
+                    erased: erased,
                     isOptional: optional
                 )
                 return
@@ -264,15 +262,13 @@ extension FunctionRequirement {
         /// A return with the values given, the others left as nothing special.
         private init(
             output: String,
-            generic: String? = nil,
-            parameter: String? = nil,
+            erased: Erased? = nil,
             isNothing: Bool = false,
             isOptional: Bool = false,
             isFunction: Bool = false
         ) {
             self.output = output
-            self.generic = generic
-            self.parameter = parameter
+            self.erased = erased
             self.isNothing = isNothing
             self.isOptional = isOptional
             self.isFunction = isFunction
@@ -323,9 +319,11 @@ extension FunctionRequirement {
                 attribute.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "escaping"
             } ?? false
         let autoclosure = try AutoclosureArgument(parameter, generics: generics, in: subject)
+        let stored = try storedType(of: parameter, generics: generics, in: subject)
         return Parameter(
             name: name,
-            type: try storedType(of: parameter, generics: generics, in: subject),
+            type: stored.type,
+            erased: stored.erased,
             escapes: autoclosure.map { closure in isFunction(closure.valueType) } ?? escapes,
             inoutArgument: try InoutArgument(parameter, generics: generics, in: subject),
             autoclosure: autoclosure

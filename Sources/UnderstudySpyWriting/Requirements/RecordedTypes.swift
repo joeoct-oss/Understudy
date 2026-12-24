@@ -9,16 +9,13 @@
 import SwiftSyntax
 
 extension FunctionRequirement {
-    /// A type with a generic parameter in it, as its spy records it.
-    struct Erased {
-        /// The type the spy records, such as `[any Tag]` for `[T]`.
+    /// What a spy records a parameter as.
+    struct Stored {
+        /// The type it records.
         let type: String
-        /// The generic parameter's name, such as `T`.
-        let parameter: String
+        /// How the body turns the argument into that type; `nil` when it passes it as it is.
+        let erased: Erased?
     }
-
-    /// The type a spy records for a set of a generic parameter.
-    static let setOfAnyHashable = "Swift.Set<Swift.AnyHashable>"
 
     /// Each generic parameter's name, and the type its spy records it as: `any` of its constraints,
     /// or `Any` when it has none. Refuses what a spy can't record: a `where` clause or a pack. A
@@ -82,54 +79,6 @@ extension FunctionRequirement {
         throw UnderstudyError(message, at: named)
     }
 
-    /// The type a spy records for a type that is a generic parameter, or an array, an optional, a
-    /// dictionary's value or a set of one, with that parameter's name; `nil` for any other type.
-    /// A set is recorded as `Set<AnyHashable>`, because `any` of a protocol isn't `Hashable`.
-    static func erased(_ type: TypeSyntax, generics: [String: String]) -> Erased? {
-        func generic(_ element: some SyntaxProtocol) -> Erased? {
-            guard let name = FunctionRequirement.generic(named: element.trimmedDescription, in: generics),
-                let erased = generics[name]
-            else {
-                return nil
-            }
-            return Erased(type: erased, parameter: name)
-        }
-        if let whole = generic(type) {
-            return whole
-        }
-        if let array = type.as(ArrayTypeSyntax.self), let element = generic(array.element) {
-            return Erased(type: "[\(element.type)]", parameter: element.parameter)
-        }
-        if let optional = type.as(OptionalTypeSyntax.self), let wrapped = generic(optional.wrappedType) {
-            return Erased(type: "(\(wrapped.type))?", parameter: wrapped.parameter)
-        }
-        if let dictionary = type.as(DictionaryTypeSyntax.self), !mentionsGeneric(dictionary.key, generics),
-            let value = generic(dictionary.value)
-        {
-            return Erased(type: "[\(dictionary.key.trimmedDescription): \(value.type)]", parameter: value.parameter)
-        }
-        if let set = type.as(IdentifierTypeSyntax.self), set.name.text == "Set",
-            let arguments = set.genericArgumentClause?.arguments, arguments.count == 1,
-            let element = arguments.first.flatMap({ argument in generic(argument.argument) })
-        {
-            return Erased(type: setOfAnyHashable, parameter: element.parameter)
-        }
-        return nil
-    }
-
-    /// The type a spy records for the metatype of a generic parameter, such as `Failure.Type`:
-    /// `Any.Type`, which every metatype converts to, whether the parameter is constrained to a
-    /// protocol, a composition or a class, so a function that throws or returns a type its caller
-    /// names can take that type; `nil` for any other type.
-    static func erasedMetatype(_ type: TypeSyntax, generics: [String: String]) -> String? {
-        guard let metatype = type.as(MetatypeTypeSyntax.self), metatype.metatypeSpecifier.text == "Type",
-            generic(named: metatype.baseType.trimmedDescription, in: generics) != nil
-        else {
-            return nil
-        }
-        return "Any.Type"
-    }
-
     /// `name` without the backticks that let a keyword be a name.
     static func unescaped(_ name: String) -> String {
         name.filter { character in character != "`" }
@@ -170,19 +119,20 @@ extension FunctionRequirement {
     }
 
     /// The first token of a type that names a generic parameter; `nil` when none does.
-    private static func genericReference(in type: some SyntaxProtocol, _ generics: [String: String]) -> TokenSyntax? {
+    static func genericReference(in type: some SyntaxProtocol, _ generics: [String: String]) -> TokenSyntax? {
         type.tokens(viewMode: .sourceAccurate).first { token in
             generic(named: token.text, in: generics) != nil && startsTypeLookup(token)
         }
     }
 
     /// Whether a type mentions a generic parameter anywhere in it.
-    private static func mentionsGeneric(_ type: some SyntaxProtocol, _ generics: [String: String]) -> Bool {
+    static func mentionsGeneric(_ type: some SyntaxProtocol, _ generics: [String: String]) -> Bool {
         genericReference(in: type, generics) != nil
     }
 
     /// Refuses a type that mentions a generic parameter without being it.
-    static func refuseNested(_ type: some SyntaxProtocol, generics: [String: String], in subject: String) throws {
+    static func refuseNested(_ type: TypeSyntax, generics: [String: String], in subject: String) throws {
+        try refuseGenericFailure(in: type, generics: generics, subject: subject)
         let mentioned = genericReference(in: type, generics)
         if let name = mentioned?.text {
             throw UnderstudyError(
@@ -192,36 +142,32 @@ extension FunctionRequirement {
         }
     }
 
-    /// The type a spy records for a parameter: `@escaping` dropped, `some` turned into `any`, a
-    /// generic parameter as the type ``erasedGenerics(of:in:)`` gives it, the metatype of one as
+    /// What a spy records a parameter as: `@escaping` dropped, `some` turned into `any`, a type
+    /// with a generic parameter in it as ``erased(_:generics:)`` gives it, the metatype of one as
     /// ``erasedMetatype(_:generics:)`` gives it, a variadic parameter as an array, and an
     /// `@autoclosure` as the type of its value.
     static func storedType(
         of parameter: FunctionParameterSyntax,
         generics: [String: String],
         in subject: String
-    ) throws -> String {
+    ) throws -> Stored {
         let autoclosure = try AutoclosureArgument(parameter, generics: generics, in: subject)
         let type = try autoclosure?.valueType ?? storableType(of: parameter, in: subject)
-        // `var` because a generic, a `some` or a variadic parameter replaces it below.
-        var text = type.trimmedDescription
-        if let erased = erased(type, generics: generics) {
-            if erased.type != setOfAnyHashable {
+        if let erased = erased(type, generics: generics) ?? erasedMetatype(type, generics: generics) {
+            if erased.writesConstraint {
                 try refuseConstraintNamingGeneric(erased.parameter, near: parameter, generics: generics, in: subject)
             }
-            text = erased.type
-        } else if let metatype = erasedMetatype(type, generics: generics) {
-            text = metatype
-        } else {
-            try refuseNested(type, generics: generics, in: subject)
+            // A variadic argument arrives as an array.
+            let stored = parameter.ellipsis == nil ? erased : .array(of: erased)
+            return Stored(type: stored.type, erased: stored)
         }
-        if let someOrAny = type.as(SomeOrAnyTypeSyntax.self), someOrAny.someOrAnySpecifier.text == "some" {
-            text = "any " + someOrAny.constraint.trimmedDescription
+        try refuseNested(type, generics: generics, in: subject)
+        // `var` because an opaque type is recorded as `any` of its constraint below.
+        var text = type.trimmedDescription
+        if let opaque = type.as(SomeOrAnyTypeSyntax.self), opaque.someOrAnySpecifier.text == "some" {
+            text = "any " + opaque.constraint.trimmedDescription
         }
-        if parameter.ellipsis != nil {
-            text = "[\(text)]"
-        }
-        return text
+        return Stored(type: parameter.ellipsis == nil ? text : "[\(text)]", erased: nil)
     }
 
     /// The type a spy can store for `parameter` as written: without `@escaping`, and `T?` for

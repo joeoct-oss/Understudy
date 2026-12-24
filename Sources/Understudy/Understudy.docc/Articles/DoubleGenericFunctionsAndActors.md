@@ -8,7 +8,7 @@ The macros write the same spies for these as for any other function, with a few 
 
 ### Generic functions
 
-A generic function can be ``Spied()`` when each generic parameter is a whole type (`Value`), or sits inside an array, an optional, a dictionary's value or a set (`[Value]`, `Value?`, `[String: Value]`, `Set<Value>`). The spy records the parameter as `any` of its constraints, or `Any`, in the same container, and casts the answer back to the type the caller asks for. A constraint that names another generic parameter, such as `Item: Wrapped<Value>`, is refused where the spy would write it, for a value, a returned or a thrown generic, but not for a set of it, except a set a class's or an actor's ``Spied()`` function returns; <doc:WhatTheMacrosRefuse> lists every shape the macros refuse:
+A generic function can be ``Spied()`` when each generic parameter is a whole type (`Value`), or sits inside an array, an optional, a dictionary's value, a set or a `Result`'s success (`[Value]`, `Value?`, `[String: Value]`, `Set<Value>`, `Result<Value, LoadError>`), or inside a mix of them, such as `Result<[Value], LoadError>?`. A set holds only the parameter itself, so `Set<[Value]>` is refused. The spy records the parameter as `any` of its constraints, or `Any`, in the same container, and casts the answer back to the type the caller asks for. A constraint that names another generic parameter, such as `Item: Wrapped<Value>`, is refused where the spy would write it, for a value, a returned or a thrown generic, but not for a set of it, except a set a class's or an actor's ``Spied()`` function returns; <doc:WhatTheMacrosRefuse> lists every shape the macros refuse:
 
 ```swift
 @GenerateSpies
@@ -44,6 +44,28 @@ let labels: [Label] = tagger.tags(newLabels)
 ```
 
 A set is recorded as `Set<AnyHashable>`, because `any Tag` can't go in a set. An answer of the wrong type stops the test with a message naming the spy and both types.
+
+A `Result` is recorded with its success as `any` of the constraint and its error type as written, so a test scripts either one, and the caller gets a `Result` of the type it asks for:
+
+```swift
+@GenerateSpies
+protocol Archive {
+    // openSpy answers Result<any Decodable, ArchiveError>
+    func open<Value: Decodable>(
+        _ key: String
+    ) -> Result<Value, ArchiveError>
+}
+```
+
+```swift
+let archive = ArchiveSpy(open: .success(42))
+let count: Result<Int, ArchiveError> = archive.open("count")
+#expect(count == .success(42))
+
+archive.openSpy.willReturn(.failure(.locked))
+let name: Result<String, ArchiveError> = archive.open("name")
+#expect(name == .failure(.locked))
+```
 
 ### Functions that throw a generic error type
 

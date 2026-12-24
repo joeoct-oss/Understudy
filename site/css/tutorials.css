@@ -751,14 +751,16 @@ body:has(.tutorial-bar) .us-top-bar::after {
     }
 }
 
-/* Without the panel, the steps take the reading width. */
+/* Without the panel, the steps take the reading width, in the middle of the page. */
 html:not(.has-script) .tutorial-layout {
     grid-template-columns: minmax(0, var(--us-reading-width));
+    justify-content: center;
 }
 
 @media (width < 56.25em) {
     .tutorial-layout {
         grid-template-columns: minmax(0, var(--us-reading-width));
+        justify-content: center;
     }
 }
 
