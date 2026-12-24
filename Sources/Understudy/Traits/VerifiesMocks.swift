@@ -110,7 +110,9 @@ final class MockRegistry: @unchecked Sendable {
         lock.unlock()
     }
 
-    /// Finishes everything listed, once the test has ended.
+    /// Finishes everything listed, once the test has ended. What code still running makes after
+    /// that stays open: ending it at once would set code that reads again whenever a stream ends
+    /// spinning.
     func endOpen() {
         lock.lock()
         let listed = open

@@ -20,9 +20,15 @@ import Foundation
 /// feed.yield(10)
 /// ```
 ///
-/// A call's feed is here as soon as the call is recorded. A call the test answers with a stream of
-/// its own adds none. The spy's `reset()` finishes every feed here and forgets them, and a test
-/// that runs with `.verifiesMocks` finishes them when it ends.
+/// A call's feed is here as soon as the call is recorded. When other calls can come before the test
+/// reads ``last``, take the feed by the call's place in ``all`` instead: `all[0]` is the first
+/// call's. A call the test answers with a stream of its own adds none.
+///
+/// The spy's `reset()` finishes every feed here and forgets them. A test that runs with
+/// `.verifiesMocks` finishes them when it ends, so create the list during the test: one created
+/// before it misses the calls of a detached task. A call made after the test has ended gets a
+/// stream that stays open, so code that reads again each time a stream ends waits instead of
+/// spinning.
 ///
 /// Constraint: `Feed: SpyFeed`, so a new feed can be made for each call, and finished.
 ///
@@ -33,8 +39,13 @@ public final class StreamFeeds<Feed: SpyFeed> {
     /// Guards ``feeds``.
     private let lock: NSLock
 
-    /// Every feed made, oldest first. `var` because each call adds one, and ``reset()`` drops them.
+    /// Every feed made, oldest first. `var` because each call adds one, and ``forgetAll()``
+    /// drops them.
     private var feeds: [Feed]
+
+    /// The `.verifiesMocks` list that holds this one; `nil` when it was made outside such a test.
+    /// `var` because it is weak, so the two don't keep each other alive; only ``init()`` sets it.
+    private weak var registry: MockRegistry?
 
     /// Every feed the spy made, in the order of the calls that got them.
     public var all: [Feed] {
@@ -54,27 +65,32 @@ public final class StreamFeeds<Feed: SpyFeed> {
     public init() {
         lock = NSLock()
         feeds = []
-        MockRegistry.current.get()?.endWithTest(self)
+        registry = MockRegistry.current.get()
+        registry?.endWithTest(self)
     }
 
-    /// Makes a feed for one call, keeps it, and gives its stream.
+    /// Makes a feed for one call, keeps it, and gives its stream. The test that lists these feeds
+    /// finishes them, so a feed made during it isn't listed again on its own. One made during
+    /// another test, by a spy the two share, is.
     func nextStream() -> Feed.Stream {
-        let feed = Feed()
+        let current = MockRegistry.current.get()
+        let unlisted = current === registry ? nil : current
+        let feed = MockRegistry.current.withValue(unlisted) { Feed() }
         lock.lock()
         feeds.append(feed)
         lock.unlock()
         return feed.stream
     }
 
-    /// Finishes every feed and forgets them.
-    func reset() {
+    /// Forgets every feed, and gives them to the spy's reset to finish.
+    func forgetAll() -> [Feed] {
         lock.lock()
-        let made = feeds
-        feeds = []
-        lock.unlock()
-        for feed in made {
-            feed.finish()
+        defer {
+            lock.unlock()
         }
+        let forgotten = feeds
+        feeds = []
+        return forgotten
     }
 }
 

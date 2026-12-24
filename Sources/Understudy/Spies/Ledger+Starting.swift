@@ -10,7 +10,7 @@
 extension Ledger {
     /// Creates a ledger with no calls that answers with `answer`.
     convenience init(answer: Answer) {
-        self.init(standing: .scripted(answer), onReset: { })
+        self.init(standing: .scripted(answer), forgetFeeds: { { } })
     }
 
     /// Creates a ledger with no calls that answers with `answer`, or, when it is `nil`, gives each
@@ -25,6 +25,13 @@ extension Ledger {
         let standing =
             answer.map { answer in StandingAnswer.scripted(.value(answer)) }
             ?? .fed { wrap(feeds.nextStream()) }
-        self.init(standing: standing, onReset: feeds.reset)
+        self.init(standing: standing) {
+            let forgotten = feeds.forgetAll()
+            return {
+                for feed in forgotten {
+                    feed.finish()
+                }
+            }
+        }
     }
 }
