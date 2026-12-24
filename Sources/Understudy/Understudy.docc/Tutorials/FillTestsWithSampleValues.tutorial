@@ -1,0 +1,77 @@
+@Tutorial(time: 10) {
+    @Intro(title: "Fill tests with sample values") {
+        A reservation has six properties, and each test is about one or two of them. In this tutorial the `@Sample` macro fills in the rest, so a test shows only what matters to it.
+    }
+
+    @Section(title: "Mark the type") {
+        @ContentAndMedia {
+            `UnderstudySamples` knows nothing about test doubles, so it goes in the target that declares the type, even an app's. What it writes is for debug builds only: a release build carries none of it.
+        }
+
+        @Steps {
+            @Step {
+                Add the `UnderstudySamples` product to the target that holds your types.
+
+                @Code(name: "Package.swift", file: "sample-values-01-package.swift")
+            }
+
+            @Step {
+                This is the type, in the `Restaurant` target. To build one, a test has to pass every property, even in a test that is about the number of guests.
+
+                @Code(name: "Reservation.swift", file: "sample-values-02-reservation.swift")
+            }
+
+            @Step {
+                Put `@Sample` on it. The macro writes `Reservation.sample(...)` with one parameter for each property, and each has a default: an empty string, zero, `nil`, a fixed date and a fixed id. The values are the same on every run, so a test that fails fails again.
+
+                @Code(name: "Reservation.swift", file: "sample-values-03-reservation.swift")
+            }
+
+            @Step {
+                For a type of your own, the default is that type's own sample. Put `@Sample` on `Seating` too: an enum's sample is its first case, or the one you mark with `@SampleCase`.
+
+                @Code(name: "Reservation.swift", file: "sample-values-04-reservation.swift")
+            }
+
+            @Step {
+                Zero guests makes no sense for a reservation. `@SampleDefault` sets a default of your own.
+
+                @Code(name: "Reservation.swift", file: "sample-values-05-reservation.swift")
+            }
+        }
+    }
+
+    @Section(title: "Name only what the test is about") {
+        @ContentAndMedia {
+            The defaults say "this doesn't matter here". What a test passes is what it is about.
+        }
+
+        @Steps {
+            @Step {
+                This is the code under test: a plan of the evening, made from the reservations.
+
+                @Code(name: "EveningPlan.swift", file: "sample-values-06-evening-plan.swift")
+            }
+
+            @Step {
+                The rule is about guests, so the test names the guests, and the names to tell the two apart. Everything else is left out.
+
+                @Code(name: "EveningPlanTests.swift", file: "sample-values-07-evening-plan-tests.swift")
+            }
+
+            @Step {
+                The second reservation is a plain `sample()`: two guests, indoors. It is there to be left out of the count.
+
+                When a test relies on a default like this, keep it to what the reader can guess. When the value matters, pass it.
+
+                @Code(name: "EveningPlanTests.swift", file: "sample-values-08-evening-plan-tests.swift")
+            }
+
+            @Step {
+                `samples(3)` makes a list of three with different ids and names, numbered from 1, for tests of lists and their order.
+
+                @Code(name: "EveningPlanTests.swift", file: "sample-values-09-evening-plan-tests.swift")
+            }
+        }
+    }
+}

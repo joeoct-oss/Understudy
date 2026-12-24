@@ -22,7 +22,7 @@ platforms = "Swift 6.0+ · iOS 16+ · macOS 13+ · tvOS 16+ · watchOS 9+ · vis
 [package]
 title = "Understudy"
 summary = "Mocks and fakes for your Swift tests, written for you."
-tutorial = { title = "Write your first test double", link = "/tutorials/understudy/", note = "Tutorial · 10 min" }
+tutorial = { title = "Write your first test double", link = "/tutorials/understudy/", note = "First tutorial · 10 min" }
 
 [products.understudy]
 short = "Understudy"
