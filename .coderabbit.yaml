@@ -36,8 +36,11 @@ reviews:
     # post "@coderabbitai resolve" or "@coderabbitai approve" once every finding of major severity
     # or worse is fixed and each minor one is answered with its engineering-standards
     # review-follow-up issue, so a pull request held only by minor findings can land (Yousef,
-    # 2026-12-24; refused from 2026-11-27). The "Reviewer approvals" check still needs Gitar's
-    # own approval at the head. A skipped review doesn't approve.
+    # 2026-12-24; refused from 2026-11-27). CodeRabbit has one switch for both commands, so the
+    # author can also approve past an open major or critical finding: that rule is the author's to keep, and
+    # nothing enforces it. Gitar's own approval at the head, which the "Reviewer approvals" check
+    # still needs, is then the one check no author can wave through. A skipped review doesn't
+    # approve.
     auto_approvals:
       enabled: true
       allow_author_approval: true
