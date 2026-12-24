@@ -13,7 +13,11 @@ import Understudy
 @Suite("Call order")
 struct CallOrderTests {
     // Swift Testing makes a new suite instance for each test, so no test shares this with another.
-    let send = Spy<String, Void>()
+    let send: Spy<String, Void>
+
+    init() {
+        send = Spy<String, Void>()
+    }
 
     @Test("CallOrder keeps calls across spies in order, under their names")
     func keepsCallsAcrossSpiesInOrderUnderTheirNames() throws {

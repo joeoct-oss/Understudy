@@ -28,10 +28,10 @@ public protocol OrderBoard: Sendable {
 public final class OrderScreen {
     // `var` because `refresh()` sets it.
     /// The line the guest reads.
-    public private(set) var text = ""
+    public private(set) var text: String
     // `var` because `refresh()` sets it.
     /// Whether the screen shows a spinner.
-    public private(set) var isLoading = false
+    public private(set) var isLoading: Bool
     private let number: Int
     private let board: any OrderBoard
     private let clock: any Clock<Duration>
@@ -42,6 +42,8 @@ public final class OrderScreen {
         board: any OrderBoard,
         clock: any Clock<Duration> = ContinuousClock()
     ) {
+        text = ""
+        isLoading = false
         self.number = number
         self.board = board
         self.clock = clock
@@ -90,10 +92,11 @@ final class SpyOrderBoard: OrderBoard {
 @MainActor
 @Suite("While the order screen loads")
 struct OrderScreenLoadingTests {
-    let board = SpyOrderBoard()
+    let board: SpyOrderBoard
     let screen: OrderScreen
 
     init() {
+        board = SpyOrderBoard()
         screen = OrderScreen(number: 7, board: board)
     }
 
@@ -131,11 +134,13 @@ struct OrderScreenLoadingTests {
 @MainActor
 @Suite("While the order screen follows an order", .timeLimit(.minutes(1)))
 struct OrderScreenFollowTests {
-    let board = SpyOrderBoard()
-    let clock = TestClock()
+    let board: SpyOrderBoard
+    let clock: TestClock
     let screen: OrderScreen
 
     init() {
+        board = SpyOrderBoard()
+        clock = TestClock()
         screen = OrderScreen(
             number: 7,
             board: board,
@@ -185,7 +190,11 @@ struct OrderScreenFollowTests {
 @MainActor
 @Suite("When the guest leaves the order screen")
 struct OrderScreenLeavingTests {
-    let board = SpyOrderBoard()
+    let board: SpyOrderBoard
+
+    init() {
+        board = SpyOrderBoard()
+    }
 
     @Test(
         "Leaving while the screen loads keeps the last line and ends the spinner",

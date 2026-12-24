@@ -66,11 +66,17 @@ final class MockRegistry: @unchecked Sendable {
     static let current = TaskLocal<MockRegistry?>(wrappedValue: nil)
 
     /// Guards `ledgers`.
-    private let lock = NSLock()
+    private let lock: NSLock
 
     /// Every ledger given an expectation in this test, in the order it first was. `var` because
     /// spies are listed as the test runs; only ``register(_:)`` adds.
-    private var ledgers: [any VerifiableLedger] = []
+    private var ledgers: [any VerifiableLedger]
+
+    /// Creates an empty registry, with no ledger to verify yet.
+    init() {
+        lock = NSLock()
+        ledgers = []
+    }
 
     /// Lists `ledger`, unless it is listed already.
     func register(_ ledger: any VerifiableLedger) {

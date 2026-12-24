@@ -230,7 +230,11 @@ private struct ImportFailure: Error { }
 /// Conformances:
 /// - `Database`, so it stands in for the real database.
 private final class RunningDatabase: Database {
-    let transactionSpy = Spy<String, Int>(returning: 0)
+    let transactionSpy: Spy<String, Int>
+
+    init() {
+        transactionSpy = Spy<String, Int>(returning: 0)
+    }
 
     func transaction(
         named name: String,

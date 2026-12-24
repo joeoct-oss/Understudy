@@ -30,16 +30,16 @@ import Foundation
 ///   `lock`.
 public final class PropertySpy<Value> {
     /// Guards every stored value below.
-    private let lock = NSLock()
+    private let lock: NSLock
 
     /// What gets answer. `var` because a set or ``willReturn(_:)`` changes it.
     private var current: Value
 
     /// How many gets so far. `var` because each get adds one.
-    private var gets = 0
+    private var gets: Int
 
     /// Every value set, oldest first. `var` because each set adds one.
-    private var setValues: [Value] = []
+    private var setValues: [Value]
 
     /// What gets answer now.
     public var value: Value {
@@ -64,6 +64,9 @@ public final class PropertySpy<Value> {
 
     /// Creates a property spy whose gets answer `value` until a set or the test changes it.
     public init(returning value: Value) {
+        lock = NSLock()
+        gets = 0
+        setValues = []
         current = value
     }
 
