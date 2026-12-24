@@ -1387,11 +1387,18 @@ def read_failures() -> int:
             )
     # A call that fails once the run's time has run out ends the run at once, so it ends inside
     # its job.
+    # The run's time is gone before the first read, so that read fails, and the run must stop
+    # after that one failure instead of trying again CALL_ATTEMPTS times.
     late = github(BOTH_APPROVED)
     outcome = run_script(late, "--status", REVIEWER_APPROVALS_STATUS_SECONDS="0")
-    if outcome.exit_status != 1 or outcome.statuses:
+    tries = outcome.output.count("GitHub could not be read")
+    if outcome.exit_status != 1 or outcome.statuses or tries != 1:
         failures += 1
-        print(f"FAIL: a call that fails after the run's time ends the run: {outcome.exit_status}", file=sys.stderr)
+        print(
+            f"FAIL: a call that fails after the run's time ends the run: exit {outcome.exit_status}, "
+            f"{tries} failed reads",
+            file=sys.stderr,
+        )
     # The settle limit ends only the looking again, so a write refused after it is still tried.
     refused_late = github(BOTH_APPROVED)
     refused_late["writes"] = "ra"
