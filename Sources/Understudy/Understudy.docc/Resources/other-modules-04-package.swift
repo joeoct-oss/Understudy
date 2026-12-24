@@ -1,6 +1,6 @@
 // swift-tools-version: 6.0
 //
-//  Package.swift
+//  other-modules-04-package.swift
 //  Understudy
 //
 //  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.

@@ -13,10 +13,11 @@ import Understudy
 
 @Suite("The chef")
 struct ChefTests {
-    let pantry = PantrySpy()
+    let pantry: PantrySpy
     let chef: Chef
 
     init() {
+        pantry = PantrySpy()
         chef = Chef(pantry: pantry)
     }
 
