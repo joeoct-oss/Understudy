@@ -111,7 +111,7 @@ A closure called with a value of another type stops the test with a message nami
 - The closure must escape, since the spy keeps it. Mark one that is a parameter of its own `@escaping`, or make it optional. One inside an array, a tuple or another container, a variadic one, and one an `@autoclosure` gives always escape, so they need nothing.
 - A `rethrows` function's throwing closures are the exception: its spy leaves them out, as "Functions that rethrow" below says, so they don't have to escape.
 - Give the generic parameter of a `@Sendable` closure a `Sendable` constraint, as above. Without it, Swift 6.2 and later can warn in the spy that the closure captures the type `Value.Type`.
-- A closure that throws a typed error, `throws(LoadError)`, needs macOS 15, iOS 18, tvOS 18, watchOS 11 or visionOS 2 on Apple's platforms, since the spy stores a value of that closure type. If your tests support older ones, mark the protocol, or the class and its test, `@available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)`.
+- A closure that throws a typed error, `throws(LoadError)`, needs macOS 15, iOS 18, tvOS 18, watchOS 11 or visionOS 2 on Apple's platforms, since the spy stores a value of that closure type. If your tests support older ones, mark the protocol or the class, and its test, `@available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)`.
 - A function can't return such a closure or take one `inout`: the spy can't turn a closure of the test's back into one of the caller's type.
 
 ### Functions that throw a generic error type
