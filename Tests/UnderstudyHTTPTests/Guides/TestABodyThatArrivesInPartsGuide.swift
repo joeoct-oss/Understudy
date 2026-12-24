@@ -27,11 +27,13 @@ private final class PriceTicker: NSObject, URLSessionDataDelegate,
 {
     let prices: AsyncThrowingStream<Int, any Error>
     private let newPrice: AsyncThrowingStream<Int, any Error>.Continuation
-    private let lock = NSLock()
+    private let lock: NSLock
     // `var` because each part adds to it, and a finished line leaves it.
-    private var unfinishedLine = Data()
+    private var unfinishedLine: Data
 
     override init() {
+        lock = NSLock()
+        unfinishedLine = Data()
         (prices, newPrice) = AsyncThrowingStream.makeStream()
         super.init()
     }
@@ -77,7 +79,11 @@ private final class PriceTicker: NSObject, URLSessionDataDelegate,
 /// The examples of the "Test a body that arrives in parts" guide, as the guide shows them.
 @Suite("Guide: test a body that arrives in parts")
 struct TestABodyThatArrivesInPartsGuide {
-    let server = StubServer()
+    let server: StubServer
+
+    init() {
+        server = StubServer()
+    }
 
     @Test("Shows each price as it arrives, then the lost connection", .timeLimit(.minutes(1)))
     func showsEachPriceAsItArrives() async throws {

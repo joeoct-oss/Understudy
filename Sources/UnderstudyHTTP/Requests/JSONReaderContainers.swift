@@ -25,15 +25,15 @@ extension JSONReader {
 
         /// The elements read so far, for an array.
         /// `var` because each element read is added to it.
-        var elements: [RecordedRequest.JSONValue] = []
+        var elements: [RecordedRequest.JSONValue]
 
         /// The fields read so far, for an object; a repeated key keeps its last value.
         /// `var` because each field read is added to it.
-        var fields: [String: RecordedRequest.JSONValue] = [:]
+        var fields: [String: RecordedRequest.JSONValue]
 
         /// The key whose value is read next, for an object.
         /// `var` because each key read replaces it.
-        var key = ""
+        var key: String
 
         /// What it holds, as a value.
         var value: RecordedRequest.JSONValue {
@@ -42,6 +42,9 @@ extension JSONReader {
 
         /// An empty container that `closer` closes.
         init(closer: UInt8) {
+            elements = []
+            fields = [:]
+            key = ""
             self.closer = closer
         }
 

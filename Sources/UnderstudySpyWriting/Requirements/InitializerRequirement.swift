@@ -48,10 +48,16 @@ struct InitializerRequirement: Requirement {
     /// How it builds the double; the protocol's spy reads the `init` again with it once it knows
     /// the double's own initializer.
     let delegation: Delegation
+
     /// Its spy is static, so the double's initializer never asks for an answer.
-    let needsAnswer = false
+    var needsAnswer: Bool {
+        false
+    }
+
     /// Static: the code under test calls it before any double exists.
-    let isStatic = true
+    var isStatic: Bool {
+        true
+    }
 
     /// Its spy starts answering `()`, or `true`, which builds the double, when it is failable.
     let defaultAnswer: String

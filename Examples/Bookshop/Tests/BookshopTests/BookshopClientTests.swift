@@ -16,11 +16,13 @@ import UnderstudyHTTP
 /// busy, and gives up in the app's own words.
 @Suite("The bookshop's client", .timeLimit(.minutes(1)))
 struct BookshopClientTests {
-    let clock = TestClock()
-    let server = StubServer()
+    let clock: TestClock
+    let server: StubServer
     let client: BookshopClient
 
     init() throws {
+        clock = TestClock()
+        server = StubServer()
         let address = try #require(URL(string: "https://api.example.com"))
         client = BookshopClient(
             address: address,
