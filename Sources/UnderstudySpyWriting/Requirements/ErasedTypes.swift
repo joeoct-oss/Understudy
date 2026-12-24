@@ -166,12 +166,12 @@ extension FunctionRequirement {
         generics: [String: String],
         keepingClosures: Bool
     ) -> Erased? {
-        guard type.is(TupleTypeSyntax.self), mentionsGeneric(type, generics) else {
+        guard let tuple = type.as(TupleTypeSyntax.self), mentionsGeneric(type, generics) else {
             return nil
         }
-        let inner = withoutParentheses(type)
-        guard let tuple = inner.as(TupleTypeSyntax.self) else {
-            return erased(inner, generics: generics, keepingClosures: keepingClosures)
+        // Swift has no tuple of one part: `(Value)` and `(_: Value)` are both `Value`.
+        if tuple.elements.count == 1, let only = tuple.elements.first {
+            return erased(only.type, generics: generics, keepingClosures: keepingClosures)
         }
         // `var` because the loop below adds each part.
         var (parts, types): ([Part], [String]) = ([], [])

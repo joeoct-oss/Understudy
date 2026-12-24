@@ -28,6 +28,7 @@ extension ExpansionTests {
                         _ entry: (kept: [String: Item], last: Result<Item, any Error>)
                     ) -> (kept: [String: Item], last: Result<Item, any Error>)
                     func swap<First, Second>(_ both: inout (First, Second), _ single: inout (First))
+                    func wrap<Value>(_ single: (_: Value)) -> (_: Value, count: Int)
                 }
 
                 @GenerateSpies
@@ -45,6 +46,7 @@ extension ExpansionTests {
                         _ entry: (kept: [String: Item], last: Result<Item, any Error>)
                     ) -> (kept: [String: Item], last: Result<Item, any Error>)
                     @Spied func swap<First, Second>(_ both: inout (First, Second), _ single: inout (First))
+                    @Spied func wrap<Value>(_ single: (_: Value)) -> (_: Value, count: Int)
                 }
 
                 @GenerateSpies
