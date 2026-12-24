@@ -348,6 +348,24 @@ struct ExpansionTests {
         #expect(wronglyFed.isEmpty)
     }
 
+    @Test("In a class, the comments on a static stream function's spy and stream feeds say which is which")
+    func staticFeedsAreCommentedAsFeeds() {
+        let (expanded, _) = expand(
+            """
+            @GenerateSpies
+            final class SpyClock: Clock {
+                @Spied static func ticks() -> AsyncStream<Int>
+            }
+            """
+        )
+
+        let start =
+            " for `ticks` in this test's box: `.freshSpies(_:)`\n"
+            + "    /// gives each test its own.\n    static var "
+        #expect(expanded.description.contains("/// The spy" + start + "ticksSpy:"))
+        #expect(expanded.description.contains("/// The stream feeds" + start + "ticksFeeds:"))
+    }
+
     /// An optional and nothing have an obvious first answer however they are written, so the
     /// initializer doesn't ask for them.
     @Test("A requirement returning an optional or nothing, however written, needs no first answer")
