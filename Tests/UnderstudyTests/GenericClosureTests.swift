@@ -197,6 +197,22 @@ struct GenericClosureTests {
         }
     }
 
+    @Test("A recorded handler calls the caller's even when it has the name the spy gives an argument")
+    func handlerNamedLikeTheSpysArgument() throws {
+        let loader = LoaderSpy(fill: 0)
+        let spyLoader = SpyLoader(fill: 0)
+        for (offerSpy, double) in [(loader.offerSpy, loader as any Loader), (spyLoader.offerSpy, spyLoader)] {
+            let received = Received<Int>()
+
+            double.offer { (value: Int) in received.add(value) }
+
+            let handler = try #require(offerSpy.lastCall)
+            handler(1)
+            let expected = [1]
+            #expect(received.values == expected)
+        }
+    }
+
     @Test("A static function's handler is recorded and can be called")
     func staticHandlerIsRecorded() async throws {
         let received = Received<Int>()
@@ -295,6 +311,9 @@ private protocol Loader {
     func chain<Value>(_ steps: (Value) -> Void..., named: [String: (Value.Type) -> Void])
     func later<Value>(_ handler: @autoclosure () -> (Value) -> Void)
     func tap<Value>(_ show: @escaping ((Value) -> Void), _ done: @escaping (_: (Value) -> Void))
+    // swift-format-ignore: AlwaysUseLowerCamelCase
+    // swiftlint:disable:next identifier_name - the name of the generated argument is under test
+    func offer<Value>(_ __understudy_argument0: @escaping (Value) -> Void)
     func gather<Value: Hashable>(
         _ receive: @escaping (Value?, [Value], (first: Value, named: [String: Value]), Set<Value>) -> Void,
         later: Result<(Value) -> Void, any Error>
@@ -319,6 +338,9 @@ private final class SpyLoader: Loader {
     @Spied func chain<Value>(_ steps: (Value) -> Void..., named: [String: (Value.Type) -> Void])
     @Spied func later<Value>(_ handler: @autoclosure () -> (Value) -> Void)
     @Spied func tap<Value>(_ show: @escaping ((Value) -> Void), _ done: @escaping (_: (Value) -> Void))
+    // swift-format-ignore: AlwaysUseLowerCamelCase
+    // swiftlint:disable:next identifier_name - the name of the generated argument is under test
+    @Spied func offer<Value>(_ __understudy_argument0: @escaping (Value) -> Void)
     @Spied func gather<Value: Hashable>(
         _ receive: @escaping (Value?, [Value], (first: Value, named: [String: Value]), Set<Value>) -> Void,
         later: Result<(Value) -> Void, any Error>

@@ -29,6 +29,7 @@ extension ExpansionTests {
                     func chain<Value>(_ steps: (Value) -> Void..., named: [String: (Value.Type) -> Void])
                     func later<Value>(_ handler: @autoclosure () -> (Value) -> Void)
                     func tap<Value>(_ show: @escaping ((Value) -> Void), _ done: @escaping (_: (Value) -> Void))
+                    func offer<Value>(_ __understudy_argument0: @escaping (Value) -> Void)
                     func gather<Value: Hashable>(
                         _ receive: @escaping (
                             Value?, [Value], (first: Value, named: [String: Value]), Set<Value>
@@ -55,6 +56,7 @@ extension ExpansionTests {
                     @Spied func chain<Value>(_ steps: (Value) -> Void..., named: [String: (Value.Type) -> Void])
                     @Spied func later<Value>(_ handler: @autoclosure () -> (Value) -> Void)
                     @Spied func tap<Value>(_ show: @escaping ((Value) -> Void), _ done: @escaping (_: (Value) -> Void))
+                    @Spied func offer<Value>(_ __understudy_argument0: @escaping (Value) -> Void)
                     @Spied func gather<Value: Hashable>(
                         _ receive: @escaping (
                             Value?, [Value], (first: Value, named: [String: Value]), Set<Value>
