@@ -49,7 +49,8 @@
 #   docs leg, the Linux checks' docs build, not their Swift jobs (engineering-standards#78). A
 #   skipped Linux or Apple leg still reports its gate as a pass, so it can merge.
 # - CodeRabbit, CodeQL and Gitar are apps outside this workflow, and each gates the merge itself
-#   (Yousef, 2026-11-27). CodeRabbit and Gitar must both approve the head commit, which the
+#   (Yousef, 2026-11-27). CodeRabbit and Gitar must both approve the head commit, or Gitar alone
+#   on a Dependabot pull request whose commits are all its own, which the
 #   required "Reviewer approvals" check (reviewer-approvals.yml) decides in the merge queue
 #   (Yousef, 2026-11-28). Their own checks never report on a merge group commit, so they aren't
 #   required checks with the queue on. CodeRabbit: its approval, and every thread resolved. CodeQL:

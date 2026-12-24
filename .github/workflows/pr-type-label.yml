@@ -1,6 +1,6 @@
 # Gives each pull request the type label its title's purpose names (Yousef, 2026-11-30), so the
-# roadmap board and the label lists filter by type: "[Fix] Stop the clock hop" gets `fix`, and a
-# retitled pull request moves to its new type. scripts/set-pr-type-label.sh does the work, and
+# roadmap board and the label lists filter by type: "[Fix] [Clock] Stop the clock hop" gets
+# `fix`, and a retitled pull request moves to its new type. scripts/set-pr-type-label.sh does the work, and
 # scripts/check-pr-rules.py holds the purposes and their labels.
 # - It runs on pull_request_target, so the file and scripts come from main, never from the pull
 #   request, and nothing from the pull request is checked out or run: the title reaches the
