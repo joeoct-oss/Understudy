@@ -100,18 +100,25 @@ description = "Needs a decision from Yousef before work continues"
 group = "issue-state"
 
 # The review flow, where the Review gate and Auto-merge run. scripts/review-gate.sh and
-# scripts/auto-merge.sh read the first two names, and scripts/mark-conflicts.py sets the third.
+# scripts/auto-merge.sh read the first two names, scripts/review-turns.py reads those and
+# review-next, and scripts/mark-conflicts.py sets conflict.
 
 [[label]]
 name = "review-when-green"
 color = "0e8a16"
-description = "Review gate: marks this draft ready for review once its checks pass"
+description = "Finished, in line for review; stays on until the merge"
 group = "review-flow"
 
 [[label]]
 name = "hold"
 color = "d93f0b"
 description = "Keeps a pull request from merging on its own"
+group = "review-flow"
+
+[[label]]
+name = "review-next"
+color = "5ebb5a"
+description = "Goes to the front of the review line; comes off when its review starts"
 group = "review-flow"
 
 [[label]]
