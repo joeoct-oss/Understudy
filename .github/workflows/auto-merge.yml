@@ -15,7 +15,10 @@
 # - It also runs when a Reviewer approvals run that a review started has finished, whether it
 #   passed or not: that run only says a review came in, and the script reads the approvals
 #   itself before it turns anything on. So a run that failed for another reason, such as its
-#   check of a proposed script, still lets the last approval turn auto-merge on. Any other
+#   check of a proposed script, still lets the last approval turn auto-merge on.
+# - And when one that a review bot's check run started has finished: Bugbot's pass, which can count
+#   in Gitar's place, posts no review. Such a run is on main and lists no pull request, so the
+#   number is read from the run's name, which main's reviewer-approvals.yml sets. Any other
 #   Reviewer approvals run, and one for a fork's pull request, which names no pull request,
 #   skips the job, which takes no runner.
 # - It also puts a pull request back into the merge queue when its queue run failed only because
@@ -71,7 +74,8 @@ jobs:
   set:
     name: Set auto-merge
     # This repository's own pull requests only, after a change to one, or after a Reviewer
-    # approvals run that a review started, whatever its result.
+    # approvals run that a review started, whatever its result, or that a review bot's check run
+    # started: a run for any other check run skipped every job.
     if: >-
       github.event_name == 'pull_request_target'
       && github.event.pull_request.head.repo.full_name == github.repository
@@ -79,10 +83,19 @@ jobs:
       && github.event.workflow_run.event == 'pull_request_review'
       && github.event.workflow_run.head_repository.full_name == github.repository
       && github.event.workflow_run.pull_requests[0].number
+      || github.event_name == 'workflow_run'
+      && github.event.workflow_run.name == 'Reviewer approvals'
+      && github.event.workflow_run.event == 'check_run'
+      && github.event.workflow_run.conclusion != 'skipped'
+    # Named as reviewer-approvals.yml names a run a check run started, since that name is all this
+    # expression has then, so every run for one pull request shares its group.
     concurrency:
       group: >-
-        auto-merge-${{ github.event.pull_request.number
-        || github.event.workflow_run.pull_requests[0].number }}
+        auto-merge-${{ (github.event.pull_request.number
+        || github.event.workflow_run.pull_requests[0].number)
+        && format('Reviewer approvals for #{0}', github.event.pull_request.number
+        || github.event.workflow_run.pull_requests[0].number)
+        || github.event.workflow_run.display_title }}
       cancel-in-progress: false
     environment:
       name: github-text-publisher
@@ -107,9 +120,22 @@ jobs:
             scripts/check-reviewer-approvals.py
           sparse-checkout-cone-mode: false
 
+      - name: Read the pull request's number from the run's name
+        id: named
+        if: ${{ !env.PULL_REQUEST_NUMBER }}
+        env:
+          RUN_NAME: ${{ github.event.workflow_run.display_title }}
+        run: |
+          if [[ ! "$RUN_NAME" =~ ^Reviewer\ approvals\ for\ \#([1-9][0-9]*)$ ]]; then
+            echo "::error::The run's name '$RUN_NAME' names no pull request."
+            exit 1
+          fi
+          echo "number=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+
       - name: Set auto-merge
         env:
           GH_TOKEN: ${{ secrets.YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN }}
+          PULL_REQUEST_NUMBER: ${{ env.PULL_REQUEST_NUMBER || steps.named.outputs.number }}
         run: scripts/auto-merge.sh
 
   read-failed-queue-run:
@@ -158,7 +184,7 @@ jobs:
     if: needs.read-failed-queue-run.outputs.pull-request
     # The same group as "Set auto-merge", since it runs the same script for the same pull request.
     concurrency:
-      group: auto-merge-${{ needs.read-failed-queue-run.outputs.pull-request }}
+      group: "auto-merge-Reviewer approvals for #${{ needs.read-failed-queue-run.outputs.pull-request }}"
       cancel-in-progress: false
     environment:
       name: github-text-publisher

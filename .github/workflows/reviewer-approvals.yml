@@ -29,6 +29,11 @@
 #   check run names. A bot's review can also arrive a moment before its check run completes, so
 #   while a bot that has reviewed the head commit still has its check run going, the job looks
 #   again every 15 seconds, for up to 2 minutes.
+# - Bugbot's check run, "Cursor Bugbot", starts one too: the script may count its pass in Gitar's
+#   place while Gitar's monthly review limit is reached, and a pass posts no review.
+# - A run a check run starts is on main and lists no pull request, so its name says which one it
+#   is for: Auto-merge (auto-merge.yml) reads the number there, so a check run that completes the
+#   approvals can turn auto-merge on.
 # - A draft gets no status, and the job is skipped on one. Marking the pull request ready
 #   starts the run that sets it. A run for a commit a push has replaced writes nothing.
 # - The queue doesn't look at reviews again once it has tested an entry, so when a review leaves
@@ -51,6 +56,10 @@
 # requests), which taking a pull request out of the queue needs. A pull request from a fork
 # gets a read-only token, so it gets no status.
 name: Reviewer approvals
+# Empty for any other event, which keeps GitHub's own name for the run.
+run-name: >-
+  ${{ github.event_name == 'check_run' && github.event.check_run.pull_requests[0].number
+  && format('Reviewer approvals for #{0}', github.event.check_run.pull_requests[0].number) || '' }}
 
 on:
   # zizmor: ignore[concurrency-limits] runs take seconds and none may cancel another, as said above
@@ -60,8 +69,8 @@ on:
     types: [submitted, edited, dismissed]
   merge_group:
     types: [checks_requested]
-  # Every check run on the repository starts a run, and the status job takes only the two bots'
-  # own; the other jobs skip, which takes no runner.
+  # Every check run on the repository starts a run, and the status job takes only the review
+  # bots' own; the other jobs skip, which takes no runner.
   check_run:
     types: [completed]
 
@@ -120,7 +129,7 @@ jobs:
   reviewer-approvals-status:
     name: Set the Reviewer approvals status
     # A push or a review of this repository's own pull request that isn't a draft, or one of the
-    # two bots' own check runs completing on a pull request's head commit. A fork's pull request
+    # review bots' own check runs completing on a pull request's head commit. A fork's pull request
     # is named by neither: its check runs list no pull request.
     if: >-
       (github.event_name == 'pull_request' || github.event_name == 'pull_request_review')
@@ -131,7 +140,9 @@ jobs:
       && (github.event.check_run.app.slug == 'coderabbitai'
       && github.event.check_run.name == 'CodeRabbit'
       || github.event.check_run.app.slug == 'gitar-bot'
-      && github.event.check_run.name == 'Gitar')
+      && github.event.check_run.name == 'Gitar'
+      || github.event.check_run.app.slug == 'cursor'
+      && github.event.check_run.name == 'Cursor Bugbot')
     runs-on: ubuntu-24.04
     # The script looks again for up to 2 minutes while a bot's check run is still going.
     timeout-minutes: 5
