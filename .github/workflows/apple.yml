@@ -16,9 +16,9 @@
 #   run or in the earlier one the next point allows.
 # - A job that already passed in the merge queue on exactly the same files, on top of the same main
 #   commit, is skipped (passed-jobs input, from scripts/merge-queue-passes.py). GitHub gives up on a
-#   job that gets no Mac within 15 minutes, which fails the run, so without this a merge needed all
-#   5 Macs free at once: on 24 and 25 December 2026 a pull request came back 19 times while its jobs
-#   passed in turn.
+#   job that gets no Mac within 15 minutes, which fails the run, so without this a merge needed
+#   every Mac free at once: on 24 and 25 December 2026 a pull request came back 19 times while its
+#   jobs passed in turn.
 # - Newest Xcode: every test on macOS, warnings as errors, with the committed Package.resolved.
 # - iOS simulator: the package's tests (ApplePlatforms/Package.swift) run on an iOS simulator from
 #   the runner with the newest Xcode, so the behaviour is proved on iOS and not only the build. Its
@@ -39,7 +39,7 @@
 #   the lowest swift-syntax Package.swift allows, as the Linux lowest versions job does.
 # - Spy plugin sample: the newest and the oldest Xcode jobs also build and test the app in
 #   PluginSample/ (scripts/test-plugin-sample.sh), since only Xcode runs GenerateSpiesPlugin on an
-#   Xcode project. A step in each rather than a job, so a run stays at 5 macOS jobs.
+#   Xcode project. A step in each rather than a job, so a run stays at 4 macOS jobs.
 # - CodeQL's Swift scan isn't here: codeql-swift.yml runs it when a pull request or push to main
 #   changes the Swift it reads (its header says which files count), another pull request reuses
 #   main's result, and its required CodeQL Swift gate judges it (Yousef, 2026-12-04).
@@ -47,8 +47,10 @@
 #   tvOS 16, watchOS 9 and visionOS 1 with Xcode 16.4, so an API newer than a platform's floor
 #   fails here. Xcode 16 deploys back to iOS 12, so each floor is built as declared, and 16.4 is
 #   the Xcode 16 whose platforms the macos-15 runner has installed. Built only: running them needs a
-#   simulator of that version, which the runners don't have. iOS and visionOS share one job, and
-#   tvOS and watchOS another, so a run uses 5 macOS jobs, as many as a free plan runs at once.
+#   simulator of that version, which the runners don't have. The four
+#   share one job, about 10 minutes long, so a run asks for 4 Macs: a free plan runs 5 macOS jobs
+#   at once, and two jobs of 5 minutes each with the same runner and Xcode only waited longer for
+#   a second Mac.
 # Hardening as in ci.yml: standard GitHub-hosted runners only, never a larger runner (those are
 # billed) and no self-hosted Mac. Every action is pinned to a full commit SHA with the version in a
 # comment, each job reads the repo and nothing else, and no checkout keeps the token. Runner labels
@@ -236,19 +238,17 @@ jobs:
               CODE_SIGNING_ALLOWED=NO
           fi
 
-  # Two jobs with the same steps rather than a matrix, since a job's `if` can't read its matrix, so
-  # one of them couldn't be skipped for having passed.
-  platforms-ios:
-    name: Builds for iOS visionOS at the lowest versions
-    if: ${{ !inputs.skip-tests && !contains(fromJSON(inputs.passed-jobs || '[]'), 'Builds for iOS visionOS at the lowest versions') }}
+  platforms:
+    name: Builds for every platform at the lowest versions
+    if: ${{ !inputs.skip-tests && !contains(fromJSON(inputs.passed-jobs || '[]'), 'Builds for every platform at the lowest versions') }}
     runs-on: macos-15
     timeout-minutes: 30
     permissions:
       contents: read
     env:
       DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
-      PLATFORMS: iOS visionOS
-    steps: &platform-build-steps
+      PLATFORMS: iOS visionOS tvOS watchOS
+    steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -285,21 +285,9 @@ jobs:
             echo "::endgroup::"
           done
 
-  platforms-tvos:
-    name: Builds for tvOS watchOS at the lowest versions
-    if: ${{ !inputs.skip-tests && !contains(fromJSON(inputs.passed-jobs || '[]'), 'Builds for tvOS watchOS at the lowest versions') }}
-    runs-on: macos-15
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
-      PLATFORMS: tvOS watchOS
-    steps: *platform-build-steps
-
   gate:
     name: Apple builds and tests
-    needs: [macos, macos-lowest, ios, platforms-ios, platforms-tvos]
+    needs: [macos, macos-lowest, ios, platforms]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -317,8 +305,7 @@ jobs:
             ${{ needs.macos.result }} Tests on macOS (Xcode 26.6)
             ${{ needs.macos-lowest.result }} Tests on macOS (Xcode 16.0)
             ${{ needs.ios.result }} Tests on an iOS simulator (Xcode 26.6)
-            ${{ needs.platforms-ios.result }} Builds for iOS visionOS at the lowest versions
-            ${{ needs.platforms-tvos.result }} Builds for tvOS watchOS at the lowest versions
+            ${{ needs.platforms.result }} Builds for every platform at the lowest versions
         run: |
           if [[ "$SKIP_TESTS" == "true" ]]; then
             echo "These checks run in the merge queue, or nothing they read changed since they last passed, so they were skipped."
