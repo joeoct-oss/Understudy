@@ -17,8 +17,8 @@ extension FunctionRequirement {
     /// Swift 6.4's `Iterable` is left out though its type changes: it's new, and a class
     /// of that name is more likely the user's own, which Swift refuses without `& Swift.Copyable`.
     private static let standardProtocols: Set = [
-        "Any", "AnyObject", "Sendable", "SendableMetatype", "Escapable", "BitwiseCopyable", "Error", "Actor",
-        "Equatable", "Hashable", "Comparable", "Identifiable", "CaseIterable", "RawRepresentable",
+        "Any", "AnyObject", "Sendable", "SendableMetatype", "Copyable", "Escapable", "BitwiseCopyable", "Error",
+        "Actor", "Equatable", "Hashable", "Comparable", "Identifiable", "CaseIterable", "RawRepresentable",
         "Codable", "Decodable", "Encodable", "CodingKey",
         "CustomStringConvertible", "CustomDebugStringConvertible", "LosslessStringConvertible", "StringProtocol",
         "AdditiveArithmetic", "Numeric", "SignedNumeric", "Strideable", "BinaryInteger", "FixedWidthInteger",
@@ -35,7 +35,10 @@ extension FunctionRequirement {
     /// is every value of a protocol type, so it asks for nothing more. A constraint that can't be a
     /// class alone, such as `Decodable` or `Record & Tagged`, is recorded as it's written.
     static func recordedType(constrainedTo constraint: TypeSyntax) -> String {
-        "any \(constraint.trimmedDescription)" + (mayBeClass(constraint) ? " & \(GeneratedName.copyable)" : "")
+        // Swift can read `any (Record) & Swift.Copyable` as an operation on two values, so it's
+        // written without the parentheses.
+        let constraint = withoutParentheses(constraint)
+        return "any \(constraint.trimmedDescription)" + (mayBeClass(constraint) ? " & \(GeneratedName.copyable)" : "")
     }
 
     /// Whether `constraint` may be a class and nothing more: one name that isn't in
@@ -71,6 +74,18 @@ extension FunctionRequirement {
     static func spelling(of type: TypeSyntax) -> String {
         withoutParentheses(type).tokens(viewMode: .sourceAccurate)
             .map { token in unescaped(token.text) }.joined(separator: " ")
+    }
+
+    /// Whether `spelling`, a type as ``spelling(of:)`` gives it, is `any Error`, so that a `throws`
+    /// of it is a plain one: `Error`, with or without `any` and its module. `any Error & Sendable`
+    /// is the same type, since every `Error` is `Sendable`.
+    static func isAnyError(_ spelling: String) -> Bool {
+        let tokens = spelling.split(separator: " ")
+        let names = tokens.first == "any" ? tokens.dropFirst() : tokens[...]
+        let parts = Set(names.split(separator: "&").map { part in part.joined(separator: " ") })
+        let errors: Set = ["Error", "Swift . Error"]
+        let sendables: Set = ["Sendable", "Swift . Sendable"]
+        return !parts.isDisjoint(with: errors) && parts.isSubset(of: errors.union(sendables))
     }
 
     /// A type as written, on one line and without its comments, so that a stop message, a string on

@@ -29,6 +29,7 @@ extension ExpansionTests {
                     func replace<Record: PersonRecord>(_ record: inout Record)
                     func greet(_ record: some PersonRecord)
                     func seat<Record: PersonRecord & AnyObject>(_ record: Record)
+                    func dismiss(_ record: some (PersonRecord))
                 }
 
                 @GenerateSpies
@@ -47,6 +48,7 @@ extension ExpansionTests {
                     @Spied func replace<Record: PersonRecord>(_ record: inout Record)
                     @Spied func greet(_ record: some PersonRecord)
                     @Spied func seat<Record: PersonRecord & AnyObject>(_ record: Record)
+                    @Spied func dismiss(_ record: some (PersonRecord))
                 }
                 """
         ),
@@ -87,6 +89,16 @@ extension ExpansionTests {
                 protocol FilingDesk {
                     func file<Item: Headed>(_ item: Item)
                     func compare<Item: Equatable>(_ item: Item)
+                    func duplicate<Item: Copyable>(_ item: Item)
+                    func stack(_ item: some (Headed))
+                    func explain<Problem: LocalizedError>(_ problem: Problem)
+                    func shred<Item: NSObjectProtocol>(_ item: Item)
+                }
+
+                @GenerateSpies
+                protocol AliasDesk {
+                    func file<Item: Titled>(_ item: Item)
+                    func compare<Item: Matched>(_ item: Item)
                 }
 
                 @GenerateSpies

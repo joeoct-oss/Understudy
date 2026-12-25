@@ -6,6 +6,7 @@
 //  Copyright © 2026 Yousef Mohamed. MIT License.
 //
 
+import Foundation
 import SwiftDiagnostics
 import SwiftParser
 import SwiftSyntax
@@ -24,16 +25,30 @@ struct SpacedErrorTypeExpansionTests {
         "Swift.`Never`", "(Never)", "( Swift . Never )",
     ]
 
-    static let anyErrors = ["any Error", "any  Error", "any /* kind of */ Error", "any Swift . Error", "(any Error)"]
+    static let anyErrors = [
+        "any Error", "any  Error", "any /* kind of */ Error", "any Swift . Error", "(any Error)",
+        "any Error & Sendable", "(any Swift.Sendable & Swift.Error)",
+    ]
 
     @Test("A requirement that throws Never throws nothing, so its spy is a plain Spy", arguments: nevers)
     func neverThrowsNothing(thrown: String) {
-        let members = "func lock() throws(\(thrown))\n    subscript(row: Int) -> Int { get throws(\(thrown)) }"
-
-        let code = expandedProtocol(members)
+        let code = expandedProtocol(
+            """
+            func lock() throws(\(thrown))
+            subscript(row: Int) -> Int { get throws(\(thrown)) }
+            """
+        )
 
         #expect(!code.contains("ThrowingSpy"))
         #expect(!code.contains("try "))
+    }
+
+    @Test("An init that throws Never throws nothing, so its spy is a plain Spy", arguments: nevers)
+    func initThatThrowsNeverThrowsNothing(thrown: String) {
+        let code = expandedProtocol("init(key: Int) throws(\(thrown))")
+
+        #expect(code.contains("initSpy"))
+        #expect(!code.contains("ThrowingSpy"))
     }
 
     @Test("A rethrows requirement's closure that throws Never is recorded, since it can't throw", arguments: nevers)
@@ -51,6 +66,20 @@ struct SpacedErrorTypeExpansionTests {
 
         #expect(code.contains("ThrowingSpy"))
         #expect(!code.contains("catch"))
+    }
+
+    @Test(
+        "An error type that is more than any Error is caught as written, and named in parentheses in the stop message",
+        arguments: ["Shop.LogError", "any Error & Tagged", "any Sendable"]
+    )
+    func otherErrorIsATypedThrows(thrown: String) {
+        let code = expandedProtocol("func save() throws((\(thrown)))\ninit(key: Int) throws((\(thrown)))")
+
+        // Without the parentheses, Swift reads the `.self` after `any Error & Tagged` as that of
+        // `Tagged` alone.
+        let stops = code.components(separatedBy: "not \\((\(thrown)).self)").count - 1
+        #expect(code.contains("catch let error as \(thrown) {"))
+        #expect(stops == 2)
     }
 
     @Test("A stream that fails with any Error is one the test feeds", arguments: anyErrors)

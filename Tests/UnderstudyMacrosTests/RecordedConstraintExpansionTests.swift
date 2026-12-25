@@ -22,13 +22,13 @@ struct RecordedConstraintExpansionTests {
     /// Constraints that may be a class and nothing more, as far as the macros can tell.
     static let maybeClasses = [
         "Record", "Storage.Record", "Storage.Decodable", "`Record`", "Record & AnyObject", "Swift.AnyObject & Record",
-        "CustomReflectable", "Iterable", "TestModule.Actor", "Observable", "NSObjectProtocol", "LocalizedError",
+        "CustomReflectable", "Iterable", "TestModule.Actor", "NSObjectProtocol", "LocalizedError",
     ]
 
     /// Constraints that can't be a class alone.
     static let others = [
         "Decodable", "Swift.Decodable", "`Decodable`", "Sendable", "AnyObject", "Collection<Int>", "Record & Tagged",
-        "Hashable & AnyObject", "ExpressibleByNilLiteral", "SendableMetatype",
+        "Hashable & AnyObject", "ExpressibleByNilLiteral", "SendableMetatype", "Copyable", "Swift.Copyable",
         "_Concurrency.Actor", "_Concurrency.AsyncSequence",
     ]
 
@@ -53,6 +53,12 @@ struct RecordedConstraintExpansionTests {
     func someParameterIsRecordedAsAGenericOne() {
         #expect(expandedSpy("func put(_ item: some Record)").contains("Spy<any Record & Swift.Copyable, "))
         #expect(expandedSpy("func put(_ item: some Decodable)").contains("Spy<any Decodable, "))
+    }
+
+    @Test("A some constraint in parentheses is recorded without them")
+    func constraintInParenthesesIsRecordedWithoutThem() {
+        #expect(expandedSpy("func put(_ item: some (Record))").contains("Spy<any Record & Swift.Copyable, "))
+        #expect(expandedSpy("func put(_ item: some (Decodable))").contains("Spy<any Decodable, "))
     }
 
     @Test("A constraint to a type with its generic arguments named gets Copyable where Swift takes it, from 6.2")

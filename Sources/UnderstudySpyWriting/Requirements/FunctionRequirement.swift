@@ -298,7 +298,7 @@ struct FunctionRequirement: SpiedMember {
         }
         let wrongType =
             "\(GeneratedName.fatalError)(\"@GenerateSpies: \(spy) threw "
-            + "\\(Swift.type(of: \(GeneratedName.caughtError))), not \\(\(typedError).self)\")"
+            + "\\(Swift.type(of: \(GeneratedName.caughtError))), not \\((\(typedError)).self)\")"
         return """
             do {
             \(statements)
@@ -342,7 +342,7 @@ struct FunctionRequirement: SpiedMember {
         let answer = "__understudy_answer"
         let stopping = { (value: String, type: String) in
             "\(GeneratedName.fatalError)(\"@GenerateSpies: \(spy) answered "
-                + "\\(Swift.type(of: \(value))), not \\(\(type).self)\")"
+                + "\\(Swift.type(of: \(value))), not \\((\(type)).self)\")"
         }
         let fetch =
             returnsOptional

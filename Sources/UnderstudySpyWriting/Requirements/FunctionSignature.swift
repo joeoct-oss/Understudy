@@ -13,9 +13,6 @@ extension FunctionRequirement {
     /// What a function's signature says it does besides answering: whether it is async, and
     /// whether and what it throws.
     struct Effects {
-        /// The ways to write a typed `throws` that is a plain `throws`, as
-        /// ``FunctionRequirement/spelling(of:)`` gives them.
-        static let untypedErrors = ["any Error", "Error", "any Swift . Error", "Swift . Error"]
         /// The ways to write a typed `throws` that throws nothing, as
         /// ``FunctionRequirement/spelling(of:)`` gives them.
         static let neverErrors = ["Never", "Swift . Never"]
@@ -128,7 +125,7 @@ extension FunctionRequirement {
             throwsError =
                 throwsClause != nil && !isRethrows
                 && (isGeneric || !Self.neverErrors.contains(thrownSpelling))
-            if throwsError, let thrownName, isGeneric || !Self.untypedErrors.contains(thrownSpelling) {
+            if throwsError, let thrownName, isGeneric || !FunctionRequirement.isAnyError(thrownSpelling) {
                 typedError = thrownName
                 plainError = thrownSpelling
             } else {

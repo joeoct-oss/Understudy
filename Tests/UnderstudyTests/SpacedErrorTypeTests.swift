@@ -127,6 +127,53 @@ struct SpacedErrorTypeTests {
         }
     }
 
+    @Test("A Never with its module, and any Error & Sendable in parentheses, get the spies of Never and any Error")
+    func otherSpellingsAreRead() {
+        let turnstile = TurnstileSpy()
+        let spyTurnstile = SpyTurnstile()
+        // The spies' types are the test too, as above.
+        let neverSpies: [Spy<Void, Void>] = [
+            turnstile.shutSpy, turnstile.haltSpy, spyTurnstile.shutSpy, spyTurnstile.haltSpy,
+        ]
+        for (passSpy, double) in [
+            (turnstile.passSpy, turnstile as any Turnstile), (spyTurnstile.passSpy, spyTurnstile),
+        ] {
+            passSpy.willThrow(Strongroom.JamError.stuck)
+
+            double.shut()
+            double.halt()
+
+            #expect(throws: Strongroom.JamError.stuck) { try double.pass() }
+        }
+        #expect(neverSpies.allSatisfy { spy in spy.callCount == 1 })
+    }
+
+    @Test("A generic metatype taken inout, written over two lines, is changed to the one the test scripts")
+    func metatypeOverTwoLinesIsWrittenBack() {
+        let turnstile = TurnstileSpy()
+        let spyTurnstile = SpyTurnstile()
+        for (upgradeSpy, double) in [
+            (turnstile.upgradeSpy, turnstile as any Turnstile), (spyTurnstile.upgradeSpy, spyTurnstile),
+        ] {
+            upgradeSpy.willAnswerChanging { kind in kind = SeasonTicket.self }
+            // `var` because the turnstile changes it.
+            var kind: Ticket.Type = Ticket.self
+
+            double.upgrade(&kind)
+
+            #expect(kind == SeasonTicket.self)
+        }
+    }
+
+    @Test("An init that throws Never, with a comment in it, is called with no try")
+    func initNeedsNoTry() {
+        _ = LatchSpy(key: 7)
+
+        // The spy's type is the test too, as above.
+        let initSpy: Spy<Int, Void> = LatchSpy.initSpy
+        #expect(initSpy.lastCall == 7)
+    }
+
     #if compiler(>=6.2)
         @Test("A function that throws its generic parameter, in parentheses, throws the caller's error type")
         func genericErrorInParenthesesIsThrown() {
@@ -301,6 +348,53 @@ private final class SpyCoinTray: CoinTray {
         @Spied func open<Failure: Error>(as failure: Failure.Type) throws((Failure)) -> Int
     }
 #endif
+
+/// A ticket, which a season ticket is too.
+private class Ticket { }
+
+/// A ticket for a whole season.
+private final class SeasonTicket: Ticket { }
+
+/// Lets people in, with its types written in more unusual ways.
+@GenerateSpies
+private protocol Turnstile {
+    func shut() throws(Swift.`Never`)
+    func halt() throws((Swift.Never))
+    func pass() throws((any Error & Sendable))
+    // swift-format joins the two lines with any other comment.
+    // swift-format-ignore: NoBlockComments
+    func upgrade<Pass>(
+        _ kind:
+            inout Pass /* The type in it,
+            over two lines. */.Type
+    )
+}
+
+/// A turnstile whose answers and errors the test scripts.
+///
+/// Conformances:
+/// - `Turnstile`, so a test can pass it where a turnstile is expected.
+@GenerateSpies
+private final class SpyTurnstile: Turnstile {
+    @Spied func shut() throws(Swift.`Never`)
+    @Spied func halt() throws((Swift.Never))
+    @Spied func pass() throws((any Error & Sendable))
+    // swift-format joins the two lines with any other comment.
+    // swift-format-ignore: NoBlockComments
+    @Spied func upgrade<Pass>(
+        _ kind:
+            inout Pass /* The type in it,
+            over two lines. */.Type
+    )
+}
+
+/// Made with a key.
+@GenerateSpies
+private protocol Latch {
+    init(key: Int) throws(Swift
+        // The type in it.
+        .Never)
+}
 
 /// Keeps things in rows.
 @GenerateSpies

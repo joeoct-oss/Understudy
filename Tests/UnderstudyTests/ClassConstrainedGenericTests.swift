@@ -6,6 +6,7 @@
 //  Copyright © 2026 Yousef Mohamed. MIT License.
 //
 
+import Foundation
 import Testing
 import Understudy
 
@@ -116,18 +117,21 @@ struct ClassConstrainedGenericTests {
         }
     }
 
-    @Test("A some parameter of a class, and a class written with AnyObject, are recorded")
+    @Test("A some parameter of a class, and a class written with AnyObject or in parentheses, are recorded")
     func otherSpellingsOfAClassAreRecorded() {
         let choir = makeChoirSpy()
         let spyChoir = makeSpyChoir()
-        for (greetSpy, seatSpy, double) in [
-            (choir.greetSpy, choir.seatSpy, choir as any Choir), (spyChoir.greetSpy, spyChoir.seatSpy, spyChoir),
+        for (greetSpy, seatSpy, dismissSpy, double) in [
+            (choir.greetSpy, choir.seatSpy, choir.dismissSpy, choir as any Choir),
+            (spyChoir.greetSpy, spyChoir.seatSpy, spyChoir.dismissSpy, spyChoir),
         ] {
             double.greet(ada)
             double.seat(alan)
+            double.dismiss(ada)
 
             #expect(greetSpy.lastCall === ada)
             #expect(seatSpy.lastCall === alan)
+            #expect(dismissSpy.lastCall === ada)
         }
     }
 
@@ -174,10 +178,38 @@ struct ClassConstrainedGenericTests {
 
         desk.file(Brooch(title: "blue"))
         desk.compare(3)
+        desk.duplicate(4)
+        desk.stack(Brooch(title: "red"))
+        desk.explain(FilingError.full)
+        let paper = NSObject()
+        desk.shred(paper)
 
         // The types written out are the test: the spies don't build here if they record others.
         let fileSpy: Spy<any Headed, Void> = desk.fileSpy
         let compareSpy: Spy<any Equatable, Void> = desk.compareSpy
+        let duplicateSpy: Spy<any Copyable, Void> = desk.duplicateSpy
+        let stackSpy: Spy<any Headed, Void> = desk.stackSpy
+        let explainSpy: Spy<any LocalizedError, Void> = desk.explainSpy
+        let shredSpy: Spy<any NSObjectProtocol, Void> = desk.shredSpy
+        #expect(fileSpy.lastCall?.title == "blue")
+        #expect(compareSpy.lastCall as? Int == 3)
+        #expect(duplicateSpy.lastCall as? Int == 4)
+        #expect(stackSpy.lastCall?.title == "red")
+        #expect(explainSpy.lastCall as? FilingError == .full)
+        #expect(shredSpy.lastCall === paper)
+    }
+
+    @Test("A value constrained to a protocol under another name is recorded, with Copyable when it's Swift's")
+    func protocolsUnderAnotherNameAreRecorded() {
+        let desk = AliasDeskSpy()
+
+        desk.file(Brooch(title: "blue"))
+        desk.compare(3)
+
+        // The types written out are the test, as above. From Swift 6.4 on, `Spy<any Matched, Void>`
+        // is another type: the macros can't see that `Matched` is `Equatable`.
+        let fileSpy: Spy<any Headed, Void> = desk.fileSpy
+        let compareSpy: Spy<any Matched & Copyable, Void> = desk.compareSpy
         #expect(fileSpy.lastCall?.title == "blue")
         #expect(compareSpy.lastCall as? Int == 3)
     }
@@ -251,6 +283,7 @@ private protocol Choir {
     func replace<Record: PersonRecord>(_ record: inout Record)
     func greet(_ record: some PersonRecord)
     func seat<Record: PersonRecord & AnyObject>(_ record: Record)
+    func dismiss(_ record: some (PersonRecord))
 }
 
 /// A choir whose answers the test scripts.
@@ -273,6 +306,7 @@ private final class SpyChoir: Choir {
     @Spied func replace<Record: PersonRecord>(_ record: inout Record)
     @Spied func greet(_ record: some PersonRecord)
     @Spied func seat<Record: PersonRecord & AnyObject>(_ record: Record)
+    @Spied func dismiss(_ record: some (PersonRecord))
 }
 
 /// A person on a stage, with the name of Swift's `Actor`, so its constraint names its module.
@@ -342,11 +376,36 @@ private struct Brooch: Headed {
     let title: String
 }
 
+/// Why a desk takes no more papers.
+///
+/// Conformances:
+/// - `LocalizedError`, so a desk can explain it.
+private enum FilingError: LocalizedError {
+    case full
+}
+
 /// Files and compares things by the protocols they conform to.
 @GenerateSpies
 private protocol FilingDesk {
     func file<Item: Headed>(_ item: Item)
     func compare<Item: Equatable>(_ item: Item)
+    func duplicate<Item: Copyable>(_ item: Item)
+    func stack(_ item: some (Headed))
+    func explain<Problem: LocalizedError>(_ problem: Problem)
+    func shred<Item: NSObjectProtocol>(_ item: Item)
+}
+
+/// `Headed` under another name.
+private typealias Titled = Headed
+
+/// Swift's `Equatable` under another name.
+private typealias Matched = Equatable
+
+/// Files and compares things by other names of the protocols they conform to.
+@GenerateSpies
+private protocol AliasDesk {
+    func file<Item: Titled>(_ item: Item)
+    func compare<Item: Matched>(_ item: Item)
 }
 
 /// Something with a weight, which a type that can't be copied may be too.
