@@ -34,8 +34,8 @@ is the one home for these rules:
   all, so its standing counts like Gitar's and its refusal holds the pull request.
   The commits are read only when they can change the verdict: after the reviewers needed in any
   case approved and before every reviewer did. So a refusal is given without waiting on that read.
-  When the commits excuse a reviewer, the reviews are read again after them, so a review that
-  skipped reviewer posted during that read still ends the exemption.
+  When the commits excuse a reviewer, the reviews are read again after them, for the status too,
+  so a review that skipped reviewer posted during that read still ends the exemption.
   The run's GitHub calls share DECISION_LIMIT_SECONDS, which ends inside the merge queue job's
   3-minute limit, so a slow read that GitHub still answers in that time decides the run instead
   of failing it. When the commits can't be read, both
@@ -52,9 +52,11 @@ is the one home for these rules:
   while either bot is still reviewing the head commit, success once both approved it, and
   failure only when both finished and one didn't approve. A bot has finished when its own check
   run on the head commit, the newest of that name from its app, has completed, or when it has no
-  such check run there but has reviewed that commit. It replaces a job that waited up to 30
-  minutes and was cancelled by each review, which the pull request then listed as a failing
-  check.
+  such check run there but has reviewed that commit. CodeRabbit completes its check run without
+  reviewing when it is over its hourly limit. It hasn't finished then: the status stays pending
+  and says that the review was refused and has to be asked for again. It replaces a job that
+  waited up to 30 minutes and was cancelled by each review, which the pull request then listed
+  as a failing check.
   It reads the reviews again after each write, so a review that landed meanwhile is never lost
   behind an older status. The workflow also runs it when a bot's own check run completes, since
   a bot can finish after its last review or without a new one. A bot's review can also arrive a
@@ -170,6 +172,9 @@ REVIEW_CHECKS = {
     "coderabbitai[bot]": ("coderabbitai", "CodeRabbit"),
     "gitar-bot[bot]": ("gitar-bot", "Gitar"),
 }
+# The title each reviewer's check run has when the bot refused to review the commit because it was
+# over its review limit. The run still completes, so only its title tells it from a review.
+REFUSED_TITLES = {"coderabbitai[bot]": "Review rate limited"}
 # The commit status --status sets, and the longest description GitHub takes for one.
 STATUS_CONTEXT = "Reviewer approvals so far"
 DESCRIPTION_LIMIT = 140
@@ -460,6 +465,24 @@ def still_reviewing(
     return reviewing
 
 
+def refused_reviews(
+    latest_checks: dict[str, dict[str, Any] | None],
+    reviewed: frozenset[str],
+    reviewers: dict[str, str] = REQUIRED_REVIEWERS,
+) -> list[str]:
+    """The names of the required reviewers that refused to review the head commit.
+
+    The arguments are still_reviewing's. A bot that has a review of the commit reviewed it, so a
+    second request it refused changes nothing.
+    """
+    refused = []
+    for login, name in reviewers.items():
+        output = (latest_checks.get(login) or {}).get("output") or {}
+        if login not in reviewed and login in REFUSED_TITLES and output.get("title") == REFUSED_TITLES[login]:
+            refused.append(name)
+    return refused
+
+
 def latest_review_checks(repository: str, commit: str) -> dict[str, dict[str, Any] | None]:
     """For each required reviewer, its newest check run on the commit, from its own app, or None."""
     latest: dict[str, dict[str, Any] | None] = {}
@@ -492,18 +515,27 @@ def missing_approvals(
 
 
 def commit_status(
-    missing: list[str], reviewing: list[str], head: str, reviewers: dict[str, str] = REQUIRED_REVIEWERS
+    missing: list[str],
+    reviewing: list[str],
+    refused: list[str],
+    head: str,
+    reviewers: dict[str, str] = REQUIRED_REVIEWERS,
 ) -> tuple[str, str]:
     """(state, description) of the status for the head commit.
 
-    missing names the reviewers that haven't approved it, reviewing those still reviewing it, and
-    reviewers every reviewer the pull request needs.
+    missing names the reviewers that haven't approved it, reviewing those still reviewing it,
+    refused those that refused to for their review limit, and reviewers every reviewer the pull
+    request needs. A refusal is named only once nobody is reviewing and everyone else approved,
+    since until then there is something else to wait for or to fix first.
     """
     if not missing:
         return "success", f"{' and '.join(reviewers.values())} approved {head[:7]}."
     if reviewing:
         return "pending", f"Waiting for {' and '.join(reviewing)} to finish reviewing {head[:7]}."
-    return "failure", f"{' and '.join(missing)} finished reviewing {head[:7]} without approving it."
+    finished = [name for name in missing if name not in refused]
+    if not finished:
+        return "pending", f"{' and '.join(refused)} is over its review limit, so ask it to review {head[:7]} again."
+    return "failure", f"{' and '.join(finished)} finished reviewing {head[:7]} without approving it."
 
 
 def reviewed_logins(reviews: list[dict[str, Any]], commit: str) -> frozenset[str]:
@@ -530,12 +562,16 @@ def read_decision(repository: str, number: str) -> Decision:
     reviews = pull_request_reviews(repository, number)
     pull_request = github_object(f"repos/{repository}/pulls/{number}")
     head = pull_request["head"]["sha"]
-    reviewers, known = reviewers_for(repository, number, account(pull_request, "user"), head, reviews)
+    author = account(pull_request, "user")
+    reviewers, known = reviewers_for(repository, number, author, head, reviews)
+    reviewers, reviews = recheck_exemption(repository, number, author, reviewers, reviews)
     lines = verdict(reviews, head, reviewers)[1]
     missing = missing_approvals(reviews, head, reviewers)
     reviewed = reviewed_logins(reviews, head)
-    reviewing = still_reviewing(latest_review_checks(repository, head), reviewed, reviewers) if missing else []
-    state, description = commit_status(missing, reviewing, head, reviewers)
+    checks = latest_review_checks(repository, head) if missing else {}
+    reviewing = still_reviewing(checks, reviewed, reviewers) if missing else []
+    refused = refused_reviews(checks, reviewed, reviewers)
+    state, description = commit_status(missing, reviewing, refused, head, reviewers)
     settling = still_settling(reviewing, reviewed, reviewers)
     return Decision(head, bool(pull_request.get("draft")), state, description, lines, settling, known)
 
@@ -1217,6 +1253,34 @@ STATUS_CASES = [
         "a bot that reviewed while its check run is going is looked at again",
     ),
 ]
+REFUSED = check_run("coderabbitai") | {"output": {"title": REFUSED_TITLES[RABBIT]}}
+REFUSED_CHECKS = {RABBIT: REFUSED, GITAR: check_run("gitar-bot")}
+STATUS_CASES += [
+    (
+        github([review(GITAR, "APPROVED")], checks=REFUSED_CHECKS),
+        "pending",
+        "CodeRabbit is over its review limit",
+        "a review refused for its limit is still owed, though its check run completed",
+    ),
+    (
+        github([review(RABBIT, "APPROVED", OLD), review(GITAR, "APPROVED")], checks=REFUSED_CHECKS),
+        "pending",
+        "CodeRabbit is over its review limit",
+        "a review of an older commit doesn't stand for the refused one",
+    ),
+    (
+        github([review(RABBIT, "CHANGES_REQUESTED"), review(GITAR, "APPROVED")], checks=REFUSED_CHECKS),
+        "failure",
+        "CodeRabbit finished reviewing",
+        "a second request refused after a review of the head changes nothing",
+    ),
+    (
+        github([review(GITAR, "CHANGES_REQUESTED")], checks=REFUSED_CHECKS),
+        "failure",
+        "Gitar finished reviewing",
+        "another bot's refusal to approve comes before the refused review",
+    ),
+]
 # A bot that hasn't reviewed the head commit starts its own run when it does, so this run stops
 # after one write instead of looking again until the settle limit, which the case runs at its
 # full length.
@@ -1291,7 +1355,8 @@ def decision_failures() -> int:
             print(f"FAIL: {promise}: expected exit {expected}, got {outcome.exit_status}", file=sys.stderr)
     # A commit read that never answers must end inside the decision's time, as a refused one does.
     for reviews, expected, promise in UNREAD_COMMIT_CASES:
-        outcome = run_script(github(reviews, DEPENDABOT, commit_read="timeout"), call_seconds=1)
+        # The time covers the reads before the stalled one too, which are slow on a one-core runner.
+        outcome = run_script(github(reviews, DEPENDABOT, commit_read="timeout"), call_seconds=5)
         if outcome.exit_status != expected:
             failures += 1
             print(
@@ -1310,6 +1375,14 @@ def decision_failures() -> int:
             f"expected exit {NOT_APPROVED}, got {outcome.exit_status}",
             file=sys.stderr,
         )
+    # A second read of the reviews that fails leaves the run undecided, never passed.
+    unread_again = github([review(GITAR, "APPROVED")], DEPENDABOT)
+    unread_again["first"] = {"reviews": [{"json": [review(GITAR, "APPROVED")]}]}
+    unread_again["reviews"] = [[0, {"fail": True}]]
+    outcome = run_script(unread_again)
+    if outcome.exit_status != 1 or "could not be read" not in outcome.output:
+        failures += 1
+        print(f"FAIL: reviews that can't be read again end the run undecided: {outcome.exit_status}", file=sys.stderr)
     output = run_script(github([review(RABBIT, "APPROVED", OLD)])).output
     if "not the head commit" not in output or "hasn't approved" not in output:
         failures += 1
@@ -1396,6 +1469,14 @@ def status_failures() -> int:
         if any(len(status["description"]) > DESCRIPTION_LIMIT for status in outcome.statuses):
             failures += 1
             print(f"FAIL: {promise}: a description is longer than GitHub takes", file=sys.stderr)
+    # The status reads the reviews again after the commits too, before it writes anything.
+    late_refusal = github([review(GITAR, "APPROVED")], DEPENDABOT)
+    late_refusal["first"] = {"reviews": [{"json": [review(GITAR, "APPROVED")]}]}
+    late_refusal["reviews"] = [[0, {"json": [review(GITAR, "APPROVED"), review(RABBIT, "CHANGES_REQUESTED")]}]]
+    outcome = run_script(late_refusal, "--status")
+    if outcome.exit_status != 0 or any(status["state"] == "success" for status in outcome.statuses):
+        failures += 1
+        print(f"FAIL: a change request during the commit read never shows success: {outcome.statuses}", file=sys.stderr)
     for writes, expected_exit, promise in WRITE_CASES:
         call_seconds = 1 if "t" in writes else None
         outcome = run_script(changing_decision(writes), "--status", call_seconds=call_seconds)
@@ -1606,7 +1687,7 @@ def self_check() -> None:
         + len(WRITE_CASES)
         + len(READ_CASES)
         + 2 * len(MALFORMED_ACCOUNT_CASES)
-        + 20
+        + 22
     )
     print(f"All {count} cases pass.")
 

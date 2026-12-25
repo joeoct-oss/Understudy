@@ -20,6 +20,8 @@ labels a repository has, and this script is the one place that reads them:
 - The repository's own list, .github/labels-own.toml, which may be missing. `groups` names the
   shared groups the repository takes, and its `[[label]]` entries are the labels only it needs.
   It can't change a shared label.
+- `retired`, in either list, names labels that are given up for good. A retired label is deleted
+  once no open issue or pull request carries it, so closed ones lose it, which can't be undone.
 
 A name is lowercase letters, digits and hyphens, with at most one prefix before a colon, such as
 `fix`, `needs-decision` or `area:core`. A colour is six lowercase hex digits. A description is
@@ -37,8 +39,8 @@ one line of at most 100 characters, GitHub's limit.
   move that was cut short goes on from where it stopped. A
   missing label is created, and one with another colour, description or letter case is updated.
   A label on neither list is deleted when nothing carries it, which is read again just before
-  the delete. One that something carries is left alone and fails the run: list it, or name it
-  in the `was` of the label that replaces it.
+  the delete. One that something carries is left alone and fails the run: list it, name it in
+  the `was` of the label that replaces it, or retire it.
   A label with a comma in its name fails the run before anything changes, since GitHub's search
   reads the comma as two labels and can't say what carries it.
 - `--dry-run` prints what `--apply` would do and changes nothing.
@@ -100,6 +102,8 @@ WRITE_PAUSE_SECONDS = 0.5
 # How many times a move reads what carries the old label before it gives up.
 MOVE_ROUNDS = 3
 # A call to the GitHub API: the method, the path and the fields, answered with the text it gave.
+# The self-check's stand-in for GitHub takes issues with this number or a higher one as closed.
+CLOSED_FROM = 100
 type Api = Callable[[str, str, dict[str, str] | None], str]
 
 
@@ -139,7 +143,7 @@ class Step:
             "move": f"Move everything on `{self.target}` to `{wanted}`, then delete `{self.target}`",
             "create": f"Create `{wanted}`",
             "update": f"Update `{self.target}` to the listed name, colour and description",
-            "delete": f"Delete `{self.target}`, which is on neither list and on nothing",
+            "delete": f"Delete `{self.target}`, which is on neither list and no longer in use",
         }
         return lines[self.action]
 
@@ -218,6 +222,20 @@ def clash_problems(wanted: list[Label]) -> list[str]:
     return problems
 
 
+def retired_problems(names: object, wanted: list[Label], where: str) -> list[str]:
+    """Returns what is wrong with one list's `retired` names, given the labels the lists hold."""
+    if not isinstance(names, list) or not all(isinstance(name, str) and name for name in names):
+        return [f"{where}: retired must be a list of names"]
+    listed = {name.casefold() for label in wanted for name in (label.name, *label.was)}
+    return [f"{where}: {name} is retired and listed" for name in names if name.casefold() in listed]
+
+
+def retired_labels(shared_text: str, own_text: str) -> frozenset[str]:
+    """Returns the names the two lists retire, in lowercase, once `wanted_labels` passed them."""
+    lists = (tomllib.loads(shared_text), tomllib.loads(own_text))
+    return frozenset(name.casefold() for data in lists for name in data.get("retired", []))
+
+
 def wanted_labels(shared_text: str, own_text: str) -> tuple[list[Label], list[str]]:
     """Returns the labels the repository should have, and every problem in the two lists."""
     try:
@@ -228,8 +246,10 @@ def wanted_labels(shared_text: str, own_text: str) -> tuple[list[Label], list[st
     shared, problems = read_entries(shared_data, LABEL_KEYS, "the shared list")
     own, own_problems = read_entries(own_data, OWN_LABEL_KEYS, "the own list")
     groups, group_problems = taken_groups(own_data, shared)
-    unknown = sorted(set(own_data) - {"groups", "label"}) + sorted(set(shared_data) - {"label"})
+    unknown = sorted(set(own_data) - {"groups", "label", "retired"}) + sorted(set(shared_data) - {"label", "retired"})
     problems += own_problems + group_problems + [f"a list has the unknown key {key}" for key in unknown]
+    problems += retired_problems(shared_data.get("retired", []), shared + own, "the shared list")
+    problems += retired_problems(own_data.get("retired", []), shared + own, "the own list")
     wanted = [label for label in shared if not label.group or label.group in groups] + own
     return wanted, problems + clash_problems(shared + own)
 
@@ -275,7 +295,7 @@ def plan(wanted: list[Label], existing: list[Existing], used: Callable[[str], bo
         if used(leftover.name):
             blocked.append(
                 f"{leftover.name} is on neither list but issues or pull requests carry it: list it, "
-                "or name it in the was of the label that replaces it"
+                "name it in the was of the label that replaces it, or retire it"
             )
         else:
             steps.append(Step("delete", leftover.name))
@@ -324,25 +344,25 @@ def existing_labels(repository: str, api: Api) -> list[Existing]:
         page += 1
 
 
-def carriers(repository: str, name: str, api: Api, *, limit: int | None = None, without: str = "") -> list[int]:
-    """Returns the numbers of the issues and pull requests that carry a label, at most `limit`.
+def carriers(repository: str, name: str, api: Api, *, without: str = "", state: str = "all") -> list[int]:
+    """Returns the numbers of the issues and pull requests in `state` that carry a label.
 
-    Those that also carry the label `without` names are left out. The name must hold no comma:
-    GitHub's search reads one as two labels.
+    Those that also carry the label `without` names are left out. GitHub's label filter can keep
+    returning items a label was taken off, so an item counts only when its own labels name it.
+    The name must hold no comma: GitHub's search reads one as two labels.
     """
     numbers: list[int] = []
     page = 1
-    size = min(limit or PAGE_SIZE, PAGE_SIZE)
+    wanted = name.casefold()
     skipped = without.casefold()
     while True:
-        fields = {"labels": name, "state": "all", "per_page": str(size), "page": str(page)}
+        fields = {"labels": name, "state": state, "per_page": str(PAGE_SIZE), "page": str(page)}
         batch = json.loads(api("GET", f"repos/{repository}/issues", fields))
-        numbers += [
-            item["number"]
-            for item in batch
-            if not skipped or all(label["name"].casefold() != skipped for label in item["labels"])
-        ]
-        if len(batch) < size or (limit is not None and len(numbers) >= limit):
+        for item in batch:
+            held = {label["name"].casefold() for label in item["labels"]}
+            if wanted in held and skipped not in held:
+                numbers.append(item["number"])
+        if len(batch) < PAGE_SIZE:
             return numbers
         page += 1
 
@@ -421,8 +441,13 @@ def comma_problems(existing: list[Existing]) -> list[str]:
     ]
 
 
-def sync(repository: str, wanted: list[Label], *, write: bool, api: Api = gh_api) -> int:
-    """Makes the repository's labels match `wanted`, or only says how with `write` False."""
+def sync(
+    repository: str, wanted: list[Label], retired: frozenset[str] = frozenset(), *, write: bool, api: Api = gh_api
+) -> int:
+    """Makes the repository's labels match `wanted`, or only says how with `write` False.
+
+    A label `retired` names is in use only while something open carries it.
+    """
     existing = existing_labels(repository, api)
     unreadable = comma_problems(existing)
     for line in unreadable:
@@ -431,7 +456,7 @@ def sync(repository: str, wanted: list[Label], *, write: bool, api: Api = gh_api
         return 1
 
     def used(name: str) -> bool:
-        return bool(carriers(repository, name, api, limit=1))
+        return bool(carriers(repository, name, api, state="open" if name.casefold() in retired else "all"))
 
     steps, blocked = plan(wanted, existing, used)
     for step in steps:
@@ -457,7 +482,7 @@ class FakeRepository:
     """Stands in for the GitHub API in the self-check, and keeps the writes it was asked for.
 
     `readings` holds, for a label, what each reading of its carriers finds: issue numbers and the
-    labels each issue has. The last reading repeats.
+    labels each issue has. The last reading repeats. Issues from CLOSED_FROM on are closed.
     """
 
     labels: list[Existing]
@@ -475,6 +500,8 @@ class FakeRepository:
             )
         left = self.readings.get((fields or {})["labels"], [])
         found = left.pop(0) if len(left) > 1 else (left[0] if left else {})
+        if (fields or {})["state"] == "open":
+            found = {number: names for number, names in found.items() if number < CLOSED_FROM}
         return json.dumps(
             [{"number": number, "labels": [{"name": name} for name in names]} for number, names in found.items()]
         )
@@ -542,12 +569,14 @@ def self_check() -> int:
         late = late_carriers(lambda: next(left), given.append)
         return given, late
 
-    def synced(labels: list[Existing], readings: dict[str, list[dict[int, list[str]]]]) -> tuple[object, list[str]]:
+    def synced(
+        labels: list[Existing], readings: dict[str, list[dict[int, list[str]]]], *retired: str
+    ) -> tuple[object, list[str]]:
         """Runs a whole sync against a fake repository: how it ended, and the writes it made."""
         fake = FakeRepository(labels, readings, [])
         try:
             with contextlib.redirect_stdout(io.StringIO()):
-                result: object = sync("owner/repo", [fix_label], write=True, api=fake)
+                result: object = sync("owner/repo", [fix_label], frozenset(retired), write=True, api=fake)
         except RuntimeError:
             result = "stopped"
         return result, fake.writes
@@ -641,6 +670,35 @@ def self_check() -> int:
             synced([new, Existing("wontfix", "ffffff", "")], {"wontfix": [{}, {5: ["wontfix"]}]}),
             (1, []),
         ),
+        (
+            "an unlisted label GitHub's filter still finds on an item that lost it is deleted",
+            synced([new, Existing("wontfix", "ffffff", "")], {"wontfix": [{5: ["fix"]}]}),
+            (0, ["DELETE labels/wontfix"]),
+        ),
+        (
+            "an unlisted label on a closed issue is kept",
+            synced([new, Existing("wontfix", "ffffff", "")], {"wontfix": [{CLOSED_FROM: ["wontfix"]}]}),
+            (1, []),
+        ),
+        (
+            "a retired label only closed issues carry is deleted",
+            synced([new, Existing("Wontfix", "ffffff", "")], {"Wontfix": [{CLOSED_FROM: ["Wontfix"]}]}, "wontfix"),
+            (0, ["DELETE labels/Wontfix"]),
+        ),
+        (
+            "a retired label something open carries is kept",
+            synced([new, Existing("wontfix", "ffffff", "")], {"wontfix": [{5: ["wontfix"]}]}, "wontfix"),
+            (1, []),
+        ),
+        (
+            "both lists' retired names are read",
+            retired_labels('retired = ["Old"]', 'retired = ["gone"]'),
+            {"old", "gone"},
+        ),
+        ("a retired name is no problem", problems('retired = ["gone"]\n' + fix, 'retired = ["old"]'), []),
+        ("a listed label can't be retired", len(problems('retired = ["Fix"]\n' + fix)), 1),
+        ("a label's old name can't be retired", len(problems(fix, 'retired = ["bug"]')), 1),
+        ("retired names that aren't a list are a problem", len(problems('retired = "gone"\n' + fix)), 1),
         ("a write that went through is followed by a pause", write_pauses("POST", 0), [WRITE_PAUSE_SECONDS]),
         ("a read is followed by no pause", write_pauses("GET", 0), []),
         ("a refused write fails with no pause", write_pauses("POST", 1), ("failed", [])),
@@ -653,16 +711,17 @@ def self_check() -> int:
     return 1 if failed else 0
 
 
-def read_lists() -> tuple[list[Label], list[str]]:
-    """Reads the two lists from disk and returns the wanted labels and every problem."""
+def read_lists() -> tuple[list[Label], frozenset[str], list[str]]:
+    """Reads the two lists from disk: the wanted labels, the retired names and every problem."""
     shared = next((path for path in SHARED_FILES if path.is_file()), None)
     if shared is None:
-        return [], [f"{SHARED_FILES[0]} is missing: it is the shared label list"]
+        return [], frozenset(), [f"{SHARED_FILES[0]} is missing: it is the shared label list"]
     own_text = OWN_FILE.read_text(encoding="utf-8") if OWN_FILE.is_file() else ""
-    wanted, problems = wanted_labels(shared.read_text(encoding="utf-8"), own_text)
-    if not problems:
-        problems += missing_type_labels(wanted)
-    return wanted, problems
+    shared_text = shared.read_text(encoding="utf-8")
+    wanted, problems = wanted_labels(shared_text, own_text)
+    if problems:
+        return wanted, frozenset(), problems
+    return wanted, retired_labels(shared_text, own_text), missing_type_labels(wanted)
 
 
 def main() -> int:
@@ -674,7 +733,7 @@ def main() -> int:
     arguments = parser.parse_args()
     if arguments.self_check:
         return self_check()
-    wanted, problems = read_lists()
+    wanted, retired, problems = read_lists()
     for line in problems:
         print(f"::error::{line}")
     if problems:
@@ -687,7 +746,7 @@ def main() -> int:
         print("::error::REPOSITORY is the owner/repo whose labels to set")
         return 1
     try:
-        return sync(repository, wanted, write=arguments.apply)
+        return sync(repository, wanted, retired, write=arguments.apply)
     except RuntimeError as error:
         print(f"::error::{error}")
         return 1
