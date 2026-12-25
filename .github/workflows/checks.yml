@@ -259,7 +259,8 @@ jobs:
         if: ${{ !cancelled() && github.event_name != 'merge_group' }}
         run: python3 -I scripts/check-reviewer-approvals.py --self-check
 
-      # The cases of the script that labels pull requests that conflict with main.
+      # The cases of the script that labels pull requests that conflict with main
+      # (mark-conflicts.yml).
       - name: Conflict label cases
         if: ${{ !cancelled() && github.event_name != 'merge_group' }}
         run: python3 -I scripts/mark-conflicts.py --self-check
