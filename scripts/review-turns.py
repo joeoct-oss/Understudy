@@ -349,9 +349,13 @@ def turn_is_free_at(repository: str, pulls: list[Pull], now: datetime, call: Git
         ]
         times += [time for time in found if time]
     for pull in pulls:
-        if not pull.draft and coderabbit_check(pull.checks) is None:
-            due_since = review_is_due_since(repository, pull, now, call)
-            times += [due_since + timedelta(minutes=START_MINUTES)] if due_since else []
+        check = coderabbit_check(pull.checks)
+        if pull.draft or (check and check.conclusion != "skipped"):
+            continue
+        due_since = review_is_due_since(repository, pull, now, call)
+        # A review skipped before that, such as while it was a draft, is no answer to it.
+        if due_since and not (check and check.started_at and check.started_at >= due_since):
+            times.append(due_since + timedelta(minutes=START_MINUTES))
     return max(times)
 
 
@@ -667,6 +671,13 @@ def unsent_review(hub: StandIn) -> None:
     hub.review(3, "head3", None, "author")
 
 
+def marked_after_skip(hub: StandIn) -> None:
+    """A pull request marked ready after CodeRabbit skipped it as a draft."""
+    run = check_run(CODERABBIT_CHECK, "skipped", app=CODERABBIT_APP, started_at="2026-12-25T11:50:00Z")
+    hub.add(3, "fix", draft=False, runs=[run])
+    hub.events[3] = [{"event": "ready_for_review", "created_at": "2026-12-25T11:57:00Z"}]
+
+
 def start_cases() -> list[Case]:
     """When a review that was just given cause to start, or never ran, holds the turn."""
 
@@ -679,7 +690,7 @@ def start_cases() -> list[Case]:
 
     def skipped(reviewed_at: str = "") -> Callable[[StandIn], None]:
         def prepare(hub: StandIn) -> None:
-            run = check_run(CODERABBIT_CHECK, "skipped", app=CODERABBIT_APP, started_at="2026-12-25T11:55:00Z")
+            run = check_run(CODERABBIT_CHECK, "skipped", app=CODERABBIT_APP, started_at="2026-12-25T11:57:00Z")
             hub.add(3, "fix", draft=False, runs=[run])
             if reviewed_at:
                 hub.review(3, "head3", reviewed_at)
@@ -704,6 +715,7 @@ def start_cases() -> list[Case]:
         ("a push it never started on frees it", waits(pushed("2026-12-25T11:50:00Z")), False),
         ("one without any check doesn't hold it", waits(lambda hub: hub.add(3, "fix", draft=False, runs=[])), False),
         ("a skipped review doesn't hold it", waits(skipped()), False),
+        ("one skipped before it was marked ready does", waits(marked_after_skip), True),
         ("one skipped after a review does", waits(skipped("2026-12-25T11:15:00Z")), True),
         ("a person's review that isn't sent yet doesn't", waits(unsent_review), False),
         ("a refused one asked for within the hour holds it", waits(refused_and_asked("2026-12-25T11:01:00Z")), True),
