@@ -18,10 +18,10 @@
 #   the spy tool's commands by the spy writer's tests. The measured lines
 #   are kept as the "coverage" artifact, which the checks workflow uploads to Codecov, so coverage
 #   is measured once per run.
-# - Generated code budget: the size of the code the macros write, in its own job beside the
-#   coverage job, since it builds a tool of its own and was the longest step after the tests on
-#   the path every later check waits for (Yousef, 2026-11-27). The same job checks that two runs
-#   of the macros write the same code.
+# - Generated code budget: the size of the code the macros write for each test source, in its own
+#   job beside the coverage job, since it builds a tool of its own and was the longest step after
+#   the tests on the path every later check waits for (Yousef, 2026-11-27). The same job checks
+#   that two runs of the macros write the same code.
 # - Swift 6.1, 6.2 and 6.3: every test, warnings as errors, with the committed Package.resolved.
 #   Only on a manual run, or from the release workflow for a push to main that skipped the merge
 #   queue (older-swift input), never on a pull request or in the merge queue: the lowest and the
