@@ -10,10 +10,11 @@
 """Fails a pull request until both review bots approve its head commit (Yousef, 2026-11-28).
 
 Gitar and CodeRabbit are the reviewers that approve a merge, and a pull request stays blocked
-until both have. Main's ruleset can ask for a number of approvals but can't name the reviewers,
-so this script, run as the required "Reviewer approvals" check when main's merge queue tests the
-pull request, and to set the "Reviewer approvals so far" status on the pull request's head commit,
-is the one home for these rules:
+until both have, or until CodeRabbit has and Bugbot has passed in Gitar's place while Gitar is
+out of reviews, as below. Main's ruleset can ask for a number of approvals but can't name the
+reviewers, so this script, run as the required "Reviewer approvals" check when main's merge queue
+tests the pull request, and to set the "Reviewer approvals so far" status on the pull request's
+head commit, is the one home for these rules:
 
 - Each reviewer in REQUIRED_REVIEWERS must approve. A reviewer is matched by its bot login and
   by GitHub's own Bot account type, which no person's account can have.
@@ -44,6 +45,37 @@ is the one home for these rules:
   queue" tries again instead of taking the pull request out. As the merge queue's required
   check, that run still fails, so the queue drops the entry until a later Auto-merge run, after
   the next push or review, queues it again.
+- While Gitar's review limit holds, Bugbot reviews in its place, so a pull request still gets two
+  reviews (Yousef, 2026-12-25). Gitar is out of reviews when its own comment on the pull request,
+  last updated this month, holds its quoted note that the author has reached the monthly PR
+  review limit. Its note that the author is only close to the limit never counts, and the limit
+  resets on the first of each month, so a note from an earlier month is stale. Bugbot stands in
+  only while Gitar has no review of the head commit and no check run of its own going on it, and
+  only on a pull request a person opened, since Bugbot reviews no bot's: one a bot opened, such
+  as Dependabot's, keeps waiting for Gitar. On a person's pull request that Bugbot's plan doesn't
+  cover, Bugbot never runs, so the status says it hasn't reviewed the head commit.
+  Bugbot's newest "Cursor Bugbot" check run on the head commit counts as Gitar's approval when
+  it finished a review, titled "Bugbot Review" with "completed review" in its summary, and ended
+  in success, which Bugbot gives only when the review found nothing and none of its earlier
+  comments on the pull request is unresolved. A run that skipped its commit because no file
+  changed since Bugbot's last review stands for that review: an earlier run on the same commit,
+  as when bugbot run is asked again, or one on the first parents before it, up to SKIP_WALK_LIMIT
+  commits back, past each commit that Bugbot ran no check on, such as one pushed together with a
+  later commit. The walk stays on the pull request's own commits, so it never reaches a review of
+  main or of another pull request: after a rebase it finds none, and the pull request waits. A
+  run still going or one that couldn't review there decides as it would on the head commit. Any
+  pass, on the head commit or found that way, counts only while Bugbot has posted no review on
+  the pull request after it and no review thread Bugbot opened there is unresolved. Bugbot posts
+  a review only when it found issues, so a later one means its last review found issues, even on
+  a commit a rewrite took off the branch, and an unresolved thread is what Bugbot's own next run
+  would fail on. A run that couldn't review, as over Bugbot's own usage limit, never counts. A
+  change request Gitar left on an older commit still holds the pull request, as on GitHub's own
+  page, until it is dismissed or Gitar reviews again. A check run belongs to its commit, so
+  Bugbot's run counts for each pull request with that head commit, and each still needs
+  CodeRabbit's own approval. The status calls Bugbot "Bugbot (for Gitar)" and says what its run
+  shows. A failed read of what the stand-in needs leaves a decision undecided, as a failed commit
+  read does. Bugbot reviews a repository only while it is switched on there;
+  engineering-standards' README says when.
 - The run summary says, for each reviewer, whether it approved, and if not, what it did last.
 - With --status it sets one commit status, "Reviewer approvals so far", on the head commit, and
   the run itself passes (Yousef, 2026-12-04). Each push, each review and each completed bot
@@ -80,14 +112,17 @@ is the one home for these rules:
   request can't change the rule that holds it.
 - A repository's auto-merge script, which its Auto-merge workflow runs from main, can run
   main's copy too, with no argument and REQUIRED_HEAD_SHA set to the head commit it read. It
-  passes only when that commit is the head this run reads and both bots approved it, so its
+  passes only when that commit is the head this run reads and both reviewers approved it, so its
   verdict and that commit are the same read. It exits with 3 when an approval is missing or the
   head moved, and with 1 when it couldn't decide, as after a failed call or an answer from GitHub
   it can't read, so auto-merge is turned off only on a verdict. An undecided run still says why
-  in its summary and in an error line.
+  in its summary and in an error line. Bugbot's pass in Gitar's place posts no review, so it
+  starts no Auto-merge run: one that lands after CodeRabbit's approval leaves auto-merge off until
+  the next push, label or review, and engineering-standards' README says how to start it then.
 
 It reads the pull request, its reviews and the check runs on its head commit through the API, and
-runs no code from them. With --status it also writes the one commit status.
+while Bugbot may stand in for Gitar, the pull request's comments and the head's first parents too.
+It runs no code from them. With --status it also writes the one commit status.
 Python 3.12 and the GitHub CLI, both on the runner.
 
 This is a shared file. Its home is engineering-standards' workflows/ folder, and each repository
@@ -117,7 +152,8 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Mapping
+import urllib.parse
+from collections.abc import Mapping, Sequence
 from typing import Any, NamedTuple, NoReturn
 
 
@@ -175,6 +211,57 @@ REVIEW_CHECKS = {
 # The title each reviewer's check run has when the bot refused to review the commit because it was
 # over its review limit. The run still completes, so only its title tells it from a review.
 REFUSED_TITLES = {"coderabbitai[bot]": "Review rate limited"}
+# The reviewer Bugbot reviews in place of while that reviewer's review limit holds, and the name
+# the status gives Bugbot then.
+STOOD_IN_FOR = "gitar-bot[bot]"
+STAND_IN_NAME = "Bugbot (for Gitar)"
+# Gitar's note that its review limit holds: a quoted line in its own comment on the pull request,
+# such as "> This author is close to the monthly PR review limit, which resets on January 1".
+# While the author is only close to the limit the line says so, and then it never counts. The
+# words are matched in lowercase.
+GITAR_LIMIT_LINE = "> this author "
+GITAR_LIMIT_WORDS = "review limit"
+GITAR_CLOSE_WORDS = "close to"
+# Bugbot's own check run: the app that posts it and its name. A run that finished a review has the
+# title and the words below in its summary; one that couldn't run is titled "Error". Its
+# conclusion is success only when the review found nothing and no comment of an earlier Bugbot
+# run on the pull request is unresolved. The words are matched in lowercase.
+BUGBOT_CHECK = ("cursor", "Cursor Bugbot")
+# Bugbot's account. It posts a review on the pull request only when its review found issues.
+BUGBOT_LOGIN = "cursor[bot]"
+# The query for the pull request's review threads, a page at a time: whether each is resolved, and
+# the account that opened it. gh fills in $endCursor as it pages.
+THREADS_QUERY = (
+    "query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {"
+    " repository(owner: $owner, name: $name) { pullRequest(number: $number) {"
+    " reviewThreads(first: 100, after: $endCursor) { pageInfo { hasNextPage endCursor }"
+    " nodes { isResolved comments(first: 1) { nodes { author { __typename login } } } } } } } }"
+)
+BUGBOT_REVIEW_TITLE = "Bugbot Review"
+BUGBOT_FINISHED = "completed review"
+# The words of a Bugbot run that skipped its commit because no file changed since its last review,
+# and how many commits back the stand-in looks along the first parents for that review.
+BUGBOT_UNCHANGED = "no file changed since the last review"
+SKIP_WALK_LIMIT = 5
+# What Bugbot's check runs show while it stands in for Gitar, and GITAR_HELD for Gitar being out of
+# reviews with its change request on an older commit still holding the pull request.
+BUGBOT_PASSED = "passed"
+BUGBOT_FOUND = "found issues"
+BUGBOT_REVIEWING = "reviewing"
+BUGBOT_NOT_STARTED = "not started"
+BUGBOT_NOT_RUN = "couldn't run"
+BUGBOT_SKIPPED = "skipped"
+GITAR_HELD = "held"
+# The summary's line for each of them. {head} is the head commit, {held} the commit Gitar's change
+# request is on.
+STAND_IN_LINES = {
+    BUGBOT_PASSED: "passed the head commit {head}, since Gitar is out of reviews",
+    BUGBOT_FOUND: "didn't pass the head commit {head}: fix what it found and resolve its comments",
+    BUGBOT_REVIEWING: "is still reviewing the head commit {head}",
+    BUGBOT_NOT_STARTED: "hasn't reviewed the head commit {head}: switch it on here or comment bugbot run",
+    BUGBOT_NOT_RUN: "couldn't review the head commit {head} (its limit?): comment bugbot run later",
+    GITAR_HELD: "can't stand in while Gitar's change request on {held} holds the pull request",
+}
 # The commit status --status sets, and the longest description GitHub takes for one.
 STATUS_CONTEXT = "Reviewer approvals so far"
 DESCRIPTION_LIMIT = 140
@@ -334,8 +421,11 @@ def exempt_reviewers(author: dict[str, Any] | None, reviews: list[dict[str, Any]
     return {reviewer: name for reviewer, name in REQUIRED_REVIEWERS.items() if reviewer not in skipped}
 
 
-def standing(reviews: list[dict[str, Any]], login: str, head_commit: str) -> tuple[bool, str]:
-    """(approved, reason) for one reviewer. reviews is GitHub's list, oldest first."""
+def latest_deciding(reviews: list[dict[str, Any]], login: str) -> dict[str, Any] | None:
+    """The bot's latest review that approves, requests changes or was dismissed, or None.
+
+    reviews is GitHub's list, oldest first. Only a review from a Bot account with that login counts.
+    """
     deciding = [
         review
         for review in reviews
@@ -343,9 +433,14 @@ def standing(reviews: list[dict[str, Any]], login: str, head_commit: str) -> tup
         and (review.get("user") or {}).get("type") == "Bot"
         and review.get("state") in DECIDING_STATES
     ]
-    if not deciding:
+    return deciding[-1] if deciding else None
+
+
+def standing(reviews: list[dict[str, Any]], login: str, head_commit: str) -> tuple[bool, str]:
+    """(approved, reason) for one reviewer. reviews is GitHub's list, oldest first."""
+    latest = latest_deciding(reviews, login)
+    if latest is None:
         return False, "hasn't approved or requested changes yet"
-    latest = deciding[-1]
     state = latest["state"]
     reviewed_commit = latest.get("commit_id") or ""
     if state == "CHANGES_REQUESTED":
@@ -483,16 +578,257 @@ def refused_reviews(
     return refused
 
 
+def newest_check(repository: str, commit: str, app: str, check_name: str) -> dict[str, Any] | None:
+    """The newest check run named check_name on the commit from app, or None when there is none.
+
+    A run that another app posted under the same name doesn't count.
+    """
+    name = urllib.parse.quote(check_name)
+    path = f"repos/{repository}/commits/{commit}/check-runs?check_name={name}&filter=latest&per_page=100"
+    runs = [check for check in github_object(path).get("check_runs", []) if (check.get("app") or {}).get("slug") == app]
+    return max(runs, key=lambda check: check.get("id", 0), default=None)
+
+
 def latest_review_checks(repository: str, commit: str) -> dict[str, dict[str, Any] | None]:
     """For each required reviewer, its newest check run on the commit, from its own app, or None."""
-    latest: dict[str, dict[str, Any] | None] = {}
-    for login, (app, check_name) in REVIEW_CHECKS.items():
-        path = f"repos/{repository}/commits/{commit}/check-runs?check_name={check_name}&filter=latest&per_page=100"
-        runs = [
-            check for check in github_object(path).get("check_runs", []) if (check.get("app") or {}).get("slug") == app
-        ]
-        latest[login] = max(runs, key=lambda check: check.get("id", 0), default=None)
-    return latest
+    return {login: newest_check(repository, commit, app, name) for login, (app, name) in REVIEW_CHECKS.items()}
+
+
+def bugbot_outcome(check: dict[str, Any] | None) -> str:
+    """What one Bugbot check run shows, as one of the BUGBOT_ values.
+
+    check is Bugbot's newest check run on a commit, or None when it has none there.
+    """
+    if check is None:
+        return BUGBOT_NOT_STARTED
+    if check.get("status") != "completed":
+        return BUGBOT_REVIEWING
+    output = check.get("output") or {}
+    summary = str(output.get("summary") or "").lower()
+    if output.get("title") != BUGBOT_REVIEW_TITLE:
+        return BUGBOT_NOT_RUN
+    if BUGBOT_UNCHANGED in summary:
+        return BUGBOT_SKIPPED
+    if BUGBOT_FINISHED not in summary:
+        return BUGBOT_NOT_RUN
+    return BUGBOT_PASSED if check.get("conclusion") == "success" else BUGBOT_FOUND
+
+
+def first_parent(repository: str, commit: str) -> str:
+    """The commit's first parent, or an empty string for a commit with none."""
+    parents = github_object(f"repos/{repository}/commits/{commit}")["parents"]
+    parent = parents[0]["sha"] if parents else ""
+    if not isinstance(parent, str):
+        raise TypeError(f"GitHub named a parent of {commit[:7]} that isn't a commit.")
+    return parent
+
+
+def bugbot_runs(repository: str, commit: str) -> list[dict[str, Any]]:
+    """Every Bugbot check run on the commit, newest first.
+
+    A run another app posted under Bugbot's name is left out.
+
+    Raises:
+        ValueError: when the commit has more runs of that name than one page holds, which no
+            commit has had, so the decision is left undecided rather than made on some of them.
+    """
+    app, name = BUGBOT_CHECK
+    path = (
+        f"repos/{repository}/commits/{commit}/check-runs?check_name={urllib.parse.quote(name)}&filter=all&per_page=100"
+    )
+    answer = github_object(path)
+    runs = answer.get("check_runs", [])
+    if answer.get("total_count", len(runs)) > len(runs):
+        raise ValueError(f"{commit[:7]} has more {name} runs than one page holds.")
+    return sorted((run for run in runs if (run.get("app") or {}).get("slug") == app), key=run_id, reverse=True)
+
+
+def run_id(check: dict[str, Any]) -> int:
+    """A check run's id, which grows with each new run."""
+    return int(check.get("id", 0))
+
+
+def deciding_run(runs: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Of Bugbot's runs on one commit, newest first, the newest that didn't skip it, or None.
+
+    A skip stands for Bugbot's last review, so the newest run before it that didn't skip decides
+    instead. None means the commit has no run, or that its every run skipped.
+    """
+    return next((run for run in runs if bugbot_outcome(run) != BUGBOT_SKIPPED), None)
+
+
+def issue_comments(repository: str, number: str) -> list[dict[str, Any]]:
+    """Every comment in the pull request's conversation, oldest first."""
+    return accounts_checked(github_list(f"repos/{repository}/issues/{number}/comments?per_page=100"), "user")
+
+
+def limit_note(body: object) -> bool:
+    """Whether a comment's text holds Gitar's note that the author has reached its review limit."""
+    lines = str(body or "").lower().splitlines()
+    return any(
+        line.startswith(GITAR_LIMIT_LINE) and GITAR_LIMIT_WORDS in line and GITAR_CLOSE_WORDS not in line
+        for line in lines
+    )
+
+
+def gitar_out_of_reviews(comments: list[dict[str, Any]], month: str) -> bool:
+    """Whether Gitar's own comment, last updated in month (2026-12), says it is out of reviews.
+
+    comments is the pull request's conversation as GitHub lists it. Gitar's limit resets on the
+    first of each month, so a note last updated in an earlier month is stale.
+    """
+    return any(
+        (comment.get("user") or {}).get("login") == STOOD_IN_FOR
+        and (comment.get("user") or {}).get("type") == "Bot"
+        and str(comment.get("updated_at") or "").startswith(month)
+        and limit_note(comment.get("body"))
+        for comment in comments
+    )
+
+
+class PullRequest(NamedTuple):
+    """The pull request a decision is for: its repository, number, head commit and author."""
+
+    repository: str
+    number: str
+    head: str
+    author: dict[str, Any] | None
+
+
+def opened_by_person(author: dict[str, Any] | None) -> bool:
+    """Whether a person's account opened the pull request, since Bugbot reviews no bot's."""
+    return (author or {}).get("type") == "User"
+
+
+def last_review(pull: PullRequest, runs: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The Bugbot run that a skip of the head commit stands for, or None for none within reach.
+
+    runs are Bugbot's runs on the head commit, newest first. The run is the newest that didn't
+    skip, on the head commit or on the first parents before it, up to SKIP_WALK_LIMIT commits
+    back, past each commit whose every run skipped and each commit Bugbot ran no check on. The
+    walk stays on the pull request's own commits, so it never reaches a review of main or of
+    another pull request, as after a rebase.
+
+    Raises:
+        ValueError: when the pull request has as many commits as GitHub lists, since the list may
+            then be cut short.
+    """
+    found = deciding_run(runs)
+    if found is not None:
+        return found
+    commits = pull_request_commits(pull.repository, pull.number)
+    if len(commits) >= COMMIT_LIST_LIMIT:
+        raise ValueError(f"#{pull.number} has more commits than GitHub lists.")
+    own = {commit.get("sha") for commit in commits}
+    commit = pull.head
+    for _ in range(SKIP_WALK_LIMIT):
+        commit = first_parent(pull.repository, commit)
+        if commit not in own:
+            return None
+        found = deciding_run(bugbot_runs(pull.repository, commit))
+        if found is not None:
+            return found
+    return None
+
+
+def reviewed_after(reviews: list[dict[str, Any]], run: dict[str, Any]) -> bool:
+    """Whether Bugbot posted a review on the pull request after the run finished.
+
+    Bugbot posts one only when a review found issues, so a later one means its last review found
+    issues, even on a commit that is no longer on the branch.
+    """
+    finished = str(run.get("completed_at") or "")
+    return any(
+        (review.get("user") or {}).get("login") == BUGBOT_LOGIN and str(review.get("submitted_at") or "") > finished
+        for review in reviews
+    )
+
+
+def review_threads(pull: PullRequest) -> list[dict[str, Any]]:
+    """Every review thread of the pull request, as GitHub's GraphQL API lists them."""
+    owner, name = pull.repository.split("/", 1)
+    arguments = [GITHUB_CLI, "api", "graphql", "--paginate", "--slurp", "-f", f"query={THREADS_QUERY}"]
+    arguments += ["-f", f"owner={owner}", "-f", f"name={name}", "-F", f"number={pull.number}"]
+    # The arguments are this script's own: a fixed query, the repository GitHub named and the
+    # pull request's number.
+    output = subprocess.run(arguments, check=True, capture_output=True, text=True, timeout=CALL_LIMIT.seconds())
+    pages = json.loads(output.stdout)
+    if not isinstance(pages, list):
+        raise TypeError("GitHub answered the review threads with something other than a list of pages.")
+    connections = [page["data"]["repository"]["pullRequest"]["reviewThreads"] for page in pages]
+    return [thread for connection in connections for thread in connection["nodes"] if isinstance(thread, dict)]
+
+
+def bugbot_thread_open(pull: PullRequest) -> bool:
+    """Whether a review thread Bugbot opened on the pull request is unresolved.
+
+    Bugbot's own run ends in success only while none is, so one unresolved since Bugbot's last run
+    holds the pull request as that next run would. GraphQL names a bot by its login without the
+    "[bot]" the REST API adds, so either form counts.
+    """
+    login = BUGBOT_LOGIN.removesuffix("[bot]")
+    for thread in review_threads(pull):
+        comments = (thread.get("comments") or {}).get("nodes") or [{}]
+        author = (comments[0] or {}).get("author") or {}
+        opener = str(author.get("login") or "").removesuffix("[bot]")
+        if not thread.get("isResolved") and author.get("__typename") == "Bot" and opener == login:
+            return True
+    return False
+
+
+def bugbot_verdict(pull: PullRequest, reviews: list[dict[str, Any]]) -> str:
+    """What Bugbot's review of the head commit shows, as one of the BUGBOT_ values but skipped.
+
+    The newest run on the head commit decides, unless it skipped the commit because no file
+    changed since Bugbot's last review: then the run last_review finds decides for it, and no
+    review within reach counts as a run that couldn't review. A pass counts only while Bugbot has
+    posted no review on the pull request after it and no thread Bugbot opened is unresolved, as
+    Bugbot's own success asks; otherwise it counts as findings.
+    """
+    runs = bugbot_runs(pull.repository, pull.head)
+    if not runs:
+        return BUGBOT_NOT_STARTED
+    run = runs[0] if bugbot_outcome(runs[0]) != BUGBOT_SKIPPED else last_review(pull, runs)
+    if run is None:
+        return BUGBOT_NOT_RUN
+    outcome = bugbot_outcome(run)
+    if outcome == BUGBOT_PASSED and (reviewed_after(reviews, run) or bugbot_thread_open(pull)):
+        return BUGBOT_FOUND
+    return outcome
+
+
+def stand_in(pull: PullRequest, reviews: list[dict[str, Any]], gitar_check: dict[str, Any] | None) -> str:
+    """How Bugbot stands in for Gitar on the head commit: a BUGBOT_ value, GITAR_HELD or "".
+
+    gitar_check is Gitar's newest check run on the head commit, or None. Bugbot never stands in on
+    a pull request a bot opened. Gitar's comments are read only once Gitar has no review of the
+    head commit and no check run going on it, and Bugbot's runs only once Gitar's note says it is
+    out of reviews.
+    """
+    reviewing = gitar_check is not None and gitar_check.get("status") != "completed"
+    if not opened_by_person(pull.author) or reviewing or STOOD_IN_FOR in reviewed_logins(reviews, pull.head):
+        return ""
+    if not gitar_out_of_reviews(issue_comments(pull.repository, pull.number), time.strftime("%Y-%m", time.gmtime())):
+        return ""
+    if (latest_deciding(reviews, STOOD_IN_FOR) or {}).get("state") == "CHANGES_REQUESTED":
+        return GITAR_HELD
+    return bugbot_verdict(pull, reviews)
+
+
+def held_commit(reviews: list[dict[str, Any]]) -> str:
+    """The commit of Gitar's latest deciding review, or an empty string for none."""
+    return str((latest_deciding(reviews, STOOD_IN_FOR) or {}).get("commit_id") or "")
+
+
+def stand_in_line(outcome: str, head: str, reviews: list[dict[str, Any]]) -> str:
+    """The summary's line for what Bugbot shows while it stands in for Gitar."""
+    return f"- {STAND_IN_NAME}: {STAND_IN_LINES[outcome].format(head=head[:7], held=held_commit(reviews)[:7])}."
+
+
+def reviewer_names(reviewers: dict[str, str], outcome: str) -> list[str]:
+    """The reviewers' names, with Bugbot's in Gitar's place while Bugbot stands in for Gitar."""
+    standing_in = outcome not in {"", GITAR_HELD}
+    return [STAND_IN_NAME if standing_in and login == STOOD_IN_FOR else name for login, name in reviewers.items()]
 
 
 class Decision(NamedTuple):
@@ -514,28 +850,79 @@ def missing_approvals(
     return [name for login, name in reviewers.items() if not standing(reviews, login, head)[0]]
 
 
+class Progress(NamedTuple):
+    """Where the reviews of the head commit stand, by the reviewers' names.
+
+    missing names the reviewers that haven't approved it, reviewing those still reviewing it, and
+    refused those that refused to review it for their review limit.
+    """
+
+    missing: list[str]
+    reviewing: list[str]
+    refused: list[str]
+
+
 def commit_status(
-    missing: list[str],
-    reviewing: list[str],
-    refused: list[str],
+    progress: Progress,
     head: str,
     reviewers: dict[str, str] = REQUIRED_REVIEWERS,
+    outcome: str = "",
+    held: str = "",
 ) -> tuple[str, str]:
     """(state, description) of the status for the head commit.
 
-    missing names the reviewers that haven't approved it, reviewing those still reviewing it,
-    refused those that refused to for their review limit, and reviewers every reviewer the pull
-    request needs. A refusal is named only once nobody is reviewing and everyone else approved,
-    since until then there is something else to wait for or to fix first.
+    reviewers names every reviewer the pull request needs. A refusal is named only once nobody is
+    reviewing and everyone else approved, since until then there is something else to wait for or
+    to fix first. outcome is what stand_in found, with progress as stand_in_progress leaves it, and
+    held the commit of Gitar's change request that holds the pull request while Gitar is out.
     """
+    missing, reviewing, refused = progress
     if not missing:
-        return "success", f"{' and '.join(reviewers.values())} approved {head[:7]}."
+        return "success", f"{' and '.join(reviewer_names(reviewers, outcome))} approved {head[:7]}."
     if reviewing:
-        return "pending", f"Waiting for {' and '.join(reviewing)} to finish reviewing {head[:7]}."
-    finished = [name for name in missing if name not in refused]
-    if not finished:
-        return "pending", f"{' and '.join(refused)} is over its review limit, so ask it to review {head[:7]} again."
-    return "failure", f"{' and '.join(finished)} finished reviewing {head[:7]} without approving it."
+        hint = " If Bugbot hasn't started, switch it on or comment bugbot run." if outcome == BUGBOT_NOT_STARTED else ""
+        return "pending", f"Waiting for {' and '.join(reviewing)} to finish reviewing {head[:7]}.{hint}"
+    gitar = REQUIRED_REVIEWERS[STOOD_IN_FOR]
+    finished = [name for name in missing if name not in refused and (outcome != GITAR_HELD or name != gitar)]
+    if finished:
+        return "failure", f"{' and '.join(finished)} finished reviewing {head[:7]} without approving it."
+    if outcome == GITAR_HELD:
+        return "pending", (
+            f"Gitar is out of reviews, and its change request on {held[:7]} holds {head[:7]} until it is "
+            "dismissed or Gitar reviews again."
+        )
+    return "pending", refusal(refused, head)
+
+
+def refusal(refused: list[str], head: str) -> str:
+    """The status's description when every reviewer missing refused to review the head commit."""
+    if refused == [STAND_IN_NAME]:
+        return f"{STAND_IN_NAME} couldn't review {head[:7]} (its limit?), so comment bugbot run later."
+    if len(refused) > 1:
+        return f"{' and '.join(refused)} couldn't review {head[:7]}, so ask each to review it again."
+    return f"{refused[0]} is over its review limit, so ask it to review {head[:7]} again."
+
+
+def stand_in_progress(outcome: str, progress: Progress) -> Progress:
+    """The progress commit_status reads, with Bugbot in Gitar's place while it stands in.
+
+    Gitar out of reviews isn't reviewing, whatever its check runs show. Bugbot's place is missing
+    unless it passed the head commit, and reviewing while its run is going or yet to start.
+    """
+    if not outcome:
+        return progress
+    gitar = REQUIRED_REVIEWERS[STOOD_IN_FOR]
+    missing, reviewing, refused = progress
+    reviewing = [name for name in reviewing if name != gitar]
+    if outcome == GITAR_HELD:
+        return Progress(missing, reviewing, refused)
+    others = [name for name in missing if name != gitar]
+    missing = others if outcome == BUGBOT_PASSED else [*others, STAND_IN_NAME]
+    if outcome in {BUGBOT_REVIEWING, BUGBOT_NOT_STARTED}:
+        reviewing = [*reviewing, STAND_IN_NAME]
+    if outcome == BUGBOT_NOT_RUN:
+        refused = [*refused, STAND_IN_NAME]
+    return Progress(missing, reviewing, refused)
 
 
 def reviewed_logins(reviews: list[dict[str, Any]], commit: str) -> frozenset[str]:
@@ -571,8 +958,14 @@ def read_decision(repository: str, number: str) -> Decision:
     checks = latest_review_checks(repository, head) if missing else {}
     reviewing = still_reviewing(checks, reviewed, reviewers) if missing else []
     refused = refused_reviews(checks, reviewed, reviewers)
-    state, description = commit_status(missing, reviewing, refused, head, reviewers)
     settling = still_settling(reviewing, reviewed, reviewers)
+    outcome = ""
+    if REQUIRED_REVIEWERS[STOOD_IN_FOR] in missing:
+        outcome = stand_in(PullRequest(repository, number, head, author), reviews, checks.get(STOOD_IN_FOR))
+    if outcome:
+        lines = [*lines, stand_in_line(outcome, head, reviews)]
+    progress = stand_in_progress(outcome, Progress(missing, reviewing, refused))
+    state, description = commit_status(progress, head, reviewers, outcome, held_commit(reviews))
     return Decision(head, bool(pull_request.get("draft")), state, description, lines, settling, known)
 
 
@@ -652,18 +1045,23 @@ def run() -> None:
         )
         sys.exit(NOT_APPROVED)
     # A refusal by a reviewer needed in any case is the verdict already, so it never waits on
-    # reading the commits.
+    # reading the commits. A pass, Bugbot's in Gitar's place too, is decided again once the
+    # commits say which reviewers the head needs.
     least = exempt_reviewers(author, reviews)
-    if verdict(reviews, current_head, least)[0]:
+    pull = PullRequest(repository, number, current_head, author)
+    decision = decision_with_stand_in(pull, reviews, least)
+    reviewers, known = least, True
+    if decision[0]:
         reviewers, known = reviewers_for(repository, number, author, current_head, reviews)
         try:
-            reviewers, reviews = recheck_exemption(repository, number, author, reviewers, reviews)
+            reviewers, fresh = recheck_exemption(repository, number, author, reviewers, reviews)
         except GITHUB_FAILURES as failure:
             undecided(number, f"The reviews of #{number} could not be read again: {failure_detail(failure)}")
-    else:
-        reviewers, known = least, True
-    passed, lines = verdict(reviews, current_head, reviewers)
-    names = " and ".join(reviewers.values())
+        if reviewers != least or fresh is not reviews:
+            reviews = fresh
+            decision = decision_with_stand_in(pull, reviews, reviewers)
+    passed, lines, outcome = decision
+    names = " and ".join(reviewer_names(reviewers, outcome))
     heading = f"{names} approved the head commit." if passed else f"Waiting for {names} to approve the head commit."
     report = "\n".join([f"### Reviewer approvals: #{number}", "", heading, "", *lines])
     print(report)
@@ -681,6 +1079,30 @@ def run() -> None:
             file=sys.stderr,
         )
         sys.exit(NOT_APPROVED)
+
+
+def decision_with_stand_in(
+    pull: PullRequest, reviews: list[dict[str, Any]], reviewers: dict[str, str]
+) -> tuple[bool, list[str], str]:
+    """(passed, lines, outcome): the verdict, with Bugbot in Gitar's place while it stands in.
+
+    Bugbot is looked at only when Gitar is the one reviewer missing, since only then can its review
+    change the verdict. A read that fails leaves the run undecided.
+    """
+    passed, lines = verdict(reviews, pull.head, reviewers)
+    if passed or missing_approvals(reviews, pull.head, reviewers) != [REQUIRED_REVIEWERS[STOOD_IN_FOR]]:
+        return passed, lines, ""
+    app, name = REVIEW_CHECKS[STOOD_IN_FOR]
+    try:
+        outcome = stand_in(pull, reviews, newest_check(pull.repository, pull.head, app, name))
+    except GITHUB_FAILURES as failure:
+        undecided(
+            pull.number,
+            f"Whether Bugbot stands in for Gitar on #{pull.number} could not be read: {failure_detail(failure)}",
+        )
+    if not outcome:
+        return False, lines, ""
+    return outcome == BUGBOT_PASSED, [*lines, stand_in_line(outcome, pull.head, reviews)], outcome
 
 
 def undecided(number: str, reason: str) -> NoReturn:
@@ -790,6 +1212,7 @@ OLD = "b" * 40
 RABBIT = "coderabbitai[bot]"
 GITAR = "gitar-bot[bot]"
 PERSON = {"login": "JoeOCT91", "type": "User"}
+OTHER_PERSON = {"login": "a-contributor", "type": "User"}
 DEPENDABOT = {"login": "dependabot[bot]", "type": "Bot"}
 # How long a case may run before it counts as hung, and how long a stalled stand-in call lasts.
 # A stall models a GitHub call that never answers; the script must end it, so no case waits on it.
@@ -814,8 +1237,9 @@ def main():
     with open(stored_path, "a+", encoding="utf-8") as stored_file:
         stored_file.seek(0)
         stored = [line for line in stored_file.read().splitlines() if line]
-    method = arguments[arguments.index("--method") + 1]
-    path = next(argument for argument in arguments if argument.startswith("repos/"))
+    method = "GRAPHQL" if "graphql" in arguments else arguments[arguments.index("--method") + 1]
+    paths = (argument for argument in arguments if argument.startswith("repos/"))
+    path = "graphql" if method == "GRAPHQL" else next(paths)
     if method == "POST":
         attempts_path = stored_path + ".attempts"
         with open(attempts_path, "a+", encoding="utf-8") as attempts_file:
@@ -835,12 +1259,18 @@ def main():
             time.sleep(float(os.environ["FAKE_GH_STALL"]))
         return
     route, _, query = path.partition("?")
-    if route.endswith("/check-runs"):
+    if route == "graphql":
+        kind = "threads"
+    elif route.endswith("/check-runs"):
         kind = "checks:" + urllib.parse.parse_qs(query)["check_name"][0]
     elif route.endswith("/reviews"):
         kind = "reviews"
     elif route.endswith("/commits"):
         kind = "commits"
+    elif route.endswith("/comments"):
+        kind = "comments"
+    elif "/commits/" in route:
+        kind = "commit"
     else:
         kind = "pull"
     first = scenario.get("first", {}).get(kind, [])
@@ -858,6 +1288,16 @@ def main():
     if answer.get("fail"):
         sys.exit("GitHub refused the read")
     value = answer["json"]
+    # GitHub answers a check-run read with only each app's newest run of the name, unless it asks
+    # for every run with filter=all.
+    if kind.startswith("checks:") and isinstance(value, dict):
+        if urllib.parse.parse_qs(query).get("filter", ["latest"])[0] != "all":
+            newest = {}
+            for run in value.get("check_runs", []):
+                slug = (run.get("app") or {}).get("slug")
+                if slug not in newest or run.get("id", 0) > newest[slug].get("id", 0):
+                    newest[slug] = run
+            value = {**value, "total_count": len(newest), "check_runs": list(newest.values())}
     print(json.dumps([value] if "--slurp" in arguments else value))
 
 main()
@@ -894,6 +1334,18 @@ def commit(
     }
 
 
+def review_thread(login: str = "cursor", *, resolved: bool = False, account_type: str = "Bot") -> dict[str, Any]:
+    """A review thread as GraphQL lists it, with only the fields the stand-in reads."""
+    author = {"__typename": account_type, "login": login}
+    return {"isResolved": resolved, "comments": {"nodes": [{"author": author}]}}
+
+
+def threads_answer(threads: list[dict[str, Any]]) -> dict[str, Any]:
+    """One page of the pull request's review threads, as GraphQL answers it."""
+    connection = {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": threads}
+    return {"data": {"repository": {"pullRequest": {"reviewThreads": connection}}}}
+
+
 BY_DEPENDABOT = [commit("dependabot[bot]")]
 BOTH_APPROVED = [review(RABBIT, "APPROVED"), review(GITAR, "APPROVED")]
 BOTH_FINISHED = {RABBIT: check_run("coderabbitai"), GITAR: check_run("gitar-bot")}
@@ -912,7 +1364,8 @@ def github(
     """A scenario for pull request 1 at HEAD, ready, as GitHub answers it until a status is stored.
 
     checks holds each reviewer's newest check run on HEAD, or None for none, and is both bots'
-    completed runs when left out. commits are Dependabot's own when left out.
+    completed runs when left out. commits are Dependabot's own when left out. The conversation has
+    no comments, Bugbot has no check run on any commit, and every commit's first parent is OLD.
     """
     latest = BOTH_FINISHED if checks is None else checks
     commit_answer = COMMIT_READS[commit_read] or {"json": BY_DEPENDABOT if commits is None else commits}
@@ -920,6 +1373,10 @@ def github(
         "pull": [[0, {"json": {"head": {"sha": HEAD}, "user": author, "draft": False}}]],
         "reviews": [[0, {"json": reviews}]],
         "commits": [[0, commit_answer]],
+        "comments": [[0, {"json": []}]],
+        "commit": [[0, {"json": {"sha": HEAD, "parents": [{"sha": OLD}]}}]],
+        "threads": [[0, {"json": threads_answer([])}]],
+        f"checks:{BUGBOT_CHECK[1]}": [[0, {"json": {"check_runs": []}}]],
     }
     for login, (_, name) in REVIEW_CHECKS.items():
         found = latest.get(login)
@@ -937,9 +1394,16 @@ def once_stored(scenario: dict[str, Any], stored: int, **later: object) -> dict[
     return scenario
 
 
-def checks_answer(check: dict[str, Any] | None) -> dict[str, Any]:
-    """A check-run read that answers with the one check run, or none."""
-    return {"check_runs": [check] if check else []}
+def checks_answer(check: dict[str, Any] | tuple[dict[str, Any], ...] | None) -> dict[str, Any]:
+    """A check-run read that answers with the one check run, or none.
+
+    A tuple of runs, newest first, answers with each, its id growing with each newer run.
+    """
+    runs = check if isinstance(check, tuple) else (check,) if check else ()
+    answered = (
+        [{**run, "id": len(runs) - index} for index, run in enumerate(runs)] if isinstance(check, tuple) else runs
+    )
+    return {"total_count": len(runs), "check_runs": list(answered)}
 
 
 def run_script(
@@ -1625,6 +2089,476 @@ MALFORMED_ACCOUNT_CASES = [
 ]
 
 
+# When each of Bugbot's finished runs ended, and a time before and after it.
+BUGBOT_RAN_AT = "2026-12-25T18:00:00Z"
+BEFORE_THE_RUN = "2026-12-25T17:30:00Z"
+AFTER_THE_RUN = "2026-12-25T18:30:00Z"
+GITAR_OUT_NOTE = "> [!WARNING]\n> This author has reached the monthly PR review limit, which resets on **January 1**."
+GITAR_CLOSE_NOTE = "> [!NOTE]\n> This author is close to the monthly PR review limit, which resets on **January 1**."
+
+
+def gitar_note(body: str = GITAR_OUT_NOTE, updated_at: str = "", account_type: str = "Bot") -> dict[str, Any]:
+    """Gitar's comment on the pull request as the API returns it, last updated now by default."""
+    when = updated_at or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    return {"user": {"login": GITAR, "type": account_type}, "body": body, "updated_at": when}
+
+
+def bugbot_run(
+    conclusion: str | None = "success",
+    *,
+    status: str = "completed",
+    title: str = BUGBOT_REVIEW_TITLE,
+    summary: str = "**Final Result:** Bugbot completed review - no issues found!",
+    app: str = "cursor",
+) -> dict[str, Any]:
+    """A Bugbot check run as the API returns it, with only the fields the stand-in reads."""
+    output = {"title": title, "summary": summary}
+    run = {"id": 1, "app": {"slug": app}, "status": status, "conclusion": conclusion, "output": output}
+    return {**run, "completed_at": BUGBOT_RAN_AT} if status == "completed" else run
+
+
+def bugbot_review(submitted_at: str) -> dict[str, Any]:
+    """The review Bugbot posts on the pull request when it finds issues, on an older commit."""
+    return {**review(BUGBOT_LOGIN, "COMMENTED", OLD), "submitted_at": submitted_at}
+
+
+def with_stand_in(
+    scenario: dict[str, Any], bugbot: dict[str, Any] | None, comments: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
+    """The scenario, with the conversation's comments and Bugbot's newest check run on every commit.
+
+    bugbot is None for no run, and comments Gitar's note that its review limit is reached when
+    left out.
+    """
+    scenario["comments"] = [[0, {"json": [gitar_note()] if comments is None else comments}]]
+    scenario[f"checks:{BUGBOT_CHECK[1]}"] = [[0, {"json": checks_answer(bugbot)}]]
+    return scenario
+
+
+def stand_in_scenario(
+    reviews: list[dict[str, Any]],
+    bugbot: dict[str, Any] | None = None,
+    *,
+    comments: list[dict[str, Any]] | None = None,
+    checks: Mapping[str, dict[str, Any] | None] | None = None,
+) -> dict[str, Any]:
+    """The scenario github gives a person's pull request, with with_stand_in's comments and run."""
+    return with_stand_in(github(reviews, checks=checks), bugbot, comments)
+
+
+RABBIT_APPROVED = [review(RABBIT, "APPROVED")]
+BUGBOT_PASS = bugbot_run()
+BUGBOT_FINDINGS = bugbot_run("neutral", summary="**Final Result:** Bugbot completed review and found 2 issues.")
+BUGBOT_ERROR = bugbot_run("neutral", title="Error", summary="Bugbot run failed.")
+BUGBOT_SKIP = bugbot_run(
+    "neutral", summary="**Final Result:** Bugbot skipped this commit because no file changed since the last review."
+)
+BUGBOT_GOING = bugbot_run(None, status="in_progress", summary="Bugbot Analysis Progress (4s elapsed)")
+GITAR_REVIEWING = {RABBIT: check_run("coderabbitai"), GITAR: check_run("gitar-bot", "in_progress")}
+
+
+# A check-run read whose one page holds fewer of Bugbot's runs than the commit has.
+PAGED_RUNS = {"total_count": 101, "check_runs": [bugbot_run()]}
+
+
+def walked(
+    runs: Sequence[dict[str, Any] | tuple[dict[str, Any], ...] | None],
+    earlier: dict[str, Any] | None,
+    *,
+    reviews: list[dict[str, Any]] | None = None,
+    own: bool = True,
+) -> dict[str, Any]:
+    """CodeRabbit's approval and reviews while Gitar is out, and Bugbot's runs on walked commits.
+
+    The first commits read, HEAD and then its first parents, have runs as Bugbot's run in turn,
+    None for no run or a tuple for several, newest first, and each commit after them has earlier.
+    Every first parent is OLD, one of the pull request's own commits unless own is False.
+    """
+    scenario = stand_in_scenario([*RABBIT_APPROVED, *(reviews or [])], earlier)
+    scenario["first"] = {f"checks:{BUGBOT_CHECK[1]}": [{"json": checks_answer(run)} for run in runs]}
+    commits = [commit(PERSON["login"], sha=OLD), commit(PERSON["login"])] if own else [commit(PERSON["login"])]
+    scenario["commits"] = [[0, {"json": commits}]]
+    return scenario
+
+
+def after_unchanged(earlier: dict[str, Any] | None, skips: int = 1, unchecked: int = 0) -> dict[str, Any]:
+    """CodeRabbit's approval while Gitar is out, and Bugbot's skips of unchanged commits.
+
+    As walked: the first skips commits read have a skip as Bugbot's run, and the unchecked
+    commits after them have no run.
+    """
+    return walked([BUGBOT_SKIP] * skips + [None] * unchecked, earlier)
+
+
+def with_threads(scenario: dict[str, Any], threads: list[dict[str, Any]]) -> dict[str, Any]:
+    """The scenario, with the pull request's review threads."""
+    scenario["threads"] = [[0, {"json": threads_answer(threads)}]]
+    return scenario
+
+
+def unreadable(kind: str, scenario: dict[str, Any]) -> dict[str, Any]:
+    """The scenario, with every read of kind refused."""
+    scenario[kind] = [[0, {"fail": True}]]
+    return scenario
+
+
+# (scenario, the decision's exit status, promise). Gitar is out of reviews and has no review of
+# HEAD, and its check run there has completed, unless a case says otherwise.
+STAND_IN_CASES = [
+    (stand_in_scenario(RABBIT_APPROVED, BUGBOT_PASS), 0, "Bugbot's pass stands for Gitar's while Gitar is out"),
+    (
+        stand_in_scenario(RABBIT_APPROVED, BUGBOT_PASS, comments=[]),
+        NOT_APPROVED,
+        "Bugbot's pass doesn't count while Gitar can still review",
+    ),
+    (
+        stand_in_scenario(RABBIT_APPROVED, BUGBOT_PASS, comments=[gitar_note(GITAR_CLOSE_NOTE)]),
+        NOT_APPROVED,
+        "Gitar's note that the author is only close to the limit doesn't count",
+    ),
+    (
+        stand_in_scenario(RABBIT_APPROVED, BUGBOT_PASS, comments=[gitar_note(updated_at="2000-01-31T23:59:59Z")]),
+        NOT_APPROVED,
+        "a note last updated in an earlier month doesn't count, since the limit has reset",
+    ),
+    (
+        stand_in_scenario(RABBIT_APPROVED, BUGBOT_PASS, comments=[gitar_note(account_type="User")]),
+        NOT_APPROVED,
+        "the note counts only from Gitar's own Bot account",
+    ),
+    (
+        stand_in_scenario(
+            RABBIT_APPROVED, BUGBOT_PASS, comments=[gitar_note("It counts against the monthly PR review limit.")]
+        ),
+        NOT_APPROVED,
+        "words about the limit outside Gitar's quoted note don't count",
+    ),
+    (stand_in_scenario(RABBIT_APPROVED, BUGBOT_FINDINGS), NOT_APPROVED, "Bugbot's review that found issues fails"),
+    (stand_in_scenario(RABBIT_APPROVED, BUGBOT_ERROR), NOT_APPROVED, "a Bugbot run that couldn't review never counts"),
+    (
+        stand_in_scenario(RABBIT_APPROVED, bugbot_run(title="Error")),
+        NOT_APPROVED,
+        "a run that ended in success under another title doesn't count",
+    ),
+    (
+        stand_in_scenario(RABBIT_APPROVED, bugbot_run(summary="Bugbot Analysis Progress")),
+        NOT_APPROVED,
+        "a run whose summary shows no finished review doesn't count",
+    ),
+    (stand_in_scenario(RABBIT_APPROVED, BUGBOT_GOING), NOT_APPROVED, "a Bugbot run still going doesn't count yet"),
+    (stand_in_scenario(RABBIT_APPROVED), NOT_APPROVED, "no Bugbot run on the head commit means no review"),
+    (
+        stand_in_scenario(RABBIT_APPROVED, bugbot_run(app="github-actions")),
+        NOT_APPROVED,
+        "a run another app posts under Bugbot's name doesn't count",
+    ),
+    (
+        stand_in_scenario([*RABBIT_APPROVED, review(GITAR, "CHANGES_REQUESTED")], BUGBOT_PASS),
+        NOT_APPROVED,
+        "Gitar's own review of the head commit comes before the stand-in",
+    ),
+    (
+        stand_in_scenario([*RABBIT_APPROVED, review(GITAR, "COMMENTED")], BUGBOT_PASS),
+        NOT_APPROVED,
+        "a comment-only review of the head commit by Gitar means Gitar reviewed it",
+    ),
+    (
+        stand_in_scenario([review(GITAR, "CHANGES_REQUESTED", OLD), *RABBIT_APPROVED], BUGBOT_PASS),
+        NOT_APPROVED,
+        "Gitar's change request on an older commit still holds the pull request",
+    ),
+    (
+        stand_in_scenario(
+            [review(GITAR, "CHANGES_REQUESTED", OLD), review(GITAR, "DISMISSED", OLD), *RABBIT_APPROVED], BUGBOT_PASS
+        ),
+        0,
+        "once Gitar's change request is dismissed, Bugbot stands in",
+    ),
+    (
+        stand_in_scenario([review(GITAR, "APPROVED", OLD), *RABBIT_APPROVED], BUGBOT_PASS),
+        0,
+        "Gitar's approval of an older commit leaves Bugbot free to stand in",
+    ),
+    (
+        stand_in_scenario(RABBIT_APPROVED, BUGBOT_PASS, checks=GITAR_REVIEWING),
+        NOT_APPROVED,
+        "Gitar's own check run going on the head commit means Gitar is reviewing it",
+    ),
+    (stand_in_scenario([], BUGBOT_PASS), NOT_APPROVED, "Bugbot stands in for Gitar only, never for CodeRabbit"),
+    (
+        with_stand_in(github(RABBIT_APPROVED, OTHER_PERSON, commits=[commit(OTHER_PERSON["login"])]), BUGBOT_PASS),
+        0,
+        "Bugbot stands in on any person's pull request it reviewed, since the script names no account",
+    ),
+    (after_unchanged(BUGBOT_PASS), 0, "a skip of an unchanged commit stands for Bugbot's last review, which passed"),
+    (after_unchanged(BUGBOT_FINDINGS), NOT_APPROVED, "a skip stands for Bugbot's last review, which found issues"),
+    (after_unchanged(None), NOT_APPROVED, "a skip with no Bugbot run on any commit within the limit isn't a review"),
+    (
+        after_unchanged(BUGBOT_PASS, unchecked=1),
+        0,
+        "a skip stands for a pass behind a commit Bugbot ran no check on, such as one pushed with the next",
+    ),
+    (
+        after_unchanged(BUGBOT_PASS, 0, unchecked=1),
+        NOT_APPROVED,
+        "Bugbot's pass of an older commit doesn't count while Bugbot hasn't started on the head",
+    ),
+    (
+        after_unchanged(BUGBOT_FINDINGS, 2, unchecked=2),
+        NOT_APPROVED,
+        "a skip stands for findings behind commits Bugbot ran no check on",
+    ),
+    (
+        walked([BUGBOT_SKIP, None, BUGBOT_FINDINGS], BUGBOT_PASS),
+        NOT_APPROVED,
+        "a skip stands for the findings of Bugbot's last review, never for an older pass behind them",
+    ),
+    (
+        walked([(BUGBOT_SKIP, BUGBOT_PASS)], BUGBOT_FINDINGS),
+        0,
+        "a skip asked for again on the head stands for Bugbot's earlier pass of the head itself",
+    ),
+    (
+        walked([(BUGBOT_SKIP, BUGBOT_FINDINGS)], BUGBOT_PASS),
+        NOT_APPROVED,
+        "a skip asked for again on the head stands for its earlier findings, never for a parent's pass",
+    ),
+    (
+        walked([BUGBOT_SKIP, (BUGBOT_SKIP, BUGBOT_FINDINGS)], BUGBOT_PASS),
+        NOT_APPROVED,
+        "a parent's skip asked for again stands for that parent's earlier findings, never for a pass behind",
+    ),
+    (
+        walked([BUGBOT_SKIP, (BUGBOT_SKIP, BUGBOT_PASS)], BUGBOT_FINDINGS),
+        0,
+        "a parent's skip asked for again stands for that parent's earlier pass, never for findings behind",
+    ),
+    (
+        walked([(BUGBOT_PASS, BUGBOT_FINDINGS)], None),
+        0,
+        "Bugbot's newest review of the head decides over an older one",
+    ),
+    (
+        walked([BUGBOT_SKIP, BUGBOT_GOING], BUGBOT_PASS),
+        NOT_APPROVED,
+        "a skip waits for a review still going on the commit before it, never counting an older pass",
+    ),
+    (
+        walked([BUGBOT_SKIP, BUGBOT_ERROR], BUGBOT_PASS),
+        NOT_APPROVED,
+        "a skip behind which Bugbot couldn't review never counts an older pass",
+    ),
+    (
+        walked([BUGBOT_SKIP], BUGBOT_PASS, own=False),
+        NOT_APPROVED,
+        "a skip never stands for a pass off the pull request's own commits, as on main after a rebase",
+    ),
+    (
+        walked([BUGBOT_SKIP], BUGBOT_PASS, reviews=[bugbot_review(AFTER_THE_RUN)]),
+        NOT_APPROVED,
+        "a skip's pass doesn't count once Bugbot has posted a review after it, which only findings get",
+    ),
+    (
+        walked([BUGBOT_SKIP], BUGBOT_PASS, reviews=[bugbot_review(BEFORE_THE_RUN)]),
+        0,
+        "Bugbot's review before the pass a skip stands for doesn't hold the pass back",
+    ),
+    (
+        walked([(BUGBOT_SKIP, BUGBOT_PASS)], None, reviews=[bugbot_review(AFTER_THE_RUN)]),
+        NOT_APPROVED,
+        "a skip on the head doesn't count its own earlier pass once Bugbot has posted a review since",
+    ),
+    (
+        walked([BUGBOT_PASS], None, reviews=[bugbot_review(AFTER_THE_RUN)]),
+        NOT_APPROVED,
+        "the head's own pass doesn't count once Bugbot has posted a review after it, as after a push back",
+    ),
+    (
+        with_threads(stand_in_scenario(RABBIT_APPROVED, BUGBOT_PASS), [review_thread()]),
+        NOT_APPROVED,
+        "Bugbot's pass doesn't count while a thread Bugbot opened is unresolved, as its next run wouldn't",
+    ),
+    (
+        with_threads(after_unchanged(BUGBOT_PASS), [review_thread("cursor[bot]")]),
+        NOT_APPROVED,
+        "a skip's pass doesn't count while a thread Bugbot opened is unresolved, under either login",
+    ),
+    (
+        with_threads(
+            stand_in_scenario(RABBIT_APPROVED, BUGBOT_PASS),
+            [review_thread(resolved=True), review_thread("coderabbitai"), review_thread(account_type="User")],
+        ),
+        0,
+        "Bugbot's resolved threads, another bot's open one and a person's of the same name leave the pass",
+    ),
+    (
+        unreadable("threads", stand_in_scenario(RABBIT_APPROVED, BUGBOT_PASS)),
+        1,
+        "review threads that can't be read leave the decision undecided",
+    ),
+    (
+        {**after_unchanged(BUGBOT_PASS), "commits": [[0, {"json": [commit(PERSON["login"])] * COMMIT_LIST_LIMIT}]]},
+        1,
+        "a pull request with as many commits as GitHub lists leaves a skip's walk undecided",
+    ),
+    (
+        unreadable("commits", after_unchanged(BUGBOT_PASS)),
+        1,
+        "the pull request's commits that can't be read leave a skip's walk undecided",
+    ),
+    (
+        after_unchanged(BUGBOT_PASS, unchecked=SKIP_WALK_LIMIT - 1),
+        0,
+        "a pass SKIP_WALK_LIMIT commits back behind commits with no run still counts",
+    ),
+    (
+        after_unchanged(BUGBOT_PASS, unchecked=SKIP_WALK_LIMIT),
+        NOT_APPROVED,
+        "commits with no run count toward the walk's limit, as skips do",
+    ),
+    (
+        after_unchanged(BUGBOT_PASS, SKIP_WALK_LIMIT),
+        0,
+        "a pass SKIP_WALK_LIMIT commits back behind skips still counts",
+    ),
+    (
+        after_unchanged(BUGBOT_PASS, SKIP_WALK_LIMIT + 1),
+        NOT_APPROVED,
+        "a pass past the walk's limit is never read, so the skips count as no review",
+    ),
+    (
+        with_stand_in(
+            github([], DEPENDABOT, commits=[commit("dependabot[bot]", sha=OLD), commit("JoeOCT91")]), BUGBOT_PASS
+        ),
+        NOT_APPROVED,
+        "Bugbot never stands in on a Dependabot pull request, even one someone else pushed to",
+    ),
+    (
+        with_stand_in(github([], DEPENDABOT), BUGBOT_PASS),
+        NOT_APPROVED,
+        "a Dependabot pull request of its own commits waits for Gitar, since Bugbot reviews none",
+    ),
+    (
+        unreadable("comments", stand_in_scenario(RABBIT_APPROVED, BUGBOT_PASS)),
+        1,
+        "Gitar's comments that can't be read leave the decision undecided",
+    ),
+    (
+        unreadable(f"checks:{BUGBOT_CHECK[1]}", stand_in_scenario(RABBIT_APPROVED, BUGBOT_PASS)),
+        1,
+        "Bugbot's runs that can't be read leave the decision undecided",
+    ),
+    (
+        {
+            **stand_in_scenario(RABBIT_APPROVED, BUGBOT_PASS),
+            "first": {f"checks:{BUGBOT_CHECK[1]}": [{"json": PAGED_RUNS}]},
+        },
+        1,
+        "a commit with more Bugbot runs than one page holds leaves the decision undecided",
+    ),
+    (
+        unreadable("commit", after_unchanged(BUGBOT_PASS)),
+        1,
+        "a parent commit that can't be read leaves the decision undecided",
+    ),
+]
+
+# (scenario, the state of the status GitHub holds at the end, words its description holds,
+#  promise). Gitar is out of reviews in each.
+STAND_IN_STATUS_CASES = [
+    (
+        with_stand_in(github([], DEPENDABOT), None),
+        "failure",
+        "Gitar finished reviewing",
+        "a Dependabot pull request's status waits for Gitar, never for Bugbot",
+    ),
+    (
+        stand_in_scenario(RABBIT_APPROVED, BUGBOT_PASS),
+        "success",
+        f"CodeRabbit and {STAND_IN_NAME} approved",
+        "Bugbot's pass sets the status to success",
+    ),
+    (
+        stand_in_scenario(RABBIT_APPROVED, BUGBOT_PASS, checks={RABBIT: check_run("coderabbitai"), GITAR: None}),
+        "success",
+        STAND_IN_NAME,
+        "Gitar with no check run on the head commit doesn't hold Bugbot's pass back",
+    ),
+    (
+        stand_in_scenario(RABBIT_APPROVED, BUGBOT_GOING),
+        "pending",
+        f"Waiting for {STAND_IN_NAME}",
+        "the status waits while Bugbot reviews",
+    ),
+    (
+        stand_in_scenario(RABBIT_APPROVED),
+        "pending",
+        "switch it on or comment bugbot run",
+        "the status says how to start Bugbot when it hasn't started",
+    ),
+    (
+        stand_in_scenario([], checks={RABBIT: check_run("coderabbitai", "in_progress"), GITAR: check_run("gitar-bot")}),
+        "pending",
+        f"Waiting for CodeRabbit and {STAND_IN_NAME} to finish reviewing {HEAD[:7]}. If Bugbot hasn't started",
+        "the status waits for CodeRabbit and for Bugbot in Gitar's place, with the hint in full",
+    ),
+    (
+        stand_in_scenario(RABBIT_APPROVED, BUGBOT_FINDINGS),
+        "failure",
+        f"{STAND_IN_NAME} finished reviewing",
+        "Bugbot's findings fail the status",
+    ),
+    (
+        stand_in_scenario(RABBIT_APPROVED, BUGBOT_ERROR),
+        "pending",
+        "couldn't review",
+        "a Bugbot run that couldn't review leaves the status pending, to ask again later",
+    ),
+    (
+        stand_in_scenario([review(GITAR, "CHANGES_REQUESTED", OLD), *RABBIT_APPROVED], BUGBOT_PASS),
+        "pending",
+        f"change request on {OLD[:7]}",
+        "the status names Gitar's change request that holds the pull request",
+    ),
+    (
+        stand_in_scenario(
+            [review(GITAR, "CHANGES_REQUESTED", OLD), *RABBIT_APPROVED],
+            BUGBOT_PASS,
+            checks={RABBIT: check_run("coderabbitai"), GITAR: None},
+        ),
+        "pending",
+        f"change request on {OLD[:7]}",
+        "Gitar out of reviews with no check run on the head commit isn't waited for",
+    ),
+]
+
+
+def stand_in_failures() -> int:
+    """Runs the cases for Bugbot standing in for Gitar, and returns how many failed."""
+    failures = 0
+    for scenario, expected, promise in STAND_IN_CASES:
+        outcome = run_script(scenario)
+        if outcome.exit_status != expected:
+            failures += 1
+            print(f"FAIL: {promise}: expected exit {expected}, got {outcome.exit_status}", file=sys.stderr)
+    for scenario, expected_state, words, promise in STAND_IN_STATUS_CASES:
+        outcome = run_script(scenario, "--status")
+        state, description = last_status(outcome)
+        if outcome.exit_status != 0 or state != expected_state or words not in description:
+            failures += 1
+            print(
+                f"FAIL: {promise}: expected {expected_state} with {words!r}, got exit {outcome.exit_status}, "
+                f"{state}: {description}",
+                file=sys.stderr,
+            )
+    for arguments, run_name in (((), "a decision"), (("--status",), "a status run")):
+        output = run_script(STAND_IN_CASES[0][0], *arguments).output
+        if f"{STAND_IN_NAME}: passed the head commit" not in output:
+            failures += 1
+            print(f"FAIL: {run_name}'s summary says Bugbot stood in for Gitar", output, sep="\n  ", file=sys.stderr)
+    return failures
+
+
 def setting_failures() -> int:
     """Runs the script with time settings it must refuse, and returns how many cases failed.
 
@@ -1673,7 +2607,9 @@ def timed_out_write_failures() -> int:
 
 def self_check() -> None:
     """Runs the script's own cases, and exits with a failure when one fails."""
-    failures = decision_failures() + stalled_read_failures() + status_failures() + setting_failures()
+    failures = (
+        decision_failures() + stalled_read_failures() + status_failures() + stand_in_failures() + setting_failures()
+    )
     if failures:
         sys.exit(1)
     count = (
@@ -1687,7 +2623,9 @@ def self_check() -> None:
         + len(WRITE_CASES)
         + len(READ_CASES)
         + 2 * len(MALFORMED_ACCOUNT_CASES)
-        + 22
+        + len(STAND_IN_CASES)
+        + len(STAND_IN_STATUS_CASES)
+        + 24
     )
     print(f"All {count} cases pass.")
 
