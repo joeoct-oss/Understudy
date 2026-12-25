@@ -9,7 +9,7 @@
 #   skip rules), passes the skip-tests input: every job is skipped and the gate reports a pass,
 #   so a pull request uses no macOS job (Yousef, 2026-11-29). The release workflow (release.yml)
 #   calls it on a push to main only when the merge queue didn't already pass it on that commit,
-#   before it publishes.
+#   before it publishes. The nightly checks (nightly.yml) call it on main, every job.
 # - "Apple builds and tests" is its one gate: it passes only when every job below passed.
 # - Newest Xcode: every test on macOS, warnings as errors, with the committed Package.resolved.
 # - iOS simulator: the package's tests (ApplePlatforms/Package.swift) run on an iOS simulator from

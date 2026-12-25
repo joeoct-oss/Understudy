@@ -1,0 +1,68 @@
+# Runs on main every night what no pull request repeats, so a test that fails now and then, or a
+# runner image GitHub changed, shows up here and not in someone's merge queue run.
+# - At 4:00 AM Cairo time in winter, 5:00 AM in summer, an hour after CodeQL's Swift scan, when
+#   the macOS runners both repositories share are quiet. By hand too, from main.
+# - The full Apple platform checks (apple.yml), every job from its sources.
+# - The whole suite 20 times under the thread sanitizer (stress.yml), on 5 Linux jobs. A stress
+#   run by hand still takes up to 200.
+# - "Report the night" keeps one issue open here while a night fails, and closes it when one
+#   passes (scripts/report-scheduled-run.py, the one home for that rule). A night on which GitHub
+#   had no Mac for a job changes no issue.
+# Hardening as in ci.yml. Only the report's job can write, and only issues; it runs no package code.
+name: Nightly checks
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: nightly-checks
+  cancel-in-progress: false
+
+jobs:
+  apple:
+    name: Apple platform checks
+    if: github.ref == 'refs/heads/main'
+    # The iOS simulator job asks for an OIDC token to sign in to Tuist; it doesn't use it here.
+    permissions:
+      contents: read
+      id-token: write # what apple.yml asks for
+    uses: ./.github/workflows/apple.yml # zizmor: ignore[self-repository] actionlint refuses $/
+
+  stress:
+    name: Stress
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/stress.yml # zizmor: ignore[self-repository] actionlint refuses $/
+    with:
+      runs: 20
+      jobs: 5
+
+  report:
+    name: Report the night
+    needs: [apple, stress]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read # this run's jobs
+      contents: read
+      issues: write # opens, updates or closes the one issue
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/report-scheduled-run.py
+          sparse-checkout-cone-mode: false
+
+      - name: Open, update or close the issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >-
+          python3 -I scripts/report-scheduled-run.py --title "Nightly checks fail on main"
+          --gate "Apple platform checks / Apple builds and tests"
