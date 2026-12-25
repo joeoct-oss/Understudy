@@ -19,15 +19,21 @@ It runs as the last job of the scheduled workflow and reads that run's other job
 - A job named with --gate only reports the others, so it is left out, and so is the job this
   script runs in, which isn't finished yet.
 
+With --findings it reports what a run found instead, such as the mutants no test noticed: the file
+holds the issue's text, and an empty one says there is nothing to report. The issue is opened, or
+its text replaced with no comment, since the same findings can stand for weeks, and it is closed
+once there are none.
+
 Only an issue the workflow's own token opened counts, so nobody else's issue with the same title
 is commented on or closed.
 
 This is written as a shared file: it names no repository, workflow or job of its own.
 
 Usage: report-scheduled-run.py --title <issue title> [--gate <job name>]...
+       report-scheduled-run.py --title <issue title> --findings <file>
        report-scheduled-run.py --self-check   runs the script's own cases, and exits
 Environment: GITHUB_REPOSITORY (owner/name), GITHUB_RUN_ID, GITHUB_SERVER_URL, and GITHUB_TOKEN
-with actions: read and issues: write. GITHUB_STEP_SUMMARY is optional.
+with issues: write and, without --findings, actions: read. GITHUB_STEP_SUMMARY is optional.
 """
 
 import argparse
@@ -160,14 +166,34 @@ def update_issue(call: Caller, repo: str, title: str, outcome: Outcome, run_url:
     return f"Every job passed, so issue #{number} is closed."
 
 
-def report(title: str, gates: frozenset[str]) -> int:
-    """Reads this run and updates the issue; returns the exit status."""
+def update_findings(call: Caller, repo: str, title: str, findings: str, run_url: str) -> str:
+    """Opens, rewrites or closes the issue that holds the findings; returns what was done."""
+    number = open_issue(call, repo, title)
+    if findings.strip():
+        if number is None:
+            made = call("POST", f"/repos/{repo}/issues", {"title": title, "body": findings})
+            return f"Opened issue #{made['number']}."
+        call("PATCH", f"/repos/{repo}/issues/{number}", {"body": findings})
+        return f"Issue #{number} holds this run's findings."
+    if number is None:
+        return "Nothing was found."
+    comment = {"body": f"[The scheduled run]({run_url}) found nothing."}
+    call("POST", f"/repos/{repo}/issues/{number}/comments", comment)
+    call("PATCH", f"/repos/{repo}/issues/{number}", {"state": "closed", "state_reason": "completed"})
+    return f"Nothing was found, so issue #{number} is closed."
+
+
+def report(title: str, gates: frozenset[str], findings: pathlib.Path | None) -> int:
+    """Reads this run, or its findings, and updates the issue; returns the exit status."""
     try:
         repo, run_id = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_RUN_ID"]
         run_url = f"{os.environ['GITHUB_SERVER_URL']}/{repo}/actions/runs/{run_id}"
-        jobs = read_pages(call_api, f"/repos/{repo}/actions/runs/{run_id}/jobs?filter=latest", "jobs")
-        done = update_issue(call_api, repo, title, read_outcome(jobs, gates), run_url)
-    except (KeyError, ReportError) as error:
+        if findings is not None:
+            done = update_findings(call_api, repo, title, findings.read_text(encoding="utf-8"), run_url)
+        else:
+            jobs = read_pages(call_api, f"/repos/{repo}/actions/runs/{run_id}/jobs?filter=latest", "jobs")
+            done = update_issue(call_api, repo, title, read_outcome(jobs, gates), run_url)
+    except (KeyError, OSError, ReportError) as error:
         print(f"::error::The scheduled run couldn't be reported: {error}", file=sys.stderr)
         return 1
     print(done)
@@ -190,11 +216,12 @@ REPORTING = {"name": "Report", "conclusion": None, "runner_id": 1, "steps": [{}]
 
 OPENS = ["POST /repos/owner/name/issues"]
 COMMENTS = ["POST /repos/owner/name/issues/5/comments"]
-CLOSES = [*COMMENTS, "PATCH /repos/owner/name/issues/5"]
+REWRITES = ["PATCH /repos/owner/name/issues/5"]
+CLOSES = [*COMMENTS, *REWRITES]
 
 
-def writes_for(jobs: list[Json], issues: list[Json]) -> list[str]:
-    """Returns the writes the jobs lead to, as "METHOD path", when the issues are open."""
+def writes_for(found: list[Json] | str, issues: list[Json]) -> list[str]:
+    """Returns the writes the jobs or findings lead to, as "METHOD path", beside the open issues."""
     writes: list[str] = []
 
     def call(method: str, path: str, _body: Json | None) -> Any:  # noqa: ANN401 - any JSON value
@@ -203,7 +230,10 @@ def writes_for(jobs: list[Json], issues: list[Json]) -> list[str]:
         writes.append(f"{method} {path}")
         return {"number": 9}
 
-    update_issue(call, "owner/name", TITLE, read_outcome(jobs, frozenset({"Gate"})), "https://x")
+    if isinstance(found, str):
+        update_findings(call, "owner/name", TITLE, found, "https://x")
+    else:
+        update_issue(call, "owner/name", TITLE, read_outcome(found, frozenset({"Gate"})), "https://x")
     return writes
 
 
@@ -211,7 +241,7 @@ def self_check() -> int:
     """Runs the script's own cases; returns the exit status."""
     other_title = {"number": 5, "title": "Another"}
     pull_request = OWN_ISSUE | {"pull_request": {}}
-    cases: list[tuple[str, list[Json], list[Json], list[str]]] = [
+    cases: list[tuple[str, list[Json] | str, list[Json], list[str]]] = [
         ("every job passed", [PASSED, REPORTING], [], []),
         ("every job passed, issue open", [PASSED, REPORTING], [OWN_ISSUE], CLOSES),
         ("a job failed", [PASSED, FAILED, GATE], [], OPENS),
@@ -223,8 +253,12 @@ def self_check() -> int:
         ("a failure beside a missing runner", [FAILED, NO_RUNNER, GATE], [], OPENS),
         ("another issue open", [FAILED], [other_title], OPENS),
         ("a pull request with the title", [FAILED], [pull_request], OPENS),
+        ("findings", "A survivor", [], OPENS),
+        ("findings, issue open", "A survivor", [OWN_ISSUE], REWRITES),
+        ("no findings", "\n", [], []),
+        ("no findings, issue open", "", [OWN_ISSUE], CLOSES),
     ]
-    failures = [name for name, jobs, issues, expected in cases if writes_for(jobs, issues) != expected]
+    failures = [name for name, found, issues, expected in cases if writes_for(found, issues) != expected]
     if "[Mac](https://x/1): failure" not in failure_text([FAILED], "https://x/run"):
         failures.append("the text names the failed job with its link")
     for failure in failures:
@@ -241,8 +275,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Keeps one issue open while a scheduled run fails.")
     parser.add_argument("--title", required=True, help="the issue's title")
     parser.add_argument("--gate", action="append", default=[], help="a job that only reports others")
+    parser.add_argument("--findings", type=pathlib.Path, help="a file with the issue's text, empty for none")
     arguments = parser.parse_args()
-    return report(arguments.title, frozenset(arguments.gate))
+    return report(arguments.title, frozenset(arguments.gate), arguments.findings)
 
 
 if __name__ == "__main__":

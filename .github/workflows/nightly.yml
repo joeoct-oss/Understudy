@@ -5,10 +5,14 @@
 # - The full Apple platform checks (apple.yml), every job from its sources.
 # - The whole suite 20 times under the thread sanitizer (stress.yml), on 5 Linux jobs. A stress
 #   run by hand still takes up to 200.
+# - Mutation testing of all of Sources/ (mutation.yml), on 12 Linux jobs. "Report the mutants no test
+#   noticed" keeps one issue here with them, its text replaced each night with no comment, and
+#   closes it when there are none. It leaves the issue alone on a night some mutants didn't run.
 # - "Report the night" keeps one issue open here while a night fails, and closes it when one
 #   passes (scripts/report-scheduled-run.py, the one home for that rule). A night on which GitHub
 #   had no Mac for a job changes no issue.
-# Hardening as in ci.yml. Only the report's job can write, and only issues; it runs no package code.
+# Hardening as in ci.yml. Only the two report jobs can write, and only issues; they run no
+# package code.
 name: Nightly checks
 
 on:
@@ -42,9 +46,70 @@ jobs:
       runs: 20
       jobs: 5
 
+  mutation:
+    name: Mutation testing
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/mutation.yml # zizmor: ignore[self-repository] actionlint refuses $/
+    with:
+      every-source: true
+
+  survivors:
+    name: Report the mutants no test noticed
+    # Skipped unless every group ran, so a part of the results never replaces the issue's list.
+    needs: mutation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write # opens, updates or closes the one issue
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/report-scheduled-run.py
+          sparse-checkout-cone-mode: false
+
+      - name: Fetch the results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mutants
+
+      # An issue's text holds 65,536 characters, so it lists the first 300 and the run has them all.
+      - name: Write the issue's text
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          survived="$(awk -F '\t' '$4 == "survived"' mutants.tsv | wc -l)"
+          if [[ "$survived" -eq 0 ]]; then
+            : > findings.md
+            exit 0
+          fi
+          {
+            echo "No test noticed these $survived changes to \`Sources/\` in [the nightly checks]($RUN_URL)."
+            echo "Each is a break the tests would let through, or a change that makes no difference, which"
+            echo "only a person can tell. The nightly checks rewrite this list. The run's summary holds all"
+            echo "of them; this lists 300 at most."
+            echo
+            echo "| File | Line | Change |"
+            echo "| --- | --- | --- |"
+            awk -F '\t' '$4 == "survived" && listed++ < 300 {
+              gsub(/\|/, "\\|", $3); printf "| %s | %s | %s |\n", $1, $2, $3
+            }' mutants.tsv
+          } > findings.md
+
+      - name: Open, update or close the issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >-
+          python3 -I scripts/report-scheduled-run.py --title "Mutants no test notices on main"
+          --findings findings.md
+
   report:
     name: Report the night
-    needs: [apple, stress]
+    needs: [apple, stress, mutation, survivors]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
