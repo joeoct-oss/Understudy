@@ -35,6 +35,7 @@ struct SpyScannerTests {
         "protocol Ledger: Actor {\n    func add(_ amount: Int) async\n}",
         "@MainActor\nprotocol Screen {\n    func show(title: String)\n}",
         "protocol Log {\n    func save(_ text: @autoclosure () throws -> String, level: Int) throws\n}",
+        "protocol Ticker {\n    func prices() -> AsyncStream<Int>\n    static func ticks() -> AsyncStream<Int>\n}",
         "protocol Shelf {\n    func tidy(_ name: inout String)\n    func swap<Value>(_ value: inout Value)\n}",
         "protocol Board {\n    func rank<Item>(_ entry: (item: Item, score: Int)) -> (item: Item, score: Int)\n}",
         "protocol Queue {\n    func add<Value>(_ work: @escaping @Sendable (Value) async throws -> Value)\n}",

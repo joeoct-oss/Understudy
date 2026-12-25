@@ -9,12 +9,13 @@
 import SwiftSyntax
 import SwiftSyntaxBuilder
 
-/// An answer the double's initializer takes: the spy it fills, the type it takes, and the obvious
-/// value it defaults to, if the type has one.
+/// An answer the double's initializer takes: the spy it fills, the type it takes, the obvious
+/// value it defaults to, if the type has one, and whether the spy makes stream feeds without it.
 private struct InitialAnswer {
     let name: String
     let output: String
     let obvious: String?
+    let isFed: Bool
 }
 
 extension GenerateSpiesMacro {
@@ -90,12 +91,16 @@ extension GenerateSpiesMacro {
             if let setSpyType = requirement.setSpyType {
                 spies.append("\(raw: prefix)let \(raw: setSpyName(for: name)) = \(raw: setSpyType)()")
             }
+            if let feedsType = requirement.streamFeedsType {
+                spies.append("\(raw: prefix)let \(raw: feedsName(for: name)) = \(raw: feedsType)()")
+            }
             if requirement.needsAnswer {
                 spies.append("\(raw: prefix)let \(raw: name): \(raw: requirement.spyType)")
                 let answer = InitialAnswer(
                     name: name,
                     output: requirement.answerType,
-                    obvious: requirement.obviousAnswer
+                    obvious: requirement.obviousAnswer,
+                    isFed: requirement.streamFeedsType != nil
                 )
                 answers.append(answer)
             } else {
@@ -129,7 +134,9 @@ extension GenerateSpiesMacro {
         let assignments =
             parents.map { parent in "self.\(parent.property) = \(valueReference(to: parent.label))" }
             + answers.map { answer in
-                "self.\(answer.name) = .init(returning: \(answerValue(for: answer.name, selfAnswer: selfAnswer)))"
+                let value = answerValue(for: answer.name, selfAnswer: selfAnswer)
+                let feeding = answer.isFed ? ", feeding: self.\(feedsName(for: answer.name))" : ""
+                return "self.\(answer.name) = .init(returning: \(value)\(feeding))"
             }
         let what =
             parents.isEmpty
@@ -159,16 +166,20 @@ extension GenerateSpiesMacro {
         let box = "__understudy_statics"
         let isolation = isGlobalActor ? "nonisolated " : ""
         let spies = try statics.map { requirement, name in
-            "let \(name) = \(requirement.spyType)(returning: \(try firstStaticAnswer(of: requirement)))"
+            try boxedSpy(of: requirement, named: name)
         }
-        let readers: [DeclSyntax] = statics.map { requirement, name in
-            """
-            /// The spy for `\(raw: requirement.baseName)` in this test's box: `.freshSpies(_:)`
-            /// gives each test its own.
-            \(raw: prefix)\(raw: isolation)static var \(raw: name): \(raw: requirement.spyType) {
-            \(raw: box).get().\(raw: name)
+        let members = (spies + [boxInitializer(for: statics)].compactMap(\.self)).joined(separator: "\n")
+        let readers = statics.flatMap { requirement, name in
+            requirement.testMembers(spy: name).map { member -> DeclSyntax in
+                let what = member.name == name ? "spy" : "stream feeds"
+                return """
+                    /// The \(raw: what) for `\(raw: requirement.baseName)` in this test's box: `.freshSpies(_:)`
+                    /// gives each test its own.
+                    \(raw: prefix)\(raw: isolation)static var \(raw: member.name): \(raw: member.type) {
+                    \(raw: box).get().\(raw: member.name)
+                    }
+                    """
             }
-            """
         }
         let current = "_Concurrency.TaskLocal(wrappedValue: __UnderstudyStatics())"
         let fresh = "@Sendable (_ test: () async throws -> \(GeneratedName.void)) async throws -> \(GeneratedName.void)"
@@ -176,7 +187,7 @@ extension GenerateSpiesMacro {
             """
             /// The static spies of one test, or of every test that runs without `.freshSpies(_:)`.
             \(raw: prefix)final class __UnderstudyStatics: \(raw: GeneratedName.sendable) {
-            \(raw: spies.joined(separator: "\n"))
+            \(raw: members)
             }
             """,
             "private \(raw: isolation)static let \(raw: box) = \(raw: current)",
@@ -188,6 +199,23 @@ extension GenerateSpiesMacro {
             }
             """,
         ] + readers
+    }
+
+    /// What the box declares for a static requirement: its spy, or, for one that returns a stream a
+    /// test can feed, its feeds and then its spy, which the box's own initializer sets.
+    private static func boxedSpy(of requirement: any Requirement, named name: String) throws -> String {
+        guard let feedsType = requirement.streamFeedsType else {
+            return "let \(name) = \(requirement.spyType)(returning: \(try firstStaticAnswer(of: requirement)))"
+        }
+        return "let \(feedsName(for: name)) = \(feedsType)()\nlet \(name): \(requirement.spyType)"
+    }
+
+    /// The box's initializer, which gives each static spy that answers with streams its feeds;
+    /// `nil` when none does.
+    private static func boxInitializer(for statics: [(any Requirement, String)]) -> String? {
+        let assignments = statics.filter { requirement, _ in requirement.streamFeedsType != nil }
+            .map { _, name in "self.\(name) = .init(feeding: self.\(feedsName(for: name)))" }
+        return assignments.isEmpty ? nil : "init() {\n\(assignments.joined(separator: "\n"))\n}"
     }
 
     /// The answer a static spy starts with. No initializer takes it, so it is the obvious one; a

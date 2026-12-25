@@ -67,8 +67,9 @@ extension ProtocolSpy {
         return try? ExtensionDeclSyntax("\(raw: source)")
     }
 
-    /// The computed properties that reach `requirement`'s spies in the stored parent spy, so a
-    /// test reads them on the child's spy and the forwarded implementation calls them.
+    /// The computed properties that reach `requirement`'s spies, and its stream feeds, in the
+    /// stored parent spy, so a test reads them on the child's spy and the forwarded implementation
+    /// calls them.
     private func forwardedSpies(
         of requirement: any Requirement,
         named spy: String,
@@ -76,12 +77,9 @@ extension ProtocolSpy {
     ) -> [String] {
         let holder = requirement.isStatic ? own.spyType : "self." + own.property
         let keyword = requirement.isStatic ? "static var" : "var"
-        let get = "\(prefix)\(keyword) \(spy): \(requirement.spyType) { \(holder).\(spy) }"
-        guard let setSpyType = requirement.setSpyType else {
-            return [get]
+        return requirement.testMembers(spy: spy).map { member in
+            "\(prefix)\(keyword) \(member.name): \(member.type) { \(holder).\(member.name) }"
         }
-        let setSpy = setSpyName(for: spy)
-        return [get, "\(prefix)\(keyword) \(setSpy): \(setSpyType) { \(holder).\(setSpy) }"]
     }
 }
 
