@@ -108,6 +108,42 @@ struct SpacedErrorTypeTests {
         }
     }
 
+    @Test("A generic tuple, a generic Result and an inout tuple with comments in their types come back typed")
+    func genericContainersComeBackTyped() throws {
+        let tray = CoinTraySpy(pair: ("coin", 1), outcome: .success("note"))
+        let spyTray = SpyCoinTray(pair: ("coin", 1), outcome: .success("note"))
+        for (swapSpy, double) in [(tray.swapSpy, tray as any CoinTray), (spyTray.swapSpy, spyTray)] {
+            swapSpy.willAnswerChanging { pair in pair.1 += 1 }
+
+            let pair: (String, Int) = double.pair()
+            let outcome: Result<String, Strongroom.JamError> = double.outcome()
+            // `var` because the tray changes it.
+            var swapped = ("stamp", 2)
+            double.swap(&swapped)
+
+            #expect(pair == ("coin", 1))
+            #expect(try outcome.get() == "note")
+            #expect(swapped == ("stamp", 3))
+        }
+    }
+
+    #if compiler(>=6.2)
+        @Test("A function that throws its generic parameter, in parentheses, throws the caller's error type")
+        func genericErrorInParenthesesIsThrown() {
+            let vestibule = VestibuleSpy()
+            let spyVestibule = SpyVestibule()
+            for (openSpy, double) in [
+                (vestibule.openSpy, vestibule as any Vestibule), (spyVestibule.openSpy, spyVestibule),
+            ] {
+                openSpy.willThrow(Strongroom.JamError.stuck)
+
+                #expect(throws: Strongroom.JamError.stuck) {
+                    try double.open(as: Strongroom.JamError.self)
+                }
+            }
+        }
+    #endif
+
     @Test("A subscript whose get throws Never, with a comment in it, is read with no try")
     func subscriptNeedsNoTry() {
         let drawer = RowDrawerSpy()
@@ -198,6 +234,73 @@ private final class SpyStrongBox: StrongBox {
         // The type in it.
         .String: Item]
 }
+
+/// Answers with containers of a type its caller asks for.
+@GenerateSpies
+private protocol CoinTray {
+    func pair<Item>() -> (
+        // The type in it.
+        Item,
+        Int
+    )
+    func outcome<Item>()
+        -> Result<
+            // The type in it.
+            Item, Strongroom.JamError
+        >
+    func swap<Item>(
+        _ pair:
+            inout (
+                // The type in it.
+                Item,
+                Int
+            )
+    )
+}
+
+/// A tray whose answers the test scripts.
+///
+/// Conformances:
+/// - `CoinTray`, so a test can pass it where a tray is expected.
+@GenerateSpies
+private final class SpyCoinTray: CoinTray {
+    @Spied func pair<Item>() -> (
+        // The type in it.
+        Item,
+        Int
+    )
+    @Spied func outcome<Item>()
+        -> Result<
+            // The type in it.
+            Item, Strongroom.JamError
+        >
+    @Spied func swap<Item>(
+        _ pair:
+            inout (
+                // The type in it.
+                Item,
+                Int
+            )
+    )
+}
+
+// Before Swift 6.2, a protocol can't have a function that throws its generic parameter.
+#if compiler(>=6.2)
+    /// Opens with the error type its caller asks for, written in parentheses.
+    @GenerateSpies
+    private protocol Vestibule {
+        func open<Failure: Error>(as failure: Failure.Type) throws((Failure)) -> Int
+    }
+
+    /// A vestibule whose answers and errors the test scripts.
+    ///
+    /// Conformances:
+    /// - `Vestibule`, so a test can pass it where a vestibule is expected.
+    @GenerateSpies
+    private final class SpyVestibule: Vestibule {
+        @Spied func open<Failure: Error>(as failure: Failure.Type) throws((Failure)) -> Int
+    }
+#endif
 
 /// Keeps things in rows.
 @GenerateSpies

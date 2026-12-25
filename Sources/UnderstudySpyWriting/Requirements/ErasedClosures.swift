@@ -72,7 +72,7 @@ extension FunctionRequirement {
         )
         let types = arguments.map(\.type).joined(separator: ", ")
         return Erased(
-            written: type.trimmedDescription,
+            written: oneLine(type),
             type: "\(closure.attributes)(\(types))\(closure.effects) -> \(closure.resultType)",
             closure: closure
         )

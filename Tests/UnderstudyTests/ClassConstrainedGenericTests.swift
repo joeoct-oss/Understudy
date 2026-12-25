@@ -151,6 +151,23 @@ struct ClassConstrainedGenericTests {
         }
     #endif
 
+    @Test("An object of a class that has the name of one of Swift's protocols is recorded")
+    func classesNamedLikeSwiftProtocolsAreRecorded() {
+        let stage = StageSpy()
+        let spyStage = SpyStage()
+        let lead = Actor()
+        let program = Iterable()
+        for (castSpy, printSpy, double) in [
+            (stage.castSpy, stage.printSpy, stage as any Stage), (spyStage.castSpy, spyStage.printSpy, spyStage),
+        ] {
+            double.cast(lead)
+            double.print(program)
+
+            #expect(castSpy.lastCall === lead)
+            #expect(printSpy.lastCall === program)
+        }
+    }
+
     @Test("A value constrained to a protocol is recorded as any of it, as before")
     func protocolsKeepTheirType() {
         let desk = FilingDeskSpy()
@@ -256,6 +273,29 @@ private final class SpyChoir: Choir {
     @Spied func replace<Record: PersonRecord>(_ record: inout Record)
     @Spied func greet(_ record: some PersonRecord)
     @Spied func seat<Record: PersonRecord & AnyObject>(_ record: Record)
+}
+
+/// A person on a stage, with the name of Swift's `Actor`, so its constraint names its module.
+private final class Actor { }
+
+/// A program that is read act by act, with the name of the `Iterable` that Swift 6.4 brought.
+private final class Iterable { }
+
+/// Puts on plays.
+@GenerateSpies
+private protocol Stage {
+    func cast<Lead: UnderstudyTests.Actor>(_ lead: Lead)
+    func print<Program: Iterable>(_ program: Program)
+}
+
+/// A stage that records its calls.
+///
+/// Conformances:
+/// - `Stage`, so a test can pass it where a stage is expected.
+@GenerateSpies
+private final class SpyStage: Stage {
+    @Spied func cast<Lead: UnderstudyTests.Actor>(_ lead: Lead)
+    @Spied func print<Program: Iterable>(_ program: Program)
 }
 
 #if compiler(>=6.2)

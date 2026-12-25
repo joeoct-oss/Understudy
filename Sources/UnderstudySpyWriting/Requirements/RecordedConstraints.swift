@@ -56,7 +56,8 @@ extension FunctionRequirement {
             }
         #endif
         let member = constraint.as(MemberTypeSyntax.self)
-        if let member, spelling(of: member.baseType) != "Swift" {
+        // `Actor` and the async sequences are declared in `_Concurrency`.
+        if let member, !["Swift", "_Concurrency"].contains(spelling(of: member.baseType)) {
             return true
         }
         // Neither for `~Copyable`, which no spy can record.

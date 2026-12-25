@@ -88,6 +88,60 @@ extension ExpansionTests {
                             .Never)
                     }
                 }
+
+                @GenerateSpies
+                protocol CoinTray {
+                    func pair<Item>() -> (
+                        // The type in it.
+                        Item,
+                        Int
+                    )
+                    func outcome<Item>()
+                        -> Result<
+                            // The type in it.
+                            Item, Strongroom.JamError
+                        >
+                    func swap<Item>(
+                        _ pair:
+                            inout (
+                                // The type in it.
+                                Item,
+                                Int
+                            )
+                    )
+                }
+
+                @GenerateSpies
+                final class SpyCoinTray: CoinTray {
+                    @Spied func pair<Item>() -> (
+                        // The type in it.
+                        Item,
+                        Int
+                    )
+                    @Spied func outcome<Item>()
+                        -> Result<
+                            // The type in it.
+                            Item, Strongroom.JamError
+                        >
+                    @Spied func swap<Item>(
+                        _ pair:
+                            inout (
+                                // The type in it.
+                                Item,
+                                Int
+                            )
+                    )
+                }
+
+                @GenerateSpies
+                protocol Vestibule {
+                    func open<Failure: Error>(as failure: Failure.Type) throws((Failure)) -> Int
+                }
+
+                @GenerateSpies
+                final class SpyVestibule: Vestibule {
+                    @Spied func open<Failure: Error>(as failure: Failure.Type) throws((Failure)) -> Int
+                }
                 """
         )
     ]

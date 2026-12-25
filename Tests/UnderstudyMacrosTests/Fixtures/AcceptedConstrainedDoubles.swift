@@ -51,6 +51,22 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
+            name: "a generic parameter constrained to a class that has the name of one of Swift's protocols",
+            source: """
+                @GenerateSpies
+                protocol Stage {
+                    func cast<Lead: UnderstudyTests.Actor>(_ lead: Lead)
+                    func print<Program: Iterable>(_ program: Program)
+                }
+
+                @GenerateSpies
+                final class SpyStage: Stage {
+                    @Spied func cast<Lead: UnderstudyTests.Actor>(_ lead: Lead)
+                    @Spied func print<Program: Iterable>(_ program: Program)
+                }
+                """
+        ),
+        Accepted(
             name: "a generic parameter constrained to a generic class",
             source: """
                 @GenerateSpies

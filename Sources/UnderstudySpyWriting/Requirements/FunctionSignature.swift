@@ -95,7 +95,7 @@ extension FunctionRequirement {
             // calls that closure, so it never throws.
             isRethrows = throwsClause?.throwsSpecifier.tokenKind == .keyword(.rethrows)
             let thrown = throwsClause?.type
-            let thrownName = thrown.map(FunctionRequirement.oneLine)
+            let thrownName = thrown.map(FunctionRequirement.withoutParentheses).map(FunctionRequirement.oneLine)
             // A generic parameter on its own is thrown as the type the caller chose, as a concrete
             // typed `throws` is; one inside another type, such as `Wrapped<Failure>`, can't be.
             // Names are matched without backticks, so `Failure` and `` `Failure` `` are one name;

@@ -196,7 +196,7 @@ extension FunctionRequirement {
             types.append(label + (erased?.type ?? element.type.trimmedDescription))
         }
         return Erased(
-            written: type.trimmedDescription,
+            written: oneLine(type),
             type: "(" + types.joined(separator: ", ") + ")",
             parts: parts
         )
@@ -218,7 +218,7 @@ extension FunctionRequirement {
         // `Result` or `Swift.Result`, as written.
         let name = type.is(MemberTypeSyntax.self) ? "Swift.Result" : "Result"
         return Erased(
-            written: type.trimmedDescription,
+            written: oneLine(type),
             type: "\(name)<\(success.type), \(result[1].trimmedDescription)>",
             holding: success,
             method: "map",
@@ -256,7 +256,7 @@ extension FunctionRequirement {
         else {
             return nil
         }
-        return Erased(casting: type.trimmedDescription, to: "Any.Type", parameter: name, writesConstraint: false)
+        return Erased(casting: oneLine(type), to: "Any.Type", parameter: name, writesConstraint: false)
     }
 
     /// The generic arguments of a type written as the standard library's `name`, such as `Result`

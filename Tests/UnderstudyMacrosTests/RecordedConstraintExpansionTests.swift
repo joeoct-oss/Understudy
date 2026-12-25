@@ -22,13 +22,14 @@ struct RecordedConstraintExpansionTests {
     /// Constraints that may be a class and nothing more, as far as the macros can tell.
     static let maybeClasses = [
         "Record", "Storage.Record", "Storage.Decodable", "`Record`", "Record & AnyObject", "Swift.AnyObject & Record",
-        "CustomReflectable", "Iterable",
+        "CustomReflectable", "Iterable", "TestModule.Actor", "Observable", "NSObjectProtocol", "LocalizedError",
     ]
 
     /// Constraints that can't be a class alone.
     static let others = [
         "Decodable", "Swift.Decodable", "`Decodable`", "Sendable", "AnyObject", "Collection<Int>", "Record & Tagged",
         "Hashable & AnyObject", "ExpressibleByNilLiteral", "SendableMetatype",
+        "_Concurrency.Actor", "_Concurrency.AsyncSequence",
     ]
 
     @Test(
@@ -52,6 +53,17 @@ struct RecordedConstraintExpansionTests {
     func someParameterIsRecordedAsAGenericOne() {
         #expect(expandedSpy("func put(_ item: some Record)").contains("Spy<any Record & Swift.Copyable, "))
         #expect(expandedSpy("func put(_ item: some Decodable)").contains("Spy<any Decodable, "))
+    }
+
+    @Test("A constraint to a type with its generic arguments named gets Copyable where Swift takes it, from 6.2")
+    func genericConstraintGetsCopyableFromSwift62() {
+        let code = expandedSpy("func swap<Item: Cask<Int>>(_ item: Item)")
+
+        #if compiler(>=6.2)
+            #expect(code.contains("Spy<any Cask<Int> & Swift.Copyable, "))
+        #else
+            #expect(code.contains("Spy<any Cask<Int>, "))
+        #endif
     }
 
     // The code `@GenerateSpies` writes for a protocol with one `member`.
