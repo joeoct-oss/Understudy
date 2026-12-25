@@ -148,7 +148,7 @@ struct ExpansionTests {
         arguments: [
             accepted, identifiableAccepted, equatableAccepted, throwingAccepted, initializerAccepted,
             protocolNameAccepted, inoutAccepted, autoclosureAccepted, resultsAccepted,
-            tuplesAccepted, closuresAccepted,
+            tuplesAccepted, closuresAccepted, streamsAccepted,
         ].flatMap(\.self)
     )
     func acceptsEveryRequirementItCanWrite(_ double: Accepted) {
@@ -309,6 +309,74 @@ struct ExpansionTests {
             + "handler: @escaping () -> Void, list: Array<Int> = [], tags: Swift.Set<String> = [], "
             + #"map: Dictionary<String, Int> = [:], name: String = "")"#
         #expect(expanded.description.contains(initializer))
+    }
+
+    /// A stream a test can feed becomes an optional argument, and every other type that holds a
+    /// stream or looks like one stays as it was, with no feeds. The test checks the initializer the
+    /// double declares and the members it doesn't.
+    @Test("The initializer needs no stream a test can feed, and no other type gets feeds")
+    func onlyStreamsATestCanFeedGetFeeds() {
+        let (expanded, diagnostics) = expand(
+            """
+            @GenerateSpies
+            protocol Ticker {
+                var ticks: AsyncStream<Int> { get }
+                func prices() -> AsyncStream<Int>
+                func trades() -> AsyncThrowingStream<Int, any Error>
+                func refunds() -> AsyncThrowingStream<Int, RefundError>
+                func offers() -> Market.AsyncStream<Int>
+                func levels() -> [AsyncStream<Int>]
+                func feed() -> AsyncStream<Int>.Continuation
+                func quotes() -> any AsyncSequence<Int, Never>
+                func news() -> AsyncStream<Int>?
+            }
+            """
+        )
+
+        let initializer =
+            "init(ticks: AsyncStream<Int>, prices: AsyncStream<Int>? = nil, "
+            + "trades: AsyncThrowingStream<Int, any Error>? = nil, "
+            + "refunds: AsyncThrowingStream<Int, RefundError>, offers: Market.AsyncStream<Int>, "
+            + "levels: [AsyncStream<Int>] = [], feed: AsyncStream<Int>.Continuation, "
+            + "quotes: any AsyncSequence<Int, Never>)"
+        let unfed = ["ticks", "refunds", "offers", "levels", "feed", "quotes", "news"]
+        let wronglyFed = unfed.filter { name in expanded.description.contains(name + "Feeds") }
+        #expect(diagnostics.isEmpty)
+        #expect(expanded.description.contains(initializer))
+        #expect(wronglyFed.isEmpty)
+    }
+
+    /// A macro can't look a name up, so it can't tell this type from Swift's. The test reads the
+    /// text because the spy doesn't build: a feed's stream is Swift's. `StreamSpyTests` builds the
+    /// same double with the type's module written.
+    @Test("A type of the user's own named AsyncStream, written without its module, counts as Swift's")
+    func ownStreamTypeWithNoModuleGetsFeeds() {
+        let source =
+            "struct AsyncStream<Element> {}\n"
+            + "@GenerateSpies protocol Harbor { func arrivals() -> AsyncStream<Int> }"
+        let (expanded, diagnostics) = expand(source)
+
+        #expect(diagnostics.isEmpty)
+        #expect(expanded.description.contains("init(arrivals: AsyncStream<Int>? = nil)"))
+        #expect(expanded.description.contains("let arrivalsFeeds"))
+    }
+
+    @Test("In a class, the comments on a static stream function's spy and stream feeds say which is which")
+    func staticFeedsAreCommentedAsFeeds() {
+        let (expanded, _) = expand(
+            """
+            @GenerateSpies
+            final class SpyClock: Clock {
+                @Spied static func ticks() -> AsyncStream<Int>
+            }
+            """
+        )
+
+        let start =
+            " for `ticks` in this test's box: `.freshSpies(_:)`\n"
+            + "    /// gives each test its own.\n    static var "
+        #expect(expanded.description.contains("/// The spy" + start + "ticksSpy:"))
+        #expect(expanded.description.contains("/// The stream feeds" + start + "ticksFeeds:"))
     }
 
     /// An optional and nothing have an obvious first answer however they are written, so the

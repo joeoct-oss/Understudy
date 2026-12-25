@@ -1,7 +1,7 @@
 Tests/UnderstudyHTTPTests/Fixtures/APIClient.swift: sources 1, macro uses 1, lines written 41, declarations written 13
 Tests/UnderstudyMacrosTests/AvailabilityExpansionTests.swift: sources 4, macro uses 3, lines written 0, declarations written 1
 Tests/UnderstudyMacrosTests/ConstrainedAssociatedTypeExpansionTests.swift: sources 4, macro uses 3, lines written 53, declarations written 15
-Tests/UnderstudyMacrosTests/ExpansionTests.swift: sources 29, macro uses 41, lines written 287, declarations written 77
+Tests/UnderstudyMacrosTests/ExpansionTests.swift: sources 32, macro uses 45, lines written 537, declarations written 149
 Tests/UnderstudyMacrosTests/Fixtures/AcceptedAutoclosureDoubles.swift: sources 4, macro uses 24, lines written 598, declarations written 146
 Tests/UnderstudyMacrosTests/Fixtures/AcceptedClosureDoubles.swift: sources 3, macro uses 23, lines written 1022, declarations written 128
 Tests/UnderstudyMacrosTests/Fixtures/AcceptedDoubles.swift: sources 23, macro uses 111, lines written 1872, declarations written 523
@@ -11,6 +11,7 @@ Tests/UnderstudyMacrosTests/Fixtures/AcceptedInitializers.swift: sources 3, macr
 Tests/UnderstudyMacrosTests/Fixtures/AcceptedInoutDoubles.swift: sources 5, macro uses 29, lines written 889, declarations written 204
 Tests/UnderstudyMacrosTests/Fixtures/AcceptedProtocolNames.swift: sources 13, macro uses 18, lines written 612, declarations written 185
 Tests/UnderstudyMacrosTests/Fixtures/AcceptedResultDoubles.swift: sources 2, macro uses 12, lines written 505, declarations written 74
+Tests/UnderstudyMacrosTests/Fixtures/AcceptedStreamDoubles.swift: sources 3, macro uses 7, lines written 284, declarations written 84
 Tests/UnderstudyMacrosTests/Fixtures/AcceptedThrowingDoubles.swift: sources 5, macro uses 55, lines written 1061, declarations written 236
 Tests/UnderstudyMacrosTests/Fixtures/AcceptedTupleDoubles.swift: sources 2, macro uses 16, lines written 676, declarations written 112
 Tests/UnderstudyMacrosTests/Fixtures/RefusedArguments.swift: sources 2, macro uses 1, lines written 0, declarations written 0
@@ -65,6 +66,7 @@ Tests/UnderstudyTests/Guides/DoubleAProtocolWithAnInitGuide.swift: sources 1, ma
 Tests/UnderstudyTests/Guides/DoubleGenericFunctionsAndActorsGuide.swift: sources 1, macro uses 11, lines written 249, declarations written 58
 Tests/UnderstudyTests/Guides/DoublePropertiesAndSubscriptsGuide.swift: sources 1, macro uses 9, lines written 130, declarations written 42
 Tests/UnderstudyTests/Guides/ExpectARangeOfCallsGuide.swift: sources 1, macro uses 1, lines written 27, declarations written 9
+Tests/UnderstudyTests/Guides/FeedAStreamToTheCodeUnderTestGuide.swift: sources 1, macro uses 1, lines written 58, declarations written 18
 Tests/UnderstudyTests/Guides/FirstTestDoubleGuide.swift: sources 1, macro uses 2, lines written 7, declarations written 2
 Tests/UnderstudyTests/Guides/GenerateADoubleNextToYourProtocolGuide.swift: sources 1, macro uses 6, lines written 224, declarations written 72
 Tests/UnderstudyTests/Guides/GiveEachTestItsOwnStaticSpiesGuide.swift: sources 1, macro uses 3, lines written 68, declarations written 20
@@ -88,6 +90,7 @@ Tests/UnderstudyTests/ShadowedNamesTests.swift: sources 1, macro uses 5, lines w
 Tests/UnderstudyTests/StandardParentTests.swift: sources 1, macro uses 23, lines written 609, declarations written 187
 Tests/UnderstudyTests/StaticDoubleTests.swift: sources 1, macro uses 7, lines written 148, declarations written 43
 Tests/UnderstudyTests/StopMessageTests.swift: sources 7, macro uses 8, lines written 158, declarations written 28
+Tests/UnderstudyTests/StreamSpyTests.swift: sources 1, macro uses 19, lines written 685, declarations written 209
 Tests/UnderstudyTests/SubscriptDoubleTests.swift: sources 1, macro uses 8, lines written 117, declarations written 37
 Tests/UnderstudyTests/UnwrappedOptionalSpyTests.swift: sources 1, macro uses 4, lines written 56, declarations written 17
 Tests/UnderstudyTests/VerifiesMocksTests.swift: sources 1, macro uses 2, lines written 27, declarations written 7

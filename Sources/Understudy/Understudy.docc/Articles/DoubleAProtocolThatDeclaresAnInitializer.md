@@ -41,7 +41,7 @@ try await SessionSpy.withFreshSpies {
 }
 ```
 
-The spy's own initializer, `SessionSpy(ping: 3)`, is unchanged and records nothing. The protocol's `init` can't take answers, so every other requirement needs an obvious first answer, such as `0` or `nil`; make the rest optional.
+The spy's own initializer, `SessionSpy(ping: 3)`, is unchanged and records nothing. The protocol's `init` can't take answers, so every other requirement needs an obvious first answer, such as `0` or `nil`; make the rest optional. A function or a subscript that returns a stream the test can feed needs none. When it isn't `static`, the spy's own initializer takes a stream for it as an optional argument; for a `static` one, script a stream of yours with `willReturn(_:)`. See <doc:FeedAStreamToTheCodeUnderTest>.
 
 - With several `init` requirements, each spy adds the labels, such as `initUserSpy` for `init(user:)`.
 - An `init` keeps its `nonisolated` modifier as written.

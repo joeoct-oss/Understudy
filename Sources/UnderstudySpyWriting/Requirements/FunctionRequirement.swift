@@ -81,6 +81,8 @@ struct FunctionRequirement: SpiedMember {
     let output: String
     /// The return type as written, which ``obviousAnswer`` reads; `nil` when it returns nothing.
     let returnType: TypeSyntax?
+    /// The type of the list of the spy's stream feeds, when it returns a stream a test can feed.
+    let streamFeedsType: String?
     /// Whether it returns nothing, so the spy answers `()`.
     let returnsNothing: Bool
     /// Whether it returns an optional, so the spy can start with `nil`.
@@ -118,14 +120,16 @@ struct FunctionRequirement: SpiedMember {
         returnsNothing ? "()" : "nil"
     }
 
-    /// The output, `@escaping` when it is a closure.
+    /// The output, `@escaping` when it is a closure, and optional when it is a stream a test can
+    /// feed, which a test needn't pass.
     var answerType: String {
-        (returnsFunction ? "@escaping " : "") + output
+        (returnsFunction ? "@escaping " : "") + output + (streamFeedsType == nil ? "" : "?")
     }
 
-    /// The obvious value of the return type, when it has one.
+    /// The obvious value of the return type, when it has one, and `nil` for a stream a test can
+    /// feed: each call then gets a feed's stream.
     var obviousAnswer: String? {
-        returnType.flatMap(obviousDefault(of:))
+        streamFeedsType == nil ? returnType.flatMap(obviousDefault(of:)) : "nil"
     }
 
     /// The parameters of the forwarder, with the requirement's labels and the spy's types. When
@@ -219,6 +223,7 @@ struct FunctionRequirement: SpiedMember {
         output = returned.output
         returnedErased = returned.erased
         try Self.refuseSwiftNames(returning: returned.erased, parameters, of: declaration, generics: generics)
+        streamFeedsType = returnType.flatMap(Self.streamFeedsType(for:))
         returnsNothing = returned.isNothing
         returnsOptional = returned.isOptional
         returnsFunction = returned.isFunction

@@ -27,7 +27,7 @@ struct GreetingTests {
 }
 ```
 
-`@SpiedProperty static var` works the same way. A static spy has no initializer to take its first answer, so it starts as `nil`, `()`, `""`, `0`, `false` or empty, and the test scripts any other with `willReturn`.
+`@SpiedProperty static var` works the same way. A static spy has no initializer to take its first answer, so it starts as `nil`, `()`, `""`, `0`, `false` or empty, and the test scripts any other with `willReturn`. A static function that returns an `AsyncStream`, or an `AsyncThrowingStream` that fails with `any Error`, needs no script: each call that has none gets a stream the test feeds. A static property gets no feed. See <doc:FeedAStreamToTheCodeUnderTest>.
 
 ### Run the body with fresh spies
 
@@ -48,7 +48,7 @@ Without `.freshSpies(...)` or `withFreshSpies`, every test shares one set of sta
 - **Swift 6.1 or later** for `.freshSpies(...)`, which is a test scoping trait.
 - **Tasks that leave the test** don't see its spies: a detached task or Dispatch work reads the shared ones, because task locals don't cross them. Child tasks and `async let` do see them.
 - **A spy class next to a protocol** can't be named in a trait, so its tests use `withFreshSpies`, as above.
-- **A static requirement whose answer has no obvious first value**, such as `Date`, is refused, since no initializer takes its first answer. Make it optional.
+- **A static requirement whose answer has no obvious first value**, such as `Date`, is refused, since no initializer takes its first answer. Make it optional. A function that returns a stream the test feeds, as above, isn't refused.
 
 ## See Also
 

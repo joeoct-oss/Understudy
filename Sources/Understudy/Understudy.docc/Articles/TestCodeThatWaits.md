@@ -98,5 +98,6 @@ The clock's limits:
 - ``HeldCall``
 - ``StreamFeed``
 - ``TestClock``
+- <doc:FeedAStreamToTheCodeUnderTest>
 - <doc:TestRetriesAndTimeouts>
 - <doc:WriteASpyByHand>

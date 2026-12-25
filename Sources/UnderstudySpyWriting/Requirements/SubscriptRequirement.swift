@@ -28,6 +28,9 @@ struct SubscriptRequirement: SpiedMember {
     let parameters: [FunctionRequirement.Parameter]
     /// The type the get spy answers with.
     let output: String
+    /// The type of the list of the get spy's stream feeds, when it returns a stream a test can
+    /// feed.
+    let streamFeedsType: String?
     /// Whether it returns an optional, so the spy can start with `nil`.
     let returnsOptional: Bool
     /// Whether it returns a closure, which the initializer takes `@escaping`.
@@ -89,14 +92,16 @@ struct SubscriptRequirement: SpiedMember {
         "nil"
     }
 
-    /// The output, `@escaping` when it is a closure.
+    /// The output, `@escaping` when it is a closure, and optional when it is a stream a test can
+    /// feed, which a test needn't pass.
     var answerType: String {
-        (returnsFunction ? "@escaping " : "") + output
+        (returnsFunction ? "@escaping " : "") + output + (streamFeedsType == nil ? "" : "?")
     }
 
-    /// The obvious value of the return type, when it has one.
+    /// The obvious value of the return type, when it has one, and `nil` for a stream a test can
+    /// feed: each call then gets a feed's stream.
     var obviousAnswer: String? {
-        obviousDefault(of: declaration.returnClause.type)
+        streamFeedsType == nil ? obviousDefault(of: declaration.returnClause.type) : "nil"
     }
 
     /// The argument the set spy records.
@@ -147,6 +152,7 @@ struct SubscriptRequirement: SpiedMember {
         }
         let returnType = declaration.returnClause.type
         output = returnType.trimmedDescription
+        streamFeedsType = FunctionRequirement.streamFeedsType(for: returnType)
         returnsOptional = FunctionRequirement.isOptional(returnType)
         returnsFunction = FunctionRequirement.isFunction(returnType)
     }
