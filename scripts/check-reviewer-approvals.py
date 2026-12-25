@@ -34,6 +34,8 @@ is the one home for these rules:
   all, so its standing counts like Gitar's and its refusal holds the pull request.
   The commits are read only when they can change the verdict: after the reviewers needed in any
   case approved and before every reviewer did. So a refusal is given without waiting on that read.
+  When the commits excuse a reviewer, the reviews are read again after them, so a review that
+  skipped reviewer posted during that read still ends the exemption.
   The run's GitHub calls share DECISION_LIMIT_SECONDS, which ends inside the merge queue job's
   3-minute limit, so a slow read that GitHub still answers in that time decides the run instead
   of failing it. When the commits can't be read, both
@@ -290,6 +292,27 @@ def reviewers_for(
         )
         return REQUIRED_REVIEWERS, False
     return required_reviewers(author, commits, head), True
+
+
+def recheck_exemption(
+    repository: str,
+    number: str,
+    author: dict[str, Any] | None,
+    reviewers: dict[str, str],
+    reviews: list[dict[str, Any]],
+) -> tuple[dict[str, str], list[dict[str, Any]]]:
+    """(reviewers, reviews) once more, when the commits excused a reviewer.
+
+    The commits are read after the reviews, so a skipped reviewer can request changes or approve
+    while they are read. Its review ends the exemption, so the reviews are read again after the
+    commits, and any reviewer they show deciding is needed again. A failed read raises, as the
+    first read does.
+    """
+    if reviewers == REQUIRED_REVIEWERS:
+        return reviewers, reviews
+    fresh = pull_request_reviews(repository, number)
+    needed = exempt_reviewers(author, fresh)
+    return {login: name for login, name in REQUIRED_REVIEWERS.items() if login in reviewers or login in needed}, fresh
 
 
 def exempt_reviewers(author: dict[str, Any] | None, reviews: list[dict[str, Any]]) -> dict[str, str]:
@@ -597,6 +620,10 @@ def run() -> None:
     least = exempt_reviewers(author, reviews)
     if verdict(reviews, current_head, least)[0]:
         reviewers, known = reviewers_for(repository, number, author, current_head, reviews)
+        try:
+            reviewers, reviews = recheck_exemption(repository, number, author, reviewers, reviews)
+        except GITHUB_FAILURES as failure:
+            undecided(number, f"The reviews of #{number} could not be read again: {failure_detail(failure)}")
     else:
         reviewers, known = least, True
     passed, lines = verdict(reviews, current_head, reviewers)
@@ -1271,6 +1298,18 @@ def decision_failures() -> int:
                 f"FAIL: {promise} (commits stalled): expected exit {expected}, got {outcome.exit_status}",
                 file=sys.stderr,
             )
+    # A change request that lands while the commits are read ends the exemption it would have given.
+    late_refusal = github([review(GITAR, "APPROVED")], DEPENDABOT)
+    late_refusal["first"] = {"reviews": [{"json": [review(GITAR, "APPROVED")]}]}
+    late_refusal["reviews"] = [[0, {"json": [review(GITAR, "APPROVED"), review(RABBIT, "CHANGES_REQUESTED")]}]]
+    outcome = run_script(late_refusal)
+    if outcome.exit_status != NOT_APPROVED:
+        failures += 1
+        print(
+            f"FAIL: CodeRabbit's change request during the commit read holds the pull request: "
+            f"expected exit {NOT_APPROVED}, got {outcome.exit_status}",
+            file=sys.stderr,
+        )
     output = run_script(github([review(RABBIT, "APPROVED", OLD)])).output
     if "not the head commit" not in output or "hasn't approved" not in output:
         failures += 1
@@ -1567,7 +1606,7 @@ def self_check() -> None:
         + len(WRITE_CASES)
         + len(READ_CASES)
         + 2 * len(MALFORMED_ACCOUNT_CASES)
-        + 19
+        + 20
     )
     print(f"All {count} cases pass.")
 

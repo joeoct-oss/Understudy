@@ -11,7 +11,7 @@
 # engineering-standards.
 #
 # Gives a pull request the type label its title's purpose names, such as `fix` for
-# "[Fix] Stop the clock hop", and takes off any other type label, so a retitled pull request
+# "[Fix] [Clock] Stop the clock hop", and takes off any other type label, so a retitled pull request
 # moves to its new type (Yousef, 2026-11-30). Every other label, `breaking` and `hold` included,
 # is left as it is. The title is read from the pull request as it is now, not from the event that
 # started the run, so whichever run ends last leaves the label of the current title.

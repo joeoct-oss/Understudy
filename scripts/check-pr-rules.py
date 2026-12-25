@@ -151,7 +151,7 @@ PURPOSE_LABELS = {
 # A bracketed word, one space, then the title's own text.
 TITLE_PREFIX = re.compile(r"^\[([^\]]*)\] \S")
 # The purpose, one space, the bracketed area, one space, then the title's own text.
-TITLE_AREA = re.compile(r"^\[[^\]]*\] \[([^\]]*)\] \S")
+TITLE_AREA = re.compile(r"^\[[^\]]*\] \[([^\[\]]*)\] \S")
 TITLE_EXAMPLE = "[Fix] [Clock] Stop the hop"
 # A commit subject that only marks work in progress or a review round says nothing of why: a
 # fixup!, squash! or amend! subject, or a whole subject such as "WIP", "Address review comments",
@@ -1105,6 +1105,7 @@ def title_cases() -> list[Case]:
         ("a title without an area fails", title_errors("[Fix] Stop the clock hop"), 1),
         ("an area with nothing after it fails", title_errors("[Fix] [Clock] "), 1),
         ("an area with no space after it fails", title_errors("[Fix] [Clock]Stop the hop"), 1),
+        ("an area holding an opening bracket fails", title_errors("[Fix] [Clock [Display] Stop the hop"), 1),
         ("an empty area fails", title_errors("[Fix] [] Stop the hop"), 1),
         ("a lowercase area fails", title_errors("[Fix] [clock] Stop the hop"), 1),
         ("an area with a space at its end fails", title_errors("[Fix] [Clock ] Stop the hop"), 1),
