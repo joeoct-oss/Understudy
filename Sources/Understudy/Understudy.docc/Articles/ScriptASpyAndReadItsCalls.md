@@ -162,7 +162,7 @@ auth.signInSpy.willThrow(AuthError.wrongPassword)
 
 ### Reset
 
-`reset()` forgets what happened so far (the calls, a property's gets and sets, where `nextCall()` was, and the expectations) and keeps the scripted answers. Use it to check one step of a test at a time:
+`reset()` forgets what happened so far (the calls, a property's gets and sets, where `nextCall()` was, and the expectations) and keeps the scripted answers. A spy made with ``Spy/init(returning:feeding:)`` also ends the streams it gave out and forgets their feeds. Use it to check one step of a test at a time:
 
 ```swift
 checkout.addItem(.apple)
