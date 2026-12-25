@@ -56,11 +56,11 @@ pattern = '\.github/(dependabot\.yml|labels\.toml|labels-own\.toml|zizmor\.yml|p
 legs = []
 
 [[rules]]
-pattern = '\.github/workflows/(branch-name|pr-rules|codeql|codeql-swift|security-alerts|stress|release|cache|delete-unused-claude-branches|publish-github-text|text-commit-pushed|reviewer-approvals|auto-merge|review-gate|pr-type-label|labels|move-board-status|branch-created)\.yml'
+pattern = '\.github/workflows/(branch-name|pr-rules|codeql|codeql-swift|security-alerts|stress|nightly|release|cache|delete-unused-claude-branches|publish-github-text|text-commit-pushed|reviewer-approvals|auto-merge|review-gate|pr-type-label|labels|move-board-status|branch-created)\.yml'
 legs = []
 
 [[rules]]
-pattern = 'scripts/(check-pr-rules\.py|codeql-gate\.sh|codeql-swift-scope\.sh|main-swift-result\.sh|post-security-alerts\.sh|release-notes\.sh|sonar-scan\.sh|check-doc-examples\.py|delete-unused-claude-branches\.py|publish-github-text\.py|check-reviewer-approvals\.py|auto-merge\.sh|review-gate\.sh|set-pr-type-label\.sh|sync-labels\.py|install-cloud-tools\.sh)'
+pattern = 'scripts/(check-pr-rules\.py|codeql-gate\.sh|codeql-swift-scope\.sh|main-swift-result\.sh|post-security-alerts\.sh|release-notes\.sh|sonar-scan\.sh|check-doc-examples\.py|delete-unused-claude-branches\.py|publish-github-text\.py|check-reviewer-approvals\.py|auto-merge\.sh|review-gate\.sh|set-pr-type-label\.sh|sync-labels\.py|report-scheduled-run\.py|install-cloud-tools\.sh)'
 legs = []
 
 # The website, its build scripts and its deploy workflow (site.yml): no leg reads them.
@@ -284,6 +284,10 @@ legs = []
 
 [[cases]]
 paths = [".github/codeql-swift.toml", "scripts/install-cloud-tools.sh"]
+legs = []
+
+[[cases]]
+paths = [".github/workflows/nightly.yml", ".github/workflows/stress.yml", "scripts/report-scheduled-run.py"]
 legs = []
 
 [[cases]]

@@ -234,6 +234,11 @@ jobs:
         if: ${{ !cancelled() && github.event_name != 'merge_group' }}
         run: python3 -I scripts/mutate.py --self-check
 
+      # The cases of the script that keeps the nightly checks' issue (nightly.yml).
+      - name: Scheduled run report cases
+        if: ${{ !cancelled() && github.event_name != 'merge_group' }}
+        run: python3 -I scripts/report-scheduled-run.py --self-check
+
       # The cases of scripts/fix-swift-style.py, which scripts/format.sh runs to make the style
       # fixes neither swift-format nor SwiftLint makes. They need no Swift.
       - name: Swift style fix cases
