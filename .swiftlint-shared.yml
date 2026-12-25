@@ -773,15 +773,38 @@ custom_rules:
         message: 'Set this in `init` instead of `lazy var`.'
         severity: error
 
-    # The shared rules, Values: "Value types have only `let` fields and no `mutating` functions".
-    no_mutating_func:
-        name: 'no_mutating_func'
-        regex: '\bmutating[ \t]+func\b'
+    # The shared rules, Values: "Value types have only `let` fields and no `mutating` functions",
+    # except a value type that owns a large collection, whose `mutating` functions each have a
+    # comment above them that starts "`mutating` because". Up to 8 more comment lines and up to 4
+    # attribute-only lines may sit between that comment and the function. Review checks that the
+    # collection is large.
+    mutating_func_needs_reason:
+        name: 'mutating_func_needs_reason'
+        regex: |-
+            (?x)
+            ^
+            (?<!
+                `mutating`(?:[\x20\t]|[\x20\t]{0,8}\n[\x20\t]{0,40}///?[\x20\t]{0,8})because[^\n]{0,200}
+                \n(?:[\x20\t]{0,40}//[^\n]{0,200}\n){0,8}
+                (?:
+                    [\x20\t]{0,40}@\w{1,60}(?:\((?:[^)"\n]|"[^"\n]{0,100}"){0,100}\))?
+                    (?:[\x20\t]{1,8}@\w{1,60}(?:\((?:[^)"\n]|"[^"\n]{0,100}"){0,100}\))?){0,4}
+                    [\x20\t]{0,8}\n
+                ){0,4}
+            )
+            [\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]+)*
+            (?:
+                (?:public|internal|private|fileprivate|package|nonisolated|override)
+                [\x20\t]+
+            )*
+            mutating[\x20\t]+func\b
         excluded_match_kinds:
             - comment
             - doccomment
             - string
-        message: 'Return a new value from a non-mutating function instead.'
+        message: >-
+            Return a new value from a non-mutating function, or, where the type owns a large
+            collection, say why in a comment above that starts "`mutating` because".
         severity: error
 
     # Waypoint's example app is main actor by default, so `@MainActor` there is noise. The rule

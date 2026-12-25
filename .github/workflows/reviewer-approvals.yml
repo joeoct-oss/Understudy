@@ -1,7 +1,8 @@
 # Keeps a pull request out of main until both Gitar and CodeRabbit approve its head commit
 # (Yousef, 2026-11-28). Main's ruleset asks for one approving review but can't name the reviewer,
 # so a count of two would take any two approvals; this required check names both bots instead.
-# A Dependabot pull request needs only Gitar while every commit is Dependabot's own.
+# A Dependabot pull request needs only Gitar while every commit is Dependabot's own, and Bugbot's
+# clean review counts in Gitar's place while Gitar is over its monthly review limit.
 # scripts/check-reviewer-approvals.py holds the rules and checks itself first.
 # - The required "Reviewer approvals" check decides in main's merge queue (Yousef, 2026-11-29):
 #   when the queue tests the pull request's merge group, it reads the pull request's reviews and
@@ -40,11 +41,13 @@
 #   review", which decides at once, without waiting for the bots, so a withdrawn approval takes
 #   the pull request out right away. That job always passes and only hands on its decision, so
 #   it never shows a failure on the pull request while a bot is still reviewing.
+# - Bugbot's check run completing starts "Leave the merge queue" too, since a later run of it can
+#   end the pass that stood in for Gitar's approval, and it posts no review when it skips or fails.
 # - The decision is made by the script as it is on the base branch, never by the pull request's
 #   copy, so a pull request can't change the rule that holds it. The pull request's copy only
 #   runs its own cases, in the fast checks (checks.yml), which share no runner or files with the
-#   decision, so a change to the script is still tested. A pull request that adds the script fails this
-#   check, since its base has no copy yet.
+#   decision, so a change to the script is still tested. A pull request that adds the script fails
+#   this check, since its base has no copy yet.
 # Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkouts
 # keep no token and hold only the script, and the decision jobs may only read the pull request.
 # The status job also reads the check runs on the head commit, which a public repository lets any
@@ -63,8 +66,8 @@ on:
     types: [submitted, edited, dismissed]
   merge_group:
     types: [checks_requested]
-  # Every check run on the repository starts a run, and the status job takes only the review
-  # bots' own; the other jobs skip, which takes no runner.
+  # Every check run on the repository starts a run, and the jobs take only the review bots' own;
+  # the others skip, which takes no runner.
   check_run:
     types: [completed]
 
@@ -198,26 +201,33 @@ jobs:
           fi
 
   # The queue decides once, when it tests the entry, and doesn't look at reviews again. So when a
-  # review withdraws an approval while the pull request waits in the queue, this takes it out of
-  # the queue, and it joins again once both bots approve. Its own job, so the decision above keeps
-  # a read-only token; it runs nothing from the pull request. A pull request from a fork gets a
-  # read-only token here, so the required check refuses to merge one from the queue.
+  # review withdraws an approval, or a later Bugbot run ends the pass that stood in for Gitar's,
+  # while the pull request waits in the queue, this takes it out of the queue, and it joins again
+  # once both bots approve. Its own job, so the decision above keeps a read-only token; it runs
+  # nothing from the pull request. A pull request from a fork gets a read-only token here, so the
+  # required check refuses to merge one from the queue.
   leave-the-queue:
     name: Leave the merge queue without both approvals
     needs: reviewer-approvals-at-review
-    # Anything but a decision that both approved brings it here, so a decision job that failed
-    # before deciding still does. No run cancels another, so this job may start after a later
-    # review brought the second approval and the pull request joined the queue: it reads the
+    # A check run of Bugbot's brings it here without that decision: the job reads the approvals
+    # itself. After a review, anything but a decision that both approved does, so a decision job
+    # that failed before deciding still does. No run cancels another, so this job may start after a
+    # later review brought the second approval and the pull request joined the queue: it reads the
     # approvals again, with the base branch's script, and leaves a pull request both bots approve
     # in the queue. It reads them after it found the queue entry, as the last step before taking
-    # the pull request out, so an approval that queued it a moment earlier is seen. It doesn't
-    # join the Auto-merge concurrency group: that group keeps only its newest waiting run, so
-    # this job could take the place of the run that turns auto-merge on, or be cancelled itself.
+    # the pull request out, so an approval that queued it a moment earlier is seen. It doesn't join
+    # the Auto-merge concurrency group: that group keeps only its newest waiting run, so this job
+    # could take the place of the run that turns auto-merge on, or be cancelled itself.
     if: >-
-      !cancelled() && github.event_name == 'pull_request_review'
+      !cancelled()
+      && (github.event_name == 'pull_request_review'
       && needs.reviewer-approvals-at-review.outputs.both-approved != 'true'
+      || github.event_name == 'check_run'
+      && github.event.check_run.pull_requests[0].number
+      && github.event.check_run.app.slug == 'cursor'
+      && github.event.check_run.name == 'Cursor Bugbot')
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 12
     permissions:
       contents: write # takes the pull request out of the merge queue
       pull-requests: write # takes the pull request out of the merge queue
@@ -225,14 +235,17 @@ jobs:
       - name: Check out the base branch's script
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
           persist-credentials: false
           sparse-checkout: scripts/check-reviewer-approvals.py
           sparse-checkout-cone-mode: false
       - name: Take the pull request out of the merge queue
         env:
           GH_TOKEN: ${{ github.token }}
-          PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
+          PULL_REQUEST_NUMBER: >-
+            ${{ github.event.pull_request.number
+            || github.event.check_run.pull_requests[0].number }}
+          # Empty for a check run, whose event names the pull request by number alone.
           PULL_REQUEST_ID: ${{ github.event.pull_request.node_id }}
           QUEUE_ENTRY: >-
             query($id: ID!) { node(id: $id) { ... on PullRequest { mergeQueueEntry { id } } } }
@@ -243,10 +256,15 @@ jobs:
         # failed, and when it still can't read them, it takes the pull request out anyway: the
         # queue tested the entry once and won't look at the reviews again, so without a verdict it
         # must not stay. When every attempt fails, the job fails so the entry is seen. Each call
-        # gets 30 seconds, so five attempts of three calls and the 100 seconds of waits between
-        # them end inside the job's 10 minutes, and the last attempt always runs.
+        # gets 30 seconds, so five attempts of three calls, the reads of the pull request's id and
+        # the 100 seconds of waits between them end inside the job's 12 minutes, and the last
+        # attempt always runs.
         run: |
           for attempt in 1 2 3 4 5; do
+            if [[ -z "$PULL_REQUEST_ID" ]]; then
+              PULL_REQUEST_ID=$(timeout 30 gh api "repos/$GITHUB_REPOSITORY/pulls/$PULL_REQUEST_NUMBER" \
+                --jq .node_id) || PULL_REQUEST_ID=""
+            fi
             if queued=$(timeout 30 gh api graphql -f id="$PULL_REQUEST_ID" -f query="$QUEUE_ENTRY" \
               --jq '.data.node.mergeQueueEntry.id // ""'); then
               if [[ -z "$queued" ]]; then
