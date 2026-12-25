@@ -1,8 +1,9 @@
 # The labels only this repository needs, beside the organization's shared ones in
 # .github/labels.toml, and the shared groups it takes. scripts/sync-labels.py reads both, and the
 # Labels workflow applies them, so a label changes here, never by hand on GitHub.
-# - review-flow: `review-when-green` and `hold`, which the Review gate and Auto-merge read, and
-#   `conflict`, which the Mark conflicts workflow sets.
+# - review-flow: `review-when-green` and `hold`, which the Review gate and Auto-merge read,
+#   `review-next`, which the Review turns workflow reads and takes off, and `conflict`, which the
+#   Mark conflicts workflow sets.
 # - dependabot: `dependencies`, the one label .github/dependabot.yml asks for.
 # It has no label of its own.
 groups = ["review-flow", "dependabot"]

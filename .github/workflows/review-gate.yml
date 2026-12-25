@@ -1,7 +1,9 @@
 # Starts CodeRabbit's and Gitar's reviews only on a head whose checks passed (Yousef, 2026-12-04):
 # it keeps a pull request a draft, which CodeRabbit skips, until its fast checks, format and lint
-# among them, the quick build and the tests on a Mac pass on its head, then marks it ready. Gitar
-# skips drafts too, so both bots start once it is marked ready.
+# among them, the quick build and the tests on a Mac pass on its head. Then it is in line for
+# CodeRabbit's next review, and review-turns.yml marks it ready at its turn. Gitar skips drafts too,
+# so both bots start once it is marked ready. Without `turns = true` in .github/review-gate.toml
+# this gate marks it ready itself, right away.
 # scripts/review-gate.sh is the one home for the rule, and .github/review-gate.toml for the checks
 # it waits for; this file only starts it with the pull request's number, and the script reads the
 # rest from the pull request as it is when it runs.

@@ -1,0 +1,68 @@
+# Gives CodeRabbit's next review to the finished pull request that is next in line, since
+# CodeRabbit's free plan reviews about one commit an hour here.
+# scripts/review-turns.py is the one home for the line and its order; this file only starts it, and
+# `turns = true` in .github/review-gate.toml turns it on. The Review gate reads the same setting,
+# and then leaves a finished draft in line instead of marking it ready itself.
+# - It runs every ten minutes, since a turn comes free by time alone, and whenever the Review gate
+#   has finished, so a pull request that joins an empty line doesn't wait for the next ten minutes.
+#   GitHub may start a scheduled run late; the next run of either kind catches up.
+# - Both kinds run on main, so the file, the script and the settings come from main, and nothing
+#   from a pull request is checked out or run.
+# - YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN, Yousef's own token (see publish-github-text.yml), marks
+#   the pull request ready, so that starts the workflows a change by the job's own token wouldn't.
+#   It lives in the "github-text-publisher" environment, which only main may use.
+# - From the Actions tab it can also be run by hand, which only prints the line.
+# It is not a required check.
+# Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkout
+# keeps no token and holds only the script and its settings, and the job's own token can only read.
+name: Review turns
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  # zizmor: ignore[dangerous-triggers] nothing from the pull request is checked out or run
+  workflow_run:
+    workflows: [Review gate]
+    types: [completed]
+  workflow_dispatch:
+
+permissions: {}
+
+# One run at a time, so two runs never give one turn twice. The group keeps only its newest waiting
+# run, which reads the line as it is then, so the run it replaces is not missed.
+concurrency:
+  group: review-turns
+  cancel-in-progress: false
+
+jobs:
+  turn:
+    name: Give the next review turn
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    environment:
+      name: github-text-publisher
+      deployment: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out main's script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/review-turns.py
+            .github/review-gate.toml
+          sparse-checkout-cone-mode: false
+
+      - name: Give a free turn to the next pull request in line
+        env:
+          GH_TOKEN: ${{ secrets.YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN }}
+          ONLY_PRINT: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          if [ "$ONLY_PRINT" = true ]; then
+              python3 -I scripts/review-turns.py --dry-run
+          else
+              python3 -I scripts/review-turns.py
+          fi
