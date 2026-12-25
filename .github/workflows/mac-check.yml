@@ -1,0 +1,171 @@
+# Runs the package's tests on one Mac before a pull request is reviewed, so an error only Apple's
+# toolchain sees is fixed before the review and not after it. The full Apple platform checks
+# (apple.yml) run only in the merge queue, once both review bots approved: pull requests 282, 292
+# and 334 each broke there, and every fix needed another review.
+# - Only on a pull request that asks for review with the review-when-green label, and only when it
+#   changes a file these tests read: the mac-check leg in .github/ci-legs.toml, read by
+#   scripts/ci-legs.py. Any other pull request takes no Mac here.
+# - The one job is the newest Xcode's, whose twin in apple.yml failed on all three. It starts once
+#   the quick build passed (checks.yml), so a head that doesn't build takes no Mac.
+# - "macOS check" is the gate. The Review gate waits for it (.github/review-gate.toml), so the
+#   label starts the review 10 to 25 minutes later when the tests are needed. It isn't a required
+#   check: the merge queue runs the same tests again.
+# - GitHub gives up on a job that no Mac took within 15 minutes. That says nothing about the code,
+#   so the gate passes then, with a warning, and the review isn't held.
+# - A newer push stops the run still going for the pull request, and so does closing it. Another
+#   label put on it starts the run again, which finds the head's own pass and takes no Mac.
+# Hardening as in ci.yml: standard GitHub-hosted runners only, actions pinned to a full commit SHA,
+# no checkout keeps the token, no secret, and every job can only read.
+name: macOS check
+
+on:
+  pull_request:
+    branches: [main]
+    types: [labeled, synchronize, reopened, closed]
+
+permissions: {}
+
+concurrency:
+  group: mac-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  scope:
+    name: Does the change need a Mac
+    if: >-
+      github.event.action != 'closed'
+      && contains(github.event.pull_request.labels.*.name, 'review-when-green')
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    # It waits up to 20 minutes for the quick build.
+    timeout-minutes: 25
+    # No checks grant: this repository is public, so the token reads the check runs without one, as
+    # in codeql-swift.yml. If the repository turns private, it needs one.
+    permissions:
+      contents: read
+    outputs:
+      needed: ${{ steps.decide.outputs.needed }}
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      # The base commit is fetched too, to list the files the pull request changes.
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Which checks the change needs
+        id: legs
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/ci-legs.py
+
+      # 15368 is GitHub Actions' own app, so a check run another app names the same doesn't count.
+      - name: Wait for the quick build
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEG: ${{ steps.legs.outputs.mac-check }}
+        run: |
+          conclusions() {
+            gh api -X GET "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/check-runs" \
+              -f check_name="$1" -f filter="$2" -F app_id=15368 \
+              --jq '.check_runs[] | .conclusion // "pending"'
+          }
+          if [[ "$LEG" == "false" ]]; then
+            echo "Nothing these tests read changed since they passed."
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          passes="$(conclusions "macOS check" all)"
+          if grep -qx success <<< "$passes"; then
+            echo "The tests already passed on this head."
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          deadline=$((SECONDS + 1200))
+          while ((SECONDS < deadline)); do
+            # A read that fails is tried again on the next look.
+            build="$(conclusions "Build (Swift 6.4)" latest)" || build=unread
+            case "$build" in
+              success)
+                echo "needed=true" >> "$GITHUB_OUTPUT"
+                exit 0
+                ;;
+              "" | *pending* | unread) sleep 30 ;;
+              *)
+                echo "::error::The quick build ended $build, so no Mac was asked for. Push a fix, or re-run it and then this."
+                exit 1
+                ;;
+            esac
+          done
+          echo "::error::The quick build didn't finish within 20 minutes. Re-run this once it has."
+          exit 1
+
+  tests:
+    name: Tests on macOS before review
+    needs: scope
+    if: needs.scope.outputs.needed == 'true'
+    # The same runner, Xcode and commands as apple.yml's "Tests on macOS (Xcode 26.6)": change both.
+    runs-on: macos-26
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test, with warnings as errors
+        run: |
+          swift --version
+          swift test -Xswiftc -warnings-as-errors
+
+      - name: Test the spy plugin's sample app
+        run: scripts/test-plugin-sample.sh
+
+  gate:
+    name: macOS check
+    needs: [scope, tests]
+    if: ${{ always() && needs.scope.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      actions: read # whether a Mac ever took this run's job
+    steps:
+      # A job no Mac took is cancelled with no runner and no step, 15 minutes or more after it was
+      # made. One cancelled sooner was stopped by a newer run, so it isn't a pass.
+      - name: Check that the tests passed or weren't needed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCOPE: ${{ needs.scope.result }}
+          NEEDED: ${{ needs.scope.outputs.needed }}
+          TESTS: ${{ needs.tests.result }}
+        run: |
+          if [[ "$SCOPE" != "success" ]]; then
+            echo "::error::\"Does the change need a Mac\" ended $SCOPE; it says why."
+            exit 1
+          fi
+          if [[ "$NEEDED" == "false" || "$TESTS" == "success" ]]; then
+            echo "The tests passed, or the change doesn't need them."
+            exit 0
+          fi
+          if [[ "$TESTS" == "cancelled" ]]; then
+            without_mac="$(gh api \
+              "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+              --jq '[.jobs[]
+                | select(.name == "Tests on macOS before review" and .conclusion == "cancelled")
+                | select((.runner_id // 0) == 0 and (.steps | length) == 0)
+                | select((.completed_at | fromdate) - (.created_at | fromdate) >= 840)] | length')"
+            if [[ "$without_mac" == "1" ]]; then
+              echo "::warning::GitHub had no Mac for the tests, so they run first in the merge queue."
+              exit 0
+            fi
+          fi
+          echo "::error::The tests on macOS ended $TESTS."
+          exit 1
