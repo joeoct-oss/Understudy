@@ -73,9 +73,11 @@ head commit, is the one home for these rules:
   page, until it is dismissed or Gitar reviews again. A check run belongs to its commit, so
   Bugbot's run counts for each pull request with that head commit, and each still needs
   CodeRabbit's own approval. The status calls Bugbot "Bugbot (for Gitar)" and says what its run
-  shows. A failed read of what the stand-in needs leaves a decision undecided, as a failed commit
-  read does. Bugbot reviews a repository only while it is switched on there;
-  engineering-standards' README says when.
+  shows. A pass that counted when the merge queue tested the pull request stays counted: it isn't
+  read again when the month ends or while a newer Bugbot run is going, on purpose, since the
+  review was a real one (2026-12-25). A failed read of what the stand-in needs leaves a decision
+  undecided, as a failed commit read does. Bugbot reviews a repository only while it is switched
+  on there; engineering-standards' README says when.
 - The run summary says, for each reviewer, whether it approved, and if not, what it did last.
 - With --status it sets one commit status, "Reviewer approvals so far", on the head commit, and
   the run itself passes (Yousef, 2026-12-04). Each push, each review and each completed bot
