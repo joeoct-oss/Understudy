@@ -55,7 +55,7 @@
 #   (Yousef, 2026-11-27). CodeRabbit and Gitar must both approve the head commit, which the
 #   required "Reviewer approvals" check (reviewer-approvals.yml) decides in the merge queue
 #   (Yousef, 2026-11-28). Their own checks never report on a merge group commit, so they aren't
-#   required checks with the queue on. CodeRabbit: its approval, and every thread resolved. CodeQL:
+#   required checks with the queue on. CodeRabbit: its approval; a minor note may stay open (Yousef, 2026-12-25). CodeQL:
 #   the required "CodeQL gate" check (codeql.yml) fails a pull request or merge group with a new
 #   alert of high severity or higher, or any error, in the Python scripts, and the required
 #   "CodeQL Swift gate" (codeql-swift.yml) does the same for the Swift on every pull request,
