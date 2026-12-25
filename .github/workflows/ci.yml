@@ -13,8 +13,8 @@
 #   below passed.
 # - Checks that can share a machine do (Yousef, 2026-12-25). The Swift 6.4 checks run in two jobs,
 #   split so that neither is longer than the longest job, the Swift 6.0 fixtures: the tests, the
-#   Swift 5 mode and the example app in one, and the generated code, the spy plugin's fixtures and
-#   the public API in the other. Every step runs even when one before it failed, so one run shows
+#   Swift 5 mode, the example app and the public API in one, and the generated code and the spy
+#   plugin's fixtures in the other. Every step runs even when one before it failed, so one run shows
 #   every failure. A job of its own has a reason: another Swift version, the thread sanitizer's
 #   container option and its build that shares nothing, or, for the docs build, a leg of its own.
 #   The lowest versions and the fixtures on Swift 6.0 share an image but stay apart: joined they
@@ -91,10 +91,10 @@ on:
 permissions: {}
 
 jobs:
-  # Three builds of the tests that nothing keeps apart: one image, no secret, and joined still
+  # Four checks that nothing keeps apart: one image, no secret, and joined still
   # shorter than the longest Linux job. Each runs even when the one before it failed.
   tests:
-    name: Tests, Swift 5 mode and example app (Swift 6.4)
+    name: Tests, Swift 5 mode, example app and public API (Swift 6.4)
     if: ${{ !inputs.skip-tests }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -103,10 +103,13 @@ jobs:
     container:
       image: swift:6.4.3@sha256:e0f67c4120502628d4ced5058df25d334332e21501ae1a0797fd0c0a96486e79
     steps:
+      # The public API step needs the tags to find the latest release, and its commit to build it.
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
 
       - name: Restore the build cache
         if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
@@ -149,9 +152,34 @@ jobs:
           cp Package.resolved Examples/Bookshop/
           swift test --package-path Examples/Bookshop --force-resolved-versions -Xswiftc -warnings-as-errors
 
+      # Builds the latest released version and this one, and compares the public declarations of
+      # the Understudy library, the product the 1.x promise has covered since 1.0. Only plain
+      # X.Y.Z tags count as releases, so a prerelease tag never becomes the baseline. The breaks a
+      # new major version makes on purpose are listed in the allowlist, when there is one.
+      # In a build folder of its own, so the cache above keeps only what the tests build.
+      - name: Compare the public API with the latest release
+        if: ${{ !cancelled() }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          latest=$(git tag --list | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          if [[ -z "$latest" ]]; then
+            echo "::error::No release tag to compare with."
+            exit 1
+          fi
+          echo "Comparing with $latest"
+          allowlist=.github/api-breakage-allowlist.txt
+          if [[ -f "$allowlist" ]]; then
+            swift package --scratch-path "$RUNNER_TEMP/public-api" \
+              diagnose-api-breaking-changes "$latest" --products Understudy \
+              --breakage-allowlist-path "$allowlist"
+          else
+            swift package --scratch-path "$RUNNER_TEMP/public-api" \
+              diagnose-api-breaking-changes "$latest" --products Understudy
+          fi
+
   # Joined for the same reasons as the tests above, and run the same way.
   macros:
-    name: Generated code, spy plugin and public API (Swift 6.4)
+    name: Generated code and spy plugin (Swift 6.4)
     if: ${{ !inputs.skip-tests }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -160,13 +188,10 @@ jobs:
     container:
       image: swift:6.4.3@sha256:e0f67c4120502628d4ced5058df25d334332e21501ae1a0797fd0c0a96486e79
     steps:
-      # The public API step needs the tags to find the latest release, and its commit to build it.
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
-          fetch-tags: true
 
       # Only the tool the check builds (scripts/compare-expansions.sh), which shares nothing with
       # the package's own build.
@@ -205,28 +230,6 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           scripts/test-plugin-fixtures.sh
-
-      # Builds the latest released version and this one, and compares the public declarations of
-      # the Understudy library, the product the 1.x promise has covered since 1.0. Only plain
-      # X.Y.Z tags count as releases, so a prerelease tag never becomes the baseline. The breaks a
-      # new major version makes on purpose are listed in the allowlist, when there is one.
-      - name: Compare the public API with the latest release
-        if: ${{ !cancelled() }}
-        run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          latest=$(git tag --list | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
-          if [[ -z "$latest" ]]; then
-            echo "::error::No release tag to compare with."
-            exit 1
-          fi
-          echo "Comparing with $latest"
-          allowlist=.github/api-breakage-allowlist.txt
-          if [[ -f "$allowlist" ]]; then
-            swift package diagnose-api-breaking-changes "$latest" --products Understudy \
-              --breakage-allowlist-path "$allowlist"
-          else
-            swift package diagnose-api-breaking-changes "$latest" --products Understudy
-          fi
 
   # Its own job, since it needs a container option the other checks shouldn't get, and it rebuilds
   # everything with the sanitizer.
