@@ -6,6 +6,7 @@
 # scripts/check-pr-rules.py holds the rules and checks itself first. It reruns when the title or
 # body is edited, so fixing them clears it with no new push. CodeRabbit's pre-merge checks of the
 # same names, where one exists, explain a failure in words.
+# The last step checks the branch name.
 # The same file is in every package repo. It runs no package code.
 # In the merge queue the check reports on the merge group as a skipped job, which passes: it
 # reads the pull request's text, which passed before the pull request joined the queue.
@@ -49,3 +50,30 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: python3 -I scripts/check-pr-rules.py
+
+      # The branch rule: <type>/<issue number>-<plain words>, for example
+      # fix/462-wishlist-child-flow. The type is one lowercase plain word for the kind of work, and
+      # the list is open. A tool's own prefix fails even with an issue number. A dependabot/ branch
+      # passes only when Dependabot opened the pull request (Yousef, 2026-11-21 and 2026-11-25).
+      - name: Check the branch name
+        if: ${{ !cancelled() }}
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          if [[ "$PR_AUTHOR" == "dependabot[bot]" && "$HEAD_REF" == dependabot/* ]]; then
+            echo "Branch '$HEAD_REF' was opened by Dependabot, which names its own branches."
+            exit 0
+          fi
+          pattern='^[a-z]+/[0-9]+-[a-z][a-z0-9]*(-[a-z0-9]+)*$'
+          tool_prefixes='^(claude|codex|copilot|dependabot)/'
+          if [[ "$HEAD_REF" =~ $tool_prefixes ]]; then
+            echo "::error::Branch '$HEAD_REF' starts with a tool's own prefix. Generated or tool-assigned branch names aren't allowed: the type names the kind of work, such as feature, fix or docs. Push the work to a branch with a correct name and open the PR from it."
+            exit 1
+          fi
+          if [[ "$HEAD_REF" =~ $pattern ]]; then
+            echo "Branch '$HEAD_REF' follows the rule."
+            exit 0
+          fi
+          echo "::error::Branch '$HEAD_REF' doesn't follow <type>/<issue#>-<plain-words>, for example fix/462-wishlist-child-flow. The type is one lowercase word that names the kind of work, such as feature, fix, docs, test, refactor, chore, ci or spike. Push the work to a branch with a correct name and open the PR from it."
+          exit 1
