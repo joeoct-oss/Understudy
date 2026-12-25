@@ -22,7 +22,7 @@ struct RecordedConstraintExpansionTests {
     /// Constraints that may be a class and nothing more, as far as the macros can tell.
     static let maybeClasses = [
         "Record", "Storage.Record", "Storage.Decodable", "`Record`", "Record & AnyObject", "Swift.AnyObject & Record",
-        "CustomReflectable",
+        "CustomReflectable", "Iterable",
     ]
 
     /// Constraints that can't be a class alone.

@@ -13,6 +13,9 @@ extension FunctionRequirement {
     /// whose type `& Swift.Copyable` changes on some version of Swift, such as `Equatable` on 6.4,
     /// and the common ones, which another version could add to them. The others, such as
     /// `CustomReflectable`, are the same type with it.
+    ///
+    /// Swift 6.4's `Iterable` is left out though its type changes: it's new, and a class
+    /// of that name is more likely the user's own, which Swift refuses without `& Swift.Copyable`.
     private static let standardProtocols: Set = [
         "Any", "AnyObject", "Sendable", "SendableMetatype", "Escapable", "BitwiseCopyable", "Error", "Actor",
         "Equatable", "Hashable", "Comparable", "Identifiable", "CaseIterable", "RawRepresentable",
@@ -22,7 +25,7 @@ extension FunctionRequirement {
         "SignedInteger", "UnsignedInteger", "FloatingPoint", "BinaryFloatingPoint",
         "Sequence", "Collection", "BidirectionalCollection", "RandomAccessCollection", "MutableCollection",
         "RangeReplaceableCollection", "IteratorProtocol", "AsyncSequence", "AsyncIteratorProtocol",
-        "Iterable", "BorrowingIteratorProtocol", "SetAlgebra", "OptionSet", "ExpressibleByNilLiteral",
+        "BorrowingIteratorProtocol", "SetAlgebra", "OptionSet", "ExpressibleByNilLiteral",
     ]
 
     /// The type a spy records a value constrained to `constraint` as: `any` of it.
