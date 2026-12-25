@@ -9,7 +9,8 @@
 #   group commit and merges it, oldest first, so no pull request has to merge main to stay up to
 #   date. Every required check reports on that commit, from the merge_group event. The queue
 #   builds one group at a time, of up to 4 pull requests.
-# Pull request, about 5 minutes:
+# Pull request, about 24 minutes at the median and 45 for a large change (December 2026). The review
+# doesn't wait for all of it, only for the checks .github/review-gate.toml names:
 # 1. "Fast checks", seconds long: actionlint, zizmor, Ruff and pyright for the Python, rumdl for
 #    the Markdown, ShellCheck, the examples of every DocC catalog against the tests that hold
 #    them, the mutation script's own cases (scripts/mutate.py --self-check), lint (swift-format,
@@ -25,10 +26,11 @@
 #    below uploads it.
 # 4. Once the Linux checks passed, the benchmarks (benchmarks.yml) and mutation testing of the
 #    changed sources (mutation.yml), which aren't required. The Apple platform checks (apple.yml)
-#    report their gate as a pass with no macOS job: they run in the merge queue.
-# Merge queue, about 7 minutes: of the fast checks, only which later legs the change needs; no lint,
-#    format or tool check runs there, since the deeper Linux and Apple checks build and test the
-#    merged code, and the push to main runs the fast checks again (Yousef, 2026-12-04). SonarQube's
+#    report their gate as a pass with no macOS job: they run in the merge queue. The tests on one
+#    Mac before the review are a workflow of their own (mac-check.yml), which the label starts.
+# Merge queue, about 11 minutes with a Mac free for each job: of the fast checks, only which later
+#    legs the change needs and which Apple jobs already passed; no lint, format or tool check runs
+#    there, since the deeper Linux and Apple checks build and test the merged code, and the push to main runs the fast checks again (Yousef, 2026-12-04). SonarQube's
 #    gate passes without an analysis (it passed on the pull request, and main's push analyses the
 #    merged code); the release check; and
 #    the full Apple platform checks beside the Linux checks, not after them, since the pull
@@ -43,8 +45,9 @@
 #    Codecov as main's, since this commit becomes main.
 # Push to main, about 2 minutes: SonarQube's analysis of main, so pull requests are compared with
 #    it, and the release workflow, which publishes a new CHANGELOG version only after it confirmed
-#    the Linux and Apple checks passed on this same commit in the merge queue, or ran them itself
-#    for a push that skipped the queue. The Build cache workflow (cache.yml) runs beside it.
+#    the Linux and Apple checks passed on this same commit in the merge queue, an Apple job maybe
+#    in an earlier queue run on the same files, or ran them itself for a push that skipped the
+#    queue. The Build cache workflow (cache.yml) runs beside it.
 # - Each leg runs only when the change needs it, by the rules in .github/ci-legs.toml, their one
 #   home (Yousef, 2026-11-27), read by scripts/ci-legs.py, which reads a merge group as it
 #   reads a pull request, from its base on main. A pull request that changes only Markdown at
@@ -100,10 +103,14 @@ jobs:
   fast:
     name: Fast checks
     # Every other job needs this one, so a close runs nothing. In the merge queue only the leg
-    # decision runs: every lint, format and tool step skips there (Yousef, 2026-12-04).
+    # decision and the lookup of earlier Apple passes run: every lint, format and tool step skips
+    # there (Yousef, 2026-12-04).
     if: ${{ github.event.action != 'closed' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    # Every grant is read-only, and this repository is public, so none lets the steps read anything
+    # a stranger can't: a job of its own for the one step that needs actions: read would add a
+    # runner to every merge queue run and protect nothing.
     permissions:
       actions: read # earlier merge queue runs, for scripts/merge-queue-passes.py
       contents: read

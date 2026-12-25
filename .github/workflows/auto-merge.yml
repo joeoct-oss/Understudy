@@ -22,7 +22,9 @@
 #   GitHub had no runner for a job, which it gives up on after 15 minutes. "Read the failed queue
 #   run" decides that with scripts/merge-queue-passes.py, the one home for the rule, and "Return to
 #   the merge queue" then runs scripts/auto-merge.sh, so a pull request that got a "hold" label or
-#   lost an approval meanwhile stays out. A finished Checks run that isn't such a failure skips
+#   lost an approval meanwhile stays out. Only the number passes between the two jobs, so a queue
+#   run that starts and fails in the seconds between them is missed: the pull request then gets one
+#   more try in the queue, never a merge without its checks. A finished Checks run that isn't such a failure skips
 #   both jobs.
 # - It runs on pull_request_target and workflow_run, so the file and scripts come from main,
 #   never from the pull request, and nothing from the pull request is checked out or run. That

@@ -34,9 +34,9 @@ lines `git diff -U0` adds or rewrites, a moved file's unchanged lines left out. 
 it with their base commit, so they test what they changed, not every line of the files they
 touched. A line that was only deleted leaves nothing behind to mutate.
 
-With `--budget MINUTES`, no mutant starts once the run has taken that long, its clean
-build and test run included. Each one left is recorded as "skipped", and a later run takes it up. The mutants
-then run in turns, one from each file, so a run that is cut short has looked at every file.
+With `--budget MINUTES`, no mutant starts once the run has taken that long, its clean build and test
+run included. Each one left is recorded as "skipped", and a later run takes it up. The mutants then
+run in turns, one from each file, so a run that is cut short has looked at every file.
 
 With `--shard K/N`, only the K-th of N groups of the files is mutated. The groups hold about the
 same number of mutants each, and are the same on every machine, so N jobs can run the N groups in
