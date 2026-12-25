@@ -11,6 +11,10 @@
 #   calls it on a push to main only when the merge queue didn't already pass it on that commit,
 #   before it publishes.
 # - "Apple builds and tests" is its one gate: it passes only when every job below passed.
+# - A job that already passed in the merge queue on exactly the same files is skipped (passed-jobs
+#   input, from scripts/merge-queue-passes.py). GitHub gives up on a job that gets no Mac within
+#   15 minutes, which fails the run, so without this a merge needed all 5 Macs free at once: on 24
+#   and 25 December 2026 a pull request came back 19 times while its jobs passed in turn.
 # - Newest Xcode: every test on macOS, warnings as errors, with the committed Package.resolved.
 # - iOS simulator: the package's tests (ApplePlatforms/Package.swift) run on an iOS simulator from
 #   the runner with the newest Xcode, so the behaviour is proved on iOS and not only the build. Its
@@ -59,6 +63,12 @@ on:
         description: Nothing these checks read changed since they passed, so every job is skipped
         type: boolean
         default: false
+      passed-jobs:
+        description: >-
+          The jobs below, by name, that already passed on exactly these files, as a JSON list; each
+          one is skipped
+        type: string
+        default: "[]"
   workflow_dispatch:
 
 permissions: {}
@@ -66,7 +76,7 @@ permissions: {}
 jobs:
   macos:
     name: Tests on macOS (Xcode 26.6)
-    if: ${{ !inputs.skip-tests }}
+    if: ${{ !inputs.skip-tests && !contains(fromJSON(inputs.passed-jobs || '[]'), 'Tests on macOS (Xcode 26.6)') }}
     runs-on: macos-26
     timeout-minutes: 30
     permissions:
@@ -93,7 +103,7 @@ jobs:
 
   macos-lowest:
     name: Tests on macOS (Xcode 16.0)
-    if: ${{ !inputs.skip-tests }}
+    if: ${{ !inputs.skip-tests && !contains(fromJSON(inputs.passed-jobs || '[]'), 'Tests on macOS (Xcode 16.0)') }}
     runs-on: macos-15
     timeout-minutes: 30
     permissions:
@@ -131,7 +141,7 @@ jobs:
 
   ios:
     name: Tests on an iOS simulator (Xcode 26.6)
-    if: ${{ !inputs.skip-tests }}
+    if: ${{ !inputs.skip-tests && !contains(fromJSON(inputs.passed-jobs || '[]'), 'Tests on an iOS simulator (Xcode 26.6)') }}
     runs-on: macos-26
     timeout-minutes: 30
     permissions:
@@ -222,20 +232,19 @@ jobs:
               CODE_SIGNING_ALLOWED=NO
           fi
 
-  platforms:
-    name: Builds for ${{ matrix.platforms }} at the lowest versions
-    if: ${{ !inputs.skip-tests }}
+  # Two jobs with the same steps rather than a matrix, since a job's `if` can't read its matrix, so
+  # one of them couldn't be skipped for having passed.
+  platforms-ios:
+    name: Builds for iOS visionOS at the lowest versions
+    if: ${{ !inputs.skip-tests && !contains(fromJSON(inputs.passed-jobs || '[]'), 'Builds for iOS visionOS at the lowest versions') }}
     runs-on: macos-15
     timeout-minutes: 30
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        platforms: [iOS visionOS, tvOS watchOS]
     env:
       DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
-    steps:
+      PLATFORMS: iOS visionOS
+    steps: &platform-build-steps
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -257,8 +266,6 @@ jobs:
       # errors can't be set here, since Xcode would pass it to swift-syntax, which builds with
       # warnings suppressed, and the macOS jobs already fail on any warning.
       - name: Build the tests
-        env:
-          PLATFORMS: ${{ matrix.platforms }}
         working-directory: ApplePlatforms
         run: |
           cp ../Package.resolved .
@@ -274,29 +281,55 @@ jobs:
             echo "::endgroup::"
           done
 
+  platforms-tvos:
+    name: Builds for tvOS watchOS at the lowest versions
+    if: ${{ !inputs.skip-tests && !contains(fromJSON(inputs.passed-jobs || '[]'), 'Builds for tvOS watchOS at the lowest versions') }}
+    runs-on: macos-15
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+      PLATFORMS: tvOS watchOS
+    steps: *platform-build-steps
+
   gate:
     name: Apple builds and tests
-    needs: [macos, macos-lowest, ios, platforms]
+    needs: [macos, macos-lowest, ios, platforms-ios, platforms-tvos]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions: {}
     steps:
       # A pull request, and a change these checks don't read, skips every job on purpose, so it
-      # passes.
+      # passes. Otherwise a job counts when it passed here, or when passed-jobs names it: it then
+      # skipped because it already passed on exactly these files. A job skipped for any other
+      # reason fails the gate.
       - name: Check that every job passed
         env:
           SKIP_TESTS: ${{ inputs.skip-tests }}
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          PASSED_JOBS: ${{ inputs.passed-jobs || '[]' }}
+          RESULTS: |
+            ${{ needs.macos.result }} Tests on macOS (Xcode 26.6)
+            ${{ needs.macos-lowest.result }} Tests on macOS (Xcode 16.0)
+            ${{ needs.ios.result }} Tests on an iOS simulator (Xcode 26.6)
+            ${{ needs.platforms-ios.result }} Builds for iOS visionOS at the lowest versions
+            ${{ needs.platforms-tvos.result }} Builds for tvOS watchOS at the lowest versions
         run: |
           if [[ "$SKIP_TESTS" == "true" ]]; then
             echo "These checks run in the merge queue, or nothing they read changed since they last passed, so they were skipped."
             exit 0
           fi
-          echo "Job results: $RESULTS"
-          for result in $RESULTS; do
-            if [[ "$result" != "success" ]]; then
-              echo "::error::An Apple check didn't pass: $RESULTS."
-              exit 1
+          status=0
+          while read -r result name; do
+            if [[ "$result" == "success" ]]; then
+              echo "Passed: $name"
+            elif [[ "$result" == "skipped" ]] \
+              && jq --exit-status --arg name "$name" 'index($name) != null' <<< "$PASSED_JOBS" > /dev/null; then
+              echo "Already passed in the merge queue on exactly these files: $name"
+            else
+              echo "::error::$name didn't pass: $result."
+              status=1
             fi
-          done
+          done <<< "${RESULTS%$'\n'}"
+          exit "$status"
