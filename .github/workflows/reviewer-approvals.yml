@@ -203,8 +203,9 @@ jobs:
   # The queue decides once, when it tests the entry, and doesn't look at reviews again. So when a
   # review withdraws an approval, or a later Bugbot run ends the pass that stood in for Gitar's,
   # while the pull request waits in the queue, this takes it out of the queue, and it joins again
-  # once both bots approve. Its own job, so the decision above keeps a read-only token; it runs nothing from the pull request. A pull request from a fork gets a
-  # read-only token here, so the required check refuses to merge one from the queue.
+  # once both bots approve. Its own job, so the decision above keeps a read-only token; it runs
+  # nothing from the pull request. A pull request from a fork gets a read-only token here, so the
+  # required check refuses to merge one from the queue.
   leave-the-queue:
     name: Leave the merge queue without both approvals
     needs: reviewer-approvals-at-review
