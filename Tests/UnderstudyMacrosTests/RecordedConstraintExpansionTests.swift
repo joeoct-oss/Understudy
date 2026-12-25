@@ -19,15 +19,16 @@ import UnderstudyMacros
 /// spies of the shapes that hold a class.
 @Suite("Macros record a constraint that may be a class in a type Swift takes for one")
 struct RecordedConstraintExpansionTests {
-    /// Constraints that may be a class and nothing more.
+    /// Constraints that may be a class and nothing more, as far as the macros can tell.
     static let maybeClasses = [
         "Record", "Storage.Record", "Storage.Decodable", "`Record`", "Record & AnyObject", "Swift.AnyObject & Record",
+        "CustomReflectable",
     ]
 
     /// Constraints that can't be a class alone.
     static let others = [
         "Decodable", "Swift.Decodable", "`Decodable`", "Sendable", "AnyObject", "Collection<Int>", "Record & Tagged",
-        "Hashable & AnyObject",
+        "Hashable & AnyObject", "ExpressibleByNilLiteral", "SendableMetatype",
     ]
 
     @Test(

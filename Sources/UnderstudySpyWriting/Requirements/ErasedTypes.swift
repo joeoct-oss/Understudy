@@ -120,7 +120,7 @@ extension FunctionRequirement {
     /// A closure with a generic parameter in it is recorded only when `keepingClosures` is true: a
     /// spy can hand a test the closure its caller passed, but can't turn one a test wrote back.
     static func erased(_ type: TypeSyntax, generics: [String: String], keepingClosures: Bool) -> Erased? {
-        let written = type.trimmedDescription
+        let written = oneLine(type)
         if let name = generic(named: written, in: generics), let constraint = generics[name] {
             return Erased(casting: written, to: constraint, parameter: name, writesConstraint: true)
         }

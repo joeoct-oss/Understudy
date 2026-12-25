@@ -9,9 +9,12 @@
 import SwiftSyntax
 
 extension FunctionRequirement {
-    /// The names Swift's own modules give protocols, and `Any`, which never name a class.
+    /// The names of Swift's own protocols that are recorded as they're written, and `Any`: the ones
+    /// whose type `& Swift.Copyable` changes on some version of Swift, such as `Equatable` on 6.4,
+    /// and the common ones, which another version could add to them. The others, such as
+    /// `CustomReflectable`, are the same type with it.
     private static let standardProtocols: Set = [
-        "Any", "AnyObject", "Sendable", "Error", "Actor",
+        "Any", "AnyObject", "Sendable", "SendableMetatype", "Escapable", "BitwiseCopyable", "Error", "Actor",
         "Equatable", "Hashable", "Comparable", "Identifiable", "CaseIterable", "RawRepresentable",
         "Codable", "Decodable", "Encodable", "CodingKey",
         "CustomStringConvertible", "CustomDebugStringConvertible", "LosslessStringConvertible", "StringProtocol",
@@ -19,7 +22,7 @@ extension FunctionRequirement {
         "SignedInteger", "UnsignedInteger", "FloatingPoint", "BinaryFloatingPoint",
         "Sequence", "Collection", "BidirectionalCollection", "RandomAccessCollection", "MutableCollection",
         "RangeReplaceableCollection", "IteratorProtocol", "AsyncSequence", "AsyncIteratorProtocol",
-        "SetAlgebra", "OptionSet",
+        "Iterable", "BorrowingIteratorProtocol", "SetAlgebra", "OptionSet", "ExpressibleByNilLiteral",
     ]
 
     /// The type a spy records a value constrained to `constraint` as: `any` of it.
@@ -32,8 +35,8 @@ extension FunctionRequirement {
         "any \(constraint.trimmedDescription)" + (mayBeClass(constraint) ? " & \(GeneratedName.copyable)" : "")
     }
 
-    /// Whether `constraint` may be a class and nothing more: one name that isn't a protocol of
-    /// Swift's own, alone or with `AnyObject`, which adds nothing to a class.
+    /// Whether `constraint` may be a class and nothing more: one name that isn't in
+    /// ``standardProtocols``, alone or with `AnyObject`, which adds nothing to a class.
     private static func mayBeClass(_ constraint: TypeSyntax) -> Bool {
         let constraint = withoutParentheses(constraint)
         if let composition = constraint.as(CompositionTypeSyntax.self) {
@@ -64,5 +67,18 @@ extension FunctionRequirement {
     static func spelling(of type: TypeSyntax) -> String {
         withoutParentheses(type).tokens(viewMode: .sourceAccurate)
             .map { token in unescaped(token.text) }.joined(separator: " ")
+    }
+
+    /// A type as written, on one line and without its comments, so that a stop message, a string on
+    /// one line, can name it: `Shop.LogError` when a comment and a new line come before the dot.
+    static func oneLine(_ type: TypeSyntax) -> String {
+        let tokens = Array(type.tokens(viewMode: .sourceAccurate))
+        return zip(tokens, tokens.dropFirst()).reduce(tokens.first?.text ?? "") { text, pair in
+            let (before, after) = pair
+            let isApart = !before.trailingTrivia.isEmpty || !after.leadingTrivia.isEmpty
+            // Swift takes no space after a member's dot.
+            let isMember = before.tokenKind == .period || after.tokenKind == .period
+            return text + (isApart && !isMember ? " " : "") + after.text
+        }
     }
 }

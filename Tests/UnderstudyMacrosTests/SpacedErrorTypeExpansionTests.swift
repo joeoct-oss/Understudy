@@ -16,7 +16,7 @@ import UnderstudyMacros
 
 /// The macros read a thrown type by its tokens, so the spaces, comments, backticks and parentheses
 /// in it change nothing. These tests read the text the macros write, because swift-format would
-/// take the spaces out of a double the compiler builds.
+/// take the spaces out of a double the compiler builds. `SpacedErrorTypeTests` builds the others.
 @Suite("Macros read a thrown type however it is spaced")
 struct SpacedErrorTypeExpansionTests {
     static let nevers = [

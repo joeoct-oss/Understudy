@@ -160,6 +160,35 @@ struct ClassConstrainedGenericTests {
         #expect(compareSpy.lastCall as? Int == 3)
     }
 
+    @Test("A value constrained to a ~Copyable protocol is recorded, in a type with Copyable in it")
+    func noncopyableProtocolIsRecordedWithCopyable() {
+        let dock = LoadingDockSpy()
+        let spyDock = SpyLoadingDock()
+
+        // The type written out is the test, as above: Swift tells it from `Spy<any Freight, Void>`.
+        let loadSpies: [Spy<any Freight & Copyable, Void>] = [dock.loadSpy, spyDock.loadSpy]
+        let docks = [dock as any LoadingDock, spyDock]
+        for (loadSpy, double) in zip(loadSpies, docks) {
+            double.load(Letter(weight: 20))
+
+            let parcel: (any Freight)? = loadSpy.lastCall
+            #expect(parcel?.weight == 20)
+        }
+    }
+
+    // Before Swift 6.2, a protocol with its associated types named can't be in a composition.
+    #if compiler(>=6.2)
+        @Test("A value constrained to a protocol with its associated type named is recorded as any of it")
+        func protocolWithItsAssociatedTypeNamedKeepsItsType() {
+            let desk = TrayDeskSpy()
+
+            desk.empty(PaperTray(top: 3))
+
+            let emptySpy: Spy<any Tray<Int>, Void> = desk.emptySpy
+            #expect(emptySpy.lastCall?.top == 3)
+        }
+    #endif
+
     private func makeChoirSpy() -> ChoirSpy {
         ChoirSpy(chair: Singer(name: "Chair"))
     }
@@ -274,3 +303,54 @@ private protocol FilingDesk {
     func file<Item: Headed>(_ item: Item)
     func compare<Item: Equatable>(_ item: Item)
 }
+
+/// Something with a weight, which a type that can't be copied may be too.
+private protocol Freight: ~Copyable {
+    var weight: Int { get }
+}
+
+/// A letter with a weight.
+///
+/// Conformances:
+/// - `Freight`, so a dock can load it.
+private struct Letter: Freight {
+    let weight: Int
+}
+
+/// Loads freight.
+@GenerateSpies
+private protocol LoadingDock {
+    func load<Item: Freight>(_ item: Item)
+}
+
+/// A dock whose calls the test reads.
+///
+/// Conformances:
+/// - `LoadingDock`, so a test can pass it where a dock is expected.
+@GenerateSpies
+private final class SpyLoadingDock: LoadingDock {
+    @Spied func load<Item: Freight>(_ item: Item)
+}
+
+#if compiler(>=6.2)
+    /// Holds things in a pile.
+    private protocol Tray<Content> {
+        associatedtype Content
+
+        var top: Content { get }
+    }
+
+    /// A tray of numbered papers.
+    ///
+    /// Conformances:
+    /// - `Tray`, so a desk can empty it.
+    private struct PaperTray: Tray {
+        let top: Int
+    }
+
+    /// Empties trays of numbered papers.
+    @GenerateSpies
+    private protocol TrayDesk {
+        func empty<Pile: Tray<Int>>(_ pile: Pile)
+    }
+#endif
