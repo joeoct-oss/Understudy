@@ -7,9 +7,11 @@
 #   except one that already passed there on the same files (below). A pull request, and a merge
 #   group that needs none of these checks (decided by scripts/ci-legs.py from .github/ci-legs.toml,
 #   the one home of the skip rules), passes the skip-tests input: every job is skipped and the gate
-#   reports a pass, so a pull request uses no macOS job (Yousef, 2026-11-29). The release workflow
-#   (release.yml) calls it on a push to main only when the merge queue didn't already pass it on
-#   that commit, before it publishes. The nightly checks (nightly.yml) call it on main, every job.
+#   reports a pass, so a pull request uses none of these macOS jobs (Yousef, 2026-11-29);
+#   one of them runs before the review in a workflow of its own (mac-check.yml). The release
+#   workflow (release.yml) calls it on a push to main only when the merge queue didn't already pass
+#   it on that commit, before it publishes. The nightly checks (nightly.yml) call it on main, every
+#   job.
 # - "Apple builds and tests" is its one gate: it passes only when every job below passed, in this
 #   run or in the earlier one the next point allows.
 # - A job that already passed in the merge queue on exactly the same files, on top of the same main
