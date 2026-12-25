@@ -43,6 +43,9 @@ one line of at most 100 characters, GitHub's limit.
   the `was` of the label that replaces it, or retire it.
   A label with a comma in its name fails the run before anything changes, since GitHub's search
   reads the comma as two labels and can't say what carries it.
+  A run that fails opens one issue in the repository, "Labels don't match their lists", with what
+  is wrong, or brings the open one up to date, since a failed run on main tells nobody. The next
+  run that passes closes it.
 - `--dry-run` prints what `--apply` would do and changes nothing.
 
 The script takes no path: it reads the shared list from .github/labels.toml, or from its home,
@@ -78,6 +81,7 @@ import urllib.parse
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from unittest.mock import patch
 
 # The shared list: a repository's copy, or its home in engineering-standards itself.
 SHARED_FILES = (Path(".github/labels.toml"), Path("labels/shared-labels.toml"))
@@ -101,9 +105,13 @@ PAGE_SIZE = 100
 WRITE_PAUSE_SECONDS = 0.5
 # How many times a move reads what carries the old label before it gives up.
 MOVE_ROUNDS = 3
-# A call to the GitHub API: the method, the path and the fields, answered with the text it gave.
 # The self-check's stand-in for GitHub takes issues with this number or a higher one as closed.
 CLOSED_FROM = 100
+# The one issue a failed --apply opens, its label and who opens it: the workflow's own token.
+ISSUE_TITLE = "Labels don't match their lists"
+ISSUE_LABEL = "ci"
+ISSUE_AUTHOR = "github-actions[bot]"
+# A call to the GitHub API: the method, the path and the fields, answered with the text it gave.
 type Api = Callable[[str, str, dict[str, str] | None], str]
 
 
@@ -443,17 +451,16 @@ def comma_problems(existing: list[Existing]) -> list[str]:
 
 def sync(
     repository: str, wanted: list[Label], retired: frozenset[str] = frozenset(), *, write: bool, api: Api = gh_api
-) -> int:
+) -> list[str]:
     """Makes the repository's labels match `wanted`, or only says how with `write` False.
 
+    Returns what it couldn't do, one line for each label.
     A label `retired` names is in use only while something open carries it.
     """
     existing = existing_labels(repository, api)
     unreadable = comma_problems(existing)
-    for line in unreadable:
-        print(f"::error::{line}")
     if unreadable:
-        return 1
+        return unreadable
 
     def used(name: str) -> bool:
         return bool(carriers(repository, name, api, state="open" if name.casefold() in retired else "all"))
@@ -472,9 +479,43 @@ def sync(
         report([step.text() + ("" if write else " (dry run)")])
     if not steps:
         report([f"All {len(wanted)} labels already match the lists."])
-    for line in blocked:
-        print(f"::error::{line}")
-    return 1 if blocked else 0
+    return blocked
+
+
+def open_issue(issues: str, api: Api) -> int | None:
+    """Returns the number of the open issue that tells about a failed run, or None."""
+    page = 1
+    while True:
+        fields = {"state": "open", "creator": ISSUE_AUTHOR, "per_page": str(PAGE_SIZE), "page": str(page)}
+        listed = json.loads(api("GET", issues, fields))
+        for issue in listed:
+            if issue["title"] == ISSUE_TITLE:
+                return issue["number"]
+        if len(listed) < PAGE_SIZE:
+            return None
+        page += 1
+
+
+def update_issue(repository: str, problems: list[str], run_link: str, api: Api = gh_api) -> None:
+    """Opens or updates the issue that says what is wrong, and closes it when nothing is."""
+    issues = f"repos/{repository}/issues"
+    number = open_issue(issues, api)
+    if not problems:
+        if number is not None:
+            api("PATCH", f"{issues}/{number}", {"state": "closed", "state_reason": "completed"})
+        return
+    lines = ["The Labels workflow couldn't make the labels match their lists:", ""]
+    lines += [f"- {line}" for line in problems]
+    lines += ["", f"From [this run]({run_link}). The next run that passes closes this issue."]
+    body = "\n".join(lines)
+    if number is None:
+        fields = {"title": ISSUE_TITLE, "body": body}
+        # GitHub makes a label an issue names when there is none, and only the lists may do that.
+        if any(label.name == ISSUE_LABEL for label in existing_labels(repository, api)):
+            fields["labels[]"] = ISSUE_LABEL
+        api("POST", issues, fields)
+    else:
+        api("PATCH", f"{issues}/{number}", {"body": body})
 
 
 @dataclass
@@ -483,11 +524,13 @@ class FakeRepository:
 
     `readings` holds, for a label, what each reading of its carriers finds: issue numbers and the
     labels each issue has. The last reading repeats. Issues from CLOSED_FROM on are closed.
+    `failure_open` says whether issue 9 already tells about an earlier run that failed.
     """
 
     labels: list[Existing]
     readings: dict[str, list[dict[int, list[str]]]]
     writes: list[str]
+    failure_open: bool = False
 
     def __call__(self, method: str, path: str, fields: dict[str, str] | None = None) -> str:
         """Answers a read from what it holds, and notes a write."""
@@ -498,6 +541,8 @@ class FakeRepository:
             return json.dumps(
                 [{"name": label.name, "color": label.color, "description": label.description} for label in self.labels]
             )
+        if "creator" in (fields or {}):
+            return json.dumps([{"number": 9, "title": ISSUE_TITLE}] if self.failure_open else [])
         left = self.readings.get((fields or {})["labels"], [])
         found = left.pop(0) if len(left) > 1 else (left[0] if left else {})
         if (fields or {})["state"] == "open":
@@ -542,6 +587,39 @@ def write_pauses(method: str, code: int) -> object:
     return waits
 
 
+def issue_writes(problems: list[str], *open_titles: str, label: str = ISSUE_LABEL) -> list[str]:
+    """The writes that telling about the problems makes, with these issues open and this label."""
+    writes: list[str] = []
+
+    def api(method: str, path: str, fields: dict[str, str] | None = None) -> str:
+        if path.endswith("/labels"):
+            return json.dumps([{"name": label, "color": "ffffff", "description": None}])
+        if method == "GET":
+            start = (int((fields or {})["page"]) - 1) * PAGE_SIZE
+            numbered = [{"number": index, "title": title} for index, title in enumerate(open_titles, 1)]
+            return json.dumps(numbered[start : start + PAGE_SIZE])
+        writes.append(f"{method} {path.removeprefix('repos/owner/repo/')} {' '.join(sorted(fields or {}))}")
+        return ""
+
+    update_issue("owner/repo", problems, "https://example.com/run", api)
+    return writes
+
+
+def run_writes(
+    problems: list[str], *labels: str, unused: str = "", write: bool, failure_open: bool = False
+) -> list[str]:
+    """The writes a whole run makes with these problems in the lists, which want no label.
+
+    The repository's issue 1 carries each of the labels, and nothing carries the unused one.
+    """
+    existing = [Existing(name, "ffffff", "") for name in (*labels, unused) if name]
+    fake = FakeRepository(existing, {name: [{1: [name]}] for name in labels}, [], failure_open)
+    mode = "--apply" if write else "--dry-run"
+    with patch.dict(os.environ, REPOSITORY="owner/repo"), contextlib.redirect_stdout(io.StringIO()):
+        main([mode], read=lambda: ([], frozenset(), problems), api=fake)
+    return fake.writes
+
+
 def self_check() -> int:
     """Runs the script's own cases and returns 1 when one fails."""
     old_name = "type:fix"
@@ -576,7 +654,7 @@ def self_check() -> int:
         fake = FakeRepository(labels, readings, [])
         try:
             with contextlib.redirect_stdout(io.StringIO()):
-                result: object = sync("owner/repo", [fix_label], frozenset(retired), write=True, api=fake)
+                result: object = len(sync("owner/repo", [fix_label], frozenset(retired), write=True, api=fake))
         except RuntimeError:
             result = "stopped"
         return result, fake.writes
@@ -699,6 +777,34 @@ def self_check() -> int:
         ("a listed label can't be retired", len(problems('retired = ["Fix"]\n' + fix)), 1),
         ("a label's old name can't be retired", len(problems(fix, 'retired = ["bug"]')), 1),
         ("retired names that aren't a list are a problem", len(problems('retired = "gone"\n' + fix)), 1),
+        ("a failed run opens an issue", issue_writes(["wrong"], "Another"), ["POST issues body labels[] title"]),
+        (
+            "the issue makes no label the repository lacks",
+            issue_writes(["wrong"], label="other"),
+            ["POST issues body title"],
+        ),
+        (
+            "a failed run updates the open issue",
+            issue_writes(["wrong"], "Another", ISSUE_TITLE),
+            ["PATCH issues/2 body"],
+        ),
+        (
+            "the open issue is found on a later page",
+            issue_writes(["wrong"], *["Another"] * PAGE_SIZE, ISSUE_TITLE),
+            [f"PATCH issues/{PAGE_SIZE + 1} body"],
+        ),
+        ("a run with a blocked label tells about it", run_writes([], "wontfix", write=True), ["POST issues"]),
+        ("a run removes a label no list names", run_writes([], unused="old", write=True), ["DELETE labels/old"]),
+        (
+            "a run with a problem in the lists only tells about it",
+            run_writes(["bad"], unused="old", write=True),
+            ["POST issues"],
+        ),
+        ("a run that passes closes the issue", run_writes([], write=True, failure_open=True), ["PATCH issues/9"]),
+        ("a dry run closes nothing", run_writes([], write=False, failure_open=True), []),
+        ("a dry run tells nobody", run_writes([], "wontfix", write=False), []),
+        ("a run that passes closes it", issue_writes([], ISSUE_TITLE), ["PATCH issues/1 state state_reason"]),
+        ("a run that passes with no issue open does nothing", issue_writes([], "Another"), []),
         ("a write that went through is followed by a pause", write_pauses("POST", 0), [WRITE_PAUSE_SECONDS]),
         ("a read is followed by no pause", write_pauses("GET", 0), []),
         ("a refused write fails with no pause", write_pauses("POST", 1), ("failed", [])),
@@ -724,32 +830,63 @@ def read_lists() -> tuple[list[Label], frozenset[str], list[str]]:
     return wanted, retired_labels(shared_text, own_text), missing_type_labels(wanted)
 
 
-def main() -> int:
+def run(
+    repository: str,
+    lists: tuple[list[Label], frozenset[str], list[str]],
+    *,
+    write: bool,
+    api: Api = gh_api,
+) -> int:
+    """Syncs the labels, says what it couldn't do, and returns the exit status.
+
+    The lists are read_lists' answer. Lists with a problem change no label.
+    """
+    wanted, retired, blocked = lists
+    if not blocked:
+        try:
+            blocked = sync(repository, wanted, retired, write=write, api=api)
+        except RuntimeError as error:
+            blocked = [str(error)]
+    for line in blocked:
+        print(f"::error::{line}")
+    if write:
+        server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
+        run_link = f"{server}/{repository}/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')}"
+        try:
+            update_issue(repository, blocked, run_link, api)
+        except RuntimeError as error:
+            print(f"::error::The issue that tells about this run couldn't be brought up to date: {error}")
+            return 1
+    return 1 if blocked else 0
+
+
+def main(
+    words: list[str] | None = None,
+    *,
+    read: Callable[[], tuple[list[Label], frozenset[str], list[str]]] | None = None,
+    api: Api = gh_api,
+) -> int:
     """Runs the check, the sync, the dry run or the self-check the arguments ask for."""
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     mode = parser.add_mutually_exclusive_group(required=True)
     for flag in ("--check", "--apply", "--dry-run", "--self-check"):
         mode.add_argument(flag, action="store_true")
-    arguments = parser.parse_args()
+    arguments = parser.parse_args(words)
     if arguments.self_check:
         return self_check()
-    wanted, retired, problems = read_lists()
-    for line in problems:
-        print(f"::error::{line}")
-    if problems:
-        return 1
+    lists = (read or read_lists)()
     if arguments.check:
-        print(f"The lists hold {len(wanted)} labels for this repository, with no problem.")
-        return 0
+        wanted, _, problems = lists
+        for line in problems:
+            print(f"::error::{line}")
+        if not problems:
+            print(f"The lists hold {len(wanted)} labels for this repository, with no problem.")
+        return 1 if problems else 0
     repository = os.environ.get("REPOSITORY", "")
     if not repository:
         print("::error::REPOSITORY is the owner/repo whose labels to set")
         return 1
-    try:
-        return sync(repository, wanted, retired, write=arguments.apply)
-    except RuntimeError as error:
-        print(f"::error::{error}")
-        return 1
+    return run(repository, lists, write=arguments.apply, api=api)
 
 
 if __name__ == "__main__":
