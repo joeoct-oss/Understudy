@@ -203,6 +203,26 @@ struct StreamFeedsTests {
         // A value whose release a test can see.
         private final class Quote: Sendable { }
 
+        // A feed of the test's own, which no `.verifiesMocks` list knows about by itself.
+        private final class OwnFeed: SpyFeed, Sendable {
+            let stream: AsyncStream<Int>
+            private let continuation: AsyncStream<Int>.Continuation
+
+            init() {
+                (stream, continuation) = AsyncStream.makeStream()
+            }
+
+            func finish() {
+                continuation.finish()
+            }
+        }
+
+        // A spy that two tests use, as they do a static one, with the feeds it makes.
+        private struct SharedPrices: Sendable {
+            let spy: Spy<Void, AsyncStream<Int>>
+            let feeds: StreamFeeds<StreamFeed<Int>>
+        }
+
         // Swift Testing makes a new suite instance for each test, so no test shares this.
         let trait: VerifiesMocks
 
@@ -258,6 +278,49 @@ struct StreamFeedsTests {
             }
 
             #expect(await answers.calls[0].reduce(0, +) == 1)
+        }
+
+        @Test("A test that ends leaves open the feeds another running test's calls got from a spy they share")
+        func otherTestsFeedStaysOpen() async throws {
+            let test = try #require(Test.current)
+            let trait = trait
+            let shared = Spy<SharedPrices, Void>()
+            let otherCall = Spy<Void, Void>()
+
+            try await trait.provideScope(for: test, testCase: nil) {
+                // Ends first, and is the one that made the list.
+                async let shorterTest: Void = trait.provideScope(for: test, testCase: nil) {
+                    let feeds = StreamFeeds<StreamFeed<Int>>()
+                    shared(SharedPrices(spy: Spy(feeding: feeds), feeds: feeds))
+                    _ = await otherCall.nextCall(within: callWindow)
+                }
+                let prices = try #require(await shared.nextCall(within: callWindow))
+                let stream = prices.spy()
+                otherCall()
+                try await shorterTest
+
+                prices.feeds.last?.yield(1)
+                prices.feeds.last?.finish()
+
+                #expect(await stream.reduce(0, +) == 1)
+            }
+        }
+
+        @Test("The test whose call got it finishes a feed of another type, in a list it didn't make")
+        func ownKindOfFeedIsFinished() async throws {
+            let test = try #require(Test.current)
+            let trait = trait
+            let answers = Spy<AsyncStream<Int>, Void>()
+
+            try await trait.provideScope(for: test, testCase: nil) {
+                let feeds = StreamFeeds<OwnFeed>()
+                let spy = Spy<Void, AsyncStream<Int>>(feeding: feeds)
+                try await trait.provideScope(for: test, testCase: nil) {
+                    answers(spy())
+                }
+
+                #expect(await answers.calls[0].reduce(0, +) == 0)
+            }
         }
 
         @Test("Resetting a spy lets go of the values nobody read, while the test goes on")

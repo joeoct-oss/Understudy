@@ -133,7 +133,8 @@ final class MockRegistry: @unchecked Sendable {
     /// already reported isn't reported again.
     ///
     /// Every ``StreamFeed`` and ``ThrowingStreamFeed`` made during the test is finished too, after
-    /// the checks, so no task keeps waiting on a stream the test left open.
+    /// the checks, so no task keeps waiting on a stream the test left open. ``StreamFeeds`` says
+    /// which test finishes the feeds of a spy that tests share.
     ///
     /// Conformances:
     /// - `TestTrait` and `SuiteTrait`, so it goes on a test or on a suite, where every test in the

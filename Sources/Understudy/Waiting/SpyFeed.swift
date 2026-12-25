@@ -14,7 +14,8 @@ public protocol SpyFeed {
     /// The stream the code under test reads.
     associatedtype Stream
 
-    /// The stream the spy answers with.
+    /// The stream the spy answers with. The spy reads it while it records the call, so reading it
+    /// must not use the spy.
     var stream: Stream { get }
 
     /// Creates a feed with no values. The spy calls it while it records the call, so it must not
