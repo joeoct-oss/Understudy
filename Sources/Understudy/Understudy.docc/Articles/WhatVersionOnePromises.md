@@ -32,6 +32,8 @@ Each is narrow, and the compiler points at every line to change.
 
 **1.7.0 gave the doubles of streams a new member.** For a requirement that returns an `AsyncStream`, or an `AsyncThrowingStream` that fails with `any Error`, the macro also writes a member named after it with `Feeds` added, such as `pricesFeeds` for `prices(for:)`. See <doc:FeedAStreamToTheCodeUnderTest>.
 
+**1.7.0 records a generic parameter constrained to a `~Copyable` protocol in another type.** For `func put<Item: Record>(_ item: Item)` with `protocol Record: ~Copyable`, the spy's type is `Spy<any Record & Copyable, Void>`, where it was `Spy<any Record, Void>`. Only code that writes that type out has to change: Swift converts the values themselves. For any other protocol the two are one type. See <doc:DoubleGenericFunctionsAndActors>.
+
 - A double or a protocol that already declares a member of that name gets a redeclaration error: rename that member.
 - A requirement that returns a type of your own named `AsyncStream` or `AsyncThrowingStream` gets a spy that doesn't build, since the macro sees only the name: write the type with its module, such as `Market.AsyncStream<Int>`.
 
