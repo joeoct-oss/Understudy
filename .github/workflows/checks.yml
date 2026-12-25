@@ -53,9 +53,9 @@
 #   docs leg, the Linux checks' docs build, not their Swift jobs (engineering-standards#78). A
 #   skipped Linux or Apple leg still reports its gate as a pass, so it can merge.
 # - CodeRabbit, CodeQL and Gitar are apps outside this workflow, and each gates the merge itself
-#   (Yousef, 2026-11-27). CodeRabbit and Gitar must both approve the head commit, which the required
-#   "Reviewer approvals" check (reviewer-approvals.yml) decides in the merge queue (Yousef,
-#   2026-11-28). Their own checks never report on a merge group commit, so they aren't required
+#   (Yousef, 2026-11-27). CodeRabbit and Gitar must both approve the head commit, with
+#   the two exceptions reviewer-approvals.yml names, which its required "Reviewer approvals" check
+#   decides in the merge queue (Yousef, 2026-11-28). Their own checks never report on a merge group commit, so they aren't required
 #   checks with the queue on. CodeRabbit: its approval; a minor note may stay open (Yousef,
 #   2026-12-25). CodeQL: the required "CodeQL gate" check (codeql.yml) fails a pull request or merge
 #   group with a new alert of high severity or higher, or any error, in the Python scripts, and the
@@ -240,6 +240,24 @@ jobs:
       - name: Mutation script cases
         if: ${{ !cancelled() && github.event_name != 'merge_group' }}
         run: python3 -I scripts/mutate.py --self-check
+
+      # The cases of the script that labels pull requests that conflict with main.
+      - name: Conflict label cases
+        if: ${{ !cancelled() && github.event_name != 'merge_group' }}
+        run: python3 -I scripts/mark-conflicts.py --self-check
+
+      # The script that joins the entry files in changelog/ into CHANGELOG.md at a release: its own
+      # cases, then this branch's entry files.
+      - name: Changelog entries
+        if: ${{ !cancelled() && github.event_name != 'merge_group' }}
+        run: |
+          python3 -I scripts/join-changelog.py --self-check
+          python3 -I scripts/join-changelog.py --check
+
+      # The cases of the script that gives out CodeRabbit's reviews in turn.
+      - name: Review turns cases
+        if: ${{ !cancelled() && github.event_name != 'merge_group' }}
+        run: python3 -I scripts/review-turns.py --self-check
 
       # The cases of scripts/fix-swift-style.py, which scripts/format.sh runs to make the style
       # fixes neither swift-format nor SwiftLint makes. They need no Swift.

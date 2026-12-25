@@ -83,34 +83,48 @@ name = "breaking"
 color = "b60205"
 description = "Changes public API or behaviour in a way that breaks users"
 
+# Where an issue stands before work on it starts. Issues live in the planning repositories, so
+# only those take this group (Yousef, 2026-12-18). There is no label for an issue that waits on
+# another: GitHub's own "Blocked by" link says which one, and shows it on the board.
+
 [[label]]
 name = "idea"
 color = "f9e79f"
 description = "Not committed work yet; waits for a decision to take it up"
+group = "issue-state"
 
 [[label]]
 name = "needs-decision"
 color = "f9d0c4"
 description = "Needs a decision from Yousef before work continues"
-
-[[label]]
-name = "blocked"
-color = "000000"
-description = "Waiting on something outside this issue"
+group = "issue-state"
 
 # The review flow, where the Review gate and Auto-merge run. scripts/review-gate.sh and
-# scripts/auto-merge.sh read these two names.
+# scripts/auto-merge.sh read the first two names, scripts/review-turns.py reads those and
+# review-next, and scripts/mark-conflicts.py sets conflict.
 
 [[label]]
 name = "review-when-green"
 color = "0e8a16"
-description = "Review gate: marks this draft ready for review once its checks pass"
+description = "Finished, in line for review; stays on until the merge"
 group = "review-flow"
 
 [[label]]
 name = "hold"
 color = "d93f0b"
 description = "Keeps a pull request from merging on its own"
+group = "review-flow"
+
+[[label]]
+name = "review-next"
+color = "5ebb5a"
+description = "Goes to the front of the review line; comes off when its review starts"
+group = "review-flow"
+
+[[label]]
+name = "conflict"
+color = "e99695"
+description = "Conflicts with main; goes away by itself once main is merged in"
 group = "review-flow"
 
 # Dependabot's pull requests, where .github/dependabot.yml asks for this one label.

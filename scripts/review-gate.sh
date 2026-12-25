@@ -31,6 +31,9 @@
 #   how the author asks for review, so a draft that is unfinished on purpose is never marked
 #   ready, and Auto-merge never merges one. Once marked, the head is read again: a push that
 #   landed meanwhile turns it back into a draft at once.
+# - Where that file says `turns = true`, a green draft with the label is in line instead, and
+#   scripts/review-turns.py marks it ready when CodeRabbit's next review is free and it is next
+#   (Yousef, 2026-12-25). Dependabot's, which CodeRabbit doesn't review, is still marked ready here.
 # - A pull request that is ready when a push lands on it, or that opens ready, as Dependabot's do,
 #   is turned into a draft and given the label, unless its head is already green, so it comes back
 #   on its own once the push passes. Only a push or an opening does this: a person who marks a
@@ -58,9 +61,9 @@ summary_file="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
 label="review-when-green"
 settings_file="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.github/review-gate.toml"
 
-# Prints each check run the settings file's required_checks lists, one a line, and fails when the
-# file can't be read or lists none.
-read_required_checks() {
+# Prints whether the settings file hands out turns, "true" or "false", then each check run its
+# required_checks lists, one a line, and fails when the file can't be read or lists none.
+read_settings() {
     python3 -I - "$settings_file" << 'PYTHON'
 import sys
 import tomllib
@@ -68,14 +71,18 @@ import tomllib
 path = sys.argv[1]
 try:
     with open(path, "rb") as handle:
-        checks = tomllib.load(handle).get("required_checks")
+        settings = tomllib.load(handle)
 except (OSError, tomllib.TOMLDecodeError) as error:
     sys.exit(f"{path} can't be read: {error}")
+checks = settings.get("required_checks")
+turns = settings.get("turns", False)
+if not isinstance(turns, bool):
+    sys.exit(f"{path}: turns is true or false, not {turns!r}")
 if not isinstance(checks, list) or not checks:
     sys.exit(f"{path} lists no required_checks")
 if not all(isinstance(check, str) and check.strip() and "\n" not in check for check in checks):
     sys.exit(f"{path}: each of required_checks is a check run's name on one line")
-print("\n".join(checks))
+print("\n".join(["true" if turns else "false", *checks]))
 PYTHON
 }
 
@@ -84,8 +91,11 @@ PYTHON
 # marked ready, and the run then fails, naming the file.
 REQUIRED_CHECKS=()
 settings_error=""
-if required_checks_text="$(read_required_checks)"; then
-    mapfile -t REQUIRED_CHECKS <<< "$required_checks_text"
+hands_out_turns=false
+if settings_text="$(read_settings)"; then
+    mapfile -t REQUIRED_CHECKS <<< "$settings_text"
+    hands_out_turns="${REQUIRED_CHECKS[0]}"
+    REQUIRED_CHECKS=("${REQUIRED_CHECKS[@]:1}")
 else
     settings_error="$settings_file can't be read"
 fi
@@ -142,6 +152,15 @@ mark_ready() {
     fi
 }
 
+# Marks a green draft ready, or leaves it in line where scripts/review-turns.py hands out turns.
+start_review() {
+    if [[ "$hands_out_turns" == "true" && "$AUTHOR" != "dependabot[bot]" ]]; then
+        note "#$1: in line for review, since its head ${3:0:7} passed its checks."
+        return 0
+    fi
+    mark_ready "$@"
+}
+
 hold_as_draft() {
     local number="$1" url="$2" head_sha="$3" has_label="$4"
     if [[ "$has_label" != "true" ]]; then
@@ -151,7 +170,7 @@ hold_as_draft() {
     note "#$number: a draft until its head ${head_sha:0:7} passes its checks ($missing)."
     # The checks may have passed meanwhile, and the run they started may have found it still ready.
     if is_green "$head_sha"; then
-        mark_ready "$number" "$url" "$head_sha"
+        start_review "$number" "$url" "$head_sha"
     fi
 }
 
@@ -191,7 +210,7 @@ gate() {
         if [[ "$has_label" != "true" ]]; then
             note "#$number: stays a draft, it has no $label label."
         elif is_green "$head_sha"; then
-            mark_ready "$number" "$url" "$head_sha"
+            start_review "$number" "$url" "$head_sha"
         else
             note "#$number: stays a draft until its head ${head_sha:0:7} passes its checks ($missing)."
         fi

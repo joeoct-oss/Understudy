@@ -3,7 +3,7 @@
 #  merge-queue-passes.py
 #  engineering-standards
 #
-#  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+#  Created by Yousef Mohamed.
 #  Copyright © 2026 Yousef Mohamed. MIT License.
 #
 
@@ -25,10 +25,10 @@ free in the same quarter of an hour. This script does two things about that:
   request can go back into the queue. That holds when every job that didn't pass either never got
   a runner or is a gate named with --gate, which only reports the others, and every other
   workflow's merge queue run on the commit passed. It waits until the queue has let the pull
-  request go and those other runs have finished, then reads them. A pull request with a newer
-  queue run is left to that run, and one with MAX_FAILED_RUNS failed queue runs in a day is given
-  up on. It puts nothing back itself: the workflow does, by the rules a pull request joins the
-  queue by.
+  request go and those other runs have finished, then reads them. A run that was started again
+  meanwhile decides nothing, since its own end does. A pull request with a newer queue run is
+  left to that run, and one with MAX_FAILED_RUNS failed queue runs in a day is given up on. It
+  puts nothing back itself: the workflow does, by the rules a pull request joins the queue by.
 
 `reuse` writes `passed-jobs` to GITHUB_OUTPUT: a JSON list of the job names, without the calling
 job's name, such as ["Tests on macOS"]. `return` writes `pull-request`: the number to put back,
@@ -47,7 +47,10 @@ Environment: GITHUB_REPOSITORY (owner/name), and GITHUB_TOKEN with actions: read
 """
 
 import argparse
+import contextlib
 import datetime
+import http.client
+import io
 import json
 import os
 import pathlib
@@ -55,6 +58,7 @@ import re
 import subprocess
 import sys
 import time
+import unittest.mock
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -86,10 +90,15 @@ QUEUE_ENTRY_QUERY = """query($owner: String!, $name: String!, $number: Int!) {
 
 type Json = dict[str, Any]
 type Reader = Callable[[str], Json]
+type Poster = Callable[[str, Json], Json]
 
 
 class LookupFailedError(Exception):
     """GitHub couldn't be read, or its answer isn't of the expected form."""
+
+
+class OutOfTimeError(LookupFailedError):
+    """The time for reading is up."""
 
 
 def api_call(path: str, body: Json | None = None) -> Json:
@@ -107,12 +116,13 @@ def api_call(path: str, body: Json | None = None) -> Json:
         headers={
             "Authorization": f"Bearer {os.environ.get('GITHUB_TOKEN', '')}",
             "Accept": "application/vnd.github+json",
+            "Content-Type": "application/json",
         },
     )
     try:
         with urllib.request.urlopen(request, timeout=10) as response:  # noqa: S310 - checked above
             answer = json.load(response)
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, http.client.HTTPException) as error:
         raise LookupFailedError(f"{path}: {error}") from error
     if not isinstance(answer, dict):
         raise LookupFailedError(f"{path}: the answer isn't a JSON object")
@@ -136,6 +146,20 @@ def read_list(read: Reader, path: str, key: str) -> list[Json]:
         if len(found) < PAGE_SIZE:
             return items
         page += 1
+
+
+def while_in_time(read: Reader, out_of_time: Callable[[], bool]) -> Reader:
+    """Returns the reader, refusing every call once `out_of_time` says so.
+
+    Every page is a call of its own, so a long list of slow pages stops between two of them.
+    """
+
+    def read_in_time(path: str) -> Json:
+        if out_of_time():
+            raise OutOfTimeError("The time for reading earlier merge queue runs is up")
+        return read(path)
+
+    return read_in_time
 
 
 def is_queue_run(run: Json, repo: str) -> bool:
@@ -168,23 +192,23 @@ def runs_on(tree: str, base: str, runs: list[Json]) -> list[object]:
     ]
 
 
-def passed_jobs(
-    read: Reader, repo: str, run_ids: list[object], caller: str, out_of_time: Callable[[], bool]
-) -> list[str]:
+def passed_jobs(read: Reader, repo: str, run_ids: list[object], caller: str) -> list[str]:
     """Returns the caller's jobs that passed in one of the runs, by name, sorted.
 
-    A skipped job is no pass of its own: the run it was skipped for is among the runs too. Once
-    `out_of_time` says so, the runs not read yet are left out.
+    A skipped job is no pass of its own: the run it was skipped for is among the runs too. When
+    the time for reading is up, the runs not read to the end are left out.
     """
     prefix = f"{caller} / "
     names: set[str] = set()
     for run_id in run_ids:
-        if out_of_time():
+        try:
+            jobs = jobs_of(read, repo, run_id)
+        except OutOfTimeError:
             print("::warning::Out of time, so the older merge queue runs weren't read.")
             break
         names |= {
             str(job["name"]).removeprefix(prefix)
-            for job in jobs_of(read, repo, run_id)
+            for job in jobs
             if job.get("conclusion") == "success" and str(job.get("name")).startswith(prefix)
         }
     return sorted(names)
@@ -235,7 +259,7 @@ def pull_request_of(run: Json) -> int:
     return int(match.group(1))
 
 
-def is_queued(repo: str, number: int) -> bool:
+def is_queued(post: Poster, repo: str, number: int) -> bool:
     """Returns whether the pull request is in the merge queue now.
 
     Raises:
@@ -243,7 +267,7 @@ def is_queued(repo: str, number: int) -> bool:
     """
     owner, name = repo.split("/")
     variables = {"owner": owner, "name": name, "number": number}
-    answer = api_call("/graphql", {"query": QUEUE_ENTRY_QUERY, "variables": variables})
+    answer = post("/graphql", {"query": QUEUE_ENTRY_QUERY, "variables": variables})
     try:
         return answer["data"]["repository"]["pullRequest"]["mergeQueueEntry"] is not None
     except (KeyError, TypeError) as error:
@@ -291,19 +315,30 @@ def own_workflow_file() -> str:
     return match.group(1)
 
 
+def find_passes(read: Reader, clock: Callable[[], float], tree: str, caller: str) -> list[str]:
+    """Returns the caller's jobs that already passed on the tree, within LOOKUP_BUDGET by the clock.
+
+    Raises:
+        KeyError: a variable the runner sets is missing.
+        LookupFailedError: the earlier runs couldn't be read in time.
+    """
+    deadline = clock() + LOOKUP_BUDGET
+    read_in_time = while_in_time(read, lambda: clock() > deadline)
+    repo = os.environ["GITHUB_REPOSITORY"]
+    base = base_of(os.environ["GITHUB_REF_NAME"])
+    start = datetime.datetime.now(datetime.UTC) - MAX_PASS_AGE
+    runs = queue_runs_since(read_in_time, repo, own_workflow_file(), start)
+    return passed_jobs(read_in_time, repo, runs_on(tree, base, runs), caller)
+
+
 def reuse(caller: str) -> int:
     """Writes the caller's jobs that already passed on this tree; returns the exit status."""
     passed: list[str] = []
-    deadline = time.monotonic() + LOOKUP_BUDGET
     try:
-        repo = os.environ["GITHUB_REPOSITORY"]
         tree = subprocess.run(
             ["git", "rev-parse", "HEAD^{tree}"], check=True, capture_output=True, text=True
         ).stdout.strip()
-        base = base_of(os.environ["GITHUB_REF_NAME"])
-        start = datetime.datetime.now(datetime.UTC) - MAX_PASS_AGE
-        runs = queue_runs_since(api_call, repo, own_workflow_file(), start)
-        passed = passed_jobs(api_call, repo, runs_on(tree, base, runs), caller, lambda: time.monotonic() > deadline)
+        passed = find_passes(api_call, time.monotonic, tree, caller)
     except (KeyError, subprocess.CalledProcessError, LookupFailedError) as error:
         print(f"::warning::Couldn't read the earlier merge queue runs, so every job runs: {error}")
     write_line("GITHUB_OUTPUT", f"passed-jobs={json.dumps(passed)}")
@@ -312,36 +347,45 @@ def reuse(caller: str) -> int:
     return 0
 
 
-def other_runs_on(repo: str, run: Json) -> list[Json]:
+def other_runs_on(read: Reader, repo: str, run: Json) -> list[Json]:
     """Returns the other merge queue runs on the run's commit, as they are now."""
     query = urllib.parse.urlencode({"event": "merge_group", "head_sha": run.get("head_sha")})
-    runs = read_list(api_call, f"/repos/{repo}/actions/runs?{query}", "workflow_runs")
+    runs = read_list(read, f"/repos/{repo}/actions/runs?{query}", "workflow_runs")
     return [other for other in runs if other.get("id") != run.get("id")]
 
 
-def decide_return(repo: str, run: Json, number: int, gates: frozenset[str]) -> str:
+def decide_return(
+    read: Reader, run: Json, queued: Callable[[], bool], wait: Callable[[], None], gates: frozenset[str]
+) -> str:
     """Returns why the run's pull request must not go back into the queue, or "" when it may.
+
+    `queued` says whether the pull request is in the queue now, and `wait` waits between two looks.
 
     Raises:
         LookupFailedError: GitHub couldn't be read.
     """
+    repo = str(run["head_repository"]["full_name"])
+    number = pull_request_of(run)
 
     def busy() -> bool:
-        running = any(other.get("status") != "completed" for other in other_runs_on(repo, run))
-        return running or is_queued(repo, number)
+        running = any(other.get("status") != "completed" for other in other_runs_on(read, repo, run))
+        return running or queued()
 
-    jobs = jobs_of(api_call, repo, run.get("id"))
+    jobs = jobs_of(read, repo, run.get("id"))
     # What this run's own jobs say comes first, so a real failure waits for nothing.
     if reason := why_not_return(jobs, [], 0, gates):
         return reason
-    if not settles(busy, lambda: time.sleep(QUEUE_LOOK_SECONDS)):
+    if not settles(busy, wait):
         return "it is still in the queue, or another workflow still runs"
+    # The jobs were read before the wait. They still stand only if nobody ran the run again since.
+    if read(f"/repos/{repo}/actions/runs/{run.get('id')}").get("run_attempt") != run.get("run_attempt"):
+        return "its run was started again"
     start = datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=1)
-    recent = queue_runs_since(api_call, repo, str(run.get("path")).rpartition("/")[2], start)
+    recent = queue_runs_since(read, repo, str(run.get("path")).rpartition("/")[2], start)
     if newest_run(number, recent) != run.get("id"):
         return "it has a newer queue run"
     failed_runs = sum(past.get("conclusion") == "failure" and pull_request_of(past) == number for past in recent)
-    return why_not_return(jobs, other_runs_on(repo, run), failed_runs, gates)
+    return why_not_return(jobs, other_runs_on(read, repo, run), failed_runs, gates)
 
 
 def find_return(run_id: int, gates: frozenset[str]) -> int | None:
@@ -355,7 +399,9 @@ def find_return(run_id: int, gates: frozenset[str]) -> int | None:
     if not is_queue_run(run, repo):
         raise LookupFailedError(f"Run {run_id} isn't a merge queue run of {repo}")
     number = pull_request_of(run)
-    if reason := decide_return(repo, run, number, gates):
+    if reason := decide_return(
+        api_call, run, lambda: is_queued(api_call, repo, number), lambda: time.sleep(QUEUE_LOOK_SECONDS), gates
+    ):
         note(f"#{number}: not put back into the merge queue ({reason}).")
         return None
     note(f"#{number}: its merge queue run failed only because GitHub had no runner for a job, so it goes back.")
@@ -439,11 +485,50 @@ def reuse_failures() -> list[str]:
     for name, runs, jobs, expected in cases:
         read = sample_reader(runs, jobs)
         run_ids = runs_on(TREE, BASE, queue_runs_since(read, REPO, "checks.yml", now))
-        found = passed_jobs(read, REPO, run_ids, "Apple", lambda: False)
+        found = passed_jobs(read, REPO, run_ids, "Apple")
         if found != expected:
             failures.append(f"reuse, {name}: {found}")
-    if passed_jobs(sample_reader([], {1: [MAC_PASSED]}), REPO, [1], "Apple", lambda: True):
-        failures.append("reuse, out of time: read a run")
+    return [*failures, *time_failures()]
+
+
+def time_failures() -> list[str]:
+    """Returns the cases of `reuse` with slow pages that went wrong.
+
+    Each page takes some seconds, and the list of runs fills two pages, so the third page is the
+    first run's jobs. The second run's jobs fill two pages of their own.
+    """
+    # The time a page takes, and the jobs found, or None when the list of runs can't be read.
+    cases: list[tuple[str, int, list[str] | None]] = [
+        ("every page in time", LOOKUP_BUDGET // 5, ["Mac", "Phone"]),
+        ("out of time in the second run's pages", LOOKUP_BUDGET // 4 + 1, ["Mac"]),
+        ("out of time in the list of runs", LOOKUP_BUDGET + 1, None),
+    ]
+    second = [LINUX_PASSED] * PAGE_SIZE + [{"name": "Apple / Phone", "conclusion": "success"}]
+    others = [sample_run(3, head_branch=OTHER_BASE)] * (PAGE_SIZE - 1)
+    read = sample_reader([sample_run(1), *others, sample_run(2)], {1: [MAC_PASSED], 2: second})
+    variables = {
+        "GITHUB_REPOSITORY": REPO,
+        "GITHUB_REF_NAME": f"gh-readonly-queue/main/pr-12-{BASE}",
+        "GITHUB_WORKFLOW_REF": f"{REPO}/.github/workflows/checks.yml@refs/heads/main",
+    }
+    failures = []
+    for name, page_seconds, expected in cases:
+        clock = SampleClock()
+
+        def slow_read(path: str, clock: SampleClock = clock, page_seconds: int = page_seconds) -> Json:
+            clock.now += page_seconds
+            return read(path)
+
+        found = None
+        # The warning it prints would show on the run of every self-check.
+        with (
+            unittest.mock.patch.dict(os.environ, variables),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.suppress(OutOfTimeError),
+        ):
+            found = find_passes(slow_read, lambda clock=clock: clock.now, TREE, "Apple")
+        if found != expected:
+            failures.append(f"reuse, {name}: {found}")
     return failures
 
 
@@ -471,6 +556,84 @@ def return_failures() -> list[str]:
     return failures
 
 
+class SampleClock:
+    """A stand-in for the time that passes only while `return` waits."""
+
+    def __init__(self) -> None:
+        """Starts at zero."""
+        self.now = 0
+
+    def wait(self) -> None:
+        """Lets the time between two looks pass."""
+        self.now += QUEUE_LOOK_SECONDS
+
+
+def decision_failures() -> list[str]:
+    """Returns the cases of the whole decision that went the other way than they must."""
+    failed = {"conclusion": "failure", "path": ".github/workflows/checks.yml", "run_attempt": 1}
+    run = sample_run(1, **failed)
+    lacked, stopped = [MAC_LACKED, GATE_FAILED], [MAC_LACKED, PHONE_STOPPED]
+    cases: list[tuple[str, list[Json], list[Json], int, str, str]] = [
+        ("goes back once the others finished", lacked, [run], 1, "success", ""),
+        ("run again during the wait", lacked, [run], 2, "success", "its run was started again"),
+        ("a newer queue run", lacked, [sample_run(2), run], 1, "success", "it has a newer queue run"),
+        ("another workflow failed in the wait", lacked, [run], 1, "failure", "CodeQL didn't pass"),
+        ("failed too often", lacked, [run] * MAX_FAILED_RUNS, 1, "success", "it has 30 failed queue runs in a day"),
+        ("a real failure", stopped, [run], 1, "success", "Apple / Phone didn't pass"),
+    ]
+    failures = []
+    for name, jobs, runs, attempt, conclusion, expected in cases:
+        clock = SampleClock()
+        read = decision_reader(clock, sample_reader(runs, {1: jobs}), run | {"run_attempt": attempt}, conclusion)
+        reason = decide_return(read, run, lambda: False, clock.wait, frozenset({GATE}))
+        if reason != expected:
+            failures.append(f"decision, {name}: {reason or 'goes back'}")
+        if name == "a real failure" and clock.now:
+            failures.append("decision, a real failure: waited")
+    clock = SampleClock()
+    read = decision_reader(clock, sample_reader([run], {1: lacked}), run, "success")
+    if not decide_return(read, run, lambda: True, clock.wait, frozenset({GATE})):
+        failures.append("decision, still in the queue: goes back")
+    return failures
+
+
+def decision_reader(clock: SampleClock, read: Reader, later: Json, conclusion: str) -> Reader:
+    """Returns the reader with the run as it is after the wait, and CodeQL, which ends in it."""
+
+    def read_decision(path: str) -> Json:
+        address = urllib.parse.urlsplit(path)
+        if address.path == f"/repos/{REPO}/actions/runs/{later['id']}":
+            return later if clock.now else later | {"run_attempt": 1}
+        if address.path == f"/repos/{REPO}/actions/runs":
+            ended = {"status": "completed", "conclusion": conclusion}
+            running = {"status": "in_progress", "conclusion": None}
+            return {"workflow_runs": [later, {"id": 9, "name": "CodeQL"} | (ended if clock.now else running)]}
+        return read(path)
+
+    return read_decision
+
+
+def answer_failures() -> list[str]:
+    """Returns the bad answers from GitHub that don't end as a failed lookup."""
+    failures = []
+    for label, sent in (
+        ("an answer cut off", http.client.IncompleteRead(b"{")),
+        ("no connection", OSError("refused")),
+        ("an answer that isn't JSON", io.BytesIO(b"<html>")),
+        ("an answer that is a list", io.BytesIO(b"[]")),
+    ):
+        # With an error among the effects, the call raises it.
+        with unittest.mock.patch.object(urllib.request, "urlopen", side_effect=[sent]):
+            try:
+                api_call("/sample")
+            except LookupFailedError:
+                continue
+            except (OSError, ValueError, http.client.HTTPException):
+                pass
+        failures.append(label)
+    return failures
+
+
 def queue_failures() -> list[str]:
     """Returns the cases of the queue's branch, the wait and a bad answer that went wrong."""
     failures = []
@@ -479,17 +642,23 @@ def queue_failures() -> list[str]:
     for label, broken in (
         ("a branch that is no merge group's", lambda: pull_request_of(sample_run(1, head_branch="main"))),
         ("an answer with no list", lambda: read_list(lambda _path: {}, "/runs", "jobs")),
+        ("an answer with no pull request", lambda: is_queued(lambda _path, _body: {"data": None}, REPO, 12)),
     ):
         try:
             broken()
         except LookupFailedError:
             continue
         failures.append(label)
-    answers = iter([True, True, False])
-    if not settles(lambda: next(answers), lambda: None):
-        failures.append("an entry that leaves on the third look")
+    # The entry leaves only as the time between the looks passes, so looking without waiting fails.
+    clock = SampleClock()
+    if not settles(lambda: clock.now < QUEUE_LOOK_SECONDS * (QUEUE_LOOKS - 1), clock.wait):
+        failures.append("an entry that leaves just before the last look")
     if settles(lambda: True, lambda: None):
         failures.append("an entry that stays")
+    for entry, queued in (({"id": "MQE_1"}, True), (None, False)):
+        answer = {"data": {"repository": {"pullRequest": {"mergeQueueEntry": entry}}}}
+        if is_queued(lambda _path, _body, answer=answer: answer, REPO, 12) != queued:
+            failures.append(f"the queue entry {entry}")
     another = sample_run(3, head_branch=f"gh-readonly-queue/main/pr-13-{BASE}")
     if newest_run(12, [sample_run(1), another, sample_run(2)]) != 2:
         failures.append("the pull request's newest run")
@@ -498,7 +667,7 @@ def queue_failures() -> list[str]:
 
 def self_check() -> int:
     """Runs the script's own cases; returns the exit status."""
-    failures = [*reuse_failures(), *return_failures(), *queue_failures()]
+    failures = [*reuse_failures(), *return_failures(), *decision_failures(), *answer_failures(), *queue_failures()]
     for failure in failures:
         print(f"Self-check failed: {failure}", file=sys.stderr)
     if not failures:

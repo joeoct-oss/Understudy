@@ -31,3 +31,6 @@ allowed-elements = ["p", "img", "a"]
 "CHANGELOG.md" = ["MD057"]
 # DocC shows two asides in a row only when a blank line parts them.
 "**/*.docc/**/*.md" = ["MD028"]
+# A pull request's changelog entry file starts with its section, such as "### Added", which
+# join-changelog.py puts under the release's heading.
+"changelog/[0-9]*.md" = ["MD041"]
