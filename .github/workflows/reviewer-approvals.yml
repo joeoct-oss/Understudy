@@ -1,6 +1,7 @@
 # Keeps a pull request out of main until both Gitar and CodeRabbit approve its head commit
 # (Yousef, 2026-11-28). Main's ruleset asks for one approving review but can't name the reviewer,
 # so a count of two would take any two approvals; this required check names both bots instead.
+# A Dependabot pull request needs only Gitar while every commit is Dependabot's own.
 # scripts/check-reviewer-approvals.py holds the rules and checks itself first.
 # - The required "Reviewer approvals" check decides in main's merge queue (Yousef, 2026-11-29):
 #   when the queue tests the pull request's merge group, it reads the pull request's reviews and

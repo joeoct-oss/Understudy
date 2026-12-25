@@ -3,8 +3,9 @@
 # once it can. scripts/auto-merge.sh is the one home for which pull requests get it; this file
 # only starts it with the pull request's number, and the script reads the rest from the pull
 # request as it is when it runs.
-# - One workflow and one rule (Yousef, 2026-12-04): auto-merge is on only once both review bots
-#   approved the head commit, and off otherwise. Before, this workflow turned it on as soon as a
+# - One workflow and one rule (Yousef, 2026-12-04): auto-merge is on only once the review bots
+#   the head needs approved it, and off otherwise: both, or Gitar alone for a Dependabot pull
+#   request whose commits are all its own (scripts/check-reviewer-approvals.py). Before, this workflow turned it on as soon as a
 #   pull request was ready, the merge queue dropped an entry that joined before both approvals,
 #   which turned auto-merge off, and a second workflow, Auto-merge after approvals, turned it
 #   back on. Both ran the same script.
