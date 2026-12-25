@@ -13,8 +13,13 @@ import Understudy
 /// a class alone, so the spy records it in a type that Swift takes for a class and a protocol.
 @Suite("Doubles of functions generic over a class")
 struct ClassConstrainedGenericTests {
-    private let ada = Singer(name: "Ada")
-    private let alan = Singer(name: "Alan")
+    private let ada: Singer
+    private let alan: Singer
+
+    init() {
+        ada = Singer(name: "Ada")
+        alan = Singer(name: "Alan")
+    }
 
     @Test("An object is recorded, plain or optional, and is the one the caller passed")
     func objectsAreRecorded() {
