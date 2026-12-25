@@ -1,5 +1,5 @@
 # Fails a pull request that breaks a yes-or-no pull request rule (Yousef, 2026-11-26): the
-# template filled in, one issue per PR, a CHANGELOG entry under Unreleased, and no AI or tool
+# template filled in, one issue per PR, a changelog entry, and no AI or tool
 # attribution (in the title, body, commits or added lines) or private planning references, no
 # file under .github/text-to-publish/ (2026-11-28), which never merges, and a title that starts
 # with its purpose and its area, such as "[Fix] [Clock] Stop the clock hop" (2026-11-30).

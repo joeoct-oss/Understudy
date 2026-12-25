@@ -34,7 +34,7 @@ check = "Mutation testing / Mutation testing (Swift 6.4)"
 # Read by no leg: root Markdown, review tool config, and workflows and scripts no leg calls on a
 # pull request (the fast checks and SonarQube run on every pull request anyway).
 [[rules]]
-pattern = '[^/]+\.md|LICENSE|\.gitignore|\.coderabbit\.yaml|\.spi\.yml|codecov\.yml'
+pattern = '[^/]+\.md|changelog/.*|LICENSE|\.gitignore|\.coderabbit\.yaml|\.spi\.yml|codecov\.yml'
 legs = []
 
 [[rules]]
@@ -64,7 +64,7 @@ pattern = '\.github/workflows/(branch-name|pr-rules|codeql|codeql-swift|security
 legs = []
 
 [[rules]]
-pattern = 'scripts/(check-pr-rules\.py|codeql-gate\.sh|codeql-swift-scope\.sh|main-swift-result\.sh|post-security-alerts\.sh|release-notes\.sh|sonar-scan\.sh|check-doc-examples\.py|publish-github-text\.py|check-reviewer-approvals\.py|auto-merge\.sh|review-gate\.sh|set-pr-type-label\.sh|sync-labels\.py|report-scheduled-run\.py|mark-conflicts\.py|install-cloud-tools\.sh)'
+pattern = 'scripts/(check-pr-rules\.py|codeql-gate\.sh|codeql-swift-scope\.sh|main-swift-result\.sh|post-security-alerts\.sh|release-notes\.sh|sonar-scan\.sh|check-doc-examples\.py|publish-github-text\.py|check-reviewer-approvals\.py|auto-merge\.sh|review-gate\.sh|set-pr-type-label\.sh|sync-labels\.py|report-scheduled-run\.py|mark-conflicts\.py|join-changelog\.py|install-cloud-tools\.sh)'
 legs = []
 
 # The website, its build scripts and its deploy workflow (site.yml): no leg reads them.
@@ -136,7 +136,7 @@ legs = ["linux", "benchmarks"]
 # Paths and the legs that read them, which --self-check checks. "*" is every leg.
 
 [[cases]]
-paths = ["CHANGELOG.md", ".gitignore"]
+paths = ["CHANGELOG.md", "changelog/README.md", "changelog/31-new-entry.md", ".gitignore"]
 legs = []
 
 [[cases]]
@@ -168,7 +168,7 @@ paths = [".swiftlint.yml", ".swiftlint-shared.yml", ".swift-format", "scripts/li
 legs = []
 
 [[cases]]
-paths = [".github/workflows/mark-conflicts.yml", "scripts/mark-conflicts.py"]
+paths = [".github/workflows/mark-conflicts.yml", "scripts/mark-conflicts.py", "scripts/join-changelog.py"]
 legs = []
 
 [[cases]]

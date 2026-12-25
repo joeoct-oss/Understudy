@@ -33,7 +33,7 @@ needed. -->
 
 ## Docs and CHANGELOG
 
-- [ ] `CHANGELOG.md` updated under **Unreleased** (a release PR moves those entries under its version), or no entry because ... (only when `CHANGELOG.md`, `Sources/` and `Package.swift` are all unchanged)
+- [ ] Changelog entry added as `changelog/<issue>-<words>.md` (a release PR joins those files into `CHANGELOG.md`), or no entry because ... (only when `CHANGELOG.md`, `Sources/` and `Package.swift` are all unchanged)
 - [ ] Every doc that states what this changes is updated in this pull request, or none does
 - [ ] Every new public symbol has a doc comment
 
