@@ -37,11 +37,13 @@ reviews:
     # or worse is fixed and each minor one is answered with its engineering-standards
     # review-follow-up issue, so a pull request held only by minor findings can land (Yousef,
     # 2026-12-24; refused from 2026-11-27). CodeRabbit has one switch for both commands, so the
-    # author can also approve past an open major or critical finding: that rule is the author's to keep, and
-    # nothing enforces it. Gitar's own approval at the head, which the "Reviewer approvals" check
-    # still needs, is then the one check no author can wave through. A skipped review doesn't
-    # approve. A Dependabot pull request needs only Gitar's approval while every commit is
-    # Dependabot's own; the header of scripts/check-reviewer-approvals.py holds that rule.
+    # author can also approve past an open major or critical finding: that rule is the author's to
+    # keep, and nothing enforces it. Gitar's own approval at the head, which the "Reviewer
+    # approvals" check still needs, is then the one check no author can wave through. A skipped
+    # review doesn't approve. A Dependabot pull request needs only Gitar's approval while every
+    # commit is Dependabot's own, and Bugbot's clean review counts in Gitar's place while Gitar is
+    # over its monthly review limit; the header of scripts/check-reviewer-approvals.py holds both
+    # rules.
     auto_approvals:
       enabled: true
       allow_author_approval: true

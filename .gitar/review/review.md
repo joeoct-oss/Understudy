@@ -3,7 +3,8 @@
 Gitar reviews beside CodeRabbit and gates the merge: its approval is one of the two that
 [`scripts/check-reviewer-approvals.py`](../../scripts/check-reviewer-approvals.py) requires, any
 finding of important severity or higher requests changes; the "Reviewer approvals" check, decided
-in main's merge queue, holds a pull request until Gitar approves its head. Gitar never writes
+in main's merge queue, holds a pull request until Gitar approves its head. That script's header
+says when Bugbot's clean review counts in Gitar's place. Gitar never writes
 commits and never edits the pull request description. So rate a finding important only
 when it is a blocker or a should-fix item below. Every merge to `main` publishes a release, so a
 change reaches package users at once.
