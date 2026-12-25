@@ -493,8 +493,8 @@ jobs:
           # this job on any upload error. The job's continue-on-error keeps the run passing.
           fail_ci_if_error: true
 
-  # The full Apple checks fill the 5 macOS jobs a free plan runs at once, so they run in the merge
-  # queue, which builds one group at a time, beside the Linux checks (Yousef, 2026-11-29). A pull
+  # The full Apple checks take 4 of the 5 macOS jobs a free plan runs at once, so they run in the
+  # merge queue, which builds one group at a time, beside the Linux checks (Yousef, 2026-11-29). A pull
   # request skips every job and its gate passes. On main, the release workflow runs them only for
   # a push that skipped the queue.
   apple:
