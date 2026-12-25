@@ -18,6 +18,12 @@
 #   check of a proposed script, still lets the last approval turn auto-merge on. Any other
 #   Reviewer approvals run, and one for a fork's pull request, which names no pull request,
 #   skips the job, which takes no runner.
+# - It also puts a pull request back into the merge queue when its queue run failed only because
+#   GitHub had no runner for a job, which it gives up on after 15 minutes. "Read the failed queue
+#   run" decides that with scripts/merge-queue-passes.py, the one home for the rule, and "Return to
+#   the merge queue" then runs scripts/auto-merge.sh, so a pull request that got a "hold" label or
+#   lost an approval meanwhile stays out. A finished Checks run that isn't such a failure skips
+#   both jobs.
 # - It runs on pull_request_target and workflow_run, so the file and scripts come from main,
 #   never from the pull request, and nothing from the pull request is checked out or run. That
 #   is also what lets a Dependabot pull request read the secret: on pull_request it would get
@@ -36,7 +42,7 @@
 #   request as it is then, so the run that is kept reaches the decision the dropped one would.
 # - Needs "Allow auto-merge" on in the repo settings.
 # Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkout
-# keeps no token and holds only the two scripts the job runs, and the job's own token can only
+# keeps no token and holds only the scripts the job runs, and the job's own token can only
 # read; the secret does the writing.
 name: Auto-merge
 
@@ -54,7 +60,7 @@ on:
       - unlabeled
   # zizmor: ignore[dangerous-triggers] nothing from the pull request is checked out or run
   workflow_run:
-    workflows: [Reviewer approvals]
+    workflows: [Reviewer approvals, Checks]
     types: [completed]
 
 permissions: {}
@@ -84,7 +90,11 @@ jobs:
     permissions:
       contents: read
       pull-requests: read # reads the pull request; the secret does the writing
-    steps:
+    env:
+      PULL_REQUEST_NUMBER: >-
+        ${{ github.event.pull_request.number
+        || github.event.workflow_run.pull_requests[0].number }}
+    steps: &set-auto-merge-steps
       - name: Check out main's scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -98,7 +108,64 @@ jobs:
       - name: Set auto-merge
         env:
           GH_TOKEN: ${{ secrets.YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN }}
-          PULL_REQUEST_NUMBER: >-
-            ${{ github.event.pull_request.number
-            || github.event.workflow_run.pull_requests[0].number }}
         run: scripts/auto-merge.sh
+
+  read-failed-queue-run:
+    name: Read the failed queue run
+    # A merge queue run of the Checks workflow on this repository that failed. One that a person or
+    # GitHub cancelled has another conclusion.
+    if: >-
+      github.event_name == 'workflow_run'
+      && github.event.workflow_run.name == 'Checks'
+      && github.event.workflow_run.event == 'merge_group'
+      && github.event.workflow_run.conclusion == 'failure'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+    concurrency:
+      group: failed-queue-run-${{ github.event.workflow_run.id }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    # The script waits up to 3 minutes for the queue to let the pull request go.
+    timeout-minutes: 6
+    permissions:
+      actions: read # the failed run's jobs, and the pull request's earlier queue runs
+      contents: read
+      pull-requests: read # whether the pull request is still in the queue
+    outputs:
+      pull-request: ${{ steps.decide.outputs.pull-request }}
+    steps:
+      - name: Check out main's script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: scripts/merge-queue-passes.py
+          sparse-checkout-cone-mode: false
+
+      - name: Decide whether the pull request goes back
+        id: decide
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: >-
+          python3 -I scripts/merge-queue-passes.py return --run "$RUN_ID"
+          --gate "Apple platform checks / Apple builds and tests"
+
+  return-to-queue:
+    name: Return to the merge queue
+    needs: read-failed-queue-run
+    if: needs.read-failed-queue-run.outputs.pull-request
+    # The same group as "Set auto-merge", since it runs the same script for the same pull request.
+    concurrency:
+      group: auto-merge-${{ needs.read-failed-queue-run.outputs.pull-request }}
+      cancel-in-progress: false
+    environment:
+      name: github-text-publisher
+      deployment: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # reads the pull request; the secret does the writing
+    env:
+      PULL_REQUEST_NUMBER: ${{ needs.read-failed-queue-run.outputs.pull-request }}
+    steps: *set-auto-merge-steps
