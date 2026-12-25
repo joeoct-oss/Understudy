@@ -30,7 +30,10 @@ Each is narrow, and the compiler points at every line to change.
 - The spy of a requirement written `throws(Swift.Never)` is a plain `Spy`, as one written `throws(Never)` always was. A test that scripted an error on it with `willThrow` no longer compiles: drop that line, since the requirement can't throw.
 - `@GenerateSpies` refuses a typed `throws` of a type that names `understudyCaughtError`, a name its spy uses: rename that type.
 
-**1.7.0 gave the doubles of streams a new member.** For a requirement that returns an `AsyncStream`, or an `AsyncThrowingStream` that fails with `any Error`, the macro also writes a member named after it with `Feeds` added, such as `pricesFeeds` for `prices(for:)`. A double or a protocol that already declares a member of that name gets a redeclaration error: rename that member. See <doc:FeedAStreamToTheCodeUnderTest>.
+**1.7.0 gave the doubles of streams a new member.** For a requirement that returns an `AsyncStream`, or an `AsyncThrowingStream` that fails with `any Error`, the macro also writes a member named after it with `Feeds` added, such as `pricesFeeds` for `prices(for:)`. See <doc:FeedAStreamToTheCodeUnderTest>.
+
+- A double or a protocol that already declares a member of that name gets a redeclaration error: rename that member.
+- A requirement that returns a type of your own named `AsyncStream` or `AsyncThrowingStream` gets a spy that doesn't build, since the macro sees only the name: write the type with its module, such as `Market.AsyncStream<Int>`.
 
 ## See Also
 

@@ -203,6 +203,12 @@ struct StreamFeedsTests {
         // A value whose release a test can see.
         private final class Quote: Sendable { }
 
+        // A spy that two tests use, as they do a static one, with the feeds it makes.
+        private struct SharedPrices: Sendable {
+            let spy: Spy<Void, AsyncStream<Int>>
+            let feeds: StreamFeeds<StreamFeed<Int>>
+        }
+
         // Swift Testing makes a new suite instance for each test, so no test shares this.
         let trait: VerifiesMocks
 
@@ -258,6 +264,32 @@ struct StreamFeedsTests {
             }
 
             #expect(await answers.calls[0].reduce(0, +) == 1)
+        }
+
+        @Test("A test that ends leaves open the feeds another running test's calls got from a spy they share")
+        func otherTestsFeedStaysOpen() async throws {
+            let test = try #require(Test.current)
+            let trait = trait
+            let shared = Spy<SharedPrices, Void>()
+            let otherCall = Spy<Void, Void>()
+
+            try await trait.provideScope(for: test, testCase: nil) {
+                // Ends first, and is the one that made the list.
+                async let shorterTest: Void = trait.provideScope(for: test, testCase: nil) {
+                    let feeds = StreamFeeds<StreamFeed<Int>>()
+                    shared(SharedPrices(spy: Spy(feeding: feeds), feeds: feeds))
+                    _ = await otherCall.nextCall(within: callWindow)
+                }
+                let prices = try #require(await shared.nextCall(within: callWindow))
+                let stream = prices.spy()
+                otherCall()
+                try await shorterTest
+
+                prices.feeds.last?.yield(1)
+                prices.feeds.last?.finish()
+
+                #expect(await stream.reduce(0, +) == 1)
+            }
         }
 
         @Test("Resetting a spy lets go of the values nobody read, while the test goes on")

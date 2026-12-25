@@ -27,7 +27,7 @@ struct GreetingTests {
 }
 ```
 
-`@SpiedProperty static var` works the same way. A static spy has no initializer to take its first answer, so it starts as `nil`, `()`, `""`, `0`, `false` or empty, and the test scripts any other with `willReturn`.
+`@SpiedProperty static var` works the same way. A static spy has no initializer to take its first answer, so it starts as `nil`, `()`, `""`, `0`, `false` or empty, and the test scripts any other with `willReturn`. One that returns an `AsyncStream`, or an `AsyncThrowingStream` that fails with `any Error`, gives each call a stream the test feeds; see <doc:FeedAStreamToTheCodeUnderTest>.
 
 ### Run the body with fresh spies
 

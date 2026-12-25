@@ -83,6 +83,12 @@ A call's feed is in the list as soon as `nextCall()` returns. With more than one
 `untilListening()` returns once the code under test has asked its stream for a first value. It waits up to a second, or the time `within:` gives, and then throws ``StreamNotListenedTo``:
 
 ```swift
+let service = PriceServiceSpy()
+let ticker = PriceTicker(service: service)
+let watching = Task { await ticker.watchPrices(of: "ACME") }
+_ = await service.pricesSpy.nextCall()
+let feed = try #require(service.pricesFeeds.last)
+
 try await feed.untilListening()
 #expect(ticker.isLive)
 
@@ -96,6 +102,17 @@ await watching.value
 A requirement that returns an `AsyncThrowingStream` gets a ``ThrowingStreamFeed``, which can also end with an error:
 
 ```swift
+enum PriceError: Error {
+    case offline
+}
+```
+
+```swift
+let service = PriceServiceSpy()
+let ticker = PriceTicker(service: service)
+let watching = Task { await ticker.watchTrades() }
+_ = await service.tradesSpy.nextCall()
+
 let feed = try #require(service.tradesFeeds.last)
 feed.yield(5)
 feed.finish(throwing: PriceError.offline)
@@ -110,9 +127,10 @@ let expected = [5]
 
 - **Your own stream still wins.** A stream passed to the double's initializer, `PriceServiceSpy(prices: stream)`, or scripted with `willReturn(_:)`, is what the calls get, and those calls add no feed.
 - **Finish each feed.** A stream left open keeps its reader waiting. ``Spy/reset()`` finishes the spy's feeds and forgets them, and `.verifiesMocks` finishes every feed made in the test when it ends. See <doc:CheckThatAMockWasUsed>.
+- **A static requirement's feeds are shared.** Every test that uses the double reads the same list, so give each test its own with `.freshSpies(_:)` or `withFreshSpies`. See <doc:GiveEachTestItsOwnStaticSpies>.
 - **One reader for each stream.** As with any `AsyncStream`, two loops over one stream share its values, and cancelling the task that reads ends the stream.
 - **No limit on waiting values.** A feed keeps every value nobody has read yet, as an `AsyncStream` does by default.
-- **Which requirements get feeds.** Functions and subscripts that return `AsyncStream<Element>` or `AsyncThrowingStream<Element, any Error>`, written that way: the macro can't see through a `typealias`. An optional stream still starts as `nil`.
+- **Which requirements get feeds.** Functions and subscripts that return `AsyncStream<Element>` or `AsyncThrowingStream<Element, any Error>`, written that way: the macro can't see through a `typealias`. It can't tell a type of your own named `AsyncStream` from Swift's either: write yours with its module, such as `Market.AsyncStream<Int>`, and its spy takes the stream as before. An optional stream still starts as `nil`.
 - **Everything else takes a feed by hand.** For a property, an optional stream or `any AsyncSequence<Element, Failure>`, make a ``StreamFeed`` in the test and pass its `stream` as the answer.
 
 ## See Also

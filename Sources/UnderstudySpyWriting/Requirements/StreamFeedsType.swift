@@ -13,7 +13,8 @@ extension FunctionRequirement {
     /// `Understudy.StreamFeeds<Understudy.StreamFeed<Int>>` for `AsyncStream<Int>`; `nil` for any
     /// type but an `AsyncStream` and an `AsyncThrowingStream` that fails with `any Error`, the
     /// only two a feed can make. An optional stream is neither, so its spy still starts with
-    /// `nil`.
+    /// `nil`. A macro can't look a name up, so a type of the user's own named `AsyncStream` counts
+    /// too, unless it is written with its module.
     static func streamFeedsType(for type: TypeSyntax) -> String? {
         let modules: Set = ["Swift", "_Concurrency"]
         let kind: String

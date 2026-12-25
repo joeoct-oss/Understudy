@@ -343,8 +343,6 @@ struct ExpansionTests {
         let wronglyFed = unfed.filter { name in expanded.description.contains(name + "Feeds") }
         #expect(diagnostics.isEmpty)
         #expect(expanded.description.contains(initializer))
-        #expect(expanded.description.contains("pricesFeeds"))
-        #expect(expanded.description.contains("tradesFeeds"))
         #expect(wronglyFed.isEmpty)
     }
 

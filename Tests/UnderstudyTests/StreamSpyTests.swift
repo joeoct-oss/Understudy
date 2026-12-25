@@ -161,6 +161,18 @@ struct StreamSpyTests {
         #expect(await Self.values(of: stream) == expected)
     }
 
+    @Test("An actor's throwing stream can end with an error")
+    func actorSpysThrowingStreamEndsWithItsError() async {
+        let service = MeterSpy()
+
+        let stream = await service.alarms()
+        service.alarmsFeeds.last?.finish(throwing: TickerError.offline)
+
+        await #expect(throws: TickerError.offline) {
+            _ = try await Self.values(of: stream)
+        }
+    }
+
     @Test("A main-actor protocol's stream is fed on the main actor")
     @MainActor
     func mainActorSpyIsFed() async {
@@ -188,6 +200,104 @@ struct StreamSpyTests {
                 #expect(LighthouseSpy.pulsesFeeds.all.isEmpty)
             }
         }
+    }
+
+    @Test("A static function's throwing stream can end with an error")
+    func staticThrowingStreamEndsWithItsError() async throws {
+        try await LighthouseSpy.withFreshSpies {
+            let stream = LighthouseSpy.beats()
+            LighthouseSpy.beatsFeeds.last?.finish(throwing: TickerError.offline)
+
+            await #expect(throws: TickerError.offline) {
+                _ = try await Self.values(of: stream)
+            }
+        }
+    }
+
+    @Test("A class's static function is fed")
+    func classStaticFunctionIsFed() async throws {
+        try await SpySiren.withFreshSpies {
+            let wails = SpySiren.wails()
+            SpySiren.wailsFeeds.last?.yield(1)
+            SpySiren.wailsFeeds.last?.finish()
+
+            let expected = [1]
+            #expect(await Self.values(of: wails) == expected)
+        }
+    }
+
+    // Older compilers reject a marked `get` with an empty body, and a stream named as Swift's.
+    #if compiler(>=6.4)
+        @Test("A class's marked subscript is fed")
+        func classSubscriptIsFed() async {
+            let lamps = SpyLampRow()
+
+            let colors = lamps["north"]
+            lamps.subscriptFeeds.last?.yield(2)
+            lamps.subscriptFeeds.last?.finish()
+
+            let expected = [2]
+            #expect(await Self.values(of: colors) == expected)
+        }
+
+        @Test("A stream written as Swift's own is fed")
+        func swiftsOwnStreamIsFed() async throws {
+            let auction = AuctionSpy()
+
+            let bids = auction.bids()
+            auction.bidsFeeds.last?.yield(2)
+            auction.bidsFeeds.last?.finish()
+
+            let expected = [2]
+            #expect(try await Self.values(of: bids) == expected)
+        }
+    #endif
+
+    @Test("A settable subscript's stream is fed, and its set is recorded")
+    func settableSubscriptIsFed() async {
+        // `var` because the test sets the subscript, which the protocol lets change its double.
+        var board: any PriceBoard = PriceBoardSpy()
+
+        let stream = board["ACME"]
+        board["ACME"] = Self.stream(of: 4)
+
+        let spy = board as? PriceBoardSpy
+        spy?.subscriptFeeds.last?.yield(3)
+        spy?.subscriptFeeds.last?.finish()
+        let expected = [3]
+        #expect(await Self.values(of: stream) == expected)
+        #expect(spy?.subscriptSetSpy.callCount == 1)
+        #expect(spy?.subscriptFeeds.all.count == 1)
+    }
+
+    @Test("Streams written with their module or in backticks are fed")
+    func streamsWithAModuleAreFed() async throws {
+        let board = PriceBoardSpy()
+
+        let depths = board.depths()
+        let depth = ["ACME": 1]
+        board.depthsFeeds.last?.yield(depth)
+        board.depthsFeeds.last?.finish()
+        let offers = board.offers()
+        board.offersFeeds.last?.yield(2)
+        board.offersFeeds.last?.finish()
+
+        let expectedDepths = [depth]
+        let expectedOffers = [2]
+        #expect(await Self.values(of: depths) == expectedDepths)
+        #expect(try await Self.values(of: offers) == expectedOffers)
+    }
+
+    @Test("A stream that carries no value is fed its ticks")
+    func voidStreamIsFed() async {
+        let board = PriceBoardSpy()
+
+        let bells = board.bells()
+        board.bellsFeeds.last?.yield(())
+        board.bellsFeeds.last?.yield(())
+        board.bellsFeeds.last?.finish()
+
+        #expect(await Self.values(of: bells).count == 2)
     }
 
     @Test("A child protocol's spy reaches the feeds of its parent's stream")
@@ -267,6 +377,7 @@ private final class SpyLevels: Levels {
 @GenerateSpies
 private protocol Meter: Actor {
     func readings() -> AsyncStream<Int>
+    func alarms() -> AsyncThrowingStream<Int, any Error>
 }
 
 /// A dial turned on the main actor.
@@ -280,7 +391,56 @@ private protocol Dial {
 @GenerateSpies
 private protocol Lighthouse {
     static func pulses() -> AsyncStream<Int>
+    static func beats() -> AsyncThrowingStream<Int, any Error>
     static func count() -> Int
+}
+
+/// A siren every ship hears.
+private protocol Siren {
+    static func wails() -> AsyncStream<Int>
+}
+
+/// A siren whose stream the test feeds.
+///
+/// Conformances:
+/// - `Siren`, so a test can pass it where a siren is expected.
+@GenerateSpies
+private final class SpySiren: Siren {
+    @Spied static func wails() -> AsyncStream<Int>
+}
+
+#if compiler(>=6.4)
+    /// A row of lamps, one for each direction.
+    private protocol LampRow {
+        subscript(direction: String) -> AsyncStream<Int> { get }
+    }
+
+    /// Lamps whose streams the test feeds.
+    ///
+    /// Conformances:
+    /// - `LampRow`, so a test can pass it where lamps are expected.
+    @GenerateSpies
+    private final class SpyLampRow: LampRow {
+        subscript(direction: String) -> AsyncStream<Int> {
+            @Spied get { }
+        }
+    }
+
+    /// An auction, with its stream's name written as Swift's own.
+    @GenerateSpies
+    private protocol Auction {
+        func bids() -> Swift.AsyncThrowingStream<Int, any Swift.Error>
+    }
+#endif
+
+/// A board of prices, with the streams' names written with their module or in backticks.
+@GenerateSpies
+private protocol PriceBoard {
+    subscript(symbol: String) -> AsyncStream<Int> { get set }
+
+    func depths() -> `_Concurrency`.`AsyncStream`<[String: Int]>
+    func offers() -> _Concurrency.AsyncThrowingStream<Int, any Swift.Error>
+    func bells() -> AsyncStream<Void>
 }
 
 /// Changes to values of one type.

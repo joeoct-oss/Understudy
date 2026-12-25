@@ -26,9 +26,10 @@ import Foundation
 ///
 /// The spy's `reset()` finishes every feed here and forgets them. A test that runs with
 /// `.verifiesMocks` finishes them when it ends, so create the list during the test: one created
-/// before it misses the calls of a detached task. Don't share it between tests either: the one that
-/// created it finishes every feed here, the other's too. A call made once these feeds are finished
-/// gets a stream that stays open, so code that reads again each time a stream ends waits instead of
+/// before it misses the calls of a detached task. Don't share it between tests either: each test
+/// with `.verifiesMocks` finishes the feeds of its own calls, but the one that created the list
+/// also finishes those of a test without it. A call made once these feeds are finished gets a
+/// stream that stays open, so code that reads again each time a stream ends waits instead of
 /// spinning.
 ///
 /// Constraint: `Feed: SpyFeed`, so a new feed can be made for each call, and finished.
@@ -37,12 +38,21 @@ import Foundation
 /// - `@unchecked Sendable` when `Feed` is, so a `Sendable` double can hold it next to its spy; the
 ///   feeds are read and written under a lock.
 public final class StreamFeeds<Feed: SpyFeed> {
-    /// Guards ``feeds``.
+    /// A feed made for one call, and whether another test finishes it.
+    private struct Made {
+        /// The feed the call got.
+        let feed: Feed
+        /// Whether the call came from another test with `.verifiesMocks`, which lists the feed
+        /// itself.
+        let endsWithAnotherTest: Bool
+    }
+
+    /// Guards ``made``.
     private let lock: NSLock
 
     /// Every feed made, oldest first. `var` because each call adds one, and ``forgetAll()``
     /// drops them.
-    private var feeds: [Feed]
+    private var made: [Made]
 
     /// The `.verifiesMocks` list that holds this one; `nil` when it was made outside such a test.
     /// `var` because it is weak, so the two don't keep each other alive; only ``init()`` sets it.
@@ -54,7 +64,7 @@ public final class StreamFeeds<Feed: SpyFeed> {
         defer {
             lock.unlock()
         }
-        return feeds
+        return made.map(\.feed)
     }
 
     /// The feed of the most recent call that got one, or `nil` before the first.
@@ -65,7 +75,7 @@ public final class StreamFeeds<Feed: SpyFeed> {
     /// Creates a list with no feeds, for one spy.
     public init() {
         lock = NSLock()
-        feeds = []
+        made = []
         registry = MockRegistry.current.get()
         registry?.endWithTest(self)
     }
@@ -78,7 +88,7 @@ public final class StreamFeeds<Feed: SpyFeed> {
         let unlisted = current === registry ? nil : current
         let feed = MockRegistry.current.withValue(unlisted) { Feed() }
         lock.lock()
-        feeds.append(feed)
+        made.append(Made(feed: feed, endsWithAnotherTest: unlisted != nil))
         lock.unlock()
         return feed.stream
     }
@@ -89,8 +99,8 @@ public final class StreamFeeds<Feed: SpyFeed> {
         defer {
             lock.unlock()
         }
-        let forgotten = feeds
-        feeds = []
+        let forgotten = made.map(\.feed)
+        made = []
         return forgotten
     }
 }
@@ -101,10 +111,15 @@ extension StreamFeeds: @unchecked Sendable where Feed: Sendable { }
 /// - `EndsWithTest`, so `.verifiesMocks` also finishes the feeds of calls made in a detached task,
 ///   which don't see the test's own list.
 extension StreamFeeds: EndsWithTest {
-    /// Finishes every feed, once the test has ended, and keeps them for the test to read.
+    /// Finishes the feeds no other test finishes, once the test has ended, and keeps them for the
+    /// test to read. A list that two tests share, such as a static spy's, can hold feeds that code
+    /// in the other one still reads.
     func endWithTest() {
-        for feed in all {
-            feed.finish()
+        lock.lock()
+        let own = made.filter { entry in !entry.endsWithAnotherTest }
+        lock.unlock()
+        for entry in own {
+            entry.feed.finish()
         }
     }
 }
