@@ -44,6 +44,9 @@ the clean one. It is the one home for these rules:
   without a shell, in this repo only. Text bodies keep going through the other kinds.
 - No message makes, changes or deletes a label: the Labels workflow does that from the lists in
   engineering-standards and the repository's own (2026-12-25). A new issue names one type label.
+  An issue published in the seconds after the check of its labels, while that workflow deletes
+  one of them, makes GitHub create the label again. That is accepted: it is rare, and the next
+  run of the workflow deletes it again.
 - Only Yousef starts it: the push must be his (PUSHED_BY) and the text commit authored and
   committed by his GitHub account. A manual run (workflow dispatch) on main started by him
   passes one message in REQUEST instead of a commit; it can't open a pull request or read a
@@ -71,6 +74,7 @@ import base64
 import io
 import json
 import os
+import posixpath
 import re
 import shlex
 import shutil
@@ -410,8 +414,11 @@ def check_keys(path: str, kind: str, fields: dict[str, str]) -> None:
 
 
 def check_type_label(path: str, fields: dict[str, str]) -> None:
-    """A new issue carries exactly one type label, so a list by type never misses it."""
-    types = [label for label in logins(fields.get("labels", "")) if label in TYPE_LABELS]
+    """A new issue carries exactly one type label, so a list by type never misses it.
+
+    GitHub finds a label whatever its case, so the names are compared the same way.
+    """
+    types = [label for label in logins(fields.get("labels", "")) if label.lower() in TYPE_LABELS]
     if len(types) != 1:
         raise PublishError(
             f"{path} opens an issue with {len(types)} type labels; labels must name exactly one of "
@@ -839,7 +846,14 @@ def post_pull_request(
 
 def missing_labels(github: IssueWriter, names: list[str]) -> list[str]:
     """Returns the names the repository has no label for."""
-    return [name for name in names if github.request_if_present("GET", f"/labels/{urllib.parse.quote(name)}") is None]
+
+    def is_missing(name: str) -> bool:
+        # A slash in a name is quoted too, and dots alone can't be, or the path would lead out of
+        # the labels.
+        path = f"/labels/{urllib.parse.quote(name, safe='')}"
+        return name in {".", ".."} or github.request_if_present("GET", path) is None
+
+    return [name for name in names if is_missing(name)]
 
 
 def post_issue(github: IssueWriter, fields: dict[str, str], body: str) -> tuple[str, list[str]]:
@@ -1283,6 +1297,12 @@ def parse_cases() -> list[Case]:
             1,
         ),
         (
+            "two type labels in different cases fail too",
+            errors_of("kind: issue\ntitle: Work\nlabels: fix, DOCS\n---\nText\n"),
+            1,
+        ),
+        ("a type label in capitals counts", errors_of("kind: issue\ntitle: Work\nlabels: FIX\n---\nText\n"), 0),
+        (
             "an issue's new text needs no labels",
             errors_of("kind: issue\nnumber: 12\ntitle: Work\n---\nText\n"),
             0,
@@ -1508,6 +1528,9 @@ def label_cases() -> list[Case]:
             0,
         ),
         ("a label the repository doesn't have opens no issue", problem("fix, fixx", [["refused"]]), 0),
+        ("a name that is a path out of the labels is no label", problem("fix, ../issues", [["refused"]]), 0),
+        ("two dots are no label", problem("fix, ..", [["refused"]]), 0),
+        ("one dot is no label", problem("fix, .", [["refused"]]), 0),
     ]
 
 
@@ -1656,8 +1679,9 @@ class ListedLabels:
         return {"number": 1, "html_url": "https://example.com/1"}
 
     def request_if_present(self, method: str, path: str) -> dict[str, str] | None:
-        """The label at the path, or None."""
-        return {"name": path} if method == "GET" and path in ("/labels/fix", "/labels/needs%20review") else None
+        """What is at the path, or None. GitHub follows a `..` in it."""
+        known = ("/labels/fix", "/labels/needs%20review", "/labels", "/issues", "/")
+        return {"name": path} if method == "GET" and posixpath.normpath(path) in known else None
 
 
 class QuietSummary:
