@@ -7,12 +7,14 @@
 #   (*.docc) stops before the build. Only the mutants on the lines it changed since its base commit
 #   run (`--changed-since`), not every line of the files it touched, and a test run that hangs is
 #   stopped after 3 times the clean test run's time, so the job takes minutes (Yousef, 2026-11-28).
-#   It stops after 60 minutes; the summary is written in a step of its own even then, from the
-#   results kept so far.
+#   No mutant starts after 15 minutes (`--budget`), which a small change never reaches: a large one
+#   gets a report on part of its mutants, a few from every file, and the summary says how many it
+#   left out. The summary is written in a step of its own even when the job is stopped.
+# - Every night on main, called by the nightly checks (nightly.yml), and by hand: all of Sources/,
+#   which takes hours in one job, so it runs as parallel jobs, one per group of
+#   `scripts/mutate.py --shard` (12 by default), and a last job joins their results into one summary
+#   of every survivor. The nightly checks keep one issue with them.
 # - A DocC catalog's code files are never mutated, as SwiftPM doesn't build them.
-# - A manual run mutates all of Sources/, which takes about 11 hours in one job, past the 6 hour
-#   job limit: it runs as parallel jobs instead, one per group of `scripts/mutate.py --shard`
-#   (12 by default), and a last job joins their results into one summary of every survivor.
 # Hardening as in ci.yml: free GitHub-hosted Linux runners only, the action pinned to a full commit
 # SHA and the image to a digest, read-only, no checkout keeps the token, and the build cache is
 # restored on pull requests only and never saved, so a mutant's build never reaches another job.
@@ -23,6 +25,15 @@ name: Mutation testing
 on:
   # zizmor: ignore[concurrency-limits] the caller's group covers it, as said above
   workflow_call:
+    inputs:
+      every-source:
+        description: Mutate all of Sources/ on main, and not the lines a pull request changed
+        type: boolean
+        default: false
+      shards:
+        description: How many parallel jobs share the mutants of all of Sources/ (1 to 20)
+        type: number
+        default: 12
   workflow_dispatch:
     inputs:
       shards:
@@ -35,9 +46,9 @@ permissions: {}
 jobs:
   mutation:
     name: Mutation testing (Swift 6.4)
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name != 'workflow_dispatch' && !inputs.every-source
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 40
     permissions:
       contents: read
     container:
@@ -56,12 +67,14 @@ jobs:
           path: .build
           key: swift-6.4.3-${{ hashFiles('Package.swift', 'Package.resolved') }}
 
-      # Bash, which the container's default `sh` isn't, for the arrays. The step's own limit, 15
-      # minutes under the job's, leaves the checkout, the cache and the summary step time to run.
+      # Bash, which the container's default `sh` isn't, for the arrays. The mutants' own budget
+      # is 15 minutes, with the clean test run in it. The last one started may take a
+      # build and a test run more, and the step's limit, 10 minutes under the job's, is for one that
+      # hangs.
       - name: Mutate the changed lines
         id: mutate
         shell: bash
-        timeout-minutes: 45
+        timeout-minutes: 30
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
@@ -89,7 +102,7 @@ jobs:
           fi
           swift build --build-tests --quiet --force-resolved-versions
           touch mutants.tsv
-          scripts/mutate.py --changed-since "$BASE" "${files[@]}"
+          scripts/mutate.py --budget 15 --changed-since "$BASE" "${files[@]}"
 
       # Runs even when the step above failed or ran out of time, so a stopped run still shows the
       # mutants it finished. No mutants.tsv means the step above stopped before mutating, or found
@@ -123,16 +136,19 @@ jobs:
               echo "| --- | --- | --- | --- |"
               awk -F '\t' -v shown="$shown" '$4 == "survived" || shown == "all" { gsub(/\|/, "\\|", $3); printf "| %s | %s | %s | %s |\n", $1, $2, $3, $4 }' mutants.tsv
               echo
-              awk -F '\t' '{ count[$4]++ } END { for (result in count) printf "%s: %d  \n", result, count[result] }' mutants.tsv
+              awk -F '\t' '{ count[$4]++ } END {
+                for (result in count) printf "%s: %d  \n", result, count[result]
+                if (count["skipped"]) printf "\nThe skipped ones had no time in 15 minutes. After the merge, the nightly checks run every mutant.\n"
+              }' mutants.tsv
             else
               echo "No mutant ran on the changed lines."
             fi
           } >>"$GITHUB_STEP_SUMMARY"
 
-  # The manual run, in three jobs: the list of groups, one job per group, and the summary.
+  # All of Sources/, in three jobs: the list of groups, one job per group, and the summary.
   shards:
     name: Mutation groups
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'workflow_dispatch' || inputs.every-source) && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions: {}
@@ -170,7 +186,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # No build cache: a manual run starts from a clean build, as a release does.
+      # No build cache: a run of every source starts from a clean build, as a release does.
       - name: Mutate one group of the sources
         env:
           GROUP: ${{ matrix.group }}/${{ inputs.shards }}
