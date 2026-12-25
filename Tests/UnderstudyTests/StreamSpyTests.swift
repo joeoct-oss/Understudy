@@ -330,6 +330,25 @@ struct StreamSpyTests {
         #expect(await Self.values(of: bells).count == 2)
     }
 
+    @Test("A stream of values that aren't Sendable is fed, and one of the test's own is returned as passed")
+    func nonSendableValuesAreFed() async {
+        let warehouse = WarehouseSpy()
+        let fed = warehouse.crates()
+        warehouse.cratesFeeds.last?.yield(Crate(label: "tea"))
+        warehouse.cratesFeeds.last?.finish()
+
+        let feed = StreamFeed<Crate>()
+        feed.yield(Crate(label: "salt"))
+        feed.finish()
+        let otherWarehouse = WarehouseSpy(crates: feed.stream)
+
+        let expected = ["tea"]
+        let expectedOwn = ["salt"]
+        #expect(await Self.values(of: fed).map(\.label) == expected)
+        #expect(await Self.values(of: otherWarehouse.crates()).map(\.label) == expectedOwn)
+        #expect(otherWarehouse.cratesFeeds.all.isEmpty)
+    }
+
     @Test("A child protocol's spy reaches the feeds of its parent's stream")
     func childSpyReachesTheParentsFeeds() async {
         let service = MarketSpy(ticker: TickerSpy())
@@ -511,4 +530,19 @@ private protocol Thermometer {
     init(name: String)
 
     func values() -> AsyncStream<Int>
+}
+
+/// A warehouse whose stream carries a class that isn't `Sendable`, which neither feed asks for.
+@GenerateSpies
+private protocol Warehouse {
+    func crates() -> AsyncStream<Crate>
+}
+
+/// One crate of the warehouse.
+private final class Crate {
+    let label: String
+
+    init(label: String) {
+        self.label = label
+    }
 }

@@ -346,6 +346,21 @@ struct ExpansionTests {
         #expect(wronglyFed.isEmpty)
     }
 
+    /// A macro can't look a name up, so it can't tell this type from Swift's. The test reads the
+    /// text because the spy doesn't build: a feed's stream is Swift's. `StreamSpyTests` builds the
+    /// same double with the type's module written.
+    @Test("A type of the user's own named AsyncStream, written without its module, counts as Swift's")
+    func ownStreamTypeWithNoModuleGetsFeeds() {
+        let source =
+            "struct AsyncStream<Element> {}\n"
+            + "@GenerateSpies protocol Harbor { func arrivals() -> AsyncStream<Int> }"
+        let (expanded, diagnostics) = expand(source)
+
+        #expect(diagnostics.isEmpty)
+        #expect(expanded.description.contains("init(arrivals: AsyncStream<Int>? = nil)"))
+        #expect(expanded.description.contains("let arrivalsFeeds"))
+    }
+
     @Test("In a class, the comments on a static stream function's spy and stream feeds say which is which")
     func staticFeedsAreCommentedAsFeeds() {
         let (expanded, _) = expand(

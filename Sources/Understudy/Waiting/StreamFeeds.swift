@@ -23,14 +23,15 @@ import Foundation
 /// A call's feed is here as soon as the call is recorded. A call the test answers with a stream of
 /// its own adds none. When other calls can come before the test reads ``last``, take the feed from
 /// ``all`` instead, by the call's place among those that got a feed: `all[0]` is the first one's.
-/// A held call gets its feed when it is recorded, for `resumeWithScriptedAnswer()`. When the test
-/// resumes the call with a stream of its own, that feed stays here, and nothing reads it.
+/// A held call with no scripted stream gets its feed when it is recorded, for
+/// `resumeWithScriptedAnswer()`. When the test resumes that call with a stream of its own, the feed
+/// stays here, and nothing reads it.
 ///
-/// The spy's `reset()` finishes every feed here and forgets them. A test that runs with
-/// `.verifiesMocks` finishes them when it ends, so create the list during the test: one created
-/// before it misses the calls of a detached task. Don't share it between tests either: each test
-/// with `.verifiesMocks` finishes the feeds of its own calls, but the one that created the list
-/// also finishes those of a test without it. A call made once these feeds are finished gets a
+/// The spy's `reset()` finishes every feed here, another test's too, and forgets them. A test that
+/// runs with `.verifiesMocks` finishes them when it ends, so create the list during the test: one
+/// created before it misses the calls of a detached task. Don't share it between tests either: each
+/// test with `.verifiesMocks` finishes the feeds of its own calls, but the one that created the
+/// list also finishes those of a test without it. A call made once these feeds are finished gets a
 /// stream that stays open, so code that reads again each time a stream ends waits instead of
 /// spinning.
 ///
