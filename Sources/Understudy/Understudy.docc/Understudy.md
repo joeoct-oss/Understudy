@@ -58,6 +58,14 @@ The test clock is here too: ``TestClock`` moves only when your test moves it. `@
 - ``HeldCall``
 - ``TestClock``
 
+### Feeding a stream
+
+- ``StreamFeed``
+- ``ThrowingStreamFeed``
+- ``StreamFeeds``
+- ``StreamNotListenedTo``
+- ``SpyFeed``
+
 ### Checking calls
 
 - ``CallOrder``

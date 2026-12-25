@@ -64,6 +64,19 @@ public final class ThrowingSpy<Input, Output> {
         ledger = Ledger(answer: .value(.failure(error)))
     }
 
+    /// Creates a spy for a requirement that returns an `AsyncStream` or an `AsyncThrowingStream`:
+    /// each call gets a stream of its own, whose feed the test finds in `feeds`. With an `answer`,
+    /// every call gets that instead, until the test scripts another.
+    ///
+    /// ``reset()`` finishes the feeds and forgets them.
+    ///
+    /// Constraint: `Feed: SpyFeed`, so the spy can make a feed whose stream it answers with.
+    public init<Feed: SpyFeed>(returning answer: Output? = nil, feeding feeds: StreamFeeds<Feed>)
+    where Feed.Stream == Output {
+        ledger = Ledger(answer: answer.map { answer in .success(answer) }, feeding: feeds) { stream in .success(stream)
+        }
+    }
+
     /// Creates a spy that answers every call by running `answer` on the call's input.
     public init(answering answer: @escaping @Sendable (Input) throws -> Output) {
         ledger = Ledger(answer: Self.computed(answer))
@@ -210,7 +223,8 @@ public final class ThrowingSpy<Input, Output> {
 
     /// Forgets every call and every expectation, so the test can check what happens next on its
     /// own. Keeps what the test scripted: the standing answer, answers by argument, answers queued
-    /// for the next calls, and calls the test holds.
+    /// for the next calls, and calls the test holds. A spy made with ``init(returning:feeding:)``
+    /// also finishes its feeds and forgets them.
     public func reset() {
         ledger.reset()
     }

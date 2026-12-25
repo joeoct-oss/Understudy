@@ -33,7 +33,7 @@ Understudy's own rules, each an inline should-fix finding (major severity):
   package. Flag a new file in the wrong folder:
   - `Sources/Understudy/`: `Macros.swift` (the macro declarations, the runtime's entry point);
     `Spies/` (`Spy`, `ThrowingSpy`, `PropertySpy`, `@Recorded` and their ledger); `Waiting/`
-    (held calls and their delivery); `Checking/` (call order and verification); `Traits/`
+    (held calls and their delivery, and the stream feeds a test yields to); `Checking/` (call order and verification); `Traits/`
     (`.freshSpies` and `.verifiesMocks`); `Clock/` (`TestClock`); `Fixtures/` (`Fixture`, which
     reads JSON files from a test bundle, and its errors).
   - `Sources/UnderstudyMacros/`, with no folders: the compiler plugin (`Plugin.swift`) and the

@@ -4,7 +4,7 @@ Check what your code does while a call is in flight, wait for a call another tas
 
 ## Overview
 
-Code that waits, for the network, for another task or for time to pass, is where tests turn slow or flaky. Understudy gives a test three ways to stay in charge: it can hold a call to an `async` requirement, wait for a call that another task makes, and move a ``TestClock`` instead of sleeping. Each runs at the speed of the code, with no real waiting.
+Code that waits, for the network, for another task or for time to pass, is where tests turn slow or flaky. Understudy gives a test four ways to stay in charge: it can hold a call to an `async` requirement, wait for a call that another task makes, feed an async stream one value at a time with a ``StreamFeed``, and move a ``TestClock`` instead of sleeping. Each runs at the speed of the code, with no real waiting.
 
 ### Hold a call
 
@@ -96,6 +96,7 @@ The clock's limits:
 ## See Also
 
 - ``HeldCall``
+- ``StreamFeed``
 - ``TestClock``
 - <doc:TestRetriesAndTimeouts>
 - <doc:WriteASpyByHand>
