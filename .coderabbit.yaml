@@ -22,7 +22,7 @@ fun:
 reviews:
   behavior:
     # chill, not quiet: on a probe PR, quiet folded broken style rules into the review body as
-    # nitpicks, where no thread has to be resolved.
+    # nitpicks, which have no thread to answer or file.
     profile: chill
     # Generated or build output, never written by hand: nothing in it to review.
     path_filters:
