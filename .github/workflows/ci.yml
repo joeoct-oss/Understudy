@@ -11,17 +11,24 @@
 #   tested, so main isn't tested again (Yousef, 2026-11-29).
 # - "Linux build and tests" is this workflow's one required check: it passes only when every job
 #   below passed.
+# - Checks that can share a machine do (Yousef, 2026-12-25). The Swift 6.4 checks run in two jobs,
+#   split so that neither is longer than the longest job, the Swift 6.0 fixtures: the tests, the
+#   Swift 5 mode and the example app in one, and the generated code, the spy plugin's fixtures and
+#   the public API in the other. Every step runs even when one before it failed, so one run shows
+#   every failure. A job of its own has a reason: another Swift version, the thread sanitizer's
+#   container option and its build that shares nothing, or, for the docs build, a leg of its own.
+#   The lowest versions and the fixtures on Swift 6.0 share an image but stay apart: joined they
+#   take about 15 minutes, and every later check would wait 5 minutes longer.
 # - Swift 6.4: warnings as errors and every line of Sources/ covered (scripts/check-coverage.sh),
-#   with the thread sanitizer in its own job beside it. The macro sources must be covered by the
-#   macro tests alone, so the gate also proves the macro expansion tests ran. The spy writer the
+#   with the thread sanitizer in a job of its own. The macro sources must be covered by the macro
+#   tests alone, so the gate also proves the macro expansion tests ran. The spy writer the
 #   spy macros hand their work to is covered by the macro tests and its own tests together, and
 #   the spy tool's commands by the spy writer's tests. The measured lines
 #   are kept as the "coverage" artifact, which the checks workflow uploads to Codecov, so coverage
 #   is measured once per run.
-# - Generated code budget: the size of the code the macros write for each test source, in its own
-#   job beside the coverage job, since it builds a tool of its own and was the longest step after
-#   the tests on the path every later check waits for (Yousef, 2026-11-27). The same job checks
-#   that two runs of the macros write the same code.
+# - Generated code budget: the size of the code the macros write for each test source, kept
+#   out of the tests' job so that neither job is the longest of the run. The step
+#   after it checks that two runs of the macros write the same code.
 # - Swift 6.1, 6.2 and 6.3: every test, warnings as errors, with the committed Package.resolved.
 #   Only on a manual run, or from the release workflow for a push to main that skipped the merge
 #   queue (older-swift input), never on a pull request or in the merge queue: the lowest and the
@@ -39,13 +46,13 @@
 #   checkout.
 # - Public API kept: the Understudy library's public API against the latest released version, so
 #   a change that would break a user's code fails here. A deliberate break belongs in a new major
-#   version: list each one, as the job prints it, in .github/api-breakage-allowlist.txt, and
+#   version: list each one, as the step prints it, in .github/api-breakage-allowlist.txt, and
 #   delete that file once the major version is released and becomes the new baseline.
 # - Docs build: each product's DocC catalog (Sources/<module>/<module>.docc) and its API docs,
 #   with warnings as errors (scripts/build-docs.sh). It is the docs leg in .github/ci-legs.toml,
 #   decided apart from the other jobs (skip-docs input), since a change to a catalog can fail only
 #   it (engineering-standards#78). The fast checks compare the catalogs' examples with the tests
-#   that hold them (scripts/check-doc-examples.py), which the coverage job runs.
+#   that hold them (scripts/check-doc-examples.py), which the tests' job runs.
 # - Workflow lint and the size limits (SwiftLint) run in the checks workflow's fast checks, before
 #   this one, on pull requests and pushes to main; the merge queue skips them (Yousef, 2026-12-04).
 # Hardening: free GitHub-hosted Linux runners only; the Apple checks (apple.yml) have the macOS
@@ -84,8 +91,10 @@ on:
 permissions: {}
 
 jobs:
-  coverage:
-    name: Tests and coverage (Swift 6.4)
+  # Three builds of the tests that nothing keeps apart: one image, no secret, and joined still
+  # shorter than the longest Linux job. Each runs even when the one before it failed.
+  tests:
+    name: Tests, Swift 5 mode and example app (Swift 6.4)
     if: ${{ !inputs.skip-tests }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -124,20 +133,40 @@ jobs:
           path: coverage.lcov
           retention-days: 1
 
-  budget:
-    name: Generated code budget (Swift 6.4)
+      # The Swift5Mode package builds the package's own tests in Swift 5 language mode, with the
+      # package's pins, so the code the macros write is proved in a Swift 5 mode project.
+      - name: Test in Swift 5 language mode, with warnings as errors
+        if: ${{ !cancelled() }}
+        run: |
+          cp Package.resolved Swift5Mode/
+          swift test --package-path Swift5Mode --force-resolved-versions -Xswiftc -warnings-as-errors
+
+      # Examples/Bookshop is the sample readers copy from, so it builds against this checkout, with
+      # the package's pins.
+      - name: Test the example app, with warnings as errors
+        if: ${{ !cancelled() }}
+        run: |
+          cp Package.resolved Examples/Bookshop/
+          swift test --package-path Examples/Bookshop --force-resolved-versions -Xswiftc -warnings-as-errors
+
+  # Joined for the same reasons as the tests above, and run the same way.
+  macros:
+    name: Generated code, spy plugin and public API (Swift 6.4)
     if: ${{ !inputs.skip-tests }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       contents: read
     container:
       image: swift:6.4.3@sha256:e0f67c4120502628d4ced5058df25d334332e21501ae1a0797fd0c0a96486e79
     steps:
+      # The public API step needs the tags to find the latest release, and its commit to build it.
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
 
       # Only the tool the check builds (scripts/compare-expansions.sh), which shares nothing with
       # the package's own build.
@@ -158,6 +187,7 @@ jobs:
       # tool, differ when an expansion follows the order of a dictionary or a set. The tool is
       # already built by the step above.
       - name: Macro output is stable
+        if: ${{ !cancelled() }}
         run: |
           unset SWIFT_DETERMINISTIC_HASHING
           first_record=$(mktemp)
@@ -169,8 +199,37 @@ jobs:
             exit 1
           fi
 
-  # Its own job, beside the coverage job, since it rebuilds everything with the sanitizer and was
-  # the longest step on the path every later check waits for.
+      # The plugin job below says what they prove, and runs them on Swift 6.0 and 6.2.
+      - name: Build and test the spy plugin's fixture packages
+        if: ${{ !cancelled() }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          scripts/test-plugin-fixtures.sh
+
+      # Builds the latest released version and this one, and compares the public declarations of
+      # the Understudy library, the product the 1.x promise has covered since 1.0. Only plain
+      # X.Y.Z tags count as releases, so a prerelease tag never becomes the baseline. The breaks a
+      # new major version makes on purpose are listed in the allowlist, when there is one.
+      - name: Compare the public API with the latest release
+        if: ${{ !cancelled() }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          latest=$(git tag --list | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          if [[ -z "$latest" ]]; then
+            echo "::error::No release tag to compare with."
+            exit 1
+          fi
+          echo "Comparing with $latest"
+          allowlist=.github/api-breakage-allowlist.txt
+          if [[ -f "$allowlist" ]]; then
+            swift package diagnose-api-breaking-changes "$latest" --products Understudy \
+              --breakage-allowlist-path "$allowlist"
+          else
+            swift package diagnose-api-breaking-changes "$latest" --products Understudy
+          fi
+
+  # Its own job, since it needs a container option the other checks shouldn't get, and it rebuilds
+  # everything with the sanitizer.
   tsan:
     name: Thread sanitizer (Swift 6.4)
     if: ${{ !inputs.skip-tests }}
@@ -189,7 +248,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # Its own key: a sanitizer build shares nothing with the coverage job's build.
+      # Its own key: a sanitizer build shares nothing with the build of the tests above.
       - name: Restore the build cache
         if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -260,29 +319,6 @@ jobs:
       - name: Test, with warnings as errors
         run: swift test -Xswiftc -warnings-as-errors
 
-  swift5:
-    name: Swift 5 language mode (Swift 6.4)
-    if: ${{ !inputs.skip-tests }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    permissions:
-      contents: read
-    container:
-      image: swift:6.4.3@sha256:e0f67c4120502628d4ced5058df25d334332e21501ae1a0797fd0c0a96486e79
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # The Swift5Mode package builds the package's own tests in Swift 5 language mode, with the
-      # package's pins, so the code the macros write is proved in a Swift 5 mode project.
-      - name: Test in Swift 5 language mode, with warnings as errors
-        run: |
-          cp Package.resolved Swift5Mode/
-          swift test --package-path Swift5Mode --force-resolved-versions -Xswiftc -warnings-as-errors
-
-
   plugin:
     name: Spy plugin fixtures (Swift ${{ matrix.swift }})
     if: ${{ !inputs.skip-tests }}
@@ -300,9 +336,6 @@ jobs:
           - swift: "6.2"
             image: swift:6.2.4@sha256:576698469fd3cf95b2abdeb91a7571d3afcd91806c87283dd01d564803554c0f
             lowest: false
-          - swift: "6.4"
-            image: swift:6.4.3@sha256:e0f67c4120502628d4ced5058df25d334332e21501ae1a0797fd0c0a96486e79
-            lowest: false
     container:
       image: ${{ matrix.image }}
     steps:
@@ -311,6 +344,7 @@ jobs:
         with:
           persist-credentials: false
 
+      # Swift 6.4 runs these in the macros job above.
       # Each fixture package under PluginFixtures/ runs GenerateSpiesPlugin from this checkout;
       # MissingUnderstudy must fail with the plugin's own message, and Regeneration edits its
       # module between builds and puts it back.
@@ -325,67 +359,6 @@ jobs:
             scripts/test-plugin-fixtures.sh --lowest-swift-syntax
           else
             scripts/test-plugin-fixtures.sh
-          fi
-
-  example:
-    name: Example app (Swift 6.4)
-    if: ${{ !inputs.skip-tests }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    permissions:
-      contents: read
-    container:
-      image: swift:6.4.3@sha256:e0f67c4120502628d4ced5058df25d334332e21501ae1a0797fd0c0a96486e79
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # Examples/Bookshop is the sample readers copy from, so it builds against this checkout, with
-      # the package's pins.
-      - name: Test the example app, with warnings as errors
-        run: |
-          cp Package.resolved Examples/Bookshop/
-          swift test --package-path Examples/Bookshop --force-resolved-versions -Xswiftc -warnings-as-errors
-
-  api:
-    name: Public API kept (Swift 6.4)
-    if: ${{ !inputs.skip-tests }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    permissions:
-      contents: read
-    container:
-      image: swift:6.4.3@sha256:e0f67c4120502628d4ced5058df25d334332e21501ae1a0797fd0c0a96486e79
-    steps:
-      # The tags are needed to find the latest release, and its commit to build it.
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-          fetch-tags: true
-
-      # Builds the latest released version and this one, and compares the public declarations of
-      # the Understudy library, the product the 1.x promise has covered since 1.0. Only plain
-      # X.Y.Z tags count as releases, so a prerelease tag never becomes the baseline. The breaks a
-      # new major version makes on purpose are listed in the allowlist, when there is one.
-      - name: Compare the public API with the latest release
-        run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          latest=$(git tag --list | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
-          if [[ -z "$latest" ]]; then
-            echo "::error::No release tag to compare with."
-            exit 1
-          fi
-          echo "Comparing with $latest"
-          allowlist=.github/api-breakage-allowlist.txt
-          if [[ -f "$allowlist" ]]; then
-            swift package diagnose-api-breaking-changes "$latest" --products Understudy \
-              --breakage-allowlist-path "$allowlist"
-          else
-            swift package diagnose-api-breaking-changes "$latest" --products Understudy
           fi
 
   docs:
@@ -410,7 +383,7 @@ jobs:
 
   gate:
     name: Linux build and tests
-    needs: [coverage, budget, tsan, swift, lowest, swift5, plugin, example, api, docs]
+    needs: [tests, macros, tsan, swift, lowest, plugin, docs]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -429,10 +402,8 @@ jobs:
             || (github.event_name != 'pull_request' && inputs.older-swift) }}
           OLDER_RESULT: ${{ needs.swift.result }}
           TEST_RESULTS: >-
-            ${{ needs.coverage.result }} ${{ needs.budget.result }} ${{ needs.tsan.result }}
-            ${{ needs.lowest.result }}
-            ${{ needs.swift5.result }} ${{ needs.plugin.result }} ${{ needs.example.result }}
-            ${{ needs.api.result }}
+            ${{ needs.tests.result }} ${{ needs.macros.result }} ${{ needs.tsan.result }}
+            ${{ needs.lowest.result }} ${{ needs.plugin.result }}
           DOCS_RESULT: ${{ needs.docs.result }}
         run: |
           RESULTS=""

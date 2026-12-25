@@ -6,8 +6,9 @@
 #   has it, the job stops before building. A key changes with Package.swift or Package.resolved,
 #   so a build runs about once per dependency change.
 # - Each job builds exactly as the Linux checks job that restores the cache does (ci.yml), in the
-#   same image, so the cached build matches: coverage, the thread sanitizer and the generated code
-#   budget's tool. The mutation testing job restores the coverage job's cache too.
+#   same image, so the cached build matches: the tests with coverage, the thread
+#   sanitizer and the generated code budget's tool. The mutation testing job restores the tests'
+#   cache too.
 # - The Tuist job fills Tuist's remote caches from main for the iOS simulator job in the merge queue
 #   (apple.yml): the module cache gets simulator binaries of swift-syntax and the package's
 #   targets, and Xcode's compilation cache what building them compiled. Tuist reuses what is
