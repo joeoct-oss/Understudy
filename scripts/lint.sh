@@ -20,6 +20,9 @@
 # rule catches `{}` instead.
 # Where the repository keeps a SwiftLint baseline, .swiftlint-baseline.json, the findings it
 # records are left out, as SwiftLint's --baseline does; a new finding still fails.
+# The SwiftLint part also runs scripts/check-stored-defaults.py, which finds a stored instance
+# property with a default value: SwiftLint's regular expressions can't tell a property from a
+# local variable. It reads the files SwiftLint reads and has no baseline, so any finding fails.
 # Every tracked shell script is checked by shfmt against the layout in .editorconfig; any change
 # it would make fails, with the diff. shfmt gets no layout flag, so that it reads that file.
 # Runs in the cloud while working, and in CI's fast checks. scripts/format.sh fixes what the
@@ -108,6 +111,8 @@ if [[ "$part" == all || "$part" == swiftlint ]]; then
         echo "error: SwiftLint can't reach SourceKit; put a Swift toolchain's swift on the PATH." >&2
         failed=1
     fi
+    echo "==> stored property defaults"
+    python3 -I scripts/check-stored-defaults.py || failed=1
 fi
 
 if [[ "$part" == all || "$part" == shfmt ]]; then

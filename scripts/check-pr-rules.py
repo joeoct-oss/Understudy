@@ -15,9 +15,11 @@ The rules (Yousef, 2026-11-26), each as one check:
   on `merge_method`, the "Merge method" section names squash or a merge commit, never a rebase.
 - One issue: at most one "Closes", "Fixes" or "Resolves" line, with one reference, and at least
   one closing or "Part of" line.
-- CHANGELOG: an added line under "## Unreleased" (or a new version heading, for a release). With
-  no CHANGELOG change, nothing under Sources/ or in Package.swift may change, and the body's
-  "Docs and CHANGELOG" section says why in a line of its own.
+- CHANGELOG: a line added to an entry file, changelog/<issue number>-<plain words>.md, which
+  join-changelog.py joins into CHANGELOG.md at a release, or an added line under "## Unreleased"
+  (or a new version heading, for a release). With neither, nothing under Sources/ or in
+  Package.swift may change, and the body's "Docs and CHANGELOG" section says why in a line of its
+  own.
 - No attribution: no AI or tool credit in the title, the body, the commit messages or the added
   lines, and no added line citing a private planning issue, a planning repo or a numbered
   decision. Credit means a "Generated", "Written", "Created" or "Made" with, by or using line
@@ -27,10 +29,12 @@ The rules (Yousef, 2026-11-26), each as one check:
   too (Yousef, 2026-11-28: text posted from the cloud is cleaned after, and this check is the
   net that holds the merge until it is).
 - Title, where the repository turns on `title_purpose`: the title starts with its purpose in
-  brackets and one space, such as "[Fix] Stop the clock hop" (Yousef, 2026-11-30), using the
-  purpose words of the project's thread titles. Each purpose maps to the type label of the same
-  name in lowercase, which a repository's Pull request type label workflow can set from the title
-  (--type-label), so this file is the one home of the purposes and their labels.
+  brackets and one space, such as "[Fix] [Clock] Stop the hop" (Yousef, 2026-11-30), using the
+  purpose words of the project's thread titles. Its area follows in brackets and one space,
+  naming the epic or feature the pull request belongs to (Yousef, 2026-12-17). Each purpose maps
+  to the type label of the same name in lowercase, which a repository's Pull request type label
+  workflow can set from the title (--type-label), so this file is the one home of the purposes
+  and their labels.
 - No text to publish: nothing under .github/text-to-publish/ changes. Those files carry the text
   scripts/publish-github-text.py publishes, and that script never moves them onto a pull
   request's branch, so one there was pushed by hand and must be taken out before the merge.
@@ -79,6 +83,8 @@ TEMPLATE = ".github/pull_request_template.md"
 SETTINGS = ".github/pr-rules.toml"
 CHANGELOG = "CHANGELOG.md"
 UNRELEASED = "## Unreleased"
+# A pull request's own changelog entry; join-changelog.py is the home of the files' form.
+ENTRY_FILE = re.compile(r"^changelog/\d+-[a-z0-9]+(-[a-z0-9]+)*\.md$")
 # A release heading, such as "## 1.2.0 - 2026-12-01".
 # A Markdown heading: up to three spaces, one to six #, then a space or the line's end.
 MARKDOWN_HEADING = re.compile(r"^ {0,3}#{1,6}(\s|$)")
@@ -148,7 +154,9 @@ PURPOSE_LABELS = {
 }
 # A bracketed word, one space, then the title's own text.
 TITLE_PREFIX = re.compile(r"^\[([^\]]*)\] \S")
-TITLE_EXAMPLE = "[Fix] Stop the clock hop"
+# The purpose, one space, the bracketed area, one space, then the title's own text.
+TITLE_AREA = re.compile(r"^\[[^\]]*\] \[([^\[\]]*)\] \S")
+TITLE_EXAMPLE = "[Fix] [Clock] Stop the hop"
 # A commit subject that only marks work in progress or a review round says nothing of why: a
 # fixup!, squash! or amend! subject, or a whole subject such as "WIP", "Address review comments",
 # "Fix review findings", "Review fixes" or GitHub's "Apply suggestions from code review".
@@ -279,8 +287,11 @@ def heading_above(lines: list[str], number: int) -> int | None:
     return next((n for n in range(number, 0, -1) if lines[n - 1].startswith("## ")), None)
 
 
-def added_changelog_errors(changelog: str, added_lines: list[int]) -> list[str]:
-    """What is wrong with the lines a pull request adds to the changelog."""
+def added_changelog_errors(changelog: str, added_lines: list[int], *, has_entry_file: bool) -> list[str]:
+    """What is wrong with the lines a pull request adds to the changelog.
+
+    With its entry in a file of its own, the added lines need to hold none.
+    """
     lines = changelog.split("\n")
     new_headings = {number for number in added_lines if VERSION_HEADING.match(lines[number - 1])}
     headings = [heading_above(lines, number) for number in added_lines if lines[number - 1].strip()]
@@ -295,17 +306,20 @@ def added_changelog_errors(changelog: str, added_lines: list[int]) -> list[str]:
         for heading in sorted({heading for heading in headings if heading is not None})
         if lines[heading - 1].strip() != UNRELEASED and heading not in new_headings
     ]
-    if not unreleased and not new_headings:
+    if not unreleased and not new_headings and not has_entry_file:
         errors.append(f'{CHANGELOG} gains no line under "{UNRELEASED}"')
     return errors
 
 
 def changelog_errors(
-    changelog: str, added_lines: list[int], changed_files: list[str], body: str, template: str
+    changelog: str, numbers: dict[str, list[int]], changed_files: list[str], body: str, template: str
 ) -> list[str]:
-    """added_lines are the 1-based numbers of the lines the PR adds to the changelog."""
-    if added_lines:
-        return added_changelog_errors(changelog, added_lines)
+    """Numbers holds, by file, the 1-based numbers of the lines the PR adds."""
+    has_entry_file = any(ENTRY_FILE.match(path) for path in numbers)
+    if added_lines := numbers.get(CHANGELOG):
+        return added_changelog_errors(changelog, added_lines, has_entry_file=has_entry_file)
+    if has_entry_file:
+        return []
     if CHANGELOG in changed_files:
         return [f'{CHANGELOG} changes but gains no line under "{UNRELEASED}"']
     package = [f for f in changed_files if f.startswith("Sources/") or f == "Package.swift"]
@@ -405,14 +419,26 @@ def title_purpose(title: str) -> str | None:
 
 
 def title_errors(title: str) -> list[str]:
-    """Returns why the title doesn't start with a known purpose, or nothing when it does."""
+    """Returns why the title doesn't start with a known purpose and an area, or nothing."""
     if title_purpose(title):
-        return []
+        return area_errors(title)
     purposes = ", ".join(PURPOSE_LABELS)
     match = TITLE_PREFIX.match(title)
     if match:
         return [f'"[{match.group(1)}]" isn\'t a purpose; the purposes are {purposes}']
     return [f'the title doesn\'t start with "[Purpose] ", such as "{TITLE_EXAMPLE}"; the purposes are {purposes}']
+
+
+def area_errors(title: str) -> list[str]:
+    """Returns why the area after a known purpose is missing or malformed, or nothing."""
+    match = TITLE_AREA.match(title)
+    if not match:
+        return [f'after the purpose, name the area in brackets and one space, such as "{TITLE_EXAMPLE}"']
+    area = match.group(1)
+    starts_well = area[:1].isupper() or area[:1].isdigit()
+    if area != area.strip() or not starts_well:
+        return [f'"[{area}]" isn\'t an area; start it with a capital letter or a digit, with no space at its ends']
+    return []
 
 
 def commit_errors(commits: list[tuple[str, int]]) -> list[str]:
@@ -549,12 +575,12 @@ def run() -> int:
     checks = {
         "PR template filled in": template_errors(body, template, rules),
         "One issue per PR": issue_errors(body),
-        "CHANGELOG under Unreleased": changelog_errors(changelog, numbers.get(CHANGELOG, []), changed, body, template),
+        "CHANGELOG under Unreleased": changelog_errors(changelog, numbers, changed, body, template),
         "No attribution or private refs": attribution_errors(title, body, messages, added, numbers),
         "No text to publish": unpublished_text_errors(changed),
     }
     if rules.title_purpose:
-        checks["Title starts with its purpose"] = title_errors(title)
+        checks["Title starts with its purpose and area"] = title_errors(title)
     if rules.commit_story:
         log = git("log", "--format=%P%x1f%s%x00", f"{base}..{head}")
         commits = [
@@ -735,19 +761,19 @@ def changelog_entry_cases() -> list[Case]:
     return [
         (
             "a line under Unreleased passes",
-            changelog_errors(CHANGELOG_SAMPLE, [7], [CHANGELOG], FILLED, SAMPLE_TEMPLATE),
+            changelog_errors(CHANGELOG_SAMPLE, {CHANGELOG: [7]}, [CHANGELOG], FILLED, SAMPLE_TEMPLATE),
             0,
         ),
         (
             "a line under a released version fails",
-            changelog_errors(CHANGELOG_SAMPLE, [11], [CHANGELOG], FILLED, SAMPLE_TEMPLATE),
+            changelog_errors(CHANGELOG_SAMPLE, {CHANGELOG: [11]}, [CHANGELOG], FILLED, SAMPLE_TEMPLATE),
             2,
         ),
         (
             "an entry that starts with an issue number passes",
             changelog_errors(
                 CHANGELOG_SAMPLE.replace("- New thing.", "#12: New thing."),
-                [7],
+                {CHANGELOG: [7]},
                 [CHANGELOG],
                 FILLED,
                 SAMPLE_TEMPLATE,
@@ -764,7 +790,7 @@ def changelog_release_heading_cases() -> list[Case]:
             "a release heading passes",
             changelog_errors(
                 CHANGELOG_SAMPLE.replace("## Unreleased", "## 1.1.0 - 2026-12-01"),
-                [3, 7],
+                {CHANGELOG: [3, 7]},
                 [CHANGELOG],
                 FILLED,
                 SAMPLE_TEMPLATE,
@@ -775,7 +801,7 @@ def changelog_release_heading_cases() -> list[Case]:
             "a heading that isn't a version doesn't pass as a release",
             changelog_errors(
                 CHANGELOG_SAMPLE.replace("### Added", "## Notes"),
-                [5],
+                {CHANGELOG: [5]},
                 [CHANGELOG],
                 FILLED,
                 SAMPLE_TEMPLATE,
@@ -790,23 +816,43 @@ def changelog_heading_cases() -> list[Case]:
     return [
         (
             "an edited Unreleased heading alone fails",
-            changelog_errors(CHANGELOG_SAMPLE, [3, 5], [CHANGELOG], FILLED, SAMPLE_TEMPLATE),
+            changelog_errors(CHANGELOG_SAMPLE, {CHANGELOG: [3, 5]}, [CHANGELOG], FILLED, SAMPLE_TEMPLATE),
             1,
         ),
         (
             "an edited title with an entry passes",
-            changelog_errors(CHANGELOG_SAMPLE, [1, 7], [CHANGELOG], FILLED, SAMPLE_TEMPLATE),
+            changelog_errors(CHANGELOG_SAMPLE, {CHANGELOG: [1, 7]}, [CHANGELOG], FILLED, SAMPLE_TEMPLATE),
             0,
         ),
         (
             "an indented heading alone fails",
             changelog_errors(
                 CHANGELOG_SAMPLE.replace("### Added", " ### Added"),
-                [5],
+                {CHANGELOG: [5]},
                 [CHANGELOG],
                 FILLED,
                 SAMPLE_TEMPLATE,
             ),
+            1,
+        ),
+    ]
+
+
+def changelog_file_cases() -> list[Case]:
+    """The CHANGELOG cases about an entry file of the pull request's own."""
+
+    def errors(numbers: dict[str, list[int]], *more: str) -> list[str]:
+        return changelog_errors(CHANGELOG_SAMPLE, numbers, [*numbers, *more], FILLED, SAMPLE_TEMPLATE)
+
+    return [
+        ("an entry file passes", errors({"changelog/12-new-thing.md": [1, 3]}, "Sources/A.swift"), 0),
+        ("so does one beside an edit of the title", errors({"changelog/12-new-thing.md": [1], CHANGELOG: [1]}), 0),
+        ("a deleted entry file is no entry", errors({}, "changelog/12-new-thing.md", "Sources/A.swift"), 1),
+        ("a name join-changelog.py refuses is no entry", errors({"changelog/12-new-.md": [1]}, "Sources/A.swift"), 1),
+        ("the folder's README is no entry", errors({"changelog/README.md": [1]}, "Sources/A.swift"), 1),
+        (
+            "an entry file doesn't cover a line under a released version",
+            errors({"changelog/12-new-thing.md": [1], CHANGELOG: [11]}),
             1,
         ),
     ]
@@ -817,24 +863,24 @@ def changelog_without_entry_cases() -> list[Case]:
     return [
         (
             "no entry with a package change fails",
-            changelog_errors("", [], ["Sources/A.swift"], FILLED, SAMPLE_TEMPLATE),
+            changelog_errors("", {}, ["Sources/A.swift"], FILLED, SAMPLE_TEMPLATE),
             1,
         ),
         (
             "a changelog that only loses lines fails",
-            changelog_errors(CHANGELOG_SAMPLE, [], [CHANGELOG], FILLED, SAMPLE_TEMPLATE),
+            changelog_errors(CHANGELOG_SAMPLE, {}, [CHANGELOG], FILLED, SAMPLE_TEMPLATE),
             1,
         ),
         (
             "no entry and no reason fails",
-            changelog_errors("", [], ["scripts/a.sh"], FILLED, SAMPLE_TEMPLATE),
+            changelog_errors("", {}, ["scripts/a.sh"], FILLED, SAMPLE_TEMPLATE),
             1,
         ),
         (
             "no entry with a reason passes",
             changelog_errors(
                 "",
-                [],
+                {},
                 ["scripts/a.sh"],
                 FILLED.replace("## Checklist", "No entry: CI only.\n\n## Checklist"),
                 SAMPLE_TEMPLATE,
@@ -1068,18 +1114,31 @@ def unpublished_text_cases() -> list[Case]:
 
 
 def title_cases() -> list[Case]:
-    """A title starts with a known purpose in brackets and one space, and names its label."""
+    """A title starts with a known purpose and an area, each bracketed, and names its label."""
     return [
-        ("a title with a purpose passes", title_errors(TITLE_EXAMPLE), 0),
-        ("every purpose passes", [purpose for purpose in PURPOSE_LABELS if title_errors(f"[{purpose}] Work")], 0),
+        ("a title with a purpose and an area passes", title_errors(TITLE_EXAMPLE), 0),
+        (
+            "every purpose passes",
+            [purpose for purpose in PURPOSE_LABELS if title_errors(f"[{purpose}] [Area] Work")],
+            0,
+        ),
+        ("an area of several words passes", title_errors("[Fix] [Media Preview] Keep the zoom"), 0),
+        ("an area starting with a digit passes", title_errors("[Release] [2026] Ship the year"), 0),
         ("a title without a purpose fails", title_errors("Stop the clock hop"), 1),
         ("an empty title fails", title_errors(""), 1),
-        ("an unknown purpose fails", title_errors("[Bugfix] Stop the clock hop"), 1),
-        ("a purpose in another case fails", title_errors("[fix] Stop the clock hop"), 1),
-        ("a purpose with no space after it fails", title_errors("[Fix]Stop the clock hop"), 1),
-        ("a purpose with two spaces after it fails", title_errors("[Fix]  Stop the clock hop"), 1),
+        ("an unknown purpose fails", title_errors("[Bugfix] [Clock] Stop the hop"), 1),
+        ("a purpose in another case fails", title_errors("[fix] [Clock] Stop the hop"), 1),
+        ("a purpose with no space after it fails", title_errors("[Fix][Clock] Stop the hop"), 1),
+        ("a purpose with two spaces after it fails", title_errors("[Fix]  [Clock] Stop the hop"), 1),
         ("a purpose with no text after it fails", title_errors("[Fix] "), 1),
         ("a purpose later in the title fails", title_errors("Stop the clock hop [Fix]"), 1),
+        ("a title without an area fails", title_errors("[Fix] Stop the clock hop"), 1),
+        ("an area with nothing after it fails", title_errors("[Fix] [Clock] "), 1),
+        ("an area with no space after it fails", title_errors("[Fix] [Clock]Stop the hop"), 1),
+        ("an area holding an opening bracket fails", title_errors("[Fix] [Clock [Display] Stop the hop"), 1),
+        ("an empty area fails", title_errors("[Fix] [] Stop the hop"), 1),
+        ("a lowercase area fails", title_errors("[Fix] [clock] Stop the hop"), 1),
+        ("an area with a space at its end fails", title_errors("[Fix] [Clock ] Stop the hop"), 1),
         ("a purpose names its label", [] if type_label("[CI] Run the checks") == "ci" else ["ci"], 0),
         ("an unknown purpose names no label", [] if type_label("[Bugfix] Stop it") == "" else ["none"], 0),
     ]
@@ -1260,6 +1319,7 @@ def self_check_cases() -> list[Case]:
         + changelog_entry_cases()
         + changelog_release_heading_cases()
         + changelog_heading_cases()
+        + changelog_file_cases()
         + changelog_without_entry_cases()
         + body_attribution_cases()
         + title_and_host_cases()

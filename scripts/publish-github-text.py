@@ -42,6 +42,8 @@ the clean one. It is the one home for these rules:
 - A "gh" message's text is gh commands, one a line. Every line is checked against COMMANDS,
   an allowlist of gh commands and flags, before anything runs, and runs with Yousef's token
   without a shell, in this repo only. Text bodies keep going through the other kinds.
+- No message makes, changes or deletes a label: the Labels workflow does that from the lists in
+  engineering-standards and the repository's own (2026-12-25). A new issue names one type label.
 - Only Yousef starts it: the push must be his (PUSHED_BY) and the text commit authored and
   committed by his GitHub account. A manual run (workflow dispatch) on main started by him
   passes one message in REQUEST instead of a commit; it can't open a pull request or read a
@@ -66,20 +68,25 @@ Usage: publish-github-text.py               reads TEXT_PUBLISHER_TOKEN (the proj
 """
 
 import base64
+import io
 import json
 import os
 import re
 import shlex
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
+from email.message import EmailMessage
 from pathlib import Path
 from typing import Any, Protocol
+from unittest.mock import patch
 
 TEXT_FOLDER = ".github/text-to-publish/"
 SEPARATOR = "---"
@@ -102,13 +109,29 @@ KINDS = {
         "assignees": False,
         "reviewers": False,
     },
-    # Opens an issue, or, with number, updates that issue's title and text.
+    # Opens an issue, or, with number, updates that issue's title and text. A new one names its
+    # labels, comma-separated, with exactly one of TYPE_LABELS among them.
     "issue": {"title": True, "number": False, "labels": False, "assignees": False},
     # A comment on the issue or pull request number "on". With reply-to, a reply in that review
     # comment's thread instead; with edit, that comment's text is replaced.
     "comment": {"on": True, "reply-to": False, "edit": False},
     # Runs the gh commands its text lists, one a line; lines starting with # are notes.
     "gh": {},
+}
+# The labels that say what kind of work an issue asks for, as labels/shared-labels.toml in
+# engineering-standards lists them. Every issue carries one, so none is left out of a list by type.
+TYPE_LABELS = {
+    "analysis",
+    "chore",
+    "ci",
+    "docs",
+    "feature",
+    "fix",
+    "planning",
+    "refactor",
+    "release",
+    "setup",
+    "test",
 }
 NUMBER_KEYS = {"number", "on", "reply-to", "edit"}
 BRANCH_NAME = re.compile(r"^[A-Za-z0-9._/-]+$")
@@ -151,6 +174,16 @@ class Remote(Protocol):
         """The commit the branch points at, or None when there is no such branch."""
 
 
+class IssueWriter(Protocol):
+    """What opening an issue needs: GitHub, or the self-check's stand-in."""
+
+    def request(self, method: str, path: str, payload: dict[str, Any] | None = None) -> Any:  # noqa: ANN401 - GitHub's JSON answer
+        """The decoded answer to one API request."""
+
+    def request_if_present(self, method: str, path: str) -> Any:  # noqa: ANN401 - GitHub's JSON answer
+        """The decoded answer, or None when there is nothing at the path."""
+
+
 class SummaryWriter(Protocol):
     """Where a run writes what it did."""
 
@@ -164,7 +197,6 @@ RUN_NUMBER = re.compile(r"^[0-9]+$")
 COMMIT_SHA = re.compile(r"^[0-9a-f]{40}$")
 ONE_LINE = re.compile(r"^[^\x00-\x1f\x7f]{1,256}$")
 LOGIN_LIST = re.compile(r"^@?[A-Za-z0-9-]+(\[bot\])?(,@?[A-Za-z0-9-]+(\[bot\])?)*$")
-COLOR = re.compile(r"^#?[0-9A-Fa-f]{6}$")
 WORKFLOW_FILE = re.compile(r"^[a-z0-9][a-z0-9-]*\.ya?ml$")
 CLOSE_REASON = re.compile(r"^(completed|not planned)$")
 # A -f field: key=value on one line. A value starting with @ would make gh read a file from
@@ -212,9 +244,6 @@ COMMANDS = {
     ("issue", "edit"): ([ISSUE_NUMBER], LABEL_FLAGS),
     ("issue", "close"): ([ISSUE_NUMBER], {"--reason": CLOSE_REASON}),
     ("issue", "reopen"): ([ISSUE_NUMBER], {}),
-    ("label", "create"): ([ONE_LINE], {"--color": COLOR, "--description": ONE_LINE, "--force": None}),
-    ("label", "edit"): ([ONE_LINE], {"--name": ONE_LINE, "--color": COLOR, "--description": ONE_LINE}),
-    ("label", "delete"): ([ONE_LINE], {"--yes": None}),
     ("run", "rerun"): ([RUN_NUMBER], {"--failed": None, "--job": RUN_NUMBER}),
     ("run", "cancel"): ([RUN_NUMBER], {}),
     ("workflow", "run"): ([WORKFLOW_FILE], {"--ref": BRANCH_NAME, "-f": FIELD, "--raw-field": FIELD}),
@@ -222,8 +251,6 @@ COMMANDS = {
     # gh's jq can read the environment, which holds the token.
     ("api",): ([ONE_LINE], {"-X": HTTP_METHOD, "--method": HTTP_METHOD, "--input": INPUT_FILE, "--paginate": None}),
 }
-# A command that must carry a flag, because gh would otherwise stop to ask.
-REQUIRED_FLAGS: dict[tuple[str, ...], str] = {("label", "delete"): "--yes"}
 # What gh api may do, by method: the path, always this repo through gh's {owner}/{repo}.
 # No ".." anywhere and no percent escapes, so a path can't climb out of this repo.
 REPO_PATH = r"(?!.*\.\.)repos/\{owner\}/\{repo\}"
@@ -315,9 +342,6 @@ def parse_command(path: str, number: int, line: str, allow_input: bool = True) -
             f"{len(expected)} plain argument(s) of the allowed form, not "
             f"{positionals!r}"
         )
-    required = REQUIRED_FLAGS.get(command)
-    if required and all(name != required for name, _ in pairs):
-        raise PublishError(f"{path} line {number}: gh {' '.join(command)} needs {required}")
     if command == ("api",) and not any(name in ("-X", "--method") for name, _ in pairs):
         # The method gh will use is stated, so what runs is what was checked.
         words = [*words, "--method", check_api(path, number, positionals[0], pairs, allow_input)]
@@ -385,6 +409,16 @@ def check_keys(path: str, kind: str, fields: dict[str, str]) -> None:
         raise PublishError(f"{path} sets both reply-to and edit; a comment does one")
 
 
+def check_type_label(path: str, fields: dict[str, str]) -> None:
+    """A new issue carries exactly one type label, so a list by type never misses it."""
+    types = [label for label in logins(fields.get("labels", "")) if label in TYPE_LABELS]
+    if len(types) != 1:
+        raise PublishError(
+            f"{path} opens an issue with {len(types)} type labels; labels must name exactly one of "
+            f"{', '.join(sorted(TYPE_LABELS))}"
+        )
+
+
 def check_head(path: str, fields: dict[str, str]) -> None:
     """A pull request's head must be a work branch: never main, a release, publish/ or claude/."""
     head = fields["head"]
@@ -408,6 +442,8 @@ def parse_message(path: str, text: str, allow_input: bool = True) -> Message:
     check_keys(path, kind, fields)
     if kind == "pull-request":
         check_head(path, fields)
+    if kind == "issue" and "number" not in fields:
+        check_type_label(path, fields)
     if kind == "gh":
         return kind, fields, parse_commands(path, body, allow_input)
     return kind, fields, body
@@ -546,6 +582,35 @@ def git(*arguments: str, environment: dict[str, str] | None = None) -> str:
     return completed.stdout.decode("utf-8", "replace")
 
 
+# The seconds before each new try to reach GitHub. A runner's name lookup can fail for a moment.
+REACH_WAITS = (2, 5, 10)
+
+
+def read_answer(request: urllib.request.Request) -> bytes:
+    """Sends the request and returns the answer's body.
+
+    It tries again only when the connection was never made: then GitHub got nothing, so no write
+    can happen twice.
+
+    Raises:
+        HTTPError: GitHub answered with a refusal.
+        PublishError: GitHub couldn't be reached.
+    """
+    for wait in (*REACH_WAITS, None):
+        try:
+            # `GitHub.request` checked the address: only HTTPS, to GitHub's API.
+            with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
+                return response.read()
+        except urllib.error.HTTPError:
+            raise
+        except urllib.error.URLError as error:
+            never_sent = isinstance(error.reason, socket.gaierror | ConnectionRefusedError)
+            if wait is None or not never_sent:
+                raise PublishError(f"GitHub can't be reached: {error.reason}") from error
+            time.sleep(wait)
+    raise AssertionError("the last try returns or raises")
+
+
 class GitHub:
     """The repository on GitHub, through its REST API and git, as the token's account."""
 
@@ -594,8 +659,7 @@ class GitHub:
             },
         )
         try:
-            with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
-                text = response.read()
+            text = read_answer(request)
         except urllib.error.HTTPError as error:
             # A 404 is told apart before the body is read, so a body that fails to arrive
             # can't turn a missing branch into a refusal.
@@ -773,11 +837,20 @@ def post_pull_request(
     return warnings
 
 
-def post_issue(github: GitHub, fields: dict[str, str], body: str) -> tuple[str, list[str]]:
+def missing_labels(github: IssueWriter, names: list[str]) -> list[str]:
+    """Returns the names the repository has no label for."""
+    return [name for name in names if github.request_if_present("GET", f"/labels/{urllib.parse.quote(name)}") is None]
+
+
+def post_issue(github: IssueWriter, fields: dict[str, str], body: str) -> tuple[str, list[str]]:
     """Opens or updates the issue; returns what was done and any later errors."""
     payload: dict[str, str | list[str]] = {"title": fields["title"], "body": body}
     if fields.get("labels"):
-        payload["labels"] = logins(fields["labels"])
+        names = logins(fields["labels"])
+        # GitHub makes a label it doesn't know when an issue names it, so a slip would add one.
+        if missing := missing_labels(github, names):
+            raise PublishError(f"The repository has no label {', '.join(missing)}; the label lists say which it has")
+        payload["labels"] = names
     if fields.get("assignees"):
         payload["assignees"] = logins(fields["assignees"])
     if fields.get("number"):
@@ -1173,7 +1246,7 @@ def parse_cases() -> list[Case]:
         and body.endswith("The text.\n")
         and "---" not in body
     )
-    ruled_body = parse_message("ruled", "kind: issue\ntitle: Ruled\n---\nabove\n\n---\nbelow\n")[2]
+    ruled_body = parse_message("ruled", "kind: issue\ntitle: Ruled\nlabels: docs\n---\nabove\n\n---\nbelow\n")[2]
     return [
         ("a pull request message is read into its kind, keys and text", [] if read_right else ["read wrong"], 0),
         ("a later --- line is part of the text", [] if ruled_body == "above\n\n---\nbelow\n" else ["cut"], 0),
@@ -1192,7 +1265,28 @@ def parse_cases() -> list[Case]:
         ),
         ("a message with no text fails", errors_of("kind: issue\ntitle: Work\n---\n\n"), 1),
         ("a comment with on and text passes", errors_of("kind: comment\non: 12\n---\nThanks.\n"), 0),
-        ("keys are read whatever their case", errors_of("Kind: issue\nTitle: Work\n---\nText\n"), 0),
+        ("keys are read whatever their case", errors_of("Kind: issue\nTitle: Work\nLabels: fix\n---\nText\n"), 0),
+        (
+            "a new issue with one type label among others passes",
+            errors_of("kind: issue\ntitle: Work\nlabels: review-follow-up, fix\n---\nText\n"),
+            0,
+        ),
+        ("a new issue without labels fails", errors_of("kind: issue\ntitle: Work\n---\nText\n"), 1),
+        (
+            "a new issue without a type label fails",
+            errors_of("kind: issue\ntitle: Work\nlabels: hold\n---\nText\n"),
+            1,
+        ),
+        (
+            "a new issue with two type labels fails",
+            errors_of("kind: issue\ntitle: Work\nlabels: fix, docs\n---\nText\n"),
+            1,
+        ),
+        (
+            "an issue's new text needs no labels",
+            errors_of("kind: issue\nnumber: 12\ntitle: Work\n---\nText\n"),
+            0,
+        ),
     ]
 
 
@@ -1325,8 +1419,6 @@ def allowed_command_cases() -> list[Case]:
         "gh pr close 12",
         "gh issue edit 128 --add-label ci --title 'A new title'",
         "gh issue close 128 --reason 'not planned'",
-        "gh label create hold --color '#d73a4a' --description 'Keep it out of auto-merge'",
-        "gh label delete old-label --yes",
         "gh run rerun 46267195053 --failed",
         "gh workflow run delete-unused-claude-branches.yml --ref main -f dry-run=true",
         "gh api repos/{owner}/{repo}/rulesets",
@@ -1351,7 +1443,9 @@ REFUSED_COMMANDS = (
     ("a missing number", "gh pr ready"),
     ("a flag without its value", "gh pr edit 12 --add-label"),
     ("a value for a flag that takes none", "gh pr ready 12 --undo=yes"),
-    ("a label delete that would stop to ask", "gh label delete old-label"),
+    ("a new label", "gh label create hold --color '#d73a4a'"),
+    ("a label edit", "gh label edit hold --name held"),
+    ("a label delete", "gh label delete old-label --yes"),
     ("a field reading a runner file", "gh workflow run ci.yml -f token=@/proc/self/environ"),
     ("a typed field", "gh workflow run ci.yml -F count=3"),
     ("an api path in another repo", "gh api repos/someone/else/pulls"),
@@ -1390,6 +1484,31 @@ def refused_command_cases() -> list[Case]:
         )
     )
     return cases
+
+
+def label_cases() -> list[Case]:
+    """An issue is opened only with labels the repository has."""
+
+    def opened(labels: str) -> list[list[str]]:
+        github = ListedLabels()
+        try:
+            post_issue(github, {"title": "Work", "labels": labels}, "Text")
+        except PublishError:
+            github.opened.append(["refused"])
+        return github.opened
+
+    def problem(labels: str, expected: list[list[str]]) -> list[str]:
+        found = opened(labels)
+        return [] if found == expected else [f"got {found}"]
+
+    return [
+        (
+            "labels the repository has are set",
+            problem("fix, needs review", [["POST", "/issues", "fix", "needs review"]]),
+            0,
+        ),
+        ("a label the repository doesn't have opens no issue", problem("fix, fixx", [["refused"]]), 0),
+    ]
 
 
 def gh_message_cases() -> list[Case]:
@@ -1449,7 +1568,7 @@ def input_file_cases() -> list[Case]:
         ),
         (
             "a flag value that reads --input is not an input file",
-            input_file_errors([["label", "create", "sample", "--description", "--input"]], set()),
+            input_file_errors([["pr", "edit", "12", "--title", "--input"]], set()),
             0,
         ),
         (
@@ -1523,6 +1642,22 @@ class LocalRemote:
         """The commit the branch points at, or None when there is no such branch."""
         found = git("ls-remote", self.remote, f"refs/heads/{name}").split()
         return found[0] if found else None
+
+
+class ListedLabels:
+    """Stands in for GitHub's issues in the self-check, with the labels `fix` and `needs review`."""
+
+    def __init__(self) -> None:
+        self.opened: list[list[str]] = []
+
+    def request(self, method: str, path: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Notes the labels of an issue it is asked to open or change."""
+        self.opened.append([method, path, *(payload or {}).get("labels", [])])
+        return {"number": 1, "html_url": "https://example.com/1"}
+
+    def request_if_present(self, method: str, path: str) -> dict[str, str] | None:
+        """The label at the path, or None."""
+        return {"name": path} if method == "GET" and path in ("/labels/fix", "/labels/needs%20review") else None
 
 
 class QuietSummary:
@@ -1705,6 +1840,41 @@ def checkout_cases() -> list[Case]:
         ]
 
 
+def reach_cases() -> list[Case]:
+    """When a request that didn't get through is sent again."""
+
+    def errors_of(*answers: BaseException | bytes) -> list[str]:
+        """What went wrong with one API request, and the answers it left unread."""
+        left = list(answers)
+
+        def answer_next(_request: urllib.request.Request, **_options: object) -> io.BytesIO:
+            answer = left.pop(0)
+            if isinstance(answer, bytes):
+                return io.BytesIO(answer)
+            raise answer
+
+        found = []
+        with patch("urllib.request.urlopen", answer_next), patch("time.sleep"):
+            try:
+                GitHub("token", "owner/repo").request("POST", "/issues", {})
+            except PublishError as error:
+                found.append(str(error))
+        return found + [f"{len(left)} answers left"] * bool(left)
+
+    lookup = urllib.error.URLError(socket.gaierror(-3, "Temporary failure in name resolution"))
+    refused = urllib.error.URLError(ConnectionRefusedError())
+    dropped = urllib.error.URLError(ConnectionResetError())
+    answered = urllib.error.HTTPError("https://api.github.com/", 502, "Bad gateway", EmailMessage(), io.BytesIO())
+    return [
+        ("a failed name lookup is tried again", errors_of(lookup, refused, b"{}"), 0),
+        ("it is tried until the last wait", errors_of(*[lookup] * len(REACH_WAITS), b"{}"), 0),
+        ("then the run fails", errors_of(*[lookup] * (len(REACH_WAITS) + 1)), 1),
+        # The error, and the answer nobody asked for.
+        ("a connection that broke isn't, as GitHub may have the write", errors_of(dropped, b"{}"), 2),
+        ("nor is a refusal", errors_of(answered, b"{}"), 2),
+    ]
+
+
 def self_check_cases() -> list[Case]:
     """Each case is (name, errors found, errors expected): the table the self-check runs."""
     return (
@@ -1715,11 +1885,13 @@ def self_check_cases() -> list[Case]:
         + head_cases()
         + allowed_command_cases()
         + refused_command_cases()
+        + label_cases()
         + gh_message_cases()
         + input_file_cases()
         + run_guard_cases()
         + clear_cases()
         + checkout_cases()
+        + reach_cases()
     )
 
 
