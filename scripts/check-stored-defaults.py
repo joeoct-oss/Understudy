@@ -27,15 +27,16 @@ property from a local variable. This script tracks which braces open a type body
   (STARTED_AT_DECLARATION below): a SwiftUI one the view starts itself, or a test double's recorded
   property. On the declaration's line or on attribute-only lines above it, it is not a finding.
 - In a class that inherits from a UIKit or AppKit view, view controller or cell, a `let` whose
-  value is built in a closure, `= { ... }()`, or by a UIKit or AppKit initializer, such as
-  `= UILabel()`, is a subview and not a finding.
+  value is built in a closure called in place, `= { ... }()`, or by a UIKit or AppKit
+  initializer, such as `= UILabel()`, is a subview and not a finding.
 - A `lazy var` is SwiftLint's `no_lazy_var` finding, not this script's.
 - An optional `var` with no `=` starts as `nil` without a default written, and isn't a finding.
 - A property whose default is itself the case under test, such as a fixture for a macro that
   reads declarations, gives its reason in the comment lines just above it, in words that start
   "Default because". Attribute-only lines may sit between. It is not a finding.
-- Comments and string literals are skipped, and so is an extension's body, which can't hold
-  stored properties.
+- A declaration whose attribute, type or value goes on over several lines is read as one.
+- Comments, string literals and `#/.../#` regex literals are skipped, and so is an extension's
+  body, which can't hold stored properties.
 
 It reads the files SwiftLint lints: the `included:` and `excluded:` lists of the repository's
 .swiftlint.yml, from the repository root. Each finding prints as `path:line:column: error:
@@ -76,9 +77,9 @@ STARTED_AT_DECLARATION = (
 STARTED_WRAPPER = re.compile(r"@(?:SwiftUI\.)?(?:" + "|".join(STARTED_AT_DECLARATION) + r")\b")
 # A type whose body can hold stored properties, after its attributes and modifiers.
 TYPE_DECLARATION = re.compile(
-    r"^[\x20\t]*(?:@[\w.]+(?:\([^)\n]*\))?[\x20\t]+)*"
+    r"^[\x20\t]*(?:@[\w.]+(?:\((?:[^()\n]|\([^()\n]*\))*\))?[\x20\t]+)*"
     r"(?:(?:public|private|fileprivate|internal|package|open|final|indirect|nonisolated)[\x20\t]+)*"
-    r"(?P<kind>struct|class|actor|enum)[\x20\t]+(?!func\b|var\b|let\b)(?P<name>\w+)(?P<rest>[^\n]*)$",
+    r"(?P<kind>struct|class|actor|enum)[\x20\t]+(?!func\b|var\b|let\b)(?P<name>`?\w+`?)(?P<rest>[^\n]*)$",
     re.MULTILINE,
 )
 # A line that starts another declaration or statement, so it can't continue a type's header.
@@ -87,19 +88,26 @@ OTHER_START = re.compile(r"^[\x20\t]*(?:let|var|func|init|case|return|typealias|
 PLATFORM_VIEW = re.compile(r"\b(?:UI|NS)\w*(?:View|ViewController|Cell|Controller)\b")
 # A stored property's declaration up to its `=`; the type annotation holds no `{` or `=`.
 PROPERTY = re.compile(
-    r"^(?P<indent>[\x20\t]*)(?P<attributes>(?:@[\w.]+(?:\([^)\n]*\))?[\x20\t]+)*)"
+    r"^(?P<indent>[\x20\t]*)(?P<attributes>(?:@[\w.]+(?:\((?:[^()\n]|\([^()\n]*\))*\))?[\x20\t]+)*)"
     r"(?P<modifiers>(?:(?:public|private|fileprivate|internal|package|open|final|static|class|override"
     r"|weak|unowned|lazy|nonisolated|dynamic|required)(?:\([\w]+\))?[\x20\t]+)*)"
     r"(?P<keyword>let|var)[\x20\t]+(?P<name>`?\w+`?)[\x20\t]*(?::[^={\n]*)?=(?!=)[\x20\t]*(?P<value>[^\n]*)$"
 )
 # A line that holds only attributes, which belong to the declaration below it.
-ATTRIBUTES_ONLY = re.compile(r"^[\x20\t]*(?:@[\w.]+(?:\([^)\n]*\))?[\x20\t]*)+$")
+ATTRIBUTES_ONLY = re.compile(r"^[\x20\t]*(?:@[\w.]+(?:\((?:[^()\n]|\([^()\n]*\))*\))?[\x20\t]*)+$")
 # The written reason that keeps a default: a comment line above the property that starts with it.
 REASON = re.compile(r"^[\x20\t]*//+[\x20\t]*default because\b", re.IGNORECASE)
 # A comment line, or an attribute-only line, that may sit between the reason and the property.
-ABOVE = re.compile(r"^[\x20\t]*(?://|(?:@[\w.]+(?:\([^)\n]*\))?[\x20\t]*$))")
-# A subview's value: a closure called in place, or a UIKit or AppKit initializer.
-SUBVIEW_VALUE = re.compile(r"^(?:\{|(?:UI|NS)\w+\()")
+ABOVE = re.compile(r"^[\x20\t]*(?://|(?:@[\w.]+(?:\((?:[^()\n]|\([^()\n]*\))*\))?[\x20\t]*$))")
+# A subview's value when a UIKit or AppKit initializer makes it.
+SUBVIEW_VALUE = re.compile(r"^(?:UI|NS)\w+\(")
+# A line that goes on with the declaration above it: its default value, or more of its type. Blank
+# lines may sit between, since a comment there is blank in the code this reads.
+CONTINUED = re.compile(r"\s*(?:=(?!=)|->|&|(?:async|throws)\b)")
+# The end of a line whose declaration goes on: before a type, or inside one.
+UNFINISHED = re.compile(r"(?::|->|&)\s*$")
+# The innermost brackets with what they hold.
+BRACKETS = re.compile(r"\([^()\[\]]*\)|\[[^()\[\]]*\]")
 
 
 @dataclass
@@ -166,6 +174,20 @@ def literal_opens(text: str, index: int) -> bool:
     return text[index:].lstrip("#").startswith('"')
 
 
+def regex_end(text: str, start: int) -> int:
+    """Returns the index just past the `#/.../#` regex literal that opens at start, or start.
+
+    It is start when no regex literal opens there, or when the one that opens never closes.
+    """
+    rest = text[start:]
+    hashes = len(rest) - len(rest.lstrip("#"))
+    if hashes == 0 or not rest.startswith("/", hashes):
+        return start
+    closing = "/" + "#" * hashes
+    found = text.find(closing, start + hashes + 1)
+    return start if found < 0 else found + len(closing)
+
+
 def comment_end(text: str, start: int) -> int:
     """Returns the index just past the comment that opens at start, block comments nested."""
     if text.startswith("//", start):
@@ -188,9 +210,9 @@ def comment_end(text: str, start: int) -> int:
 
 
 def blanked(text: str) -> str:
-    """Returns the code with every comment and string literal turned into spaces, lines kept.
+    """Returns the code with every comment, string and regex literal turned into spaces, lines kept.
 
-    A string literal keeps its opening quote, so `= "text"` still reads as a value that is set.
+    A literal keeps its opening character, so `= "text"` still reads as a value that is set.
     """
     pieces: list[str] = []
     index = 0
@@ -201,6 +223,8 @@ def blanked(text: str) -> str:
         elif text[index] in '"#' and literal_opens(text, index):
             end = string_end(text, index)
             kept = '"'
+        elif text[index] == "#" and (end := regex_end(text, index)) > index:
+            kept = "#"
         else:
             pieces.append(text[index])
             index += 1
@@ -228,15 +252,71 @@ def body_kind(header: str) -> Body:
     return Body(is_type=False, is_platform_view=False)
 
 
-def is_exempt(match: re.Match[str], attributes_above: str, body: Body) -> bool:
-    """Says whether a matched property with a default value is one the rule allows."""
+def opens_type(declaration: str) -> bool:
+    """Says whether the declaration's type has a `<` that isn't closed yet.
+
+    What brackets hold is left out: a `<` in an attribute's arguments can be a comparison.
+    """
+    removed = 1
+    while removed:
+        declaration, removed = BRACKETS.subn("", declaration)
+    if re.search(r"(?<![=!<>])=(?!=)", declaration):
+        return False
+    return declaration.count("<") > declaration.replace("->", "").count(">")
+
+
+def is_complete(code: str, start: int, end: int) -> bool:
+    """Says whether the declaration from start ends with the line that ends at end."""
+    goes_on = UNFINISHED.search(code, start, end) or CONTINUED.match(code, end + 1)
+    return not goes_on and not opens_type(code[start:end])
+
+
+def declaration_at(code: str, start: int) -> str:
+    """Returns the line that starts at start, with the lines that go on with it, as one line.
+
+    A line goes on while a bracket it opened is open, `<` before the default value too, and where
+    UNFINISHED ends it or CONTINUED starts the next one. Each line break is a space, so an index
+    in it is the same in the code.
+    """
+    nesting = 0
+    index = start
+    while index < len(code):
+        character = code[index]
+        if character in "([":
+            nesting += 1
+        elif character in ")]":
+            nesting -= 1
+        elif character == "\n" and nesting <= 0 and is_complete(code, start, index):
+            break
+        index += 1
+    return code[start:index].replace("\n", " ")
+
+
+def is_called_closure(code: str, start: int) -> bool:
+    """Says whether the value at start is a closure called in place, `{ ... }()`."""
+    depth = 0
+    for index in range(start, len(code)):
+        if code[index] == "{":
+            depth += 1
+        elif code[index] == "}":
+            depth -= 1
+        if depth == 0:
+            return index > start and code[index + 1 :].lstrip(" \t").startswith("(")
+    return False
+
+
+def is_exempt(match: re.Match[str], attributes_above: str, body: Body, *, called_closure: bool) -> bool:
+    """Says whether a matched property with a default value is one the rule allows.
+
+    called_closure is whether its value is a closure called in place.
+    """
     modifiers = match.group("modifiers").split()
     if {"static", "class", "lazy"} & set(modifiers):
         return True
     if STARTED_WRAPPER.search(match.group("attributes") + " " + attributes_above):
         return True
-    is_subview = match.group("keyword") == "let" and SUBVIEW_VALUE.match(match.group("value")) is not None
-    return body.is_platform_view and is_subview
+    is_built = called_closure or SUBVIEW_VALUE.match(match.group("value")) is not None
+    return body.is_platform_view and match.group("keyword") == "let" and is_built
 
 
 def attributes_for_next(attributes_above: str, line: str) -> str:
@@ -260,6 +340,20 @@ def has_reason(lines: list[str], index: int) -> bool:
     return False
 
 
+def default_at(code: str, start: int, attributes_above: str, body: Body) -> tuple[int, str] | None:
+    """Returns the index of a property's `let` or `var` and its name, when the rule refuses it.
+
+    It is the property declared on the line at start, directly in a type body, with a default value.
+    """
+    match = PROPERTY.match(declaration_at(code, start))
+    if match is None:
+        return None
+    called = is_called_closure(code, start + match.start("value"))
+    if is_exempt(match, attributes_above, body, called_closure=called):
+        return None
+    return start + match.start("keyword"), match.group("name").strip("`")
+
+
 def findings_in(text: str) -> list[Finding]:
     """Returns every stored instance property with a default value in one file's text."""
     code = blanked(text)
@@ -269,16 +363,18 @@ def findings_in(text: str) -> list[Finding]:
     header_start = 0
     nesting = 0
     attributes_above = ""
+    # The first line of each attribute above, since the comment with a reason can end at any.
+    attribute_lines: list[int] = []
     line_start = 0
-    for line_number, line in enumerate(code.split("\n"), start=1):
-        in_type = bool(bodies) and bodies[-1].is_type and nesting == 0
-        if in_type:
-            match = PROPERTY.match(line)
-            reasoned = match is not None and has_reason(text_lines, line_number - 1)
-            if match and not reasoned and not is_exempt(match, attributes_above, bodies[-1]):
-                column = len(match.group("indent")) + len(match.group("attributes")) + len(match.group("modifiers"))
-                findings.append(Finding(line_number, column + 1, match.group("name").strip("`")))
-            attributes_above = attributes_for_next(attributes_above, line)
+    for index, line in enumerate(code.split("\n")):
+        if bodies and bodies[-1].is_type and nesting == 0:
+            refused = default_at(code, line_start, attributes_above, bodies[-1])
+            if refused and not any(has_reason(text_lines, above) for above in (index, *attribute_lines)):
+                keyword, name = refused
+                line_number = code.count("\n", 0, keyword) + 1
+                findings.append(Finding(line_number, keyword - code.rfind("\n", 0, keyword), name))
+            attributes_above = attributes_for_next(attributes_above, declaration_at(code, line_start))
+            attribute_lines = [*attribute_lines, index] if attributes_above else []
         for offset, character in enumerate(line):
             if character in "([":
                 nesting += 1
@@ -477,6 +573,90 @@ CASES = [
         ["count"],
     ),
     (
+        "wrappers on attribute lines that stack above the property",
+        "struct V: View {\n    @State\n    @MainActor\n    var picked = 1\n    @MainActor\n    var count = 2\n}\n",
+        ["count"],
+    ),
+    (
+        "a type named in backticks",
+        "struct `Default` {\n    let size = 1\n}\n",
+        ["size"],
+    ),
+    (
+        "a regex literal's bracket",
+        "struct A {\n    static let open = #/\\(/#\n    static let two = ##/ [ /# /##\n    let size = 1\n}\n",
+        ["size"],
+    ),
+    (
+        "a stored closure in a view, and one called in place",
+        (
+            "final class Cell: UITableViewCell {\n    let onTap: () -> Void = { }\n"
+            "    let onEnd: () -> Void = {\n        run()\n    }\n    let title: UILabel = {\n"
+            "        let label = UILabel()\n        return label\n    }()\n}\n"
+        ),
+        ["onTap", "onEnd"],
+    ),
+    (
+        "a type that spans lines",
+        (
+            "struct A {\n    var rows: [\n        String: Int\n    ] = [:]\n    let action:\n        Int = 1\n"
+            '    let name: String\n        = "a"\n    var names: Set<\n        String\n    > = []\n'
+            "    var handler: (Int)\n        -> Void = { _ in }\n    let small = 1 < 2\n"
+            "    let both: First &\n        Second\n    let pair: (\n        Int, Int\n    )\n    let size: Int\n}\n"
+        ),
+        ["rows", "action", "name", "names", "handler", "small"],
+    ),
+    (
+        "a type that goes on after or before an arrow or an ampersand",
+        (
+            "struct A {\n    let both: First &\n        Second = made\n    let either: First\n        & Second = made\n"
+            "    let handler: (Int) ->\n        Void = { _ in }\n}\n"
+        ),
+        ["both", "either", "handler"],
+    ),
+    (
+        "a type that goes on with async or throws",
+        (
+            "struct A {\n    let load: ()\n        async -> Int = { 1 }\n"
+            "    let save: ()\n        throws -> Int = { 1 }\n}\n"
+        ),
+        ["load", "save"],
+    ),
+    (
+        "a comment or a blank line inside a declaration",
+        (
+            "struct A {\n    let action:\n        // What it does.\n        Int = 1\n"
+            '    let name: String\n        // Shown first.\n\n        = "a"\n    let size: Int\n}\n'
+        ),
+        ["action", "name"],
+    ),
+    (
+        "a comparison in an attribute's arguments",
+        (
+            "struct A {\n    @Limited(limit < 3) var rows: Int\n    let size = 1\n"
+            "    @Limited([1 < 2]) var ends: Int\n    let last = 1\n}\n"
+        ),
+        ["size", "last"],
+    ),
+    (
+        "a reason between two attributes, the lower one over several lines",
+        (
+            "struct A {\n    @MainActor\n    // Default because the macro reads it.\n    @Sample(\n        3\n    )\n"
+            "    var kept = 1\n    @MainActor\n    @Sample(\n        3\n    )\n    var count = 2\n}\n"
+        ),
+        ["count"],
+    ),
+    (
+        "a wrapper whose arguments span lines",
+        (
+            'struct V: View {\n    @AppStorage(\n        "key"\n    ) private var name = ""\n'
+            '    @AppStorage(\n        "other", store: .init(suite)\n    )\n    private var other = 1\n'
+            "    @Query(\n        sort: 1\n    ) var rows = 1\n    // Default because the macro reads it.\n"
+            "    @Sample(\n        3\n    )\n    var kept = 1\n    var count = 2\n}\n"
+        ),
+        ["rows", "count"],
+    ),
+    (
         "an actor and a type inside a function",
         (
             "actor Store {\n    var items: [Int] = []\n}\n"
@@ -494,6 +674,9 @@ def self_check() -> int:
         found = [finding.name for finding in findings_in(source)]
         if found != expected:
             problems.append(f"{name}: expected {expected}, got {found}")
+    spanning = findings_in("struct A {\n    @Query(\n        1\n    ) var rows = 1\n}\n")
+    if spanning != [Finding(4, 7, "rows")]:
+        problems.append(f"a finding is at its own `var`, not at its attribute's line: got {spanning}")
     settings = (
         "included:\n  - Sources\n  - Package.swift\n# note\nexcluded:\n  - .build\n  - Fixtures/*/.build\nother: 1\n"
     )
