@@ -14,10 +14,10 @@
 #   the merge queue, which fast-forwards it to the merge group commit it tested, so their gates
 #   ("Linux build and tests", "Apple builds and tests") passed on this same SHA in a merge_group
 #   run of the checks workflow, and main runs no tests of its own (Yousef, 2026-11-29). The Apple
-#   gate also counts a job that passed in an earlier merge queue run on exactly the same files,
-#   within 3 days (scripts/merge-queue-passes.py). When the
-#   gates didn't pass (a push that skipped the queue), this workflow runs both itself, in full,
-#   and publishes only when both pass.
+#   gate also counts a job that passed in an earlier merge queue run on exactly the same files
+#   and the same main commit, within 3 days (scripts/merge-queue-passes.py). When the gates didn't
+#   pass (a push that skipped the queue), this workflow runs both itself, in full, and publishes
+#   only when both pass.
 # Uses only actions/checkout (pinned to a commit SHA), the runner's gh and GITHUB_TOKEN, on free
 # GitHub-hosted runners. Each job gets only the permissions it uses.
 name: Release

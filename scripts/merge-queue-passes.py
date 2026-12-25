@@ -14,17 +14,21 @@ request, and its next run starts every job again, so with Macs scarce a merge ne
 free in the same quarter of an hour. This script does two things about that:
 
 - `reuse` lists the jobs of one called workflow that already passed on exactly the same files, so
-  the next run skips them. "The same files" is the same git tree: an earlier run counts only when
-  it was a merge queue run of the same workflow, in this repository, whose commit has the tree of
-  the commit checked out here. The workflow file is part of that tree, so the jobs were the same
-  too. A pass counts for MAX_PASS_AGE, since the runner images change without any commit. When
-  anything can't be read, nothing is reused and every job runs.
+  the next run skips them. "The same files" is the same git tree on top of the same base commit:
+  an earlier run counts only when it was a merge queue run of the same workflow, in this
+  repository, whose commit has the tree of the commit checked out here and whose branch names the
+  same base. The workflow file is part of that tree, so the jobs were the same too, and a job that
+  decides how to run from what changed since the base decided the same. A pass counts for
+  MAX_PASS_AGE, since the runner images change without any commit. When anything can't be read,
+  nothing is reused and every job runs.
 - `return` says whether a failed merge queue run failed only for want of a runner, so its pull
   request can go back into the queue. That holds when every job that didn't pass either never got
   a runner or is a gate named with --gate, which only reports the others, and every other
-  workflow's merge queue run on the commit passed. It then waits until the queue has let the pull
-  request go. It gives up on a pull request with MAX_FAILED_RUNS failed queue runs in a day. It
-  puts nothing back itself: the workflow does, by the rules a pull request joins the queue by.
+  workflow's merge queue run on the commit passed. It waits until the queue has let the pull
+  request go and those other runs have finished, then reads them. A pull request with a newer
+  queue run is left to that run, and one with MAX_FAILED_RUNS failed queue runs in a day is given
+  up on. It puts nothing back itself: the workflow does, by the rules a pull request joins the
+  queue by.
 
 `reuse` writes `passed-jobs` to GITHUB_OUTPUT: a JSON list of the job names, without the calling
 job's name, such as ["Tests on macOS"]. `return` writes `pull-request`: the number to put back,
@@ -35,7 +39,7 @@ holds an unchanged copy at scripts/merge-queue-passes.py, so change it only in
 engineering-standards.
 
 Usage: merge-queue-passes.py reuse --caller <name>   the job that calls the workflow, by its name;
-                                                     reads GITHUB_WORKFLOW_REF
+                                                     reads GITHUB_WORKFLOW_REF and GITHUB_REF_NAME
        merge-queue-passes.py return --run <id> [--gate <job name>]...
        merge-queue-passes.py --self-check            runs the script's own cases, and exits
 Environment: GITHUB_REPOSITORY (owner/name), and GITHUB_TOKEN with actions: read and, for
@@ -63,14 +67,16 @@ MAX_PASS_AGE = datetime.timedelta(days=3)
 MAX_FAILED_RUNS = 30
 # How long `reuse` may spend reading earlier runs, in seconds, so a slow API can't hold the queue.
 LOOKUP_BUDGET = 60
-# How often, and how many seconds apart, `return` looks whether the queue let the entry go.
+# How often, and how many seconds apart, `return` looks whether the queue let the entry go and the
+# commit's other runs finished.
 QUEUE_LOOKS = 12
 QUEUE_LOOK_SECONDS = 15
 PAGE_SIZE = 100
 # A job or run that didn't pass is one with any other conclusion, a missing one included.
 PASSED = frozenset({"success", "skipped", "neutral"})
-# A merge group's branch names the pull request it was made for, last in the group.
-MERGE_GROUP_BRANCH = re.compile(r"gh-readonly-queue/.+/pr-(\d+)-[0-9a-f]{40}")
+# A merge group's branch names the pull request it was made for, last in the group, and the commit
+# it was built on.
+MERGE_GROUP_BRANCH = re.compile(r"gh-readonly-queue/.+/pr-(\d+)-([0-9a-f]{40})")
 WORKFLOW_FILE = re.compile(r"[^/]+/[^/]+/\.github/workflows/([^/@]+)@.+")
 QUEUE_ENTRY_QUERY = """query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
@@ -153,9 +159,13 @@ def jobs_of(read: Reader, repo: str, run_id: object) -> list[Json]:
     return read_list(read, f"/repos/{repo}/actions/runs/{run_id}/jobs?filter=latest", "jobs")
 
 
-def runs_on(tree: str, runs: list[Json]) -> list[object]:
-    """Returns the ids of the runs whose commit has the tree."""
-    return [run.get("id") for run in runs if (run.get("head_commit") or {}).get("tree_id") == tree]
+def runs_on(tree: str, base: str, runs: list[Json]) -> list[object]:
+    """Returns the ids of the runs whose commit has the tree and was built on the base."""
+    return [
+        run.get("id")
+        for run in runs
+        if (run.get("head_commit") or {}).get("tree_id") == tree and base_of(run.get("head_branch")) == base
+    ]
 
 
 def passed_jobs(
@@ -183,6 +193,18 @@ def passed_jobs(
 def got_no_runner(job: Json) -> bool:
     """Returns whether GitHub gave up on the job before any runner took it."""
     return job.get("conclusion") == "cancelled" and not job.get("runner_id") and not job.get("steps")
+
+
+def base_of(branch: object) -> str:
+    """Returns the commit the merge group's branch was built on.
+
+    Raises:
+        LookupFailedError: the branch isn't a merge group's.
+    """
+    match = MERGE_GROUP_BRANCH.fullmatch(str(branch))
+    if match is None:
+        raise LookupFailedError(f"The branch {branch!r} isn't a merge group's")
+    return match.group(2)
 
 
 def why_not_return(jobs: list[Json], other_runs: list[Json], failed_runs: int, gates: frozenset[str]) -> str:
@@ -228,14 +250,20 @@ def is_queued(repo: str, number: int) -> bool:
         raise LookupFailedError(f"The merge queue entry of #{number} couldn't be read") from error
 
 
-def left_the_queue(queued: Callable[[], bool], wait: Callable[[], None]) -> bool:
-    """Returns whether the pull request left the queue while this looked."""
+def settles(busy: Callable[[], bool], wait: Callable[[], None]) -> bool:
+    """Returns whether `busy` turned false while this looked."""
     for look in range(QUEUE_LOOKS):
         if look:
             wait()
-        if not queued():
+        if not busy():
             return True
     return False
+
+
+def newest_run(number: int, runs: list[Json]) -> object:
+    """Returns the id of the pull request's newest run, or None when it has none."""
+    own = [run for run in runs if pull_request_of(run) == number]
+    return max(own, key=lambda run: int(run["id"]))["id"] if own else None
 
 
 def write_line(variable: str, line: str) -> None:
@@ -272,15 +300,48 @@ def reuse(caller: str) -> int:
         tree = subprocess.run(
             ["git", "rev-parse", "HEAD^{tree}"], check=True, capture_output=True, text=True
         ).stdout.strip()
+        base = base_of(os.environ["GITHUB_REF_NAME"])
         start = datetime.datetime.now(datetime.UTC) - MAX_PASS_AGE
         runs = queue_runs_since(api_call, repo, own_workflow_file(), start)
-        passed = passed_jobs(api_call, repo, runs_on(tree, runs), caller, lambda: time.monotonic() > deadline)
+        passed = passed_jobs(api_call, repo, runs_on(tree, base, runs), caller, lambda: time.monotonic() > deadline)
     except (KeyError, subprocess.CalledProcessError, LookupFailedError) as error:
         print(f"::warning::Couldn't read the earlier merge queue runs, so every job runs: {error}")
     write_line("GITHUB_OUTPUT", f"passed-jobs={json.dumps(passed)}")
     listed = ", ".join(passed) if passed else "none"
     note(f"{caller}: jobs that already passed in the merge queue on exactly these files: {listed}.")
     return 0
+
+
+def other_runs_on(repo: str, run: Json) -> list[Json]:
+    """Returns the other merge queue runs on the run's commit, as they are now."""
+    query = urllib.parse.urlencode({"event": "merge_group", "head_sha": run.get("head_sha")})
+    runs = read_list(api_call, f"/repos/{repo}/actions/runs?{query}", "workflow_runs")
+    return [other for other in runs if other.get("id") != run.get("id")]
+
+
+def decide_return(repo: str, run: Json, number: int, gates: frozenset[str]) -> str:
+    """Returns why the run's pull request must not go back into the queue, or "" when it may.
+
+    Raises:
+        LookupFailedError: GitHub couldn't be read.
+    """
+
+    def busy() -> bool:
+        running = any(other.get("status") != "completed" for other in other_runs_on(repo, run))
+        return running or is_queued(repo, number)
+
+    jobs = jobs_of(api_call, repo, run.get("id"))
+    # What this run's own jobs say comes first, so a real failure waits for nothing.
+    if reason := why_not_return(jobs, [], 0, gates):
+        return reason
+    if not settles(busy, lambda: time.sleep(QUEUE_LOOK_SECONDS)):
+        return "it is still in the queue, or another workflow still runs"
+    start = datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=1)
+    recent = queue_runs_since(api_call, repo, str(run.get("path")).rpartition("/")[2], start)
+    if newest_run(number, recent) != run.get("id"):
+        return "it has a newer queue run"
+    failed_runs = sum(past.get("conclusion") == "failure" and pull_request_of(past) == number for past in recent)
+    return why_not_return(jobs, other_runs_on(repo, run), failed_runs, gates)
 
 
 def find_return(run_id: int, gates: frozenset[str]) -> int | None:
@@ -294,16 +355,7 @@ def find_return(run_id: int, gates: frozenset[str]) -> int | None:
     if not is_queue_run(run, repo):
         raise LookupFailedError(f"Run {run_id} isn't a merge queue run of {repo}")
     number = pull_request_of(run)
-    query = urllib.parse.urlencode({"event": "merge_group", "head_sha": run.get("head_sha")})
-    on_commit = read_list(api_call, f"/repos/{repo}/actions/runs?{query}", "workflow_runs")
-    start = datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=1)
-    recent = queue_runs_since(api_call, repo, str(run.get("path")).rpartition("/")[2], start)
-    failed_runs = sum(past.get("conclusion") == "failure" and pull_request_of(past) == number for past in recent)
-    others = [other for other in on_commit if other.get("id") != run_id]
-    reason = why_not_return(jobs_of(api_call, repo, run_id), others, failed_runs, gates)
-    if not reason and not left_the_queue(lambda: is_queued(repo, number), lambda: time.sleep(QUEUE_LOOK_SECONDS)):
-        reason = "it is still in the queue"
-    if reason:
+    if reason := decide_return(repo, run, number, gates):
         note(f"#{number}: not put back into the merge queue ({reason}).")
         return None
     note(f"#{number}: its merge queue run failed only because GitHub had no runner for a job, so it goes back.")
@@ -324,7 +376,9 @@ def give_back(run_id: int, gates: frozenset[str]) -> int:
 # The self-check's stand-ins: a repository, the tree under test, and its jobs.
 REPO = "owner/name"
 TREE = "a" * 40
+BASE = "b" * 40
 GATE = "Apple / Gate"
+OTHER_BASE = f"gh-readonly-queue/main/pr-12-{'d' * 40}"
 MAC_PASSED = {"name": "Apple / Mac", "conclusion": "success", "runner_id": 7, "steps": [{}]}
 MAC_LACKED = {"name": "Apple / Mac", "conclusion": "cancelled", "runner_id": 0, "steps": []}
 PHONE_FAILED = {"name": "Apple / Phone", "conclusion": "failure", "runner_id": 8, "steps": [{}]}
@@ -340,7 +394,7 @@ def sample_run(run_id: int, **changes: object) -> Json:
         "id": run_id,
         "event": "merge_group",
         "head_repository": {"full_name": REPO},
-        "head_branch": f"gh-readonly-queue/main/pr-12-{'b' * 40}",
+        "head_branch": f"gh-readonly-queue/main/pr-12-{BASE}",
         "head_commit": {"tree_id": TREE},
     }
     return run | changes
@@ -372,6 +426,7 @@ def reuse_failures() -> list[str]:
         ("a failed job", [sample_run(1)], {1: [PHONE_FAILED]}, []),
         ("another workflow's job", [sample_run(1)], {1: [LINUX_PASSED]}, []),
         ("a pass on another tree", [sample_run(1, head_commit={"tree_id": "c" * 40})], {1: [MAC_PASSED]}, []),
+        ("a pass on another base", [sample_run(1, head_branch=OTHER_BASE)], {1: [MAC_PASSED]}, []),
         ("a run with no commit", [sample_run(1, head_commit=None)], {1: [MAC_PASSED]}, []),
         ("a run of a pull request", [sample_run(1, event="pull_request")], {1: [MAC_PASSED]}, []),
         ("a fork's run", [sample_run(1, head_repository={"full_name": "x/y"})], {1: [MAC_PASSED]}, []),
@@ -383,7 +438,7 @@ def reuse_failures() -> list[str]:
     now = datetime.datetime.now(datetime.UTC)
     for name, runs, jobs, expected in cases:
         read = sample_reader(runs, jobs)
-        run_ids = runs_on(TREE, queue_runs_since(read, REPO, "checks.yml", now))
+        run_ids = runs_on(TREE, BASE, queue_runs_since(read, REPO, "checks.yml", now))
         found = passed_jobs(read, REPO, run_ids, "Apple", lambda: False)
         if found != expected:
             failures.append(f"reuse, {name}: {found}")
@@ -430,12 +485,14 @@ def queue_failures() -> list[str]:
         except LookupFailedError:
             continue
         failures.append(label)
-    waits: list[int] = []
     answers = iter([True, True, False])
-    if not left_the_queue(lambda: next(answers), lambda: waits.append(1)) or len(waits) != 2:
+    if not settles(lambda: next(answers), lambda: None):
         failures.append("an entry that leaves on the third look")
-    if left_the_queue(lambda: True, lambda: None):
+    if settles(lambda: True, lambda: None):
         failures.append("an entry that stays")
+    another = sample_run(3, head_branch=f"gh-readonly-queue/main/pr-13-{BASE}")
+    if newest_run(12, [sample_run(1), another, sample_run(2)]) != 2:
+        failures.append("the pull request's newest run")
     return failures
 
 

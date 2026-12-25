@@ -3,18 +3,20 @@
 # error only Xcode's compiler makes, and the code the macros write compiles in users' Apple test
 # targets, so these jobs check it there.
 # - The checks workflow (checks.yml) calls it on pull requests to main and their merge groups in
-#   main's merge queue, drafts included. Every job runs in the
-#   merge queue, beside the Linux checks. A pull request, and a merge group that needs none of
-#   these checks (decided by scripts/ci-legs.py from .github/ci-legs.toml, the one home of the
-#   skip rules), passes the skip-tests input: every job is skipped and the gate reports a pass,
-#   so a pull request uses no macOS job (Yousef, 2026-11-29). The release workflow (release.yml)
-#   calls it on a push to main only when the merge queue didn't already pass it on that commit,
-#   before it publishes.
-# - "Apple builds and tests" is its one gate: it passes only when every job below passed.
-# - A job that already passed in the merge queue on exactly the same files is skipped (passed-jobs
-#   input, from scripts/merge-queue-passes.py). GitHub gives up on a job that gets no Mac within
-#   15 minutes, which fails the run, so without this a merge needed all 5 Macs free at once: on 24
-#   and 25 December 2026 a pull request came back 19 times while its jobs passed in turn.
+#   main's merge queue, drafts included. In the merge queue every job runs, beside the Linux checks,
+#   except one that already passed there on the same files (below). A pull request, and a merge
+#   group that needs none of these checks (decided by scripts/ci-legs.py from .github/ci-legs.toml,
+#   the one home of the skip rules), passes the skip-tests input: every job is skipped and the gate
+#   reports a pass, so a pull request uses no macOS job (Yousef, 2026-11-29). The release workflow
+#   (release.yml) calls it on a push to main only when the merge queue didn't already pass it on
+#   that commit, before it publishes.
+# - "Apple builds and tests" is its one gate: it passes only when every job below passed, in this
+#   run or in the earlier one the next point allows.
+# - A job that already passed in the merge queue on exactly the same files, on top of the same main
+#   commit, is skipped (passed-jobs input, from scripts/merge-queue-passes.py). GitHub gives up on a
+#   job that gets no Mac within 15 minutes, which fails the run, so without this a merge needed all
+#   5 Macs free at once: on 24 and 25 December 2026 a pull request came back 19 times while its jobs
+#   passed in turn.
 # - Newest Xcode: every test on macOS, warnings as errors, with the committed Package.resolved.
 # - iOS simulator: the package's tests (ApplePlatforms/Package.swift) run on an iOS simulator from
 #   the runner with the newest Xcode, so the behaviour is proved on iOS and not only the build. Its

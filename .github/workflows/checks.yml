@@ -34,8 +34,9 @@
 #    the full Apple platform checks beside the Linux checks, not after them, since the pull
 #    request already proved Linux. The Linux checks reuse the pull request head's pass when the
 #    files they read are the same. An Apple job that already passed in the queue on exactly the
-#    same files is skipped too (scripts/merge-queue-passes.py), and a pull request whose run failed
-#    only because GitHub had no Mac for a job goes back into the queue by itself (auto-merge.yml).
+#    same files and the same main commit is skipped too (scripts/merge-queue-passes.py), and a pull
+#    request whose run failed only because GitHub had no Mac for a job goes back into the queue by
+#    itself (auto-merge.yml).
 #    Swift 6.1, 6.2 and 6.3 don't run the tests there: Swift 6.4, the lowest versions and the
 #    Swift 5 mode already cover them (Yousef, 2026-12-04). Swift 6.2
 #    runs only the spy plugin fixtures, the first version with default isolation. The coverage goes to
@@ -52,14 +53,14 @@
 #   docs leg, the Linux checks' docs build, not their Swift jobs (engineering-standards#78). A
 #   skipped Linux or Apple leg still reports its gate as a pass, so it can merge.
 # - CodeRabbit, CodeQL and Gitar are apps outside this workflow, and each gates the merge itself
-#   (Yousef, 2026-11-27). CodeRabbit and Gitar must both approve the head commit, which the
-#   required "Reviewer approvals" check (reviewer-approvals.yml) decides in the merge queue
-#   (Yousef, 2026-11-28). Their own checks never report on a merge group commit, so they aren't
-#   required checks with the queue on. CodeRabbit: its approval; a minor note may stay open (Yousef, 2026-12-25). CodeQL:
-#   the required "CodeQL gate" check (codeql.yml) fails a pull request or merge group with a new
-#   alert of high severity or higher, or any error, in the Python scripts, and the required
-#   "CodeQL Swift gate" (codeql-swift.yml) does the same for the Swift on every pull request,
-#   scanned on macOS only when Sources/ outside the DocC catalogs, Package.swift or
+#   (Yousef, 2026-11-27). CodeRabbit and Gitar must both approve the head commit, which the required
+#   "Reviewer approvals" check (reviewer-approvals.yml) decides in the merge queue (Yousef,
+#   2026-11-28). Their own checks never report on a merge group commit, so they aren't required
+#   checks with the queue on. CodeRabbit: its approval; a minor note may stay open (Yousef,
+#   2026-12-25). CodeQL: the required "CodeQL gate" check (codeql.yml) fails a pull request or merge
+#   group with a new alert of high severity or higher, or any error, in the Python scripts, and the
+#   required "CodeQL Swift gate" (codeql-swift.yml) does the same for the Swift on every pull
+#   request, scanned on macOS only when Sources/ outside the DocC catalogs, Package.swift or
 #   Package.resolved change. The Security alerts workflow posts what main's scans find. Gitar: its
 #   approval, held through Reviewer approvals, and changes requested on any finding of important
 #   severity or higher.
