@@ -31,7 +31,7 @@ analytics.trackSpy.verify()
 
 ### Verify at the end of every test
 
-With `.verifiesMocks` on a test or a suite, every spy given an expectation is checked when the test ends, so a forgotten `verify()` can't pass silently. An unmet expectation is reported at its `expect` line. After the checks, it ends every stream a ``StreamFeed`` still holds open, so code that is still reading one stops with the test:
+With `.verifiesMocks` on a test or a suite, every spy given an expectation is checked when the test ends, so a forgotten `verify()` can't pass silently. An unmet expectation is reported at its `expect` line. After the checks, it ends the streams that the test's ``StreamFeed``s still hold open, so code that is still reading one stops with the test. When tests share a spy, such as a static one, each ends the streams of its own calls; ``StreamFeeds`` says more:
 
 ```swift
 @Test("Paying sends one payment event", .verifiesMocks)

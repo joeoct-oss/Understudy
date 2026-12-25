@@ -59,8 +59,9 @@
 /// A static requirement's spy lives in a box, held in a task local, so each test can have its own
 /// with ``Testing/Trait/freshSpies(_:)``: `@Test(.freshSpies(SpyClock.self))`. Without the trait,
 /// every test shares one box. A static spy has no initializer to take its first answer, so it
-/// starts from the obvious one, or feeds each call its own stream when it returns one the test can
-/// feed; any other requirement is refused. The class or actor then conforms to ``StaticSpies``.
+/// starts from the obvious one, and a requirement with none is refused. A function that returns a
+/// stream the test can feed needs none: each call gets a stream of its own. The class or actor then
+/// conforms to ``StaticSpies``.
 @attached(member, names: arbitrary)
 @attached(peer, names: suffixed(Spy), suffixed(SpyForwarding))
 @attached(extension, conformances: StaticSpies, names: arbitrary)

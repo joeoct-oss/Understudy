@@ -60,6 +60,22 @@ import Understudy
         #expect(formatter.noteSpy.lastCall == "renamed")
     }
 
+    @Test("A marked protocol's streams are fed, with their error written with no any")
+    func streamsWithABareErrorAreFed() async throws {
+        try await ExchangeSpy.withFreshSpies {
+            let exchange = ExchangeSpy()
+            let streams = [exchange.trades(), exchange.offers(), ExchangeSpy.bells()]
+            let feeds = [exchange.tradesFeeds.last, exchange.offersFeeds.last, ExchangeSpy.bellsFeeds.last]
+
+            for (stream, feed) in zip(streams, feeds) {
+                feed?.yield(5)
+                feed?.finish()
+                let sum = try await stream.reduce(0, +)
+                #expect(sum == 5)
+            }
+        }
+    }
+
     @Test("A child's spy forwards to its parent's spy from the same module")
     func childSpyForwardsToItsParentInTheSameModule() {
         let parent = ClearableSpy()

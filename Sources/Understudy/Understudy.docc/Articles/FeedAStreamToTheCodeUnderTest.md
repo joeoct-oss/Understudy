@@ -125,8 +125,8 @@ let expected = [5]
 
 ### What to know about feeds
 
-- **Your own stream still wins.** A stream passed to the double's initializer, `PriceServiceSpy(prices: stream)`, or scripted with `willReturn(_:)`, is what the calls get, and those calls add no feed.
-- **Finish each feed.** A stream left open keeps its reader waiting. ``Spy/reset()`` finishes the spy's feeds and forgets them, and `.verifiesMocks` finishes every feed made in the test when it ends. See <doc:CheckThatAMockWasUsed>.
+- **Your own stream still wins.** A stream passed to the double's initializer, `PriceServiceSpy(prices: stream)`, or scripted with `willReturn(_:)`, is what the calls get, and those calls add no feed. A held call already has its feed: `resumeWithScriptedAnswer()` answers with it, and `resume(returning:)` with a stream of yours leaves it unused.
+- **Finish each feed.** A stream left open keeps its reader waiting. ``Spy/reset()`` finishes the spy's feeds and forgets them, and `.verifiesMocks` finishes the feeds of the test's calls when it ends. It can't see a call from a detached task to a spy made outside the test, such as a shared static one, so finish that feed yourself, or give the test its own static spies. See <doc:CheckThatAMockWasUsed>.
 - **A static requirement's feeds are shared.** Every test that uses the double reads the same list, so give each test its own with `.freshSpies(_:)` or `withFreshSpies`. See <doc:GiveEachTestItsOwnStaticSpies>.
 - **One reader for each stream.** As with any `AsyncStream`, two loops over one stream share its values, and cancelling the task that reads ends the stream.
 - **No limit on waiting values.** A feed keeps every value nobody has read yet, as an `AsyncStream` does by default.

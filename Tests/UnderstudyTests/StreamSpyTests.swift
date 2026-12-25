@@ -173,6 +173,18 @@ struct StreamSpyTests {
         }
     }
 
+    @Test("An actor's marked function is fed without await")
+    func actorDoubleIsFed() async throws {
+        let voltmeter = SpyVoltmeter()
+
+        let levels = await voltmeter.levels()
+        voltmeter.levelsFeeds.last?.yield(6)
+        voltmeter.levelsFeeds.last?.finish()
+
+        let expected = [6]
+        #expect(try await Self.values(of: levels) == expected)
+    }
+
     @Test("A main-actor protocol's stream is fed on the main actor")
     @MainActor
     func mainActorSpyIsFed() async {
@@ -256,7 +268,7 @@ struct StreamSpyTests {
     @Test("A settable subscript's stream is fed, and its set is recorded")
     func settableSubscriptIsFed() async {
         // `var` because the test sets the subscript, which the protocol lets change its double.
-        var board: any PriceBoard = PriceBoardSpy()
+        var board: any PriceBoard = PriceBoardSpy(tides: Harbor.AsyncStream(name: "spring"))
 
         let stream = board["ACME"]
         board["ACME"] = Self.stream(of: 4)
@@ -272,7 +284,7 @@ struct StreamSpyTests {
 
     @Test("Streams written with their module or in backticks are fed")
     func streamsWithAModuleAreFed() async throws {
-        let board = PriceBoardSpy()
+        let board = PriceBoardSpy(tides: Harbor.AsyncStream(name: "spring"))
 
         let depths = board.depths()
         let depth = ["ACME": 1]
@@ -288,9 +300,27 @@ struct StreamSpyTests {
         #expect(try await Self.values(of: offers) == expectedOffers)
     }
 
+    @Test("A type of the user's own named AsyncStream, written with its module, is returned as passed")
+    func ownStreamTypeIsReturnedAsPassed() {
+        let board = PriceBoardSpy(tides: Harbor.AsyncStream(name: "spring"))
+
+        #expect(board.tides().name == "spring")
+    }
+
+    @Test("A static function's stream that carries no value is fed its ticks")
+    func staticVoidStreamIsFed() async throws {
+        try await LighthouseSpy.withFreshSpies {
+            let horns = LighthouseSpy.horns()
+            LighthouseSpy.hornsFeeds.last?.yield(())
+            LighthouseSpy.hornsFeeds.last?.finish()
+
+            #expect(await Self.values(of: horns).count == 1)
+        }
+    }
+
     @Test("A stream that carries no value is fed its ticks")
     func voidStreamIsFed() async {
-        let board = PriceBoardSpy()
+        let board = PriceBoardSpy(tides: Harbor.AsyncStream(name: "spring"))
 
         let bells = board.bells()
         board.bellsFeeds.last?.yield(())
@@ -380,6 +410,20 @@ private protocol Meter: Actor {
     func alarms() -> AsyncThrowingStream<Int, any Error>
 }
 
+/// A voltmeter read on its own actor.
+private protocol Voltmeter: Actor {
+    func levels() -> AsyncThrowingStream<Int, any Error>
+}
+
+/// A voltmeter whose stream the test feeds.
+///
+/// Conformances:
+/// - `Voltmeter`, so a test can pass it where a voltmeter is expected.
+@GenerateSpies
+private actor SpyVoltmeter: Voltmeter {
+    @Spied func levels() -> AsyncThrowingStream<Int, any Error>
+}
+
 /// A dial turned on the main actor.
 @MainActor
 @GenerateSpies
@@ -392,6 +436,7 @@ private protocol Dial {
 private protocol Lighthouse {
     static func pulses() -> AsyncStream<Int>
     static func beats() -> AsyncThrowingStream<Int, any Error>
+    static func horns() -> AsyncStream<Void>
     static func count() -> Int
 }
 
@@ -433,6 +478,14 @@ private final class SpySiren: Siren {
     }
 #endif
 
+/// A namespace with a stream type of its own, named like Swift's.
+private enum Harbor {
+    /// A named stream of tide levels, which no feed can make.
+    struct AsyncStream<Element> {
+        let name: String
+    }
+}
+
 /// A board of prices, with the streams' names written with their module or in backticks.
 @GenerateSpies
 private protocol PriceBoard {
@@ -441,6 +494,7 @@ private protocol PriceBoard {
     func depths() -> `_Concurrency`.`AsyncStream`<[String: Int]>
     func offers() -> _Concurrency.AsyncThrowingStream<Int, any Swift.Error>
     func bells() -> AsyncStream<Void>
+    func tides() -> Harbor.AsyncStream<Int>
 }
 
 /// Changes to values of one type.

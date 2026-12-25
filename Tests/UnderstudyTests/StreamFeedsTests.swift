@@ -203,6 +203,20 @@ struct StreamFeedsTests {
         // A value whose release a test can see.
         private final class Quote: Sendable { }
 
+        // A feed of the test's own, which no `.verifiesMocks` list knows about by itself.
+        private final class OwnFeed: SpyFeed, Sendable {
+            let stream: AsyncStream<Int>
+            private let continuation: AsyncStream<Int>.Continuation
+
+            init() {
+                (stream, continuation) = AsyncStream.makeStream()
+            }
+
+            func finish() {
+                continuation.finish()
+            }
+        }
+
         // A spy that two tests use, as they do a static one, with the feeds it makes.
         private struct SharedPrices: Sendable {
             let spy: Spy<Void, AsyncStream<Int>>
@@ -289,6 +303,23 @@ struct StreamFeedsTests {
                 prices.feeds.last?.finish()
 
                 #expect(await stream.reduce(0, +) == 1)
+            }
+        }
+
+        @Test("The test whose call got it finishes a feed of another type, in a list it didn't make")
+        func ownKindOfFeedIsFinished() async throws {
+            let test = try #require(Test.current)
+            let trait = trait
+            let answers = Spy<AsyncStream<Int>, Void>()
+
+            try await trait.provideScope(for: test, testCase: nil) {
+                let feeds = StreamFeeds<OwnFeed>()
+                let spy = Spy<Void, AsyncStream<Int>>(feeding: feeds)
+                try await trait.provideScope(for: test, testCase: nil) {
+                    answers(spy())
+                }
+
+                #expect(await answers.calls[0].reduce(0, +) == 0)
             }
         }
 

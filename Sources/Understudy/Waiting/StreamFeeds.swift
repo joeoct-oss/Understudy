@@ -23,6 +23,8 @@ import Foundation
 /// A call's feed is here as soon as the call is recorded. A call the test answers with a stream of
 /// its own adds none. When other calls can come before the test reads ``last``, take the feed from
 /// ``all`` instead, by the call's place among those that got a feed: `all[0]` is the first one's.
+/// A held call gets its feed when it is recorded, for `resumeWithScriptedAnswer()`. When the test
+/// resumes the call with a stream of its own, that feed stays here, and nothing reads it.
 ///
 /// The spy's `reset()` finishes every feed here and forgets them. A test that runs with
 /// `.verifiesMocks` finishes them when it ends, so create the list during the test: one created
@@ -42,9 +44,27 @@ public final class StreamFeeds<Feed: SpyFeed> {
     private struct Made {
         /// The feed the call got.
         let feed: Feed
-        /// Whether the call came from another test with `.verifiesMocks`, which lists the feed
-        /// itself.
+        /// Whether the call came from another test with `.verifiesMocks`, which finishes the feed.
         let endsWithAnotherTest: Bool
+    }
+
+    /// A feed listed with the test whose call got it, which isn't the test that made this list.
+    ///
+    /// Conformances:
+    /// - `EndsWithTest`, so that test finishes any kind of feed, one of the user's own too.
+    private final class AnotherTestsFeed: EndsWithTest {
+        /// The feed the call got.
+        private let feed: Feed
+
+        /// Creates the entry for `feed`.
+        init(_ feed: Feed) {
+            self.feed = feed
+        }
+
+        /// Finishes the feed, once the test whose call got it has ended.
+        func endWithTest() {
+            feed.finish()
+        }
     }
 
     /// Guards ``made``.
@@ -69,7 +89,11 @@ public final class StreamFeeds<Feed: SpyFeed> {
 
     /// The feed of the most recent call that got one, or `nil` before the first.
     public var last: Feed? {
-        all.last
+        lock.lock()
+        defer {
+            lock.unlock()
+        }
+        return made.last?.feed
     }
 
     /// Creates a list with no feeds, for one spy.
@@ -81,14 +105,15 @@ public final class StreamFeeds<Feed: SpyFeed> {
     }
 
     /// Makes a feed for one call, keeps it, and gives its stream. The test that lists these feeds
-    /// finishes them, so a feed made during it isn't listed again on its own. One made during
-    /// another test, by a spy the two share, is.
+    /// finishes them, so a feed never lists itself. One made during another test, by a spy the two
+    /// share, is listed with that test.
     func nextStream() -> Feed.Stream {
         let current = MockRegistry.current.get()
-        let unlisted = current === registry ? nil : current
-        let feed = MockRegistry.current.withValue(unlisted) { Feed() }
+        let anotherTest = current === registry ? nil : current
+        let feed = MockRegistry.current.withValue(nil) { Feed() }
+        anotherTest?.endWithTest(AnotherTestsFeed(feed))
         lock.lock()
-        made.append(Made(feed: feed, endsWithAnotherTest: unlisted != nil))
+        made.append(Made(feed: feed, endsWithAnotherTest: anotherTest != nil))
         lock.unlock()
         return feed.stream
     }

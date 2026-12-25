@@ -7,7 +7,8 @@
 //
 
 /// Every double with a stream that the macros must accept, on protocols, classes and actors.
-/// `StreamSpyTests` builds each kind.
+/// `StreamSpyTests` builds and feeds each one, except a bare `Error`: the plugin fixture
+/// SameAndLocalPackages does that, since `ExistentialAny` warns about it here.
 extension ExpansionTests {
     static let streamsAccepted: [Accepted] = [
         Accepted(
