@@ -22,7 +22,7 @@ extension FunctionRequirement {
         if let stream = standardGeneric("AsyncStream", in: type, from: modules), stream.count == 1 {
             (kind, element) = (GeneratedName.streamFeed, stream[0])
         } else if let stream = standardGeneric("AsyncThrowingStream", in: type, from: modules),
-            stream.count == 2, Effects.untypedErrors.contains(stream[1].trimmedDescription)
+            stream.count == 2, Effects.untypedErrors.contains(spelling(of: stream[1]))
         {
             (kind, element) = (GeneratedName.throwingStreamFeed, stream[0])
         } else {

@@ -23,6 +23,7 @@ enum GeneratedName {
     static let bool = "Swift.Bool"
     static let sendable = "Swift.Sendable"
     static let hashable = "Swift.Hashable"
+    static let copyable = "Swift.Copyable"
     static let fatalError = "Swift.fatalError"
     /// The name a wrong-typed error is caught as, which no generic parameter is likely to have:
     /// a bare `catch` names it `error`, which would hide a generic parameter named `error`.

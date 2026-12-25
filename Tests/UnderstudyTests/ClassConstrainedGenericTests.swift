@@ -1,0 +1,276 @@
+//
+//  ClassConstrainedGenericTests.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+import Testing
+import Understudy
+
+/// Doubles of functions whose generic parameter is constrained to a class: Swift refuses `any` of
+/// a class alone, so the spy records it in a type that Swift takes for a class and a protocol.
+@Suite("Doubles of functions generic over a class")
+struct ClassConstrainedGenericTests {
+    private let ada = Singer(name: "Ada")
+    private let alan = Singer(name: "Alan")
+
+    @Test("An object is recorded, plain or optional, and is the one the caller passed")
+    func objectsAreRecorded() {
+        let choir = makeChoirSpy()
+        let spyChoir = makeSpyChoir()
+        for (admitSpy, double) in [(choir.admitSpy, choir as any Choir), (spyChoir.admitSpy, spyChoir)] {
+            double.admit(ada, guest: alan, host: nil)
+            double.admit(ada, guest: nil, host: alan)
+
+            #expect(admitSpy.calls.first?.record === ada)
+            #expect(admitSpy.calls.first?.guest === alan)
+            #expect(admitSpy.calls.first?.host == nil)
+            #expect(admitSpy.lastCall?.guest == nil)
+            #expect(admitSpy.lastCall?.host === alan)
+            #expect(admitSpy.lastCall?.record.name == "Ada")
+        }
+    }
+
+    @Test("A scripted object comes back as the caller's type, and an optional answer starts at nil")
+    func objectsAreAnswered() {
+        let choir = makeChoirSpy()
+        let spyChoir = makeSpyChoir()
+        for (findSpy, lastSpy, double) in [
+            (choir.findSpy, choir.lastSpy, choir as any Choir), (spyChoir.findSpy, spyChoir.lastSpy, spyChoir),
+        ] {
+            let chair: Singer = double.chair()
+            let missing: Singer? = double.find("Ada")
+            let noLast: Singer? = double.last()
+            findSpy.willReturn(ada)
+            lastSpy.willReturn(alan)
+            let found: Singer? = double.find("Ada")
+            let last: Singer? = double.last()
+
+            #expect(chair.name == "Chair")
+            #expect(missing == nil)
+            #expect(noLast == nil)
+            #expect(found === ada)
+            #expect(last === alan)
+        }
+    }
+
+    @Test("Objects in containers are recorded, and answered as the caller's type")
+    func objectsInContainersAreRecordedAndAnswered() throws {
+        let choir = makeChoirSpy()
+        let spyChoir = makeSpyChoir()
+        for (sortSpy, double) in [(choir.sortSpy, choir as any Choir), (spyChoir.sortSpy, spyChoir)] {
+            let everyone = [ada, alan]
+            let byName = ["Ada": ada]
+            let backwards = [alan, ada]
+            sortSpy.willReturn(backwards)
+
+            let sorted = double.sort(everyone, byName: byName, first: (ada, 1), last: .success(alan))
+
+            let sortedNames = ["Alan", "Ada"]
+            #expect(sorted.map(\.name) == sortedNames)
+            let call = try #require(sortSpy.lastCall)
+            let recordedNames = ["Ada", "Alan"]
+            #expect(call.records.map(\.name) == recordedNames)
+            #expect(call.byName["Ada"] === ada)
+            #expect(call.first.0 === ada)
+            #expect(try call.last.get() === alan)
+        }
+    }
+
+    @Test("A recorded closure over a class gives the caller its own type")
+    func closureOverAClassIsCalled() throws {
+        let choir = makeChoirSpy()
+        let spyChoir = makeSpyChoir()
+        for (awaitSpy, double) in [(choir.awaitNextSpy, choir as any Choir), (spyChoir.awaitNextSpy, spyChoir)] {
+            // `var` because the closure below keeps what it is called with.
+            var arrived: Singer?
+            double.awaitNext { (singer: Singer) in arrived = singer }
+
+            let arrival = try #require(awaitSpy.lastCall)
+            arrival(ada)
+
+            #expect(arrived === ada)
+        }
+    }
+
+    @Test("An object taken inout is changed to the one the test scripts")
+    func inoutObjectIsWrittenBack() {
+        let choir = makeChoirSpy()
+        let spyChoir = makeSpyChoir()
+        for (replaceSpy, double) in [(choir.replaceSpy, choir as any Choir), (spyChoir.replaceSpy, spyChoir)] {
+            replaceSpy.willAnswerChanging { record in record = Singer(name: "Alan") }
+            // `var` because the double changes it.
+            var singer = ada
+
+            double.replace(&singer)
+
+            #expect(singer.name == "Alan")
+            #expect(replaceSpy.lastCall === ada)
+        }
+    }
+
+    @Test("A some parameter of a class, and a class written with AnyObject, are recorded")
+    func otherSpellingsOfAClassAreRecorded() {
+        let choir = makeChoirSpy()
+        let spyChoir = makeSpyChoir()
+        for (greetSpy, seatSpy, double) in [
+            (choir.greetSpy, choir.seatSpy, choir as any Choir), (spyChoir.greetSpy, spyChoir.seatSpy, spyChoir),
+        ] {
+            double.greet(ada)
+            double.seat(alan)
+
+            #expect(greetSpy.lastCall === ada)
+            #expect(seatSpy.lastCall === alan)
+        }
+    }
+
+    // Before Swift 6.2, a protocol with its associated types named can't be in a composition, so a
+    // generic class can't be recorded there.
+    #if compiler(>=6.2)
+        @Test("An object of a generic class is recorded, and answered as the caller's type")
+        func genericClassIsRecorded() {
+            let cellar = CellarSpy()
+            let spyCellar = SpyCellar()
+            for (swapSpy, double) in [(cellar.swapSpy, cellar as any Cellar), (spyCellar.swapSpy, spyCellar)] {
+                let old = LabelledCask(content: 1)
+                let new = LabelledCask(content: 2)
+                swapSpy.willReturn(new)
+
+                let given = double.swap(old)
+
+                #expect(given === new)
+                #expect(swapSpy.lastCall === old)
+            }
+        }
+    #endif
+
+    @Test("A value constrained to a protocol is recorded as any of it, as before")
+    func protocolsKeepTheirType() {
+        let desk = FilingDeskSpy()
+
+        desk.file(Brooch(title: "blue"))
+        desk.compare(3)
+
+        // The types written out are the test: the spies don't build here if they record others.
+        let fileSpy: Spy<any Headed, Void> = desk.fileSpy
+        let compareSpy: Spy<any Equatable, Void> = desk.compareSpy
+        #expect(fileSpy.lastCall?.title == "blue")
+        #expect(compareSpy.lastCall as? Int == 3)
+    }
+
+    private func makeChoirSpy() -> ChoirSpy {
+        ChoirSpy(chair: Singer(name: "Chair"))
+    }
+
+    private func makeSpyChoir() -> SpyChoir {
+        SpyChoir(chair: Singer(name: "Chair"))
+    }
+}
+
+/// A record of a person, which the requirements below constrain their generic parameters to.
+private class PersonRecord {
+    let name: String
+
+    init(name: String) {
+        self.name = name
+    }
+}
+
+/// A person who sings in a choir.
+///
+/// Inherits `PersonRecord`, so it can stand for the generic parameters constrained to it.
+private final class Singer: PersonRecord { }
+
+/// Keeps the records of its singers.
+@GenerateSpies
+private protocol Choir {
+    func admit<Record: PersonRecord>(_ record: Record, guest: Record?, host: Record!)
+    func chair<Record: PersonRecord>() -> Record
+    func find<Record: PersonRecord>(_ name: String) -> Record?
+    func last<Record: PersonRecord>() -> Record!
+    func sort<Record: PersonRecord>(
+        _ records: [Record],
+        byName: [String: Record],
+        first: (Record, Int),
+        last: Result<Record, any Error>
+    ) -> [Record]
+    func awaitNext<Record: PersonRecord>(_ arrival: @escaping (Record) -> Void)
+    func replace<Record: PersonRecord>(_ record: inout Record)
+    func greet(_ record: some PersonRecord)
+    func seat<Record: PersonRecord & AnyObject>(_ record: Record)
+}
+
+/// A choir whose answers the test scripts.
+///
+/// Conformances:
+/// - `Choir`, so a test can pass it where a choir is expected.
+@GenerateSpies
+private final class SpyChoir: Choir {
+    @Spied func admit<Record: PersonRecord>(_ record: Record, guest: Record?, host: Record!)
+    @Spied func chair<Record: PersonRecord>() -> Record
+    @Spied func find<Record: PersonRecord>(_ name: String) -> Record?
+    @Spied func last<Record: PersonRecord>() -> Record!
+    @Spied func sort<Record: PersonRecord>(
+        _ records: [Record],
+        byName: [String: Record],
+        first: (Record, Int),
+        last: Result<Record, any Error>
+    ) -> [Record]
+    @Spied func awaitNext<Record: PersonRecord>(_ arrival: @escaping (Record) -> Void)
+    @Spied func replace<Record: PersonRecord>(_ record: inout Record)
+    @Spied func greet(_ record: some PersonRecord)
+    @Spied func seat<Record: PersonRecord & AnyObject>(_ record: Record)
+}
+
+#if compiler(>=6.2)
+    /// A cask of one thing.
+    private class Cask<Content> {
+        let content: Content
+
+        init(content: Content) {
+            self.content = content
+        }
+    }
+
+    /// A cask of a number, with a label.
+    ///
+    /// Inherits `Cask<Int>`, so it can stand for a generic parameter constrained to it.
+    private final class LabelledCask: Cask<Int> { }
+
+    /// Keeps casks of numbers.
+    @GenerateSpies
+    private protocol Cellar {
+        func swap<Box: Cask<Int>>(_ box: Box) -> Box?
+    }
+
+    /// A cellar whose answers the test scripts.
+    ///
+    /// Conformances:
+    /// - `Cellar`, so a test can pass it where a cellar is expected.
+    @GenerateSpies
+    private final class SpyCellar: Cellar {
+        @Spied func swap<Box: Cask<Int>>(_ box: Box) -> Box?
+    }
+#endif
+
+/// Something with a title.
+private protocol Headed {
+    var title: String { get }
+}
+
+/// A brooch with a title.
+///
+/// Conformances:
+/// - `Headed`, so a desk can file it.
+private struct Brooch: Headed {
+    let title: String
+}
+
+/// Files and compares things by the protocols they conform to.
+@GenerateSpies
+private protocol FilingDesk {
+    func file<Item: Headed>(_ item: Item)
+    func compare<Item: Equatable>(_ item: Item)
+}

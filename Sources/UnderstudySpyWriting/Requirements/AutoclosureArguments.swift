@@ -43,7 +43,7 @@ extension FunctionRequirement {
             valueType = closure.returnClause.type
             throwsError = isThrowingFunction(TypeSyntax(closure), generics: generics)
             let thrown = closure.effectSpecifiers?.throwsClause?.type
-            typedError = throwsError ? thrown.map(FunctionRequirement.plainName(of:)) : nil
+            typedError = throwsError ? thrown.map(spelling(of:)) : nil
             isAsync = closure.effectSpecifiers?.asyncSpecifier != nil
         }
     }
@@ -80,12 +80,6 @@ extension FunctionRequirement {
                 )
             }
         }
-    }
-
-    /// A type's text without parentheses around it or backticks in it: `Failure` for
-    /// `` (`Failure`) ``.
-    static func plainName(of type: TypeSyntax) -> String {
-        unescaped(withoutParentheses(type).trimmedDescription)
     }
 }
 
