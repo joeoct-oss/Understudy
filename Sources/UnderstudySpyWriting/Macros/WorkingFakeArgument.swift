@@ -54,7 +54,7 @@ struct WorkingFakeArgument {
             )
         }
         constraint = String(type.dropFirst(keyword.count))
-        isolation = isActor ? .ownActor : attributes.mayHoldGlobalActor ? .globalActor : .none
+        isolation = DoubleIsolation(isActor: isActor, attributes: attributes)
     }
 
     /// The argument of the class or actor around a `@Spied` or a `@SpiedProperty` member; `nil`
