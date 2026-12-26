@@ -131,7 +131,7 @@ extension GenerateSpiesMacro {
             parents.isEmpty
             ? "the answer each requirement gives"
             : "the spies of the protocols it inherits, and the answer each requirement gives"
-        let noFake = fake == nil ? [] : ["self.\(GeneratedName.storedFake) = nil"]
+        let noFake = fake.map { storage in ["self.\(storage.name) = .init(nil)"] } ?? []
         return """
             /// Creates the double with \(raw: what) until the test scripts another.
             \(raw: prefix)init(\(raw: parameters.joined(separator: ", "))) {

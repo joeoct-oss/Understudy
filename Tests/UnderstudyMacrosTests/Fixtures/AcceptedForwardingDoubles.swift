@@ -36,11 +36,25 @@ extension ExpansionTests {
                 @GenerateSpies
                 protocol Counting {
                     var total: Int { get async throws }
+                    var size: Int { get throws }
+                    var shown: Int { get nonmutating set }
+                    var cached: Int { mutating get }
+                    @available(macOS 14, *) var recent: Int { get }
                     static func reset()
                     func next() -> Int
                     func sum(_ numbers: Int...) -> Tally
-                    func keep(_ box: sending Box)
-                    func log(_ message: @autoclosure @Sendable () -> String)
+                    func log(_ message: @autoclosure @Sendable () -> String) -> Tally
+                }
+                """
+        ),
+        Accepted(
+            name: "a requirement and arguments with the names the spy of a working fake uses",
+            source: """
+                @GenerateSpies
+                protocol Naming {
+                    var __understudy_fake: Int { get }
+                    subscript(__understudy_fake: Int) -> Int { get set }
+                    func read(_ Understudy: Int) -> Int
                 }
                 """
         ),

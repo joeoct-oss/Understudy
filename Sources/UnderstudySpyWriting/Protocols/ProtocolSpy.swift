@@ -306,7 +306,7 @@ struct ProtocolSpy {
     /// extension: `nonisolated` when it is the `id` of `nonisolatedIdentity`. `holder` is the spy
     /// that may hold a working fake: `self`, or a child's stored spy of this protocol.
     func implementation(of requirement: any Requirement, spy: String, holder: String = "self") -> DeclSyntax {
-        let fake = forwardedSpies.contains(spy) ? "\(holder).\(GeneratedName.storedFake)" : nil
+        let fake = forwardedSpies.contains(spy) ? "\(holder).\(storedFake)" : nil
         let written = requirement.implementation(spy: spy, access: access, fake: fake)
         guard spy == nonisolatedIdentity, var property = written.as(VariableDeclSyntax.self) else {
             return written

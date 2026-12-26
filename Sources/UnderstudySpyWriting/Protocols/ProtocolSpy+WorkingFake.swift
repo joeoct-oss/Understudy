@@ -10,6 +10,18 @@ import SwiftSyntax
 
 /// Which of a protocol's requirements its spy can pass on to a working fake, and how it keeps one.
 extension ProtocolSpy {
+    /// The name of the spy's stored property that holds the fake, with as many underscores after it
+    /// as it takes for no requirement to have that name.
+    var storedFake: String {
+        let taken = Set(requirements.map { requirement in FunctionRequirement.unescaped(requirement.baseName) })
+        // `var` because each underscore is added as a name is found taken.
+        var name = GeneratedName.storedFake
+        while taken.contains(name) {
+            name += "_"
+        }
+        return name
+    }
+
     /// How the spy keeps the working fake it stands in front of; `nil` when it can't have one.
     var fakeStorage: FakeStorage? {
         guard !forwardedSpies.isEmpty else {
@@ -25,6 +37,7 @@ extension ProtocolSpy {
         }
         let instances = zip(requirements, spyNames).filter { requirement, _ in !requirement.isStatic }
         return FakeStorage(
+            name: storedFake,
             protocolType: name + arguments,
             isObject: sets,
             forwarded: instances.filter { _, name in forwardedSpies.contains(name) },

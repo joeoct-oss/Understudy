@@ -39,6 +39,8 @@ let kept = ["Buy milk"]
 #expect(double.addSpy.callCount == 2)
 ```
 
+A function that returns an `AsyncStream` gives the caller the fake's stream, so the call adds no feed to its list, such as `pricesFeeds`: yield values through the fake, or script a ``StreamFeed``'s `stream`.
+
 The spies `GenerateSpiesPlugin` writes have the same initializer. See <doc:GenerateSpiesForProtocolsInOtherModules>.
 
 ### What comes before the fake
@@ -56,7 +58,7 @@ try double.add("Buy milk")
 #expect(notebook.notes.count == 1)
 ```
 
-A property and a subscript work the same way: a get reads the fake's, and a set writes it, until the test scripts a value with `willReturn(_:)`.
+A property and a subscript go to the fake too: a get reads its value, and a set writes it. A property has one spy, so once the test scripts a value with `willReturn(_:)`, sets stay with the spy as well. A subscript has one spy for its gets and one for its sets, so a set still writes the fake until the test scripts the second: `double.subscriptPositionSetSpy.willReturn(())`.
 
 ### Protocols that inherit others
 
@@ -88,8 +90,8 @@ Some requirements can't be passed on. Their spies answer as usual, and `init(for
 
 - A static requirement.
 - A function with a variadic parameter, `_ numbers: Int...`, which Swift hands the spy as an array it can't spread again.
-- A function with a parameter marked `sending`, `consuming`, `borrowing` or `isolated`, or `@autoclosure @Sendable`.
-- A property whose `get` is `async` or throws, or that has an attribute, such as `@available`.
+- A function with an `@autoclosure @Sendable` parameter.
+- A property whose `get` is `async` or throws, or that has an attribute, such as `@available`, and a property or a subscript with a `mutating` or `nonmutating` accessor.
 - In a protocol on a global actor, a requirement marked `nonisolated` or on another actor, and the `id` of `Identifiable`.
 
 Some protocols get no `init(forwardingTo:)`:
@@ -98,7 +100,7 @@ Some protocols get no `init(forwardingTo:)`:
 - A protocol with an associated type that isn't among its primary ones and that no `where` clause fixes: write `protocol Repository<Item>` for `RepositorySpy<Product>(forwardingTo: fake)`.
 - A protocol with no requirement of its own that can be passed on.
 
-When the protocol has a property or a subscript with a `set`, the fake must be a class: a set would change only the spy's copy of a struct. The spy calls the fake wherever the code under test calls the spy, so a fake that isn't safe to call from two tasks at once isn't safe behind a spy either.
+When a property or a subscript with a `set` goes to the fake, the fake must be a class: a set would change only the spy's copy of a struct. The spy calls the fake wherever the code under test calls the spy, so a fake that isn't safe to call from two tasks at once isn't safe behind a spy either.
 
 For any other double, write the spies by hand: <doc:WriteASpyByHand> shows a double in front of a fake.
 

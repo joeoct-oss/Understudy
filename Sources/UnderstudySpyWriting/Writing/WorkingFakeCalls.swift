@@ -28,9 +28,8 @@ extension FunctionRequirement {
         }.joined(separator: ", ")
     }
 
-    /// Whether the body can pass its arguments on: a variadic one arrives as an array, a `sending`
-    /// or `isolated` one can't be both kept and passed on, and Swift doesn't let a body wrap the
-    /// value of a `@Sendable` autoclosure again.
+    /// Whether the body can pass its arguments on: a variadic one arrives as an array, and Swift
+    /// doesn't let a body wrap the value of a `@Sendable` autoclosure again.
     func isForwardable(underGlobalActor: Bool) -> Bool {
         !isStatic && declaration.signature.parameterClause.parameters.allSatisfy(\.isForwardable)
             && !(underGlobalActor && declaration.changesIsolation)
@@ -52,9 +51,8 @@ extension FunctionRequirement {
         // What the spy changed goes back to the caller before the fake gets the argument.
         let asked = writingBack.isEmpty ? scripted : "do {\n\(writingBack)\(scripted)\n}"
         let effects = (throwsError || !rethrownClosures.isEmpty ? "try " : "") + (isAsync ? "await " : "")
-        let fake = GeneratedName.requiredFake(holder)
         return evaluations.joined() + asked
-            + "\nreturn \(effects)\(fake).\(declaration.name.text)(\(fakeArguments))"
+            + "\nreturn \(effects)\(holder).called.\(declaration.name.text)(\(fakeArguments))"
     }
 
     /// The statements that return the scripted answer `call` gives, and do nothing for `nil`.
@@ -79,16 +77,14 @@ extension PropertyRequirement {
     /// gets answer what it set.
     func accessors(spy: String, fake holder: String) -> String {
         let answer = GeneratedName.answer
-        let forwardedSet =
-            isSettable
-            ? GeneratedName.updatedFake(holder, statement: "\(GeneratedName.storedFake).\(baseName) = newValue")
-            : "self.\(spy).willReturn(newValue)"
+        let property = "\(holder).called.\(baseName)"
+        let forwardedSet = isSettable ? "\(property) = newValue" : "self.\(spy).willReturn(newValue)"
         return """
             get {
             if let \(answer) = self.\(spy).scriptedValue() {
             return \(answer)
             }
-            return \(GeneratedName.requiredFake(holder)).\(baseName)
+            return \(property)
             }
             set {
             if self.\(spy).setIsForwarded(newValue) {
@@ -125,35 +121,19 @@ extension SubscriptRequirement {
         let scripted = FunctionRequirement.rethrowing(asked, as: typedError, from: spy)
         let effects = (throwsError ? "try " : "") + (isAsync ? "await " : "")
         let specifier = getEffects.isEmpty ? "get" : "get " + getEffects
-        let fake = GeneratedName.requiredFake(holder)
-        let get = "\(specifier) {\n\(scripted)\nreturn \(effects)\(fake)[\(fakeIndices)]\n}"
+        let element = "\(holder).called[\(fakeIndices)]"
+        let get = "\(specifier) {\n\(scripted)\nreturn \(effects)\(element)\n}"
         guard isSettable else {
             return get
         }
-        let update = GeneratedName.updatedFake(
-            holder,
-            statement: "\(GeneratedName.storedFake)[\(fakeIndices)] = newValue"
-        )
         return get + """
 
             set {
             if self.\(setSpyName(for: spy)).scriptedAnswer(to: \(setArgument)) == nil {
-            \(update)
+            \(element) = newValue
             }
             }
             """
-    }
-}
-
-extension GeneratedName {
-    /// The fake `holder` holds, or a stop when it holds none.
-    fileprivate static func requiredFake(_ holder: String) -> String {
-        "\(workingFake).required(\(holder))"
-    }
-
-    /// The call that runs `statement`, a set, on the fake `holder` holds.
-    fileprivate static func updatedFake(_ holder: String, statement: String) -> String {
-        "\(workingFake).update(\(holder)) { \(storedFake) in\n\(statement)\n}"
     }
 }
 
@@ -179,8 +159,7 @@ extension FunctionParameterSyntax {
         let names = attributed.attributes.compactMap { attribute in
             attribute.as(AttributeSyntax.self)?.attributeName.trimmedDescription
         }
-        return attributed.specifiers.allSatisfy(FunctionRequirement.isInout)
-            && !(names.contains("autoclosure") && names.contains("Sendable"))
+        return !(names.contains("autoclosure") && names.contains("Sendable"))
     }
 }
 

@@ -12,6 +12,8 @@ import SwiftSyntaxBuilder
 /// How a protocol's spy keeps the working fake it stands in front of, and the initializer that
 /// takes one.
 struct FakeStorage {
+    /// The name of the spy's stored property that holds the fake.
+    let name: String
     /// The protocol, with its associated types when it has any, such as `Repository<Item>`.
     let protocolType: String
     /// Whether the fake must be an object: a set through a copy of a struct would be lost.
@@ -30,13 +32,13 @@ struct FakeStorage {
         return ["// Never passed on to the fake, so scripted as usual: \(names)."]
     }
 
-    /// The stored property that holds the fake, `nil` for a double with none, and
+    /// The stored property that holds the fake, or none, and
     /// `init(forwardingTo:)`.
     func members(taking parents: [ProtocolSpy.Parent], and answers: [InitialAnswer], prefix: String) -> [DeclSyntax] {
         [
             """
-            /// The working fake that unscripted calls go to; `nil` when there is none.
-            \(raw: prefix)let \(raw: GeneratedName.storedFake): (any \(raw: protocolType))?
+            /// The working fake that unscripted calls go to, if there is one.
+            \(raw: prefix)let \(raw: name): \(raw: GeneratedName.workingFake)<any \(raw: protocolType)>
             """,
             initializer(taking: parents, and: answers, prefix: prefix),
         ]
@@ -56,11 +58,10 @@ struct FakeStorage {
         let started = forwarded.filter { requirement, _ in !requirement.needsAnswer }.map(\.1)
         let sets = forwarded.filter { requirement, _ in requirement.setSpyType != nil }
             .map { _, name in setSpyName(for: name) }
-        let fake = GeneratedName.storedFake
-        let taken = ["forwardingTo \(fake): some \(protocolType)" + (isObject ? " & Swift.AnyObject" : "")]
+        let taken = ["forwardingTo \(name): some \(protocolType)" + (isObject ? " & Swift.AnyObject" : "")]
         // In two steps, with its type: Swift 6.0 crashes on one longer sum.
         let passed = (started + sets).map { name in "self.\(name).willForward()" }
-        let statements: [String] = note + ["self.\(fake) = \(fake)"] + assignments + created + passed
+        let statements: [String] = note + ["self.\(name) = .init(\(name))"] + assignments + created + passed
         return """
             /// Creates the double in front of a working fake, which answers every call the test
             /// scripts no answer for.

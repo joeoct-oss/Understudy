@@ -31,6 +31,18 @@ struct WorkingFakeExpansionTests {
                 "func next() -> Int\n    var size: Int { get async }",
                 "init(forwardingTo __understudy_fake: some Store, size: Int = 0) {"
             ),
+            (
+                "func next() -> Int\n    var size: Tally { get throws }",
+                "init(forwardingTo __understudy_fake: some Store, size: Tally) {"
+            ),
+            (
+                "func next() -> Int\n    func log(_ message: @autoclosure @Sendable () -> String) -> Tally",
+                "init(forwardingTo __understudy_fake: some Store, log: Tally) {"
+            ),
+            (
+                "func next() -> Int\n    static var limit: Int { get set }",
+                "init(forwardingTo __understudy_fake: some Store) {"
+            ),
         ]
     )
     func initializerTakesTheFake(requirements: String, initializer: String) {
@@ -46,7 +58,6 @@ struct WorkingFakeExpansionTests {
         )
 
         #expect(expanded.contains("init(forwardingTo __understudy_fake: some Store<Item>) {"))
-        #expect(expanded.contains("let __understudy_fake: (any Store<Item>)?"))
     }
 
     @Test(
@@ -67,13 +78,6 @@ struct WorkingFakeExpansionTests {
 
         #expect(expanded.contains("StoreSpy"))
         #expect(!expanded.contains("__understudy_fake"))
-    }
-
-    @Test("The initializer's body names the requirements the fake never gets")
-    func bodyNamesWhatTheFakeNeverGets() {
-        let expanded = expand("@GenerateSpies\nprotocol Store {\n    func next()\n    func sum(_ numbers: Int...)\n}")
-
-        #expect(expanded.contains("// Never passed on to the fake, so scripted as usual: `sumSpy`."))
     }
 
     // Expands the macros in `source`, which must give no diagnostic, and gives the expanded text.

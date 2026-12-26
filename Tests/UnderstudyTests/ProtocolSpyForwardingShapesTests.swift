@@ -75,6 +75,38 @@ struct ProtocolSpyForwardingShapesTests {
         #expect(double.isOn)
         #expect(double.describe("lamp") == "")
     }
+
+    @Test("A stream a call has no script for is the fake's, and adds no feed")
+    func streamOfTheFakeReachesTheCaller() async {
+        let double = TickingSpy(forwardingTo: WorkingTicker())
+
+        // `var` because the loop adds each price it reads.
+        var prices: [Int] = []
+        for await price in double.prices() {
+            prices.append(price)
+        }
+
+        let expected = [1, 2]
+        #expect(prices == expected)
+        #expect(double.pricesFeeds.all.isEmpty)
+        #expect(double.pricesSpy.callCount == 1)
+    }
+}
+
+@GenerateSpies
+private protocol Ticking {
+    func prices() -> AsyncStream<Int>
+}
+
+// A ticker that gives two prices and ends.
+private struct WorkingTicker: Ticking {
+    func prices() -> AsyncStream<Int> {
+        AsyncStream { continuation in
+            continuation.yield(1)
+            continuation.yield(2)
+            continuation.finish()
+        }
+    }
 }
 
 // Keeps items under keys. `Key` is fixed, so only `Item` stays generic.
