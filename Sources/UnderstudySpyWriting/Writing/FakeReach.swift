@@ -6,6 +6,8 @@
 //  Copyright © 2026 Yousef Mohamed. MIT License.
 //
 
+import SwiftSyntax
+
 /// What a double's code runs on, which decides what it can pass on to a working fake.
 enum DoubleIsolation {
     /// On no actor.
@@ -14,6 +16,15 @@ enum DoubleIsolation {
     case globalActor
     /// On the double's own actor, which isn't the fake's.
     case ownActor
+
+    /// The isolation of a double with `attributes`, which is an actor or not.
+    init(isActor: Bool, attributes: AttributeListSyntax) {
+        guard !isActor else {
+            self = .ownActor
+            return
+        }
+        self = attributes.mayHoldGlobalActor ? .globalActor : .none
+    }
 }
 
 /// How the code a macro writes reaches the working fake its double holds. The one place that
