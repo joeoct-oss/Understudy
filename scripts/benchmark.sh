@@ -76,12 +76,13 @@ macro_rows() {
 }
 
 # Adds the generated code rows, summed over the one line `--count` prints for each file. They never
-# vary, so they have no range.
+# vary, so they have no range. A file whose macros are refused can lose code, so a count can be
+# negative.
 code_rows() {
     local out totals uses lines declarations
     out=$(scripts/compare-expansions.sh --count)
     totals=$(awk -F ', ' '
-        /: sources [0-9]+, macro uses [0-9]+, lines written [0-9]+, declarations written [0-9]+$/ {
+        /: sources [0-9]+, macro uses [0-9]+, lines written -?[0-9]+, declarations written -?[0-9]+$/ {
             sub(/.* /, "", $(NF - 2)); sub(/.* /, "", $(NF - 1)); sub(/.* /, "", $NF)
             uses += $(NF - 2); lines += $(NF - 1); declarations += $NF; next
         }
