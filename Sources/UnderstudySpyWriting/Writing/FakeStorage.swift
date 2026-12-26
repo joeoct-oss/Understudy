@@ -29,7 +29,7 @@ struct FakeStorage {
 
     /// Whether the double runs on its fake's executor: it is an actor, and a requirement on it must
     /// call the fake without `await`.
-    private var sharesExecutor: Bool {
+    var sharesExecutor: Bool {
         isActor && forwarded.contains { requirement, _ in (requirement as? any SpiedMember)?.isOnActor == true }
     }
 

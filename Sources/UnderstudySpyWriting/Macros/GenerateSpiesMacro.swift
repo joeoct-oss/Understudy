@@ -92,7 +92,7 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
         marked attribute: AttributeSyntax
     ) throws -> [DeclSyntax] {
         let isActor = declaration.is(ActorDeclSyntax.self)
-        let fake = try WorkingFakeArgument(of: attribute, on: declaration.attributes)
+        let fake = try WorkingFakeArgument(of: attribute, on: declaration.attributes, isActor: isActor)
         try fake?.refuseMisplaced(on: declaration, at: attribute)
         guard isActor || declaration.is(ClassDeclSyntax.self) else {
             if declaration.is(ProtocolDeclSyntax.self) {
@@ -111,8 +111,7 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
         }
         let names = try spyNames(for: requirements)
         let forwarders = zip(requirements, names).map { requirement, name in
-            let reach = FakeReach(holder: "self." + GeneratedName.storedFake, actorProtocol: nil)
-            return requirement.forwarder(spy: name, fake: fake?.gets(requirement) == true ? reach : nil)
+            requirement.forwarder(spy: name, fake: fake?.gets(requirement) == true ? fake?.reach : nil)
         }
         let typeName = declaration.asProtocol((any NamedDeclSyntax).self)?.name.text ?? ""
         let access = access(of: declaration.modifiers)
@@ -123,7 +122,7 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
             access: access,
             isActor: isActor,
             isGlobalActor: isGlobalActor,
-            fake: fake?.storage(for: requirements, named: names)
+            fake: fake?.storage(for: requirements, named: names, in: declaration.memberBlock)
         ) + forwarders
     }
 

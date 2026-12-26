@@ -9,18 +9,38 @@
 import SwiftSyntax
 import SwiftSyntaxMacros
 
-/// The argument of `@GenerateSpies(forwardingTo: (any Store).self)` on a class: the protocol whose
-/// working fake the class's spies stand in front of. `@GenerateSpies`, `@Spied` and
+/// The argument of `@GenerateSpies(forwardingTo: (any Store).self)` on a class or an actor: the
+/// protocol whose working fake the double's spies stand in front of. `@GenerateSpies`, `@Spied` and
 /// `@SpiedProperty` each read it from the same attribute, so they agree on what goes to the fake.
 struct WorkingFakeArgument {
     /// What the fake conforms to, such as `Store` or `Repository<Item>`.
     let constraint: String
-    /// Whether the class has a global actor, so its fake lives there.
-    let isGlobalActor: Bool
+    /// What the double runs on: its own actor, or a global one, where its fake lives too.
+    private let isolation: DoubleIsolation
 
-    /// Reads the argument of a class's `@GenerateSpies`; `nil` when it has none. Refuses anything
+    /// Whether it names a protocol's associated types.
+    private var namesAssociatedTypes: Bool {
+        constraint.contains("<")
+    }
+
+    /// The protocol an actor's fake conforms to, `nil` for a class. `Sendable` too, since the code
+    /// of another actor uses it, except beside associated types, where Swift 6.0 and 6.1 take
+    /// nothing else: such a protocol is an actor's or `Sendable` itself.
+    private var actorProtocol: String? {
+        guard isolation == .ownActor else {
+            return nil
+        }
+        return namesAssociatedTypes ? constraint : "\(constraint) & \(GeneratedName.sendable)"
+    }
+
+    /// How the double's code reaches the fake.
+    var reach: FakeReach {
+        FakeReach(holder: "self." + GeneratedName.storedFake, actorProtocol: actorProtocol)
+    }
+
+    /// Reads the argument of a double's `@GenerateSpies`; `nil` when it has none. Refuses anything
     /// but `any` of a protocol, since the fake's own type says nothing of what it conforms to.
-    init?(of attribute: AttributeSyntax, on attributes: AttributeListSyntax) throws {
+    init?(of attribute: AttributeSyntax, on attributes: AttributeListSyntax, isActor: Bool) throws {
         guard let argument = attribute.arguments?.as(LabeledExprListSyntax.self)?.first else {
             return nil
         }
@@ -34,63 +54,83 @@ struct WorkingFakeArgument {
             )
         }
         constraint = String(type.dropFirst(keyword.count))
-        isGlobalActor = attributes.mayHoldGlobalActor
+        isolation = isActor ? .ownActor : attributes.mayHoldGlobalActor ? .globalActor : .none
     }
 
-    /// The argument of the class around a `@Spied` or a `@SpiedProperty` member; `nil` when it has
-    /// none, or one `@GenerateSpies` refuses.
+    /// The argument of the class or actor around a `@Spied` or a `@SpiedProperty` member; `nil`
+    /// when it has none, or one `@GenerateSpies` refuses.
     static func enclosing(_ context: some MacroExpansionContext) -> Self? {
-        guard let attributes = context.lexicalContext.first?.as(ClassDeclSyntax.self)?.attributes else {
-            return nil
-        }
+        let type = context.lexicalContext.first
+        let actor = type?.as(ActorDeclSyntax.self)
+        let attributes = actor?.attributes ?? type?.as(ClassDeclSyntax.self)?.attributes ?? []
         let marked = attributes.lazy.compactMap { element in element.as(AttributeSyntax.self) }
             .first { attribute in
                 ["GenerateSpies", "Understudy.GenerateSpies"].contains(attribute.attributeName.trimmedDescription)
             }
-        return marked.flatMap { attribute in try? Self(of: attribute, on: attributes) }
+        return marked.flatMap { attribute in try? Self(of: attribute, on: attributes, isActor: actor != nil) }
+    }
+
+    /// The `unownedExecutor` a double's `block` declares, if it does.
+    private static func executor(in block: MemberBlockSyntax) -> PatternSyntax? {
+        block.members.lazy.compactMap { member in member.decl.as(VariableDeclSyntax.self) }
+            .flatMap(\.bindings).map(\.pattern)
+            .first { pattern in FunctionRequirement.unescaped(pattern.trimmedDescription) == "unownedExecutor" }
     }
 
     /// Whether an unscripted call of `requirement` goes to the fake. A property of a protocol with
-    /// associated types doesn't: Swift crashes on the key path its set would need.
+    /// associated types doesn't: Swift crashes on the key path its set would need. Neither does
+    /// one of an actor, which Swift gives no key path at all.
     func gets(_ requirement: any SpiedMember) -> Bool {
-        let isGeneric = constraint.contains("<")
-        return requirement.isForwardable(from: isGlobalActor ? .globalActor : .none)
-            && !(isGeneric && requirement is PropertyRequirement)
+        let hasKeyPath = isolation != .ownActor && !namesAssociatedTypes
+        return requirement.isForwardable(from: isolation) && (hasKeyPath || !(requirement is PropertyRequirement))
     }
 
-    /// Refuses the argument on anything but a class: a protocol's spy takes a fake without being
-    /// asked, an actor protocol's included.
+    /// Refuses the argument on a protocol, whose spy takes a fake without being asked.
     func refuseMisplaced(on declaration: some DeclGroupSyntax, at attribute: AttributeSyntax) throws {
-        guard !declaration.is(ClassDeclSyntax.self) else {
+        guard declaration.is(ProtocolDeclSyntax.self) else {
             return
         }
-        let why =
-            declaration.is(ProtocolDeclSyntax.self)
-            ? "'forwardingTo' is for a class; a protocol's spy has 'init(forwardingTo:)' without it"
-            : "'forwardingTo' is for a class; mark the actor's protocol, whose spy has 'init(forwardingTo:)'"
-        throw UnderstudyError(why, at: attribute)
+        throw UnderstudyError(
+            "'forwardingTo' is for a class or an actor; a protocol's spy has 'init(forwardingTo:)' without it",
+            at: attribute
+        )
     }
 
-    /// How the class keeps the fake, with its requirements and their spies' names. Refuses a class
-    /// with no requirement the fake could get.
-    func storage(for requirements: [any SpiedMember], named names: [String]) throws -> FakeStorage {
+    /// How the double keeps the fake, with its requirements and their spies' names. Refuses a
+    /// double with no requirement the fake could get, and an actor that writes in `block` the
+    /// executor its fake gives it.
+    func storage(
+        for requirements: [any SpiedMember],
+        named names: [String],
+        in block: MemberBlockSyntax
+    ) throws -> FakeStorage {
         let instances = zip(requirements, names).filter { requirement, _ in !requirement.isStatic }
         let forwarded = instances.filter { requirement, _ in gets(requirement) }
         guard !forwarded.isEmpty else {
             throw UnderstudyError("none of the spied requirements can go to a working fake; remove 'forwardingTo'")
         }
-        return FakeStorage(
+        let isActor = isolation == .ownActor
+        let storage = FakeStorage(
             name: GeneratedName.storedFake,
-            protocolType: constraint,
-            // Whether the protocol lets a property be set isn't known here, so any may need one.
+            protocolType: actorProtocol ?? constraint,
+            // Whether the protocol lets a property be set isn't known here, so any may need one. A
+            // requirement on the double's own actor has a fake that is an actor already.
             isObject: forwarded.contains { requirement, _ in
-                requirement.setSpyType != nil || requirement is PropertyRequirement
+                let isSettable = requirement.setSpyType != nil || requirement is PropertyRequirement
+                return isSettable && !(isActor && requirement.isOnActor)
             },
             forwarded: forwarded,
             keptSpies: instances.filter { requirement, _ in !gets(requirement) }.map(\.1),
             isPrivate: true,
-            isActor: false
+            isActor: isActor
         )
+        if storage.sharesExecutor, let executor = Self.executor(in: block) {
+            throw UnderstudyError(
+                "the double runs on its fake's executor, so @GenerateSpies writes 'unownedExecutor'; remove this one",
+                at: executor
+            )
+        }
+        return storage
     }
 }
 

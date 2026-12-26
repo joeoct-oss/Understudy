@@ -274,5 +274,25 @@ extension ExpansionTests {
                 }
                 """
         ),
+        Accepted(
+            name: "an actor whose spies stand in front of a working fake",
+            source: """
+                @GenerateSpies(forwardingTo: (any Vault).self)
+                public actor SpyVault: Vault {
+                    @SpiedProperty public var label: String
+                    subscript(place: Int) -> String { @Spied get throws(VaultError) {} }
+                    @Spied public func withdraw(_ amount: Int) throws(VaultError) -> Int
+                    @Spied public nonisolated func motto() -> String
+                    @Spied public func audit(_ label: inout String) async throws -> Int
+                    @Spied public func sum(_ numbers: Int...)
+                }
+
+                @GenerateSpies(forwardingTo: (any Chest<Content>).self)
+                actor SpyChest<Content: Sendable>: Chest {
+                    @Spied func open() throws -> Content
+                    @Spied func peek() async -> Content
+                }
+                """
+        ),
     ]
 }
