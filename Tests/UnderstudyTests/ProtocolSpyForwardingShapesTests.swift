@@ -93,6 +93,53 @@ struct ProtocolSpyForwardingShapesTests {
         #expect(double.pricesSpy.callCount == 1)
     }
 
+    @Test("A throwing stream a call has no script for is the fake's, error included, and adds no feed")
+    func throwingStreamOfTheFakeReachesTheCaller() async {
+        let double = TickingSpy(forwardingTo: WorkingTicker())
+
+        // `var` because the loop adds each rate it reads.
+        var rates: [Int] = []
+        await #expect(throws: TickerError(reason: "offline")) {
+            for try await rate in double.rates() {
+                rates.append(rate)
+            }
+        }
+
+        let expected = [5]
+        #expect(rates == expected)
+        #expect(double.ratesFeeds.all.isEmpty)
+        #expect(double.ratesSpy.callCount == 1)
+    }
+
+    @Test("A stream the test scripts wins over the fake's, throwing or not")
+    func scriptedStreamsWinOverTheFake() async throws {
+        let double = TickingSpy(forwardingTo: WorkingTicker())
+        double.pricesSpy.willReturn(
+            AsyncStream { continuation in
+                continuation.yield(8)
+                continuation.finish()
+            }
+        )
+        double.ratesSpy.willReturn(
+            AsyncThrowingStream { continuation in
+                continuation.yield(9)
+                continuation.finish()
+            }
+        )
+
+        // `var` because each loop adds what it reads.
+        var numbers: [Int] = []
+        for await price in double.prices() {
+            numbers.append(price)
+        }
+        for try await rate in double.rates() {
+            numbers.append(rate)
+        }
+
+        let expected = [8, 9]
+        #expect(numbers == expected)
+    }
+
     @Test("A function that never returns ends as the fake ends it, or as the test scripts")
     func functionThatNeverReturnsForwards() {
         let double = TickingSpy(forwardingTo: WorkingTicker())
@@ -109,6 +156,7 @@ struct ProtocolSpyForwardingShapesTests {
 @GenerateSpies
 private protocol Ticking {
     func prices() -> AsyncStream<Int>
+    func rates() -> AsyncThrowingStream<Int, any Error>
     func fail(_ reason: String) throws -> Never
 }
 
@@ -116,13 +164,20 @@ private struct TickerError: Error, Equatable {
     let reason: String
 }
 
-// A ticker that gives two prices and ends, and fails when told to.
+// A ticker that gives two prices and ends, gives one rate and goes offline, and fails when told to.
 private struct WorkingTicker: Ticking {
     func prices() -> AsyncStream<Int> {
         AsyncStream { continuation in
             continuation.yield(1)
             continuation.yield(2)
             continuation.finish()
+        }
+    }
+
+    func rates() -> AsyncThrowingStream<Int, any Error> {
+        AsyncThrowingStream { continuation in
+            continuation.yield(5)
+            continuation.finish(throwing: TickerError(reason: "offline"))
         }
     }
 

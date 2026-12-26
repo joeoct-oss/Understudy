@@ -23,6 +23,7 @@ struct ProtocolSpyKeptRequirementsTests {
             shown: 4,
             cached: 5,
             recent: 6,
+            level: 11,
             log: MeterEntry(line: 7)
         )
     }
@@ -41,6 +42,28 @@ struct ProtocolSpyKeptRequirementsTests {
 
         #expect(double.shown == 9)
         #expect(double.cached == 5)
+    }
+
+    @Test(
+        "A subscript with a mutating or nonmutating accessor never reaches the fake, and answers what the test scripts"
+    )
+    func subscriptWithAModifierIsKept() {
+        #expect(double[day: 1] == 0)
+        #expect(double[month: 2] == 0)
+
+        double.subscriptDaySpy.willReturn(12)
+        double.subscriptMonthSpy.willReturn(13)
+
+        #expect(double[day: 1] == 12)
+        #expect(double[month: 2] == 13)
+        #expect(double.subscriptDaySpy.callCount == 2)
+    }
+
+    @Test("A property whose get is async answers what the initializer took, or what the test scripts")
+    func asyncPropertyIsKept() {
+        #expect(double.level == 11)
+        double.levelSpy.willReturn(14)
+        #expect(double.level == 14)
     }
 
     @Test("A property with an attribute answers what the initializer took")
@@ -74,6 +97,20 @@ struct ProtocolSpyKeptRequirementsTests {
         #expect(names.__understudy_fake == 1)
         #expect(names.read(5) == 6)
     }
+
+    @Test("A child of a protocol named as the macro's own property keeps its fake apart from its parent's")
+    func parentWithTheMacrosNameIsKeptApart() {
+        let double = UpstairsSpy(
+            forwardingTo: WorkingFloors(answer: 1),
+            __understudy_fake: __understudy_fakeSpy(forwardingTo: WorkingFloors(answer: 2))
+        )
+
+        #expect(double.upstairs() == 1)
+        #expect(double.downstairs() == 2)
+        double.upstairsSpy.willReturn(3)
+        #expect(double.upstairs() == 3)
+        #expect(double.downstairs() == 2)
+    }
 }
 
 // What a water meter does: `reading`, which a spy passes on, and one of each shape it can't.
@@ -86,11 +123,18 @@ private protocol Metering {
         mutating get
     }
     @available(macOS 13, *) var recent: Int { get }
+    var level: Int { get async }
 
     static func unit() -> String
 
     func reading() -> Int
     func log(_ message: @autoclosure @Sendable () -> String) -> MeterEntry
+
+    subscript(day day: Int) -> Int { get nonmutating set }
+
+    subscript(month month: Int) -> Int {
+        mutating get
+    }
 }
 
 private struct MeterEntry: Equatable {
@@ -102,6 +146,7 @@ private final class WorkingMeter: Metering {
     let size: Int
     let recent: Int
     let cached: Int
+    let level: Int
     // `var` because the protocol lets anyone set it.
     var shown: Int
 
@@ -109,6 +154,7 @@ private final class WorkingMeter: Metering {
         size = 100
         recent = 100
         cached = 100
+        level = 100
         shown = 100
     }
 
@@ -122,6 +168,15 @@ private final class WorkingMeter: Metering {
 
     func log(_: @autoclosure @Sendable () -> String) -> MeterEntry {
         MeterEntry(line: 100)
+    }
+
+    subscript(day day: Int) -> Int {
+        get { day }
+        set { shown = newValue }
+    }
+
+    subscript(month month: Int) -> Int {
+        month
     }
 }
 
@@ -159,5 +214,32 @@ private final class WorkingNames: Naming {
 
     func read(_ number: Int) -> Int {
         number + 1
+    }
+}
+
+// A protocol with the name of the macro's own property, which a child's spy also gives to the spy
+// of this parent.
+// swift-format-ignore: TypeNamesShouldBeCapitalized
+@GenerateSpies
+// swiftlint:disable:next type_name - the macro's own name is what this tests
+private protocol __understudy_fake {
+    func downstairs() -> Int
+}
+
+@GenerateSpies
+private protocol Upstairs: __understudy_fake {
+    func upstairs() -> Int
+}
+
+// Floors that work, whose answer tells one fake from the other.
+private struct WorkingFloors: Upstairs {
+    let answer: Int
+
+    func downstairs() -> Int {
+        answer
+    }
+
+    func upstairs() -> Int {
+        answer
     }
 }

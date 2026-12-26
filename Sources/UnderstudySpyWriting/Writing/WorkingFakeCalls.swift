@@ -164,8 +164,9 @@ extension FunctionParameterSyntax {
 }
 
 extension DeclSyntaxProtocol where Self: WithAttributesSyntax & WithModifiersSyntax {
-    /// Whether it leaves the isolation of the type it is in: `nonisolated`, or on another actor.
+    /// Whether it may leave the isolation of the type it is in: `nonisolated`, or on another actor,
+    /// whose name a macro may not know as one.
     fileprivate var changesIsolation: Bool {
-        attributes.hasGlobalActor || modifiers.contains { modifier in modifier.name.text == "nonisolated" }
+        attributes.mayHoldGlobalActor || modifiers.contains { modifier in modifier.name.text == "nonisolated" }
     }
 }

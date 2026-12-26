@@ -21,4 +21,18 @@ extension AttributeListSyntax {
     var hasGlobalActor: Bool {
         !globalActors.isEmpty
     }
+
+    /// Whether the list may hold a global actor attribute, whatever its name: any attribute that
+    /// isn't known to be something else.
+    var mayHoldGlobalActor: Bool {
+        let otherAttributes = [
+            "GenerateSpies", "Understudy.GenerateSpies", "available", "discardableResult", "objc", "preconcurrency",
+        ]
+        return contains { element in
+            guard let attribute = element.as(AttributeSyntax.self) else {
+                return true
+            }
+            return !otherAttributes.contains(attribute.attributeName.trimmedDescription)
+        }
+    }
 }

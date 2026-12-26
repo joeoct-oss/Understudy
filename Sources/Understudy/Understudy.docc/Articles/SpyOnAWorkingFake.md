@@ -92,7 +92,7 @@ Some requirements can't be passed on. Their spies answer as usual, and `init(for
 - A function with a variadic parameter, `_ numbers: Int...`, which Swift hands the spy as an array it can't spread again.
 - A function with an `@autoclosure @Sendable` parameter.
 - A property whose `get` is `async` or throws, or that has an attribute, such as `@available`, and a property or a subscript with a `mutating` or `nonmutating` accessor.
-- In a protocol on a global actor, a requirement marked `nonisolated` or on another actor, and the `id` of `Identifiable`.
+- In a protocol on a global actor, a requirement marked `nonisolated` or on another actor, and the `id` of `Identifiable`. An attribute the macro doesn't know counts as an actor there, since it reads names, not types.
 
 Some protocols get no `init(forwardingTo:)`:
 

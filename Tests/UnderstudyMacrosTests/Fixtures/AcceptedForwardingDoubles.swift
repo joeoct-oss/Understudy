@@ -7,7 +7,8 @@
 //
 
 /// Every shape of requirement that a protocol's spy passes on to a working fake, or can't.
-/// `ProtocolSpyForwardingTests` and `ProtocolSpyForwardingShapesTests` build and run them.
+/// The `ProtocolSpyForwarding…Tests` suites and `ProtocolSpyKeptRequirementsTests` build and run
+/// them.
 extension ExpansionTests {
     static let forwardingAccepted: [Accepted] = [
         Accepted(
@@ -40,6 +41,9 @@ extension ExpansionTests {
                     var shown: Int { get nonmutating set }
                     var cached: Int { mutating get }
                     @available(macOS 14, *) var recent: Int { get }
+                    var level: Int { get async }
+                    subscript(day day: Int) -> Int { get nonmutating set }
+                    subscript(month month: Int) -> Int { mutating get }
                     static func reset()
                     func next() -> Int
                     func sum(_ numbers: Int...) -> Tally
@@ -55,6 +59,20 @@ extension ExpansionTests {
                     var __understudy_fake: Int { get }
                     subscript(__understudy_fake: Int) -> Int { get set }
                     func read(_ Understudy: Int) -> Int
+                }
+                """
+        ),
+        Accepted(
+            name: "a parent with the name of the property that holds the working fake",
+            source: """
+                @GenerateSpies
+                protocol __understudy_fake {
+                    func downstairs() -> Int
+                }
+
+                @GenerateSpies
+                protocol Upstairs: __understudy_fake {
+                    func upstairs() -> Int
                 }
                 """
         ),
@@ -112,11 +130,42 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
+            name: "requirements on another global actor than their protocol's, and an id on the main actor",
+            source: """
+                enum House {
+                    @MainActor
+                    @GenerateSpies
+                    protocol Hall {
+                        func guests() -> Int
+                        @GardenActor func plants() async -> Int
+                        @Shed func tools() async -> Int
+                        nonisolated func address() -> String
+                    }
+
+                    @Shed
+                    @GenerateSpies
+                    protocol ToolRack {
+                        func hammers() -> Int
+                        nonisolated func label() -> String
+                    }
+
+                    @MainActor
+                    @GenerateSpies
+                    protocol Door: Identifiable {
+                        nonisolated var id: String { get }
+
+                        func knocks() -> Int
+                    }
+                }
+                """
+        ),
+        Accepted(
             name: "functions a working fake answers with a stream, or never returns from",
             source: """
                 @GenerateSpies
                 protocol Ticking {
                     func prices() -> AsyncStream<Int>
+                    func rates() -> AsyncThrowingStream<Int, any Error>
                     func fail(_ reason: String) throws -> Never
                 }
                 """

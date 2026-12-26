@@ -65,7 +65,7 @@ extension ProtocolSpy {
         let isIdentifiable = declaration.inherits("Identifiable")
         // `any` of an `Identifiable` protocol doesn't know its `ID` unless the protocol settles it.
         let hidesIdentity = isIdentifiable && !known.contains("ID")
-        let isGlobalActor = declaration.attributes.hasGlobalActor
+        let isGlobalActor = declaration.attributes.mayHoldGlobalActor
         let forwarded = requirements.filter { requirement, _ in
             let namesIdentity = requirement.nameToken.enclosingMember?.unqualifiedNames.contains("ID") == true
             // Under a global actor, `Identifiable` reads the `id` off the actor its fake lives on.
