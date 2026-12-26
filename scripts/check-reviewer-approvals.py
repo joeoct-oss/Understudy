@@ -86,7 +86,8 @@ head commit, is the one home for these rules:
   while either bot is still reviewing the head commit, success once both approved it, and
   failure only when both finished and one didn't approve. A bot has finished when its own check
   run on the head commit, the newest of that name from its app, has completed, or when it has no
-  such check run there but has reviewed that commit. CodeRabbit completes its check run without
+  such check run there but has reviewed that commit. CodeRabbit's answer in a thread is no
+  review. CodeRabbit completes its check run without
   reviewing when it is over its hourly limit. It hasn't finished then: the status stays pending
   and says that the review was refused and has to be asked for again. It replaces a job that
   waited up to 30 minutes and was cancelled by each review, which the pull request then listed
@@ -204,15 +205,16 @@ STATUS_LIMIT_SECONDS = seconds_setting("REVIEWER_APPROVALS_STATUS_SECONDS", 4 * 
 # commit someone rewrote on their own machine, by an amend, a rebase or a cherry-pick, keeps its
 # author but names them as committer, so it is never taken for the bot's own.
 GITHUB_COMMITTER = "web-flow"
+CODERABBIT_LOGIN = "coderabbitai[bot]"
 # Each required reviewer's own check run: the app that posts it and its name. It completes once
 # the bot has finished reviewing the commit it is on.
 REVIEW_CHECKS = {
-    "coderabbitai[bot]": ("coderabbitai", "CodeRabbit"),
+    CODERABBIT_LOGIN: ("coderabbitai", "CodeRabbit"),
     "gitar-bot[bot]": ("gitar-bot", "Gitar"),
 }
 # The title each reviewer's check run has when the bot refused to review the commit because it was
 # over its review limit. The run still completes, so only its title tells it from a review.
-REFUSED_TITLES = {"coderabbitai[bot]": "Review rate limited"}
+REFUSED_TITLES = {CODERABBIT_LOGIN: "Review rate limited"}
 # The reviewer Bugbot reviews in place of while that reviewer's review limit holds, and the name
 # the status gives Bugbot then.
 STOOD_IN_FOR = "gitar-bot[bot]"
@@ -927,10 +929,22 @@ def stand_in_progress(outcome: str, progress: Progress) -> Progress:
     return Progress(missing, reviewing, refused)
 
 
+def is_reply(submitted: dict[str, Any]) -> bool:
+    """Whether the review is only CodeRabbit's answer in a thread.
+
+    GitHub stores such an answer as a comment-only review of the head commit, with no text of its
+    own. A review by CodeRabbit that comments always has text, while Gitar's may have none.
+    """
+    login = (submitted.get("user") or {}).get("login")
+    return login == CODERABBIT_LOGIN and submitted.get("state") == "COMMENTED" and not submitted.get("body")
+
+
 def reviewed_logins(reviews: list[dict[str, Any]], commit: str) -> frozenset[str]:
-    """The logins that posted a review of the commit."""
+    """The logins that posted a review of the commit. An answer in a thread is none."""
     return frozenset(
-        (submitted.get("user") or {}).get("login", "") for submitted in reviews if submitted.get("commit_id") == commit
+        (submitted.get("user") or {}).get("login", "")
+        for submitted in reviews
+        if submitted.get("commit_id") == commit and not is_reply(submitted)
     )
 
 
@@ -1211,7 +1225,7 @@ def retry_or_fail(failed: int) -> None:
 # checks only what a caller sees: the exit status, what the run printed and the statuses stored.
 HEAD = "a" * 40
 OLD = "b" * 40
-RABBIT = "coderabbitai[bot]"
+RABBIT = CODERABBIT_LOGIN
 GITAR = "gitar-bot[bot]"
 PERSON = {"login": "JoeOCT91", "type": "User"}
 OTHER_PERSON = {"login": "a-contributor", "type": "User"}
@@ -1319,9 +1333,11 @@ def check_run(app: str, status: str = "completed") -> dict[str, Any]:
     return {"id": 1, "app": {"slug": app}, "status": status}
 
 
-def review(login: str, state: str, commit: str = HEAD, account_type: str = "Bot") -> dict[str, Any]:
+def review(
+    login: str, state: str, commit: str = HEAD, account_type: str = "Bot", body: str = "Findings."
+) -> dict[str, Any]:
     """A review as the API returns it, with only the fields the verdict reads."""
-    return {"user": {"login": login, "type": account_type}, "state": state, "commit_id": commit}
+    return {"user": {"login": login, "type": account_type}, "state": state, "commit_id": commit, "body": body}
 
 
 def commit(
@@ -1739,6 +1755,24 @@ STATUS_CASES += [
         "failure",
         "CodeRabbit finished reviewing",
         "a second request refused after a review of the head changes nothing",
+    ),
+    (
+        github([review(RABBIT, "COMMENTED", body=""), review(GITAR, "APPROVED")], checks=REFUSED_CHECKS),
+        "pending",
+        "CodeRabbit is over its review limit",
+        "CodeRabbit's answer in a thread is no review of the refused commit",
+    ),
+    (
+        github([review(RABBIT, "COMMENTED"), review(GITAR, "APPROVED")], checks=REFUSED_CHECKS),
+        "failure",
+        "CodeRabbit finished reviewing",
+        "a review that only comments is one",
+    ),
+    (
+        github([review(RABBIT, "CHANGES_REQUESTED", body=""), review(GITAR, "APPROVED")], checks=REFUSED_CHECKS),
+        "failure",
+        "CodeRabbit finished reviewing",
+        "a change request with no words is a review",
     ),
     (
         github([review(GITAR, "CHANGES_REQUESTED")], checks=REFUSED_CHECKS),
@@ -2260,7 +2294,7 @@ STAND_IN_CASES = [
         "Gitar's own review of the head commit comes before the stand-in",
     ),
     (
-        stand_in_scenario([*RABBIT_APPROVED, review(GITAR, "COMMENTED")], BUGBOT_PASS),
+        stand_in_scenario([*RABBIT_APPROVED, review(GITAR, "COMMENTED", body="")], BUGBOT_PASS),
         NOT_APPROVED,
         "a comment-only review of the head commit by Gitar means Gitar reviewed it",
     ),
