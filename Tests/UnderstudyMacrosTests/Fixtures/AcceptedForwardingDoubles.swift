@@ -1,0 +1,174 @@
+//
+//  AcceptedForwardingDoubles.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+/// Every shape of requirement that a protocol's spy passes on to a working fake, or can't.
+/// The `ProtocolSpyForwarding…Tests` suites and `ProtocolSpyKeptRequirementsTests` build and run
+/// them.
+extension ExpansionTests {
+    static let forwardingAccepted: [Accepted] = [
+        Accepted(
+            name: "requirements a working fake gets: functions, properties, subscripts and generics",
+            source: """
+                @GenerateSpies
+                protocol Shelving {
+                    var label: String { get set }
+                    var count: Int { get }
+                    subscript(position: Int) -> String { get set }
+                    subscript(named name: String) -> Int { get async throws(ShelvingError) }
+                    func lend(_ title: String) async throws(ShelvingError)
+                    func echo<Value: Equatable>(_ value: Value) -> Value
+                    func find<Value>(_ title: String, as type: Value.Type) -> Value?
+                    func tidy(_ title: inout String)
+                    func count(_ title: String, into copies: inout Int) async throws
+                    func each(_ body: (String) throws -> Void) rethrows
+                    func check(_ condition: @autoclosure () throws -> Bool) throws
+                    func close(_ completion: @escaping () -> Void)
+                }
+                """
+        ),
+        Accepted(
+            name: "requirements a working fake can't get",
+            source: """
+                @GenerateSpies
+                protocol Counting {
+                    var total: Int { get async throws }
+                    var size: Int { get throws }
+                    var shown: Int { get nonmutating set }
+                    var cached: Int { mutating get }
+                    @available(macOS 14, *) var recent: Int { get }
+                    var level: Int { get async }
+                    subscript(day day: Int) -> Int { get nonmutating set }
+                    subscript(month month: Int) -> Int { mutating get }
+                    static func reset()
+                    func next() -> Int
+                    func sum(_ numbers: Int...) -> Tally
+                    func log(_ message: @autoclosure @Sendable () -> String) -> Tally
+                }
+                """
+        ),
+        Accepted(
+            name: "a requirement and arguments with the names the spy of a working fake uses",
+            source: """
+                @GenerateSpies
+                protocol Naming {
+                    var __understudy_fake: Int { get }
+                    subscript(__understudy_fake: Int) -> Int { get set }
+                    func read(_ Understudy: Int) -> Int
+                }
+                """
+        ),
+        Accepted(
+            name: "a parent with the name of the property that holds the working fake",
+            source: """
+                @GenerateSpies
+                protocol __understudy_fake {
+                    func downstairs() -> Int
+                }
+
+                @GenerateSpies
+                protocol Upstairs: __understudy_fake {
+                    func upstairs() -> Int
+                }
+                """
+        ),
+        Accepted(
+            name: "a protocol with primary associated types that a working fake shares",
+            source: """
+                @GenerateSpies
+                protocol Archive<Item> {
+                    associatedtype Item
+                    associatedtype Key where Key == Int
+
+                    func keep(_ item: Item, under key: Key)
+                    func item(under key: Key) -> Item?
+                }
+                """
+        ),
+        Accepted(
+            name: "a child protocol and its parent, whose spies pass calls on to one working fake",
+            source: """
+                @GenerateSpies
+                protocol Lamp {
+                    var isOn: Bool { get set }
+
+                    func describe(_ name: String) -> String
+                }
+
+                @GenerateSpies
+                protocol Dimmer: Lamp {
+                    func dim(to level: Int)
+                    func level() -> Int
+                }
+                """
+        ),
+        Accepted(
+            name: "a main actor protocol and an Identifiable one that a working fake stands behind",
+            source: """
+                enum Room {
+                    @MainActor
+                    @GenerateSpies
+                    protocol BannerBoard {
+                        var text: String { get set }
+
+                        func show(for seconds: Int) async
+                        nonisolated func name() -> String
+                    }
+
+                    @GenerateSpies
+                    protocol Bookmark: Identifiable {
+                        var id: String { get }
+
+                        func title() -> String
+                        func matches(_ other: ID) -> Bool
+                    }
+                }
+                """
+        ),
+        Accepted(
+            name: "requirements on another global actor than their protocol's, and an id on the main actor",
+            source: """
+                enum House {
+                    @MainActor
+                    @GenerateSpies
+                    protocol Hall {
+                        func guests() -> Int
+                        @GardenActor func plants() async -> Int
+                        @Shed func tools() async -> Int
+                        nonisolated func address() -> String
+                    }
+
+                    @Shed
+                    @GenerateSpies
+                    protocol ToolRack {
+                        func hammers() -> Int
+                        nonisolated func label() -> String
+                    }
+
+                    @MainActor
+                    @GenerateSpies
+                    protocol Door: Identifiable {
+                        nonisolated var id: String { get }
+
+                        func knocks() -> Int
+                    }
+                }
+                """
+        ),
+        Accepted(
+            name: "functions a working fake answers with a stream, or never returns from",
+            source: """
+                @GenerateSpies
+                protocol Ticking {
+                    func prices() -> AsyncStream<Int>
+                    func rates() -> AsyncThrowingStream<Int, any Error>
+                    func fail(_ reason: String) throws -> Never
+                }
+                """
+        ),
+    ]
+}

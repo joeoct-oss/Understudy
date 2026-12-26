@@ -86,6 +86,9 @@ struct ProtocolSpy {
     let requirements: [any Requirement]
     /// The name of each requirement's spy, in the order of `requirements`.
     let spyNames: [String]
+    /// The names of the spies whose unscripted calls can go to a working fake; empty when the
+    /// protocol's spy can't stand in front of one.
+    let forwardedSpies: Set<String>
 
     /// The protocol's name.
     var name: String {
@@ -156,12 +159,11 @@ struct ProtocolSpy {
         self.isNested = isNested
         access = GenerateSpiesMacro.access(of: declaration.modifiers)
         let inherited = declaration.inheritanceClause?.inheritedTypes.map(\.type) ?? []
-        let written = inherited.map(\.trimmedDescription)
-        isActor = written.contains { parent in parent == "Actor" || parent == "_Concurrency.Actor" }
-        isSendable = written.contains { parent in parent == "Sendable" || parent == "Swift.Sendable" }
-        isIdentifiable = written.contains { parent in parent == "Identifiable" || parent == "Swift.Identifiable" }
-        isHashable = written.contains { parent in parent == "Hashable" || parent == "Swift.Hashable" }
-        isEquatable = isHashable || written.contains { parent in parent == "Equatable" || parent == "Swift.Equatable" }
+        isActor = declaration.inherits("Actor", of: "_Concurrency")
+        isSendable = declaration.inherits("Sendable")
+        isIdentifiable = declaration.inherits("Identifiable")
+        isHashable = declaration.inherits("Hashable")
+        isEquatable = isHashable || declaration.inherits("Equatable")
         parents = try Self.parents(of: declaration, among: inherited, isActor: isActor)
         let identityType = Self.identityType(in: declaration)
         // A parent the spy forwards to may declare the `id`, which the macro can't see.
@@ -187,6 +189,7 @@ struct ProtocolSpy {
             parents: parents
         )
         spyNames = names
+        forwardedSpies = Self.forwardedSpies(of: declaration, among: zip(requirements, names), generics: generics)
         try Self.refuseStaticSpy(among: requirements, of: declaration, isGeneric: generics.hasAssociatedTypes)
     }
 
@@ -300,13 +303,24 @@ struct ProtocolSpy {
     }
 
     /// The requirement with a body that calls `spy`, for the spy class and the forwarding
-    /// extension: `nonisolated` when it is the `id` of `nonisolatedIdentity`.
-    func implementation(of requirement: any Requirement, spy: String) -> DeclSyntax {
-        let written = requirement.implementation(spy: spy, access: access)
+    /// extension: `nonisolated` when it is the `id` of `nonisolatedIdentity`. `holder` is the spy
+    /// that may hold a working fake: `self`, or a child's stored spy of this protocol.
+    func implementation(of requirement: any Requirement, spy: String, holder: String = "self") -> DeclSyntax {
+        let fake = forwardedSpies.contains(spy) ? "\(holder).\(storedFake)" : nil
+        let written = requirement.implementation(spy: spy, access: access, fake: fake)
         guard spy == nonisolatedIdentity, var property = written.as(VariableDeclSyntax.self) else {
             return written
         }
         property.modifiers.append(DeclModifierSyntax(name: .keyword(.nonisolated), trailingTrivia: .space))
         return DeclSyntax(property)
+    }
+}
+
+extension ProtocolDeclSyntax {
+    /// Whether it names the protocol `name` of `module` among those it inherits, with or without
+    /// the module.
+    func inherits(_ name: String, of module: String = "Swift") -> Bool {
+        let written = inheritanceClause?.inheritedTypes.map(\.type.trimmedDescription) ?? []
+        return written.contains(name) || written.contains("\(module).\(name)")
     }
 }

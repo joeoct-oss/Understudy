@@ -132,7 +132,7 @@ struct InitializerRequirement: Requirement {
     }
 
     /// The initializer with the protocol's signature, for the spy class written next to it.
-    func implementation(spy: String, access: String) -> DeclSyntax {
+    func implementation(spy: String, access: String, fake _: String?) -> DeclSyntax {
         let prefix =
             (access.isEmpty ? "" : access + " ") + (nonisolatedModifier.map { modifier in modifier + " " } ?? "")
         // `init?` or `init!` as written, which the signature leaves out.

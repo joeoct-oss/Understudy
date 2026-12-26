@@ -31,6 +31,13 @@ struct PropertyRequirement: SpiedMember {
     let isFunction: Bool
     /// The first value written at the declaration, such as `"ana"`, which the spy starts with.
     let initialValue: String?
+    /// Whether it has a `set`, which a spy in front of a working fake passes on.
+    let isSettable: Bool
+    /// Whether a spy can read and write it on a working fake: it has no effects, no attributes,
+    /// which the spy's copy leaves out, and no `mutating` accessor.
+    let isPlain: Bool
+    /// Whether it is written `nonisolated`.
+    let isNonisolated: Bool
 
     /// None: a property has no overloads.
     var labels: [String] {
@@ -81,6 +88,10 @@ struct PropertyRequirement: SpiedMember {
         let modifiers = declaration.modifiers.map(\.name.text)
         isStatic = modifiers.contains("static") || modifiers.contains("class")
         try Self.refuseLet(declaration, named: pattern.identifier, in: subject)
+        isNonisolated = modifiers.contains("nonisolated")
+        let accessors = binding.accessorBlock?.accessors.as(AccessorDeclListSyntax.self) ?? []
+        isSettable = accessors.contains { accessor in accessor.accessorSpecifier.tokenKind == .keyword(.set) }
+        isPlain = declaration.attributes.isEmpty && accessors.allSatisfy(\.isPlain)
         let annotation = try Self.typeAnnotation(of: binding, named: pattern.identifier, in: subject)
         initialValue = binding.initializer?.value.trimmedDescription
         if !inProtocol, binding.accessorBlock != nil {

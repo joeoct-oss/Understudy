@@ -168,7 +168,8 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
                 isActor: spy.isActor,
                 isGlobalActor: !spy.actors.isEmpty,
                 parents: spy.parents,
-                nonisolatedSpy: spy.nonisolatedIdentity
+                nonisolatedSpy: spy.nonisolatedIdentity,
+                fake: spy.fakeStorage
             )
             + zip(spy.requirements, spy.spyNames).map { requirement, name in
                 spy.implementation(of: requirement, spy: name)

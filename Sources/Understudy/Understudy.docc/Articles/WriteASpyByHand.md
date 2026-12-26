@@ -89,7 +89,7 @@ let kept = ["Buy milk"]
 #expect(double.addSpy.callCount == 2)
 ```
 
-Every answer you script comes before the fake: a standing one, a queued one, one by argument, or the one you resume a held call with. A held call resumed with its scripted answer reaches the fake then. `reset()` keeps the calls going to the fake, and `willForward()` sends them there again after a standing answer. In a function that takes an `inout` argument, ask for `scriptedAnswer(toChanging: &text)` instead.
+Every answer you script comes before the fake: a standing one, a queued one, one by argument, or the one you resume a held call with. A held call resumed with its scripted answer gets the one you scripted for it, and reaches the fake then if there is none. `reset()` keeps the calls going to the fake, and `willForward()` sends them there again after a standing answer. In a function that takes an `inout` argument, ask for `scriptedAnswer(toChanging: &text)` instead.
 
 ## See Also
 

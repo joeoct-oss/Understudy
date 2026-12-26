@@ -19,6 +19,11 @@ enum GeneratedName {
     static let streamFeed = "Understudy.StreamFeed"
     static let throwingStreamFeed = "Understudy.ThrowingStreamFeed"
     static let staticSpies = "Understudy.StaticSpies"
+    static let workingFake = "Understudy.WorkingFake"
+    /// The spy's stored property that holds the working fake it stands in front of.
+    static let storedFake = "__understudy_fake"
+    /// The name a body gives its spy's scripted answer.
+    static let answer = "__understudy_answer"
     static let void = "Swift.Void"
     static let bool = "Swift.Bool"
     static let sendable = "Swift.Sendable"

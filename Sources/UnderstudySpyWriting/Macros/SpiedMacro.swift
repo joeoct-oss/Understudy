@@ -90,10 +90,4 @@ public struct SpiedMacro: BodyMacro {
             return name == "GenerateSpies" || name == "Understudy.GenerateSpies"
         }
     }
-
-    /// The statements that call a spy directly and return its answer, for the spy class
-    /// `@GenerateSpies` writes next to a protocol.
-    static func body(of requirement: FunctionRequirement, spy: String) -> CodeBlockItemListSyntax {
-        "\(raw: requirement.body(on: spy))"
-    }
 }

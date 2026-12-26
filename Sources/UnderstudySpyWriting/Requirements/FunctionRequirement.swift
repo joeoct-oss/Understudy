@@ -45,6 +45,18 @@ struct FunctionRequirement: SpiedMember {
             )
         }
 
+        /// The parameter once a body has kept its autoclosure's value under the same name.
+        var evaluatedInPlace: Self {
+            Self(
+                name: name,
+                type: type,
+                erased: erased,
+                escapes: escapes,
+                inoutArgument: inoutArgument,
+                autoclosure: nil
+            )
+        }
+
         /// The name as the body reads its value, in backticks when it is a keyword:
         /// `func run(return: Int)` passes `` `return` ``.
         var reference: String {
@@ -320,49 +332,5 @@ struct FunctionRequirement: SpiedMember {
             let generics = try Self.erasedGenerics(of: declaration, in: subject)
             try Self.refuseConstraintNamingGeneric(kept, near: declaration.name, generics: generics, in: subject)
         }
-    }
-
-    /// The statements that call `spy` and return its answer, cast back to the generic parameter
-    /// the requirement returns, with the spy's error rethrown as the typed `throws` names. A
-    /// wrong-typed answer or error stops the test, naming the spy and both types. `isForwarded`
-    /// says that the body is a class's forwarder's, which takes the values of autoclosures.
-    func body(on spy: String, isForwarded: Bool = false) -> String {
-        let arguments = isForwarded ? parameters.map(\.evaluated) : parameters
-        let answer = answer(on: spy, passing: arguments)
-        return arguments.writingBack(from: spy) + Self.rethrowing(answer, as: typedError, from: spy)
-    }
-
-    /// The statements that call `spy` and return its answer, cast back to the generic parameter
-    /// the requirement returns. A wrong-typed answer stops the test, naming the spy and both types.
-    private func answer(on spy: String, passing arguments: [Parameter]) -> String {
-        let call = call(on: spy, passing: arguments)
-        guard let erased = returnedErased else {
-            return "return " + call
-        }
-        let answer = "__understudy_answer"
-        let stopping = { (value: String, type: String) in
-            "\(GeneratedName.fatalError)(\"@GenerateSpies: \(spy) answered "
-                + "\\(Swift.type(of: \(value))), not \\((\(type)).self)\")"
-        }
-        let fetch =
-            returnsOptional
-            ? "guard let \(answer) = \(call) else {\nreturn nil\n}"
-            : "let \(answer) = \(call)"
-        if let restored = erased.restoring(answer, stopping: stopping) {
-            return "\(fetch)\nreturn \(restored)"
-        }
-        return """
-            \(fetch)
-            guard let typed = \(answer) as? \(erased.written) else {
-            \(stopping(answer, erased.written))
-            }
-            return typed
-            """
-    }
-
-    /// The call that records the input and gives the answer: through `respond(to:)` when the
-    /// requirement is async, so the test can hold the call.
-    private func call(on spy: String, passing arguments: [Parameter]) -> String {
-        arguments.call(on: "self", spy: spy, attempt: throwsError ? "try " : "", isAsync: isAsync)
     }
 }
