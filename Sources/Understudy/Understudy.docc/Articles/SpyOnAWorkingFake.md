@@ -43,7 +43,7 @@ The spies `GenerateSpiesPlugin` writes have the same initializer. See <doc:Gener
 
 ### What comes before the fake
 
-Every answer you script does: a standing one, a queued one, one by argument, or the one you resume a held call with. A held call resumed with its scripted answer reaches the fake then. A standing answer stays until `willForward()` sends the calls to the fake again, and `reset()` forgets the calls and changes no answer:
+Every answer you script does: a standing one, a queued one, one by argument, or the one you resume a held call with. A held call resumed with its scripted answer gets the one you scripted for it, and reaches the fake then if there is none. A standing answer stays until `willForward()` sends the calls to the fake again, and `reset()` forgets the calls and changes no answer:
 
 ```swift
 double.addSpy.willThrow(NotebookError.full)
