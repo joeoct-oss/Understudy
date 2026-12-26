@@ -48,6 +48,26 @@ struct ProtocolSpyForwardingIsolationTests {
         #expect(double.id == "front")
         #expect(double.knocks() == 100)
     }
+
+    @MainActor
+    @Test("Requirements on global actors of a protocol on none reach the fake, each on its own actor")
+    func actorsOfAPlainProtocolForward() async {
+        let double = House.YardSpy(forwardingTo: WorkingYard())
+
+        #expect(double.gates() == 100)
+        #expect(double[row: 1] == 101)
+        #expect(await double.beds() == 100)
+        #expect(await double.barrows() == 100)
+        double.barrowsSpy.willReturn(3)
+        #expect(await double.barrows() == 3)
+        #expect(double.barrowsSpy.callCount == 2)
+    }
+
+    @Test("Attributes that aren't an actor, in an #if or not, leave the id of an Identifiable protocol to the fake")
+    func otherAttributesKeepTheIdentityForwarded() {
+        #expect(House.WindowSpy(forwardingTo: WorkingWindow()).id == "attic")
+        #expect(GlassSpy(forwardingTo: WorkingWindow()).id == "attic")
+    }
 }
 
 // An actor a macro can tell from its name.
@@ -90,6 +110,60 @@ private enum House {
         nonisolated var id: String { get }
 
         func knocks() -> Int
+    }
+
+    // A yard, on no actor itself. `Sendable`, so a test on one actor can call it on the others.
+    @GenerateSpies
+    protocol Yard: Sendable {
+        @MainActor
+        subscript(row row: Int) -> Int { get }
+
+        @MainActor func gates() -> Int
+        @GardenActor func beds() async -> Int
+        @Shed func barrows() async -> Int
+    }
+
+    // A window, with an attribute under a condition.
+    @GenerateSpies
+    #if compiler(>=6.0)
+        @available(macOS 13, *)
+    #endif
+    protocol Window: Identifiable {
+        var id: String { get }
+    }
+}
+
+// Internal, since `@usableFromInline` takes nothing less.
+@usableFromInline
+@GenerateSpies
+protocol Glass: Identifiable {
+    var id: String { get }
+}
+
+private struct WorkingWindow: House.Window, Glass {
+    let id: String
+
+    init() {
+        id = "attic"
+    }
+}
+
+// A yard that works.
+private struct WorkingYard: House.Yard {
+    subscript(row row: Int) -> Int {
+        100 + row
+    }
+
+    func gates() -> Int {
+        100
+    }
+
+    func beds() async -> Int {
+        100
+    }
+
+    func barrows() async -> Int {
+        100
     }
 }
 

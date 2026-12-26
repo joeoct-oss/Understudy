@@ -30,6 +30,24 @@ public struct WorkingFake<Fake> {
     public init(_ fake: Fake?) {
         self.fake = fake
     }
+
+    /// Records the set, and sets the property at `path` of the fake, an object, unless the test
+    /// scripted a value. Stops when there is no fake to set, like ``called``.
+    public func set<Value>(_ value: Value, at path: WritableKeyPath<Fake, Value>, spy: PropertySpy<Value>) {
+        guard spy.setIsForwarded(value) else {
+            return
+        }
+        // `var` because a set through a protocol that isn't limited to classes changes its value.
+        var changed = called
+        changed[keyPath: path] = value
+    }
+
+    /// Records the set and answers later gets with `value`: the fake's property can't be set, so
+    /// only the test sets the double's.
+    @_disfavoredOverload
+    public func set<Value>(_ value: Value, at _: KeyPath<Fake, Value>, spy: PropertySpy<Value>) {
+        spy.set(value)
+    }
 }
 
 /// Checked by the compiler: it holds only the fake, and never changes it.

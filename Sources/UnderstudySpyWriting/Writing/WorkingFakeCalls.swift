@@ -19,11 +19,34 @@ extension FunctionRequirement {
     /// The caller's own arguments, closures of a `rethrows` requirement included, with the
     /// requirement's labels.
     private var fakeArguments: String {
-        declaration.signature.parameterClause.parameters.map { parameter in
+        arguments(evaluatingAutoclosures: false)
+    }
+
+    /// What the body writes before its call to the fake, such as `try await `.
+    var fakeEffects: String {
+        (throwsError || !rethrownClosures.isEmpty ? "try " : "") + (isAsync ? "await " : "")
+    }
+
+    /// The call a `@Spied` body makes to a class's forwarder that is a copy of the function: with
+    /// the caller's own arguments, each autoclosure in one of its own.
+    var copiedForwarderCall: String {
+        "\(forwarderName)(\(arguments(evaluatingAutoclosures: true)))"
+    }
+
+    /// The caller's own arguments, with the requirement's labels.
+    private func arguments(evaluatingAutoclosures: Bool) -> String {
+        let closures = Dictionary(
+            parameters.map { parameter in (parameter.name, parameter.autoclosure) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        return declaration.signature.parameterClause.parameters.map { parameter in
             let label = parameter.firstName.text
             let specifiers = parameter.type.as(AttributedTypeSyntax.self)?.specifiers ?? []
             let name = valueReference(to: (parameter.secondName ?? parameter.firstName).text)
-            let value = specifiers.contains(where: Self.isInout) ? "&" + name : name
+            let closure = closures[(parameter.secondName ?? parameter.firstName).text] ?? nil
+            let isEvaluated = evaluatingAutoclosures && closure != nil
+            let plain = isEvaluated ? "\(closure?.effects ?? "")\(name)()" : name
+            let value = specifiers.contains(where: Self.isInout) ? "&" + name : plain
             return label == "_" ? value : "\(label): \(value)"
         }.joined(separator: ", ")
     }
@@ -50,9 +73,8 @@ extension FunctionRequirement {
         let writingBack = arguments.writingBack(from: spy)
         // What the spy changed goes back to the caller before the fake gets the argument.
         let asked = writingBack.isEmpty ? scripted : "do {\n\(writingBack)\(scripted)\n}"
-        let effects = (throwsError || !rethrownClosures.isEmpty ? "try " : "") + (isAsync ? "await " : "")
         return evaluations.joined() + asked
-            + "\nreturn \(effects)\(holder).called.\(declaration.name.text)(\(fakeArguments))"
+            + "\nreturn \(fakeEffects)\(holder).called.\(declaration.name.text)(\(fakeArguments))"
     }
 
     /// The statements that return the scripted answer `call` gives, and do nothing for `nil`.
@@ -67,6 +89,29 @@ extension FunctionRequirement {
 }
 
 extension PropertyRequirement {
+    /// The getter and setter of a `@SpiedProperty` property of a class with a working fake, which
+    /// go through its forwarder. The macros can't see whether the protocol lets it be set, so the
+    /// compiler picks the call by the key path it can write.
+    var classAccessors: [String] {
+        let spy = "self." + forwarderName
+        let holder = "self." + GeneratedName.storedFake
+        return [
+            """
+            get {
+            if let \(GeneratedName.answer) = \(spy).scriptedValue() {
+            return \(GeneratedName.answer)
+            }
+            return \(holder).called.\(baseName)
+            }
+            """,
+            """
+            set {
+            \(holder).set(newValue, at: \\.\(baseName), spy: \(spy))
+            }
+            """,
+        ]
+    }
+
     /// Whether the fake's property can be read, and written when it has a `set`, from the spy's.
     func isForwardable(underGlobalActor: Bool) -> Bool {
         !isStatic && isPlain && !(underGlobalActor && isNonisolated)
@@ -78,7 +123,10 @@ extension PropertyRequirement {
     func accessors(spy: String, fake holder: String) -> String {
         let answer = GeneratedName.answer
         let property = "\(holder).called.\(baseName)"
-        let forwardedSet = isSettable ? "\(property) = newValue" : "self.\(spy).willReturn(newValue)"
+        let set =
+            isSettable
+            ? "if self.\(spy).setIsForwarded(newValue) {\n\(property) = newValue\n}"
+            : "self.\(spy).set(newValue)"
         return """
             get {
             if let \(answer) = self.\(spy).scriptedValue() {
@@ -87,9 +135,7 @@ extension PropertyRequirement {
             return \(property)
             }
             set {
-            if self.\(spy).setIsForwarded(newValue) {
-            \(forwardedSet)
-            }
+            \(set)
             }
             """
     }
