@@ -43,7 +43,7 @@ extension FunctionRequirement {
             valueType = closure.returnClause.type
             throwsError = isThrowingFunction(TypeSyntax(closure), generics: generics)
             let thrown = closure.effectSpecifiers?.throwsClause?.type
-            typedError = throwsError ? thrown.map(FunctionRequirement.plainName(of:)) : nil
+            typedError = throwsError ? thrown.map(spelling(of:)) : nil
             isAsync = closure.effectSpecifiers?.asyncSpecifier != nil
         }
     }
@@ -81,12 +81,6 @@ extension FunctionRequirement {
             }
         }
     }
-
-    /// A type's text without parentheses around it or backticks in it: `Failure` for
-    /// `` (`Failure`) ``.
-    static func plainName(of type: TypeSyntax) -> String {
-        unescaped(withoutParentheses(type).trimmedDescription)
-    }
 }
 
 extension FunctionRequirement.Effects {
@@ -94,7 +88,7 @@ extension FunctionRequirement.Effects {
     /// throws any error, or the same type. A generic parameter is a type of its own, even one
     /// named `Error`.
     func passOnError(of autoclosure: FunctionRequirement.AutoclosureArgument) -> Bool {
-        guard let plainError, thrownGeneric != nil || !Self.untypedErrors.contains(plainError) else {
+        guard let plainError, thrownGeneric != nil || !FunctionRequirement.isAnyError(plainError) else {
             return throwsError
         }
         return plainError == autoclosure.typedError

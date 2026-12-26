@@ -50,11 +50,11 @@
 /// call gets a stream the test feeds, whose ``StreamFeed`` or ``ThrowingStreamFeed`` is in a
 /// ``StreamFeeds`` named after the requirement, such as `pricesFeeds`. A property gets a
 /// ``PropertySpy``. An async requirement goes through ``Spy/respond(to:isolation:)``, so the test
-/// can hold the call. A generic parameter `T` is recorded as `any` of its constraints, and so is
-/// one inside an array, an optional, a dictionary's value, a set, a `Result`'s success, a tuple or
-/// a closure: `[T]` as `[any Tag]`, `Set<T>` as `Set<AnyHashable>`, and its metatype `T.Type` as
-/// `Any.Type`. A generic answer is cast back to the type the caller asks for. A subscript gets a
-/// spy for its gets and one for its sets; see ``Spied()``.
+/// can hold the call. A generic parameter `T` is recorded as `any` of its constraints, a class
+/// included, and so is one inside an array, an optional, a dictionary's value, a set, a `Result`'s
+/// success, a tuple or a closure: `[T]` as `[any Tag]`, `Set<T>` as `Set<AnyHashable>`, and its
+/// metatype `T.Type` as `Any.Type`. A generic answer is cast back to the type the caller asks for.
+/// A subscript gets a spy for its gets and one for its sets; see ``Spied()``.
 ///
 /// A static requirement's spy lives in a box, held in a task local, so each test can have its own
 /// with ``Testing/Trait/freshSpies(_:)``: `@Test(.freshSpies(SpyClock.self))`. Without the trait,

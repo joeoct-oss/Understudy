@@ -45,6 +45,8 @@ let labels: [Label] = tagger.tags(newLabels)
 
 A set is recorded as `Set<AnyHashable>`, because `any Tag` can't go in a set. An answer of the wrong type stops the test with a message naming the spy and both types.
 
+A constraint can be a class, `<Item: Record>` with `class Record`: the spy records the object the caller passed, so a test reads its members and compares it with `===`. A macro can't tell a class from a protocol, so a constraint that may be either is recorded as `any Record & Copyable`, which Swift takes for both. Swift converts it to `Record` where a test asks for one, as in `let records: [Record] = archive.putSpy.calls`.
+
 A `Result` is recorded with its success as `any` of the constraint and its error type as written, so a test scripts either one, and the caller gets a `Result` of the type it asks for:
 
 ```swift
