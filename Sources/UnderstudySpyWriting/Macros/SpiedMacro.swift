@@ -38,6 +38,9 @@ public struct SpiedMacro: BodyMacro {
         }
         let attempt = requirement.throwsError ? "try " : ""
         let wait = requirement.isAsync ? "await " : ""
+        if WorkingFakeArgument.enclosing(context)?.gets(requirement) == true {
+            return ["return \(raw: requirement.fakeEffects)self.\(raw: requirement.copiedForwarderCall)"]
+        }
         let call = "\(requirement.forwarderName)(\(requirement.forwarderArguments))"
         return ["return \(raw: attempt)\(raw: wait)self.\(raw: call)"]
     }

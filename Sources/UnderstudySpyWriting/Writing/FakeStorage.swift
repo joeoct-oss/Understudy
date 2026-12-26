@@ -22,6 +22,8 @@ struct FakeStorage {
     let forwarded: [(requirement: any Requirement, spy: String)]
     /// The names of the spies of the other requirements that aren't static.
     let keptSpies: [String]
+    /// Whether nothing but the double reads the stored fake: a child's spy reads a protocol's.
+    let isPrivate: Bool
 
     /// A comment that names the requirements the fake never gets; none when it gets them all.
     private var note: [String] {
@@ -35,10 +37,11 @@ struct FakeStorage {
     /// The stored property that holds the fake, or none, and
     /// `init(forwardingTo:)`.
     func members(taking parents: [ProtocolSpy.Parent], and answers: [InitialAnswer], prefix: String) -> [DeclSyntax] {
-        [
+        let access = isPrivate ? "private " : prefix
+        return [
             """
             /// The working fake that unscripted calls go to, if there is one.
-            \(raw: prefix)let \(raw: name): \(raw: GeneratedName.workingFake)<any \(raw: protocolType)>
+            \(raw: access)let \(raw: name): \(raw: GeneratedName.workingFake)<any \(raw: protocolType)>
             """,
             initializer(taking: parents, and: answers, prefix: prefix),
         ]

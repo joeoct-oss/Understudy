@@ -78,6 +78,7 @@ protocol SpiedMember: Requirement {
     /// `underGlobalActor` says that the protocol has a global actor, so its fake lives there.
     func isForwardable(underGlobalActor: Bool) -> Bool
 
-    /// What the requirement goes through to reach `spy` on a class.
-    func forwarder(spy: String) -> DeclSyntax
+    /// What the requirement goes through to reach `spy` on a class, and the `fake` an unscripted
+    /// call goes to, when it has one.
+    func forwarder(spy: String, fake: String?) -> DeclSyntax
 }

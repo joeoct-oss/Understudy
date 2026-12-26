@@ -22,13 +22,13 @@ import SwiftSyntaxMacros
 public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
     /// The spies, the forwarders and the initializer, for a class.
     public static func expansion(
-        of _: AttributeSyntax,
+        of attribute: AttributeSyntax,
         providingMembersOf declaration: some DeclGroupSyntax,
         conformingTo _: [TypeSyntax],
         in context: some MacroExpansionContext
     ) throws -> [DeclSyntax] {
         try reporting(in: context) {
-            try members(of: declaration)
+            try members(of: declaration, marked: attribute)
         }
     }
 
@@ -87,8 +87,13 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
     }
 
     /// The spies, the forwarders and the initializer, for a class or an actor.
-    private static func members(of declaration: some DeclGroupSyntax) throws -> [DeclSyntax] {
+    private static func members(
+        of declaration: some DeclGroupSyntax,
+        marked attribute: AttributeSyntax
+    ) throws -> [DeclSyntax] {
         let isActor = declaration.is(ActorDeclSyntax.self)
+        let fake = try WorkingFakeArgument(of: attribute, on: declaration.attributes)
+        try fake?.refuseMisplaced(on: declaration, at: attribute)
         guard isActor || declaration.is(ClassDeclSyntax.self) else {
             if declaration.is(ProtocolDeclSyntax.self) {
                 return []
@@ -106,7 +111,8 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
         }
         let names = try spyNames(for: requirements)
         let forwarders = zip(requirements, names).map { requirement, name in
-            requirement.forwarder(spy: name)
+            let holder = fake?.gets(requirement) == true ? "self." + GeneratedName.storedFake : nil
+            return requirement.forwarder(spy: name, fake: holder)
         }
         let typeName = declaration.asProtocol((any NamedDeclSyntax).self)?.name.text ?? ""
         let access = access(of: declaration.modifiers)
@@ -116,7 +122,8 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
             in: typeName,
             access: access,
             isActor: isActor,
-            isGlobalActor: isGlobalActor
+            isGlobalActor: isGlobalActor,
+            fake: fake?.storage(for: requirements, named: names)
         ) + forwarders
     }
 

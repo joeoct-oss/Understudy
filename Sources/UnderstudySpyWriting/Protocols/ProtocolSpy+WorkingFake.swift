@@ -42,7 +42,8 @@ extension ProtocolSpy {
             protocolType: name + arguments,
             isObject: sets,
             forwarded: instances.filter { _, name in forwardedSpies.contains(name) },
-            keptSpies: instances.map(\.1).filter { name in !forwardedSpies.contains(name) }
+            keptSpies: instances.map(\.1).filter { name in !forwardedSpies.contains(name) },
+            isPrivate: false
         )
     }
 

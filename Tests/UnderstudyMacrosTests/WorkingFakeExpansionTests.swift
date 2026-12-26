@@ -6,6 +6,7 @@
 //  Copyright © 2026 Yousef Mohamed. MIT License.
 //
 
+import SwiftDiagnostics
 import SwiftParser
 import SwiftSyntax
 import SwiftSyntaxMacroExpansion
@@ -18,6 +19,35 @@ import UnderstudyMacros
 /// in `ProtocolSpyForwardingTests`.
 @Suite("Macros write the initializer that takes a working fake")
 struct WorkingFakeExpansionTests {
+    // Each source with the one diagnostic it gives: its line and column, its message, and no
+    // fix-it.
+    private static let refused: [(String, String)] = [
+        (
+            "@GenerateSpies(forwardingTo: (any Base).self)\nprotocol Store {\n    func next() -> Int\n}",
+            "1:1: understudy.error: @GenerateSpies: "
+                + "'forwardingTo' is for a class; a protocol's spy has 'init(forwardingTo:)' "
+                + "without it"
+        ),
+        (
+            "@GenerateSpies(forwardingTo: (any Store).self)\nactor SpyStore: Store {\n"
+                + "    @Spied func next() -> Int\n}",
+            "1:1: understudy.error: @GenerateSpies: "
+                + "'forwardingTo' is for a class; an actor's spies can't pass calls on to a fake"
+        ),
+        (
+            "@GenerateSpies(forwardingTo: MemoryStore.self)\nfinal class SpyStore: Store {\n"
+                + "    @Spied func next()\n}",
+            "1:30: understudy.error: @GenerateSpies: "
+                + "name the protocol the fake conforms to, such as forwardingTo: (any Store).self"
+        ),
+        (
+            "@GenerateSpies(forwardingTo: (any Store).self)\nfinal class SpyStore: Store {\n"
+                + "    @Spied func sum(_ numbers: Int...)\n}",
+            "1:1: understudy.error: @GenerateSpies: "
+                + "none of the spied requirements can go to a working fake; remove 'forwardingTo'"
+        ),
+    ]
+
     @Test(
         "The initializer takes the fake and the answers of the requirements the fake can't get",
         arguments: [
@@ -88,13 +118,112 @@ struct WorkingFakeExpansionTests {
         #expect(!expanded.contains("__understudy_fake"))
     }
 
+    @Test("A class that names its fake's protocol gets the initializer, with an object when it has properties")
+    func classTakesTheFake() {
+        let functions = expand(
+            "@GenerateSpies(forwardingTo: (any Store).self)\nfinal class SpyStore: Store {\n"
+                + "    @Spied func next() -> Int\n    @Spied func sum(_ numbers: Int...)\n}"
+        )
+        let property = expand(
+            "@GenerateSpies(forwardingTo: (any Store).self)\nfinal class SpyStore: Store {\n"
+                + "    @SpiedProperty var name: String\n}"
+        )
+
+        #expect(functions.contains("init(forwardingTo __understudy_fake: some Store) {"))
+        #expect(property.contains("init(forwardingTo __understudy_fake: some Store & Swift.AnyObject) {"))
+    }
+
+    @Test("What a class's spy calls the fake from keeps the requirement's actor, whatever its name, in an #if too")
+    func classWithActors() throws {
+        let source = """
+            @objcMembers
+            @GenerateSpies(forwardingTo: (any Ferry).self)
+            final class SpyFerry: Ferry {
+                @Spied @Depot @discardableResult func unload() -> Bool
+                #if os(macOS)
+                @MainActor
+                #endif
+                @Spied func greet()
+                @Depot subscript(deck: String) -> Int { @Spied get {} }
+                @Spied nonisolated func name() -> String
+            }
+            """
+
+        let lines = expand(source).split(separator: "\n").map { line in line.drop { character in character == " " } }
+
+        let unload = try #require(lines.firstIndex { line in line.hasPrefix("private func __understudy_unload") })
+        #expect(lines[unload - 1] == "@Depot")
+        #expect(!lines[unload - 2].hasPrefix("@"))
+        let greet = try #require(lines.firstIndex { line in line.hasPrefix("private func __understudy_greet") })
+        let condition: [Substring] = ["#if os(macOS)", "@MainActor", "#endif"]
+        #expect(Array(lines[(greet - 3)..<greet]) == condition)
+        let deck = try #require(lines.firstIndex { line in line.hasPrefix("private subscript(") })
+        #expect(lines[deck - 1] == "@Depot")
+        #expect(lines.contains { line in line.hasPrefix("return self.") && line.contains(".called.name()") })
+    }
+
+    @Test("A class that names no protocol gets no such initializer")
+    func classWithNoFake() {
+        let expanded = expand("@GenerateSpies\nfinal class SpyStore: Store {\n    @Spied func next() -> Int\n}")
+
+        #expect(!expanded.contains("__understudy_fake"))
+    }
+
+    @Test("What a class's spy calls the fake from keeps the requirement's @available, in an #if too")
+    func classWithAvailability() throws {
+        let source = """
+            @GenerateSpies(forwardingTo: (any Lighting).self)
+            final class SpyLighting: Lighting {
+                @Spied @available(macOS 99, *) func dim(to level: Int) -> Bool
+                #if os(macOS)
+                @available(macOS 98, *)
+                #endif
+                @Spied func flash()
+                @available(macOS 97, *) subscript(room: String) -> Int { @Spied get {} }
+            }
+            """
+
+        let lines = expand(source).split(separator: "\n").map { line in line.drop { character in character == " " } }
+
+        let dim = try #require(lines.firstIndex { line in line.hasPrefix("private func __understudy_dim") })
+        #expect(lines[dim - 1] == "@available(macOS 99, *)")
+        let flash = try #require(lines.firstIndex { line in line.hasPrefix("private func __understudy_flash") })
+        let condition: [Substring] = ["#if os(macOS)", "@available(macOS 98, *)", "#endif"]
+        #expect(Array(lines[(flash - 3)..<flash]) == condition)
+        let room = try #require(lines.firstIndex { line in line.hasPrefix("private subscript(") })
+        #expect(lines[room - 1] == "@available(macOS 97, *)")
+    }
+
+    @Test(
+        "The argument is refused where no fake can go, with what to do instead",
+        arguments: refused
+    )
+    func refusedArguments(source: String, refusal: String) {
+        let (_, diagnostics) = expanding(source)
+
+        let expected = [refusal]
+        #expect(diagnostics == expected)
+    }
+
     // Expands the macros in `source`, which must give no diagnostic, and gives the expanded text.
     private func expand(_ source: String) -> String {
+        let (expanded, diagnostics) = expanding(source)
+        #expect(diagnostics.isEmpty)
+        return expanded
+    }
+
+    // Expands the macros in `source`, and gives the expanded text and each diagnostic as
+    // "line:column: source: message", then " (fix-it: message)" for each fix-it it offers.
+    private func expanding(_ source: String) -> (String, [String]) {
         let file = Parser.parse(source: source)
         let known = BasicMacroExpansionContext.KnownSourceFile(moduleName: "TestModule", fullFilePath: "test.swift")
         let sourceFiles = [file: known]
         let context = BasicMacroExpansionContext(sourceFiles: sourceFiles)
-        let macroSpecs = ["GenerateSpies": MacroSpec(type: GenerateSpiesMacro.self)]
+        let macroSpecs = [
+            "GenerateSpies": MacroSpec(type: GenerateSpiesMacro.self),
+            "Spied": MacroSpec(type: SpiedMacro.self),
+            "SpiedProperty": MacroSpec(type: SpiedPropertyMacro.self),
+        ]
         let expanded = file.expand(
             macroSpecs: macroSpecs,
             contextGenerator: { syntax in
@@ -102,7 +231,16 @@ struct WorkingFakeExpansionTests {
             },
             indentationWidth: .spaces(4)
         )
-        #expect(context.diagnostics.isEmpty)
-        return expanded.description
+        let diagnostics = context.diagnostics.map { diagnostic in
+            let location = context.location(
+                for: diagnostic.position,
+                anchoredAt: diagnostic.node,
+                fileName: "test.swift"
+            )
+            let source = diagnostic.diagnosticID == ExpansionTests.understudyError ? "understudy.error" : "other"
+            let fixIts = diagnostic.fixIts.map { fixIt in " (fix-it: \(fixIt.message.message))" }
+            return "\(location.line):\(location.column): \(source): \(diagnostic.message)" + fixIts.joined()
+        }
+        return (expanded.description, diagnostics)
     }
 }
