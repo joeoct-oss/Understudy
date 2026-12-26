@@ -30,6 +30,67 @@ The spy records each call and answers as a macro's would, so a test scripts and 
 
 All three spies work under Swift 6 strict concurrency, in main-actor and `Sendable` doubles alike.
 
+### Put a spy in front of a working fake
+
+When you already have a fake that works, such as a notebook that keeps its notes in memory, a double can record every call and let the fake answer, and the test scripts only the failure it is about. Create each spy with ``ThrowingSpy/forwarding()`` and ask it for its scripted answer, which is `nil` when the test scripted none:
+
+```swift
+final class SpyNotebook: Notebook {
+    let titleSpy: PropertySpy<String>
+    let addSpy: ThrowingSpy<String, Void>
+    let syncSpy: ThrowingSpy<Void, Int>
+    private let notebook: MemoryNotebook
+
+    var title: String {
+        get {
+            titleSpy.scriptedValue() ?? notebook.title
+        }
+        set {
+            if titleSpy.setIsForwarded(newValue) {
+                notebook.title = newValue
+            }
+        }
+    }
+
+    init(forwardingTo notebook: MemoryNotebook) {
+        titleSpy = .forwarding()
+        addSpy = .forwarding()
+        syncSpy = .forwarding()
+        self.notebook = notebook
+    }
+
+    func add(_ note: String) throws {
+        try addSpy.scriptedAnswer(to: note) ?? notebook.add(note)
+    }
+
+    func sync() async throws -> Int {
+        if let count = try await syncSpy.scriptedResponse(to: ()) {
+            return count
+        }
+        return try await notebook.sync()
+    }
+}
+```
+
+```swift
+let notebook = MemoryNotebook()
+let double = SpyNotebook(forwardingTo: notebook)
+let editor = Editor(notebook: double)
+
+// the notebook keeps this note
+editor.save("Buy milk")
+// only this call fails
+double.addSpy.willGiveNext(.failure(NotebookError.full))
+editor.save("Call Ana")
+
+let kept = ["Buy milk"]
+#expect(notebook.notes == kept)
+#expect(editor.message == "The notebook is full")
+#expect(double.addSpy.callCount == 2)
+```
+
+Every answer you script comes before the fake: a standing one, a queued one, one by argument, or the one you resume a held call with. A held call resumed with its scripted answer reaches the fake then. `reset()` keeps the calls going to the fake, and `willForward()` sends them there again after a standing answer. In a function that takes an `inout` argument, ask for `scriptedAnswer(toChanging: &text)` instead.
+
 ## See Also
 
 - <doc:WhatTheMacrosRefuse>

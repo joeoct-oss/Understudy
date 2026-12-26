@@ -153,6 +153,12 @@ final class Ledger<Input, Output> {
         _ input: Input,
         isolation: isolated (any Actor)? = #isolation
     ) async -> (output: Output, waited: Bool) {
+        let call = recordHoldingCall(input)
+        return (await answer(to: call, for: input), call.waits)
+    }
+
+    /// Records an async call with `input`, which takes the next hold, and runs the watchers.
+    func recordHoldingCall(_ input: Input) -> RecordedCall {
         let (recordedAtOnce, scriptedRules) = synchronized { () -> (RecordedCall?, [Rule]) in
             hasRules ? (nil, rules) : (recordCall(input, matching: nil, holding: true), [])
         }
@@ -160,7 +166,7 @@ final class Ledger<Input, Output> {
         for watch in call.watching {
             watch(input)
         }
-        return (await answer(to: call, for: input), call.waits)
+        return call
     }
 
     /// Records a call with `input` under the newest rule that matches it, for a call that may

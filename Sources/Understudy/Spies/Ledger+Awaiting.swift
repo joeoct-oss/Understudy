@@ -33,8 +33,18 @@ extension Ledger {
         for input: Input,
         isolation: isolated (any Actor)? = #isolation
     ) async -> Output {
+        await scriptedAnswer(to: call, for: input) ?? resolve(call.answer, for: input)
+    }
+
+    /// The answer of a recorded async call, as ``answer(to:for:isolation:)`` gives it, or `nil` for
+    /// a call the double passes on, once the call isn't held.
+    func scriptedAnswer(
+        to call: RecordedCall,
+        for input: Input,
+        isolation: isolated (any Actor)? = #isolation
+    ) async -> Output? {
         guard case .awaited(let compute, instead: _) = call.answer else {
-            let scripted = resolve(call.answer, for: input)
+            let scripted = scripted(call.answer, for: input)
             return await call.hold?(isolation, input) ?? scripted
         }
         if let chosen = await call.hold?(isolation, input) {

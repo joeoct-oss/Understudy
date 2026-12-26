@@ -32,7 +32,7 @@
 ///   every stored value is read and written under a lock.
 public final class ThrowingSpy<Input, Output> {
     /// The calls and answers, under one lock.
-    private let ledger: Ledger<Input, Result<Output, any Error>>
+    let ledger: Ledger<Input, Result<Output, any Error>>
 
     /// Every input the spy was called with, oldest first.
     public var calls: [Input] {
@@ -55,7 +55,7 @@ public final class ThrowingSpy<Input, Output> {
     }
 
     /// Creates a spy that keeps its calls and answers in `ledger`.
-    private init(ledger: Ledger<Input, Result<Output, any Error>>) {
+    init(ledger: Ledger<Input, Result<Output, any Error>>) {
         self.ledger = ledger
     }
 

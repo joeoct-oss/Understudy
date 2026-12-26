@@ -1,0 +1,70 @@
+//
+//  Spy+Forwarding.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
+/// A spy in front of a working fake: it keeps every call, and the double passes on to the fake each
+/// one the test scripts no answer for.
+extension Spy {
+    /// Creates a spy with no answer of its own, for a double in front of a working fake. The double
+    /// asks it for ``scriptedAnswer(to:)``, or ``scriptedResponse(to:isolation:)`` in an async
+    /// function, and passes the call on when that is `nil`:
+    ///
+    /// ```swift
+    /// func notes(in folder: String) -> [Note] {
+    ///     notesSpy.scriptedAnswer(to: folder) ?? notebook.notes(in: folder)
+    /// }
+    /// ```
+    ///
+    /// Calling the spy itself stops the test while it has no answer to give.
+    public static func forwarding() -> Spy {
+        Spy(ledger: Ledger(answer: .forwarded(instead: Ledger.refusingToForward())))
+    }
+
+    /// Gives every later call no answer, so a double in front of a working fake passes it on, as
+    /// one from ``forwarding()`` starts. Drops the standing answer, any answers still queued and
+    /// any answers by argument.
+    ///
+    /// Only for a double that asks for ``scriptedAnswer(to:)``: with any other, the next call stops
+    /// the test.
+    public func willForward() {
+        ledger.answerEveryCall(with: .forwarded(instead: Ledger.refusingToForward()))
+    }
+
+    /// Keeps `input` and gives the next scripted answer, like calling the spy, or
+    /// `nil` when the double passes the call on.
+    public func scriptedAnswer(to input: Input) -> Output? {
+        ledger.recordScripted(input)
+    }
+
+    /// Keeps `input` as it is before the call and gives the next scripted answer, which may change
+    /// it, like ``callAsFunction(changing:)``. Gives `nil`, with `input` as it was, when the double
+    /// passes the call on.
+    public func scriptedAnswer(toChanging input: inout Input) -> Output? {
+        ledger.recordScripted(changing: &input)
+    }
+
+    /// Keeps `input` and gives the next scripted answer, like ``respond(to:isolation:)``, or `nil`
+    /// when the double passes the call on. A call the test holds with ``holdNextCall()`` waits
+    /// first: resumed with its scripted answer, it gives `nil`, so it reaches the fake only then.
+    /// Runs in the caller's isolation, so the input never leaves it.
+    public func scriptedResponse(
+        to input: Input,
+        isolation: isolated (any Actor)? = #isolation
+    ) async -> Output? {
+        await ledger.recordScriptedHolding(input)
+    }
+
+    /// Keeps `input` as it is before the call and gives the next scripted answer, which may change
+    /// it, like ``respond(toChanging:isolation:)``. Gives `nil`, with `input` as it was, when the
+    /// double passes the call on. Runs in the caller's isolation, so the input never leaves it.
+    public func scriptedResponse(
+        toChanging input: inout Input,
+        isolation: isolated (any Actor)? = #isolation
+    ) async -> Output? {
+        await ledger.recordScriptedHolding(changing: &input)
+    }
+}
