@@ -87,7 +87,8 @@ public macro GenerateSpies() = #externalMacro(module: "UnderstudyMacros", type: 
 /// store.saveSpy.willThrow(StoreError.diskFull)
 /// ```
 ///
-/// Only a class takes it. A protocol's spy has `init(forwardingTo:)` without being asked.
+/// Only a class takes it. A protocol's spy has `init(forwardingTo:)` without being asked. Give
+/// a subscript a `@Spied set` only when the protocol's has a `set`, which the macro can't see.
 @attached(member, names: arbitrary)
 @attached(extension, conformances: StaticSpies, names: arbitrary)
 public macro GenerateSpies<Working>(forwardingTo protocolType: Working.Type) =

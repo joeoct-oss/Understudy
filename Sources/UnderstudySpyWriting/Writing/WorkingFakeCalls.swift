@@ -106,9 +106,7 @@ extension PropertyRequirement {
             """,
             """
             set {
-            if \(spy).setIsForwarded(newValue) {
             \(holder).set(newValue, at: \\.\(baseName), spy: \(spy))
-            }
             }
             """,
         ]
@@ -125,7 +123,10 @@ extension PropertyRequirement {
     func accessors(spy: String, fake holder: String) -> String {
         let answer = GeneratedName.answer
         let property = "\(holder).called.\(baseName)"
-        let forwardedSet = isSettable ? "\(property) = newValue" : "self.\(spy).willReturn(newValue)"
+        let set =
+            isSettable
+            ? "if self.\(spy).setIsForwarded(newValue) {\n\(property) = newValue\n}"
+            : "self.\(spy).set(newValue)"
         return """
             get {
             if let \(answer) = self.\(spy).scriptedValue() {
@@ -134,9 +135,7 @@ extension PropertyRequirement {
             return \(property)
             }
             set {
-            if self.\(spy).setIsForwarded(newValue) {
-            \(forwardedSet)
-            }
+            \(set)
             }
             """
     }

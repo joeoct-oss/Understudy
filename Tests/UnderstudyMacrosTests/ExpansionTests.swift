@@ -60,7 +60,7 @@ struct ExpansionTests {
     private static let refusedBody = "@GenerateSpies can't write this requirement"
 
     /// The identifier of every error Understudy reports, so tools can tell its errors apart.
-    private static let understudyError = MessageID(domain: "Understudy", id: "error")
+    static let understudyError = MessageID(domain: "Understudy", id: "error")
 
     private static let macros: [String: MacroSpec] = [
         "GenerateSpies": MacroSpec(type: GenerateSpiesMacro.self),

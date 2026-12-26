@@ -64,6 +64,8 @@ let double = SpyNotebook(forwardingTo: notebook)
 
 The class may conform to other protocols too: only the calls of the one it names can reach the fake, so spy on the others in a double of their own. An actor can't name one.
 
+The macro doesn't see the protocol, so give a subscript a `@Spied set` only when the protocol's subscript has a `set`: with a get-only one, Swift says the generated code can't assign through it. The test scripts what such a subscript answers through its spy, `double.subscriptSpy.willReturn(...)`.
+
 ### What comes before the fake
 
 Every answer you script does: a standing one, a queued one, one by argument, or the one you resume a held call with. A held call resumed with its scripted answer gets the one you scripted for it, and reaches the fake then if there is none. A standing answer stays until `willForward()` sends the calls to the fake again, and `reset()` forgets the calls and changes no answer:

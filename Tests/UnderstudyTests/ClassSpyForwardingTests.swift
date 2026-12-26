@@ -80,6 +80,10 @@ struct ClassSpyForwardingTests {
         #expect(larder.shelves == 3)
         double.nameSpy.willReturn("Scripted")
         #expect(double.name == "Scripted")
+
+        double.name = "Pantry"
+        #expect(double.name == "Pantry")
+        #expect(larder.name == "Cellar")
     }
 
     @Test("A requirement the fake can't get answers what the initializer took, and a static one its obvious answer")

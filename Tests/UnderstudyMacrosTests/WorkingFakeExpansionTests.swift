@@ -19,6 +19,35 @@ import UnderstudyMacros
 /// in `ProtocolSpyForwardingTests`.
 @Suite("Macros write the initializer that takes a working fake")
 struct WorkingFakeExpansionTests {
+    // Each source with the one diagnostic it gives: its line and column, its message, and no
+    // fix-it.
+    private static let refused: [(String, String)] = [
+        (
+            "@GenerateSpies(forwardingTo: (any Base).self)\nprotocol Store {\n    func next() -> Int\n}",
+            "1:1: understudy.error: @GenerateSpies: "
+                + "'forwardingTo' is for a class; a protocol's spy has 'init(forwardingTo:)' "
+                + "without it"
+        ),
+        (
+            "@GenerateSpies(forwardingTo: (any Store).self)\nactor SpyStore: Store {\n"
+                + "    @Spied func next() -> Int\n}",
+            "1:1: understudy.error: @GenerateSpies: "
+                + "'forwardingTo' is for a class; an actor's spies can't pass calls on to a fake"
+        ),
+        (
+            "@GenerateSpies(forwardingTo: MemoryStore.self)\nfinal class SpyStore: Store {\n"
+                + "    @Spied func next()\n}",
+            "1:30: understudy.error: @GenerateSpies: "
+                + "name the protocol the fake conforms to, such as forwardingTo: (any Store).self"
+        ),
+        (
+            "@GenerateSpies(forwardingTo: (any Store).self)\nfinal class SpyStore: Store {\n"
+                + "    @Spied func sum(_ numbers: Int...)\n}",
+            "1:1: understudy.error: @GenerateSpies: "
+                + "none of the spied requirements can go to a working fake; remove 'forwardingTo'"
+        ),
+    ]
+
     @Test(
         "The initializer takes the fake and the answers of the requirements the fake can't get",
         arguments: [
@@ -113,33 +142,13 @@ struct WorkingFakeExpansionTests {
 
     @Test(
         "The argument is refused where no fake can go, with what to do instead",
-        arguments: [
-            (
-                "@GenerateSpies(forwardingTo: (any Base).self)\nprotocol Store {\n    func next() -> Int\n}",
-                "'forwardingTo' is for a class; a protocol's spy has 'init(forwardingTo:)' without it"
-            ),
-            (
-                "@GenerateSpies(forwardingTo: (any Store).self)\nactor SpyStore: Store {\n"
-                    + "    @Spied func next() -> Int\n}",
-                "'forwardingTo' is for a class; an actor's spies can't pass calls on to a fake"
-            ),
-            (
-                "@GenerateSpies(forwardingTo: MemoryStore.self)\nfinal class SpyStore: Store {\n"
-                    + "    @Spied func next()\n}",
-                "name the protocol the fake conforms to, such as forwardingTo: (any Store).self"
-            ),
-            (
-                "@GenerateSpies(forwardingTo: (any Store).self)\nfinal class SpyStore: Store {\n"
-                    + "    @Spied func sum(_ numbers: Int...)\n}",
-                "none of the spied requirements can go to a working fake; remove 'forwardingTo'"
-            ),
-        ]
+        arguments: refused
     )
-    func refusedArguments(source: String, message: String) {
+    func refusedArguments(source: String, refusal: String) {
         let (_, diagnostics) = expanding(source)
 
-        #expect(diagnostics.count == 1)
-        #expect(diagnostics.first?.contains(message) == true)
+        let expected = [refusal]
+        #expect(diagnostics == expected)
     }
 
     // Expands the macros in `source`, which must give no diagnostic, and gives the expanded text.
@@ -149,7 +158,8 @@ struct WorkingFakeExpansionTests {
         return expanded
     }
 
-    // Expands the macros in `source`, and gives the expanded text and the diagnostics' messages.
+    // Expands the macros in `source`, and gives the expanded text and each diagnostic as
+    // "line:column: source: message", then " (fix-it: message)" for each fix-it it offers.
     private func expanding(_ source: String) -> (String, [String]) {
         let file = Parser.parse(source: source)
         let known = BasicMacroExpansionContext.KnownSourceFile(moduleName: "TestModule", fullFilePath: "test.swift")
@@ -167,6 +177,16 @@ struct WorkingFakeExpansionTests {
             },
             indentationWidth: .spaces(4)
         )
-        return (expanded.description, context.diagnostics.map(\.message))
+        let diagnostics = context.diagnostics.map { diagnostic in
+            let location = context.location(
+                for: diagnostic.position,
+                anchoredAt: diagnostic.node,
+                fileName: "test.swift"
+            )
+            let source = diagnostic.diagnosticID == ExpansionTests.understudyError ? "understudy.error" : "other"
+            let fixIts = diagnostic.fixIts.map { fixIt in " (fix-it: \(fixIt.message.message))" }
+            return "\(location.line):\(location.column): \(source): \(diagnostic.message)" + fixIts.joined()
+        }
+        return (expanded.description, diagnostics)
     }
 }
