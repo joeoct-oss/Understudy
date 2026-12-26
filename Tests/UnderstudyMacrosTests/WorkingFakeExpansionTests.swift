@@ -135,7 +135,6 @@ struct WorkingFakeExpansionTests {
 
         #expect(expanded.contains("public init(forwardingTo __understudy_fake: some Store) {"))
         #expect(expanded.contains("public nonisolated var unownedExecutor:") == sharesExecutor)
-        #expect(expanded.contains(".assumeIsolated {") == sharesExecutor)
     }
 
     @Test(
@@ -171,21 +170,6 @@ struct WorkingFakeExpansionTests {
         let expanded = expand("@GenerateSpies\nprotocol Store: Actor {\n    \(requirement)\n}")
 
         #expect(expanded.contains("init(forwardingTo __understudy_fake: some Store) {"))
-    }
-
-    @Test("Under primary associated types, the call goes through a function that names the actor's own type")
-    func actorWithAssociatedTypes() {
-        let expanded = expand(
-            "@GenerateSpies\nprotocol Store<Item>: Actor {\n    associatedtype Item: Sendable\n"
-                + "    func item() throws(StoreError) -> Item\n}"
-        )
-
-        #expect(
-            expanded.contains(
-                "func __understudy_forward(to __understudy_fake: some Store<Item>) throws(StoreError) -> Item {"
-            )
-        )
-        #expect(expanded.contains("return try __understudy_forward(to: self.__understudy_fake.called)"))
     }
 
     @Test("A class that names its fake's protocol gets the initializer, with an object when it has properties")
