@@ -11,8 +11,8 @@
 
 CodeRabbit's free plan reviews about one commit an hour in each repository, so finished pull
 requests wait for a turn. People used to agree the order by hand; this script is the one home for
-it (Yousef, 2026-12-25). A repository's workflow runs it with --wait after each run of the Review
-gate and of Reviewer approvals.
+it (Yousef, 2026-12-25). A repository's review-turns.yml runs it with --wait, and says after which
+events.
 
 The line:
 
@@ -49,7 +49,8 @@ The wait:
   line waits for nothing but time, and once more after a turn it gave, since CodeRabbit may refuse
   it. Each look reads main's settings, the line, the labels and the checks anew.
   When main has turned `turns` off, the run ends, and the Review gate marks each draft in line
-  ready at its next event, as it does without this script.
+  ready at its next event, as it does without this script. Nothing asks CodeRabbit again for a
+  review it refused before that, so a person comments "@coderabbitai review" there.
 - It ends when no pull request can take a turn. What makes one ready for its turn, such as a check
   that passes, is an event, and starts the workflow again.
 - It also ends after WAIT_LIMIT, with a warning, while a pull request still waits. No wait is
@@ -113,7 +114,7 @@ LATE_LIMIT = timedelta(minutes=30)
 LONGEST_WAIT = timedelta(hours=4)
 # How long one call to GitHub may take, so a call that hangs can't hold a run past its limit.
 CALL_SECONDS = 120
-# How often the look for a push that landed as a review started is tried, and the way back.
+# How often the look for a push that landed as a review started is tried.
 CALL_TRIES = 3
 # How far back a review or a refusal can still hold the turn. The longest wait seen was an hour;
 # this is longer than WAIT_LIMIT, so a run never forgets what it is waiting for.
@@ -499,7 +500,8 @@ def give_turn(repository: str, pull: Pull, call: GitHubCall) -> tuple[str, bool]
             # A push that landed meanwhile must not reach the bots before its checks pass.
             head = json.loads(try_hard(call, ["api", f"repos/{repository}/pulls/{pull.number}"]))["head"]["sha"]
             if head != pull.head:
-                try_hard(call, ["pr", "ready", "--undo", url])
+                # Tried once: after a lost answer, a second try could undo a person's own press.
+                call(["pr", "ready", "--undo", url])
                 return f"#{pull.number} is a draft again: {head[:7]} was pushed while it was marked ready.", False
         except TurnError as error:
             failures.append(f"Look whether a push landed meanwhile, and make it a draft again if one did. {error}")
@@ -1127,10 +1129,9 @@ def after_turn_cases() -> list[Case]:
             given("pulls/5", CALL_TRIES),
             ([ready, label_off], True, ["a push landed"]),
         ),
-        ("a draft comes back at a later try", given("--undo", some, "newer"), ([ready, undo], False, [])),
         (
-            "one that can't come back is warned about",
-            given("--undo", CALL_TRIES, "newer"),
+            "a draft that may not have come back is warned about, and not tried twice",
+            given("--undo", 1, "newer"),
             ([ready, label_off], True, ["a push landed"]),
         ),
     ]
