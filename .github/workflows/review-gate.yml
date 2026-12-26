@@ -1,7 +1,9 @@
 # Starts CodeRabbit's and Gitar's reviews only on a head whose checks passed (Yousef, 2026-12-04):
 # it keeps a pull request a draft, which CodeRabbit skips, until its fast checks, format and lint
-# among them, and the quick build pass on its head, then marks it ready. Gitar skips drafts too, so
-# both bots start once it is marked ready.
+# among them, the quick build and the tests on a Mac pass on its head. Then it is in line for
+# CodeRabbit's next review, and review-turns.yml marks it ready at its turn. Gitar skips drafts too,
+# so both bots start once it is marked ready. Without `turns = true` in .github/review-gate.toml
+# this gate marks it ready itself, right away.
 # scripts/review-gate.sh is the one home for the rule, and .github/review-gate.toml for the checks
 # it waits for; this file only starts it with the pull request's number, and the script reads the
 # rest from the pull request as it is when it runs.
@@ -12,7 +14,9 @@
 #   checks and the quick build passed, so a pull request is marked ready while SonarQube and the
 #   tests still run. GitHub starts no workflow for a check run GitHub Actions made, so a dispatch
 #   is the signal. A Checks run that completes starts it too, for a run whose dispatch failed,
-#   such as Dependabot's, whose token can only read.
+#   such as Dependabot's, whose token can only read. So does a macOS check run (mac-check.yml),
+#   often the last of the checks to pass; one that skipped every job, on a pull request without
+#   the label, doesn't.
 # - It also runs on a push, an opening and the label being added, so the pull request is turned
 #   into a draft at once, or marked ready when its head already passed.
 # - It runs on pull_request_target, workflow_dispatch and workflow_run, so the file and script come
@@ -53,7 +57,7 @@ on:
         type: string
   # zizmor: ignore[dangerous-triggers] nothing from the pull request is checked out or run
   workflow_run:
-    workflows: [Checks]
+    workflows: [Checks, macOS check]
     types: [completed]
 
 permissions: {}
@@ -62,8 +66,8 @@ jobs:
   gate:
     name: Review gate
     # This repository's own pull requests only: a push, an opening or the review-when-green
-    # label, a dispatch once the quick build passed, or a Checks run for a pull request
-    # completing. A fork's pull request is named by neither of the last two.
+    # label, a dispatch once the quick build passed, or a Checks or macOS check run for a pull
+    # request completing. A fork's pull request is named by neither of the last two.
     if: >-
       github.event_name == 'pull_request_target'
       && github.event.pull_request.head.repo.full_name == github.repository
@@ -71,6 +75,7 @@ jobs:
       || github.event_name == 'workflow_dispatch'
       || github.event_name == 'workflow_run'
       && github.event.workflow_run.event == 'pull_request'
+      && github.event.workflow_run.conclusion != 'skipped'
       && github.event.workflow_run.head_repository.full_name == github.repository
       && github.event.workflow_run.pull_requests[0].number
     concurrency:

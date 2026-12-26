@@ -161,6 +161,12 @@ def interpolation_end(text: str, index: int) -> int:
         if text[index] == '"' or (text[index] == "#" and literal_opens(text, index)):
             index = string_end(text, index)
             continue
+        if text[index] == "#" and (end := regex_end(text, index)) > index:
+            index = end
+            continue
+        if text.startswith(("//", "/*"), index):
+            index = comment_end(text, index)
+            continue
         if text[index] == "(":
             depth += 1
         elif text[index] == ")":
@@ -184,8 +190,16 @@ def regex_end(text: str, start: int) -> int:
     if hashes == 0 or not rest.startswith("/", hashes):
         return start
     closing = "/" + "#" * hashes
-    found = text.find(closing, start + hashes + 1)
-    return start if found < 0 else found + len(closing)
+    index = start + hashes + 1
+    while index < len(text):
+        if text[index] == "\\":
+            # An escaped slash is part of the pattern, even with a # after it.
+            index += 2
+        elif text.startswith(closing, index):
+            return index + len(closing)
+        else:
+            index += 1
+    return start
 
 
 def comment_end(text: str, start: int) -> int:
@@ -361,7 +375,9 @@ def findings_in(text: str) -> list[Finding]:
     findings: list[Finding] = []
     bodies: list[Body] = []
     header_start = 0
+    # The brackets open at this point, counted from the innermost brace, and the counts outside it.
     nesting = 0
+    outer_nesting: list[int] = []
     attributes_above = ""
     # The first line of each attribute above, since the comment with a reason can end at any.
     attribute_lines: list[int] = []
@@ -382,10 +398,13 @@ def findings_in(text: str) -> list[Finding]:
                 nesting = max(nesting - 1, 0)
             elif character == "{":
                 bodies.append(body_kind(code[header_start : line_start + offset]))
+                outer_nesting.append(nesting)
+                nesting = 0
                 header_start = line_start + offset + 1
             elif character in "};":
                 if character == "}" and bodies:
                     bodies.pop()
+                    nesting = outer_nesting.pop()
                 header_start = line_start + offset + 1
         line_start += len(line) + 1
     return findings
@@ -580,6 +599,35 @@ CASES = [
     (
         "a type named in backticks",
         "struct `Default` {\n    let size = 1\n}\n",
+        ["size"],
+    ),
+    (
+        "a comment inside an interpolation",
+        'struct A {\n    static let sample = "\\( /* ) */ "}")"\n    let size = 1\n}\n',
+        ["size"],
+    ),
+    (
+        "a regex literal inside an interpolation",
+        'struct A {\n    static let sample = "\\(find(#/https?:///#))"\n    let size = 1\n}\n',
+        ["size"],
+    ),
+    (
+        "a type inside a call's closure",
+        (
+            "func run() {\n    use({\n        struct A {\n            let size = 1\n        }\n    }, count: 2)\n}\n"
+            "struct B {\n    init(\n        work: () -> Void = {},\n        size: Int = 1\n    ) {}\n"
+            "    var count = 2\n}\n"
+        ),
+        ["size", "count"],
+    ),
+    (
+        "a regex literal's escaped slash",
+        "struct A {\n    static let pattern = #/\\{\\/#\\}/#\n    let size = 1\n}\n",
+        ["size"],
+    ),
+    (
+        "nested arguments in a type's attribute",
+        "@Sample(.init(3)) struct A {\n    let size = 1\n}\n",
         ["size"],
     ),
     (

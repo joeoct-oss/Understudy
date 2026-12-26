@@ -14,7 +14,7 @@
 # macro tests expand from a plain string literal. A source the macro tests build with interpolation,
 # such as most refusals, isn't in it; their tests check those messages. With `--record`, prints the
 # working tree's record instead of a difference; with `--count`, how much code the working tree's
-# macros write for those files; with `--time`, how long they take to expand them. The tool is
+# macros write for each of those files; with `--time`, how long they take to expand them. The tool is
 # Tools/ExpansionRecord.
 #
 # Usage: scripts/compare-expansions.sh <git ref>
