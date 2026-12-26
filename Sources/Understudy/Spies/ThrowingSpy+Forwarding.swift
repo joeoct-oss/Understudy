@@ -49,7 +49,8 @@ extension ThrowingSpy {
 
     /// Keeps `input` and gives the next scripted answer, like ``respond(to:isolation:)``, or `nil`
     /// when the double passes the call on. A call the test holds with ``holdNextCall()`` waits
-    /// first: resumed with its scripted answer, it gives `nil`, so it reaches the fake only then.
+    /// first: resumed with its scripted answer, it gives the answer scripted for it, or `nil` when
+    /// there is none, so it reaches the fake only then.
     /// Runs in the caller's isolation, so the input never leaves it.
     public func scriptedResponse(
         to input: Input,

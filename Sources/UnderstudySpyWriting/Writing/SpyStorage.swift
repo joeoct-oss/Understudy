@@ -11,7 +11,7 @@ import SwiftSyntaxBuilder
 
 /// An answer the double's initializer takes: the spy it fills, the type it takes, the obvious
 /// value it defaults to, if the type has one, and whether the spy makes stream feeds without it.
-private struct InitialAnswer {
+struct InitialAnswer {
     let name: String
     let output: String
     let obvious: String?
@@ -29,7 +29,8 @@ extension GenerateSpiesMacro {
         isActor: Bool,
         isGlobalActor: Bool = false,
         parents: [ProtocolSpy.Parent] = [],
-        nonisolatedSpy: String? = nil
+        nonisolatedSpy: String? = nil,
+        fake: FakeStorage? = nil
     ) throws -> [DeclSyntax] {
         let names = try spyNames(for: requirements)
         let prefix = access.isEmpty ? "" : access + " "
@@ -47,6 +48,7 @@ extension GenerateSpiesMacro {
             nonisolatedSpy: isActor ? nil : nonisolatedSpy
         )
         declarations += spies
+        declarations += fake?.members(taking: parents, and: answers, prefix: prefix) ?? []
         // Under a global actor, a `nonisolated` protocol `init` delegates to the spy's own
         // initializer, which must then be `nonisolated` too, or the call would cross into the
         // actor. An actor's own initializer is synchronous, which can't be `nonisolated`.
@@ -59,7 +61,7 @@ extension GenerateSpiesMacro {
         let replacesOwn = requirements.contains { requirement in
             (requirement as? InitializerRequirement)?.parameters.isEmpty == true
         }
-        if let initializer = initializer(taking: parents, and: answers, prefix: initializerPrefix) {
+        if let initializer = initializer(taking: parents, and: answers, fake: fake, prefix: initializerPrefix) {
             declarations.append(initializer)
         } else if delegatesNonisolated, !replacesOwn {
             // The implicit `init()` would be on the global actor, which the `init` can't call.
@@ -114,14 +116,36 @@ extension GenerateSpiesMacro {
     /// The initializer, or `nil` when it would take nothing. It takes each parent protocol's spy
     /// first, then names each answer after its requirement: `init(now:)` fills `nowSpy`, and
     /// `init(subscript:)` fills `subscriptSpy`, with the keyword in backticks where it's a value.
+    /// A double that can stand in front of a working `fake` starts with none.
     private static func initializer(
         taking parents: [ProtocolSpy.Parent],
         and answers: [InitialAnswer],
+        fake: FakeStorage?,
         prefix: String
     ) -> DeclSyntax? {
-        guard !answers.isEmpty || !parents.isEmpty else {
+        guard !answers.isEmpty || !parents.isEmpty || fake != nil else {
             return nil
         }
+        let (parameters, assignments) = parametersAndAssignments(taking: parents, and: answers)
+        let what =
+            parents.isEmpty
+            ? "the answer each requirement gives"
+            : "the spies of the protocols it inherits, and the answer each requirement gives"
+        let noFake = fake.map { storage in ["self.\(storage.name) = .init(nil)"] } ?? []
+        return """
+            /// Creates the double with \(raw: what) until the test scripts another.
+            \(raw: prefix)init(\(raw: parameters.joined(separator: ", "))) {
+            \(raw: (assignments + noFake).joined(separator: "\n"))
+            }
+            """
+    }
+
+    /// The parameters an initializer takes for the parents' spies and the first answers, and the
+    /// statements that keep them.
+    static func parametersAndAssignments(
+        taking parents: [ProtocolSpy.Parent],
+        and answers: [InitialAnswer]
+    ) -> (parameters: [String], assignments: [String]) {
         let selfAnswer = selfAnswerName(
             avoiding: parents.map(\.label) + answers.map { answer in label(of: answer.name) }
         )
@@ -138,16 +162,7 @@ extension GenerateSpiesMacro {
                 let feeding = answer.isFed ? ", feeding: self.\(feedsName(for: answer.name))" : ""
                 return "self.\(answer.name) = .init(returning: \(value)\(feeding))"
             }
-        let what =
-            parents.isEmpty
-            ? "the answer each requirement gives"
-            : "the spies of the protocols it inherits, and the answer each requirement gives"
-        return """
-            /// Creates the double with \(raw: what) until the test scripts another.
-            \(raw: prefix)init(\(raw: parameters.joined(separator: ", "))) {
-            \(raw: assignments.joined(separator: "\n"))
-            }
-            """
+        return (parameters, assignments)
     }
 
     /// The box of static spies, held in a task local so each test can have its own, and a static

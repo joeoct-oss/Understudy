@@ -121,6 +121,18 @@ import Understudy
             #expect(message.contains("ask it for 'scriptedAnswer(to:)'"))
         }
 
+        @Test("A spy told to forward in a double with no working fake stops, saying how to give it one")
+        func forwardingWithNoFakeStops() async {
+            let stopped = await #expect(processExitsWith: .failure, observing: Self.errorOutput) {
+                let shelf = ShelfSpy(item: "a title")
+                shelf.itemSpy.willForward()
+
+                let _: Int = shelf.item(at: 1)
+            }
+
+            #expect(printed(by: stopped).contains("its double has no working fake; create the double with 'init("))
+        }
+
         @Test("A forwarding property spy read for a value stops, saying what to ask for")
         func forwardingPropertySpyWithNoValueStops() async {
             let stopped = await #expect(processExitsWith: .failure, observing: Self.errorOutput) {
