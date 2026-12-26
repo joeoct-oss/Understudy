@@ -22,6 +22,9 @@ extension Ledger {
         /// called from the caller's isolation, with an input that is `Sendable`. A call that can't
         /// wait gets `instead`, which stops the test.
         case awaited(@Sendable (isolated (any Actor)?, Input) async -> Output, instead: @Sendable (Input) -> Output)
+        /// None: the double passes the call on to the working fake it stands in front of. A double
+        /// that asks for an answer all the same gets `instead`, which stops the test.
+        case forwarded(instead: @Sendable (Input) -> Output)
     }
 
     /// What a call gets when no rule and no queued answer takes it.
