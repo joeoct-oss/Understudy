@@ -84,6 +84,22 @@ loader.loadSpy.willGiveNext(
 
 `willReturn`, `willAnswer`, `willAnswerChanging` and `willThrow` set the standing answer and drop any answers still queued or scripted by argument, so the `willAnswer` above answers every later call, `300` for product `3`. `willReturnNext` and `willGiveNext` replace any answers still queued with new ones for the next calls, once each, then go back to the standing answer. A call that an answer by argument matches gets that answer instead and leaves the queue as it is. See <doc:ScriptAnswersByArgument>.
 
+### Answer with a value the test awaits
+
+The spy of an `async` function takes an answer that awaits, such as one that reads an actor the test keeps its values in:
+
+```swift
+profile.nameSpy.willAnswer { [accounts] userID in
+    await accounts.name(of: userID)
+}
+
+let greeting = await welcome.greeting(for: 7)
+
+#expect(greeting == "Hello, Ana")
+```
+
+It is a standing answer, like any other `willAnswer`. When the test holds the call, the answer starts once the test resumes the call with `resumeWithScriptedAnswer()`, and never runs when the test resumes it with another answer. The spy of a function that isn't `async` can't wait: with an answer that awaits, the call stops the test with a message that says so.
+
 ### Change an inout argument
 
 A spy records an `inout` argument as it was before the call. `willAnswerChanging(_:)` scripts an answer that changes it, as the real function would:

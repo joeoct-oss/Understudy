@@ -1,0 +1,3 @@
+### Added
+
+- An answer can await: `willAnswer(_:)` and `init(answering:)` on `Spy` and `ThrowingSpy` take an async closure when the input and the output are `Sendable`, for the spy of an async requirement, so a test can answer from an actor. Swift picks the async form for a closure with an `await` in it. When the test holds the call, the answer starts once the test resumes the call with its scripted answer. Calling a spy with such an answer from a function that isn't async stops the test with a message that says how to call it. A `StubServer` route can answer this way too, and a delay on such an answer counts from when it is given.

@@ -16,9 +16,9 @@ import Foundation
 /// - `@unchecked Sendable` when `Input` and `Output` are, because every stored value is read and
 ///   written only under `lock`.
 final class Ledger<Input, Output> {
-    /// A held call: runs in the caller's isolation, takes the call's input and the answer the spy
-    /// would have given, and gives the answer the call returns.
-    typealias Hold = (isolated (any Actor)?, Input, Output) async -> Output
+    /// A held call: runs in the caller's isolation, takes the call's input, waits until the test
+    /// resumes the call, and gives the answer the test chose, or `nil` for the scripted one.
+    typealias Hold = (isolated (any Actor)?, Input) async -> Output?
 
     /// Guards every stored value below.
     private let lock: NSLock
@@ -62,9 +62,9 @@ final class Ledger<Input, Output> {
     /// handed-out call moves it on.
     private var handedOut: Int
 
-    /// Calls the test holds, next first: each takes one call's input and the answer the spy would
-    /// have given, and gives the answer the call returns once the test resumes it. `var` because
-    /// each held call takes one; only ``holdNextCall(_:)`` adds.
+    /// Calls the test holds, next first: each takes one call's input, and gives the answer the test
+    /// chose once it resumes the call. `var` because each held call takes one; only
+    /// ``holdNextCall(_:)`` adds.
     private var holds: [Hold]
 
     /// What the test expects, in the order it said so. `var` because each expectation adds one.
@@ -144,24 +144,23 @@ final class Ledger<Input, Output> {
     /// Keeps the input like ``record(_:)``, and when the test holds this call, waits until the
     /// test resumes it. Runs in the caller's isolation, so its input never leaves it.
     func recordHolding(_ input: Input, isolation: isolated (any Actor)? = #isolation) async -> Output {
-        await recordNotingHold(input).output
+        await recordNotingWait(input).output
     }
 
     /// Keeps the input like ``recordHolding(_:isolation:)``, and gives the answer with whether
-    /// the test held the call.
-    func recordNotingHold(
+    /// the call waited for it, because the test held the call or its answer awaits.
+    func recordNotingWait(
         _ input: Input,
         isolation: isolated (any Actor)? = #isolation
-    ) async -> (output: Output, wasHeld: Bool) {
+    ) async -> (output: Output, waited: Bool) {
         let (recordedAtOnce, scriptedRules) = synchronized { () -> (RecordedCall?, [Rule]) in
             hasRules ? (nil, rules) : (recordCall(input, matching: nil, holding: true), [])
         }
         let call = recordedAtOnce ?? recordMatching(input, by: scriptedRules, holding: true)
-        let scripted = finish(call, for: input)
-        guard let hold = call.hold else {
-            return (scripted, false)
+        for watch in call.watching {
+            watch(input)
         }
-        return (await hold(isolation, input, scripted), true)
+        return (await answer(to: call, for: input), call.waits)
     }
 
     /// Records a call with `input` under the newest rule that matches it, for a call that may

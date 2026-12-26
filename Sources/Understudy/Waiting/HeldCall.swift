@@ -36,6 +36,16 @@ public final class HeldCall<Input: Sendable, Output: Sendable, Failure: Error>: 
         case result(Result<Output, Failure>)
         /// With the answer the spy was scripted to give.
         case scripted
+
+        /// The result the test chose, or `nil` for the scripted answer, which the spy knows.
+        var chosen: Result<Output, Failure>? {
+            switch self {
+            case .result(let result):
+                return result
+            case .scripted:
+                return nil
+            }
+        }
     }
 
     /// Guards every stored value below.
@@ -48,28 +58,14 @@ public final class HeldCall<Input: Sendable, Output: Sendable, Failure: Error>: 
     /// sets it once.
     private var decision: Decision?
 
-    /// The waiting call and the answer it was scripted to give, once it arrives and until the test
-    /// resumes it. `var` because the call sets it and the resume takes it.
-    private var waiting:
-        (
-            continuation: CheckedContinuation<Result<Output, Failure>, Never>,
-            scripted: Result<Output, Failure>
-        )?
+    /// The waiting call, once it arrives and until the test resumes it. `var` because the call sets
+    /// it and the resume takes it.
+    private var waiting: CheckedContinuation<Result<Output, Failure>?, Never>?
 
     /// Created by a spy's `holdNextCall()`.
     init() {
         lock = NSLock()
         arrival = Delivery<Input>()
-    }
-
-    /// The result `decision` gives a call scripted to give `scripted`.
-    private static func result(of decision: Decision, scripted: Result<Output, Failure>) -> Result<Output, Failure> {
-        switch decision {
-        case .result(let result):
-            return result
-        case .scripted:
-            return scripted
-        }
     }
 
     /// The held call's input, waiting up to `seconds` for the call to arrive; `nil` when it doesn't
@@ -85,28 +81,25 @@ public final class HeldCall<Input: Sendable, Output: Sendable, Failure: Error>: 
         decide(.result(.success(answer)))
     }
 
-    /// Resumes the call with the answer the spy was scripted to give.
+    /// Resumes the call with the answer the spy was scripted to give. An answer that awaits starts
+    /// now.
     public func resumeWithScriptedAnswer() {
         decide(.scripted)
     }
 
-    /// Takes the call's input and the answer it was scripted to give, and waits until the test
-    /// resumes it. Runs in the caller's isolation.
-    func arrive(
-        isolation: isolated (any Actor)?,
-        input: Input,
-        scripted: Result<Output, Failure>
-    ) async -> Result<Output, Failure> {
+    /// Takes the call's input, waits until the test resumes the call, and gives the result the test
+    /// chose, or `nil` for the scripted answer. Runs in the caller's isolation.
+    func arrive(isolation: isolated (any Actor)?, input: Input) async -> Result<Output, Failure>? {
         _ = arrival.deliver(input)
         return await withCheckedContinuation { continuation in
             lock.lock()
             guard let decision else {
-                waiting = (continuation, scripted)
+                waiting = continuation
                 lock.unlock()
                 return
             }
             lock.unlock()
-            continuation.resume(returning: Self.result(of: decision, scripted: scripted))
+            continuation.resume(returning: decision.chosen)
         }
     }
 
@@ -122,9 +115,7 @@ public final class HeldCall<Input: Sendable, Output: Sendable, Failure: Error>: 
         let waiting = waiting
         self.waiting = nil
         lock.unlock()
-        if let waiting {
-            waiting.continuation.resume(returning: Self.result(of: decision, scripted: waiting.scripted))
-        }
+        waiting?.resume(returning: decision.chosen)
     }
 }
 
