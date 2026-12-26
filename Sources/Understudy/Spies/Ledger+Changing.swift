@@ -16,7 +16,8 @@ extension Ledger {
     }
 
     /// The output `answer` gives for `input`. A `changing` answer changes a copy, since this call
-    /// has no `inout` argument to write it back to.
+    /// has no `inout` argument to write it back to. An awaited answer stops the test, since a call
+    /// that gets here can't wait for it.
     func resolve(_ answer: Answer, for input: Input) -> Output {
         switch answer {
         case .value(let output):
@@ -25,6 +26,8 @@ extension Ledger {
             return compute(input)
         case .changing(let change):
             return Self.output(of: change, onCopyOf: input)
+        case .awaited:
+            Self.refuseWaiting()
         }
     }
 
@@ -40,11 +43,14 @@ extension Ledger {
     func recordHolding(changing input: inout Input, isolation: isolated (any Actor)? = #isolation) async -> Output {
         let recorded = input
         let call = recordMatching(recorded, holding: true)
-        let scripted = finish(call, changing: &input)
-        guard let hold = call.hold else {
-            return scripted
+        for watch in call.watching {
+            watch(recorded)
         }
-        return await hold(isolation, recorded, scripted)
+        guard case .changing(let change) = call.answer else {
+            return await answer(to: call, for: recorded)
+        }
+        let scripted = change(&input)
+        return await call.hold?(isolation, recorded) ?? scripted
     }
 
     /// Runs the watchers on `input`, outside the lock, and gives the output of the call's answer,

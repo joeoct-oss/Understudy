@@ -18,6 +18,9 @@ extension Ledger {
         /// A value worked out from each call's input, which it may also change: the call then
         /// writes the changed input back to its caller's `inout` argument.
         case changing(@Sendable (inout Input) -> Output)
+        /// A value worked out by an async closure, which only an async call can wait for. It is
+        /// called from the caller's isolation, with an input that is `Sendable`.
+        case awaited(@Sendable (isolated (any Actor)?, Input) async -> Output)
     }
 
     /// What a call gets when no rule and no queued answer takes it.

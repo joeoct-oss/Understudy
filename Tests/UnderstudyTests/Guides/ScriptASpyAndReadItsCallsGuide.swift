@@ -68,6 +68,22 @@ struct ScriptASpyAndReadItsCallsGuide {
         #expect(throws: LoadError.offline) { try loader.load() }
     }
 
+    @Test("An answer awaits a value the test keeps on an actor")
+    func answerAwaitsAValue() async {
+        let names = [7: "Ana"]
+        let accounts = Accounts(names: names)
+        let profile = SpyProfile()
+        let welcome = WelcomeScreen(profile: profile)
+
+        profile.nameSpy.willAnswer { [accounts] userID in
+            await accounts.name(of: userID)
+        }
+
+        let greeting = await welcome.greeting(for: 7)
+
+        #expect(greeting == "Hello, Ana")
+    }
+
     @Test("An answer changes an inout argument, and the spy keeps it as it was before the call")
     func answerChangesAnInoutArgument() {
         let normalizer = SpyNormalizer()
@@ -129,6 +145,46 @@ struct ScriptASpyAndReadItsCallsGuide {
 
         let expectedEvents = ["checkout"]
         #expect(analytics.trackSpy.calls == expectedEvents)
+    }
+}
+
+/// Where the app reads who a user is.
+private protocol Profile {
+    func name(of userID: Int) async -> String
+}
+
+/// The profile the awaiting answer scripts.
+///
+/// - `Profile`: stands in for the one that asks a server.
+@GenerateSpies
+private final class SpyProfile: Profile {
+    @Spied func name(of userID: Int) async -> String
+}
+
+/// The names the test keeps, on an actor of its own.
+private actor Accounts {
+    /// Each user's name.
+    private let names: [Int: String]
+
+    /// Creates the accounts with these names.
+    init(names: [Int: String]) {
+        self.names = names
+    }
+
+    /// The name of the user with `userID`, or `stranger`.
+    func name(of userID: Int) -> String {
+        names[userID] ?? "stranger"
+    }
+}
+
+/// The code under test: greets a user by name.
+private struct WelcomeScreen {
+    /// Where it reads the name.
+    let profile: any Profile
+
+    /// What it shows the user with `userID`.
+    func greeting(for userID: Int) async -> String {
+        "Hello, \(await profile.name(of: userID))"
     }
 }
 

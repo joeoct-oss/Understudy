@@ -60,6 +60,11 @@ public final class Spy<Input, Output> {
         !calls.isEmpty
     }
 
+    /// Creates a spy that keeps its calls and answers in `ledger`.
+    private init(ledger: Ledger<Input, Output>) {
+        self.ledger = ledger
+    }
+
     /// Creates a spy that answers every call with `answer` until the test scripts another.
     public init(returning answer: Output) {
         ledger = Ledger(answer: .value(answer))
@@ -313,12 +318,52 @@ extension Spy where Input: Sendable, Output: Sendable {
     /// the test resumes it.
     public func holdNextCall() -> HeldCall<Input, Output, Never> {
         let held = HeldCall<Input, Output, Never>()
-        ledger.holdNextCall { isolation, input, scripted in
-            switch await held.arrive(isolation: isolation, input: input, scripted: .success(scripted)) {
+        ledger.holdNextCall { isolation, input in
+            switch await held.arrive(isolation: isolation, input: input) {
             case .success(let answer):
                 return answer
+            case nil:
+                return nil
             }
         }
         return held
+    }
+}
+
+// Constraint: `Input` and `Output` are `Sendable`, because the answer runs off the caller's
+// isolation.
+extension Spy where Input: Sendable, Output: Sendable {
+    /// Creates a spy for an async requirement that answers every call by awaiting `answer` on the
+    /// call's input. Call it with ``respond(to:isolation:)``: a call without `await` can't wait for
+    /// the answer, so it stops the test.
+    public convenience init(answering answer: @escaping @Sendable (Input) async -> Output) {
+        self.init(ledger: Ledger(answer: Self.awaited(answer)))
+    }
+
+    /// Turns an async answer into one the ledger runs in the caller's isolation.
+    private static func awaited(
+        _ answer: @escaping @Sendable (Input) async -> Output
+    ) -> Ledger<Input, Output>.Answer {
+        .awaited { _, input in
+            await answer(input)
+        }
+    }
+
+    /// Answers every later call by awaiting `answer` on the call's input, dropping any answers
+    /// still queued and any answers by argument. Swift picks it for a closure with an `await` in
+    /// it.
+    ///
+    /// ```swift
+    /// loader.loadSpy.willAnswer { path in
+    ///     await cache.value(at: path)
+    /// }
+    /// ```
+    ///
+    /// Only an async requirement's spy can wait for the answer, through ``respond(to:isolation:)``.
+    /// Calling the spy of any other requirement stops the test. When the test holds the call,
+    /// `answer` starts once the test resumes the call with its scripted answer, and never runs when
+    /// the test resumes it with another.
+    public func willAnswer(_ answer: @escaping @Sendable (Input) async -> Output) {
+        ledger.answerEveryCall(with: Self.awaited(answer))
     }
 }
