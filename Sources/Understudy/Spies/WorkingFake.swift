@@ -32,4 +32,5 @@ public struct WorkingFake<Fake> {
     }
 }
 
+/// Checked by the compiler: it holds only the fake, and never changes it.
 extension WorkingFake: Sendable where Fake: Sendable { }
