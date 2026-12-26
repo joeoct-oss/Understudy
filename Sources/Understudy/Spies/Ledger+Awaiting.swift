@@ -9,12 +9,20 @@
 /// The answers of async calls, which can wait: for the test to resume a held call, and for an async
 /// closure to answer.
 extension Ledger {
-    /// Stops the test: a call that can't wait got an answer only an async call can wait for.
-    static func refuseWaiting() -> Never {
-        fatalError(
+    /// The answer that awaits `compute`, and stops the test for a call that can't wait.
+    static func awaiting(
+        _ compute: @escaping @Sendable (isolated (any Actor)?, Input) async -> Output
+    ) -> Answer {
+        let message =
             "Understudy: a spy of \(Input.self) scripted with an async answer was called without await; "
-                + "only an async function's spy can wait for one, through 'await spy.respond(to:)'"
-        )
+            + "only an async function's spy can wait for one, through 'await spy.respond(to:)'"
+        return .awaited(compute, instead: stopping(with: message))
+    }
+
+    /// An answer that stops the test with `message`. No test can run it in its own process, so its
+    /// message is worked out before, where a test can.
+    static func stopping(with message: String) -> @Sendable (Input) -> Output {
+        { _ in fatalError(message) }
     }
 
     /// The answer of a recorded async call: the one the test resumes it with when it holds the
@@ -25,7 +33,7 @@ extension Ledger {
         for input: Input,
         isolation: isolated (any Actor)? = #isolation
     ) async -> Output {
-        guard case .awaited(let compute) = call.answer else {
+        guard case .awaited(let compute, instead: _) = call.answer else {
             let scripted = resolve(call.answer, for: input)
             return await call.hold?(isolation, input) ?? scripted
         }

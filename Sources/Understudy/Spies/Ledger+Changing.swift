@@ -22,12 +22,10 @@ extension Ledger {
         switch answer {
         case .value(let output):
             return output
-        case .computed(let compute):
+        case .computed(let compute), .awaited(_, instead: let compute):
             return compute(input)
         case .changing(let change):
             return Self.output(of: change, onCopyOf: input)
-        case .awaited:
-            Self.refuseWaiting()
         }
     }
 

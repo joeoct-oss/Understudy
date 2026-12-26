@@ -26,9 +26,9 @@
 /// ```
 ///
 /// The test scripts the answers with ``willReturn(_:)``, ``willReturnNext(_:then:)``,
-/// ``willAnswer(_:)`` or, for an `inout` argument, ``willAnswerChanging(_:)``, or by argument with
-/// ``willReturn(_:for:)`` and ``willReturn(_:when:)``, and checks the calls with
-/// ``calls``. A requirement with several parameters records a labelled tuple, such as
+/// ``willAnswer(_:)-psgp`` or, for an `inout` argument, ``willAnswerChanging(_:)``, or by argument
+/// with ``willReturn(_:for:)`` and ``willReturn(_:when:)``, and checks the calls with ``calls``. A
+/// requirement with several parameters records a labelled tuple, such as
 /// `Spy<(id: Int, force: Bool), Void>`.
 ///
 /// A spy carries no actor, so it works in a main-actor double and in a `Sendable` one alike.
@@ -152,8 +152,8 @@ public final class Spy<Input, Output> {
     ///
     /// A call gets the newest answer by argument that matches it; a call none matches gets the
     /// next queued answer, or else the standing one, as before. ``willReturn(_:)``,
-    /// ``willAnswer(_:)`` and ``willAnswerChanging(_:)`` drop it, since they answer every later
-    /// call, and ``reset()`` keeps it.
+    /// ``willAnswer(_:)-psgp`` and ``willAnswerChanging(_:)`` drop it, since they answer every
+    /// later call, and ``reset()`` keeps it.
     /// `matches` runs outside the spy's lock, before the call is recorded, so it may read the spy
     /// and sees the calls before this one. An expectation takes its
     /// condition as `where:` instead, in ``expect(times:where:sourceLocation:)-(Int,_,_)``.
@@ -344,7 +344,7 @@ extension Spy where Input: Sendable, Output: Sendable {
     private static func awaited(
         _ answer: @escaping @Sendable (Input) async -> Output
     ) -> Ledger<Input, Output>.Answer {
-        .awaited { _, input in
+        Ledger.awaiting { _, input in
             await answer(input)
         }
     }

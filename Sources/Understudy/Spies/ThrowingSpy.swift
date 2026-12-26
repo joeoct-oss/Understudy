@@ -177,8 +177,8 @@ public final class ThrowingSpy<Input, Output> {
     ///
     /// A call gets the newest answer by argument that matches it; a call none matches gets the
     /// next queued answer, or else the standing one, as before. ``willReturn(_:)``,
-    /// ``willThrow(_:)``, ``willAnswer(_:)`` and ``willAnswerChanging(_:)`` drop it, since they
-    /// answer every later call, and ``reset()`` keeps it. `matches` runs outside the spy's
+    /// ``willThrow(_:)``, ``willAnswer(_:)-v691`` and ``willAnswerChanging(_:)`` drop it, since
+    /// they answer every later call, and ``reset()`` keeps it. `matches` runs outside the spy's
     /// lock, before the call is recorded, so it may read the spy and sees the calls before this
     /// one. An expectation takes its condition as `where:` instead, in
     /// ``expect(times:where:sourceLocation:)-(Int,_,_)``.
@@ -392,7 +392,7 @@ extension ThrowingSpy where Input: Sendable, Output: Sendable {
     private static func awaited(
         _ answer: @escaping @Sendable (Input) async throws -> Output
     ) -> Ledger<Input, Result<Output, any Error>>.Answer {
-        .awaited { _, input in
+        Ledger.awaiting { _, input in
             do {
                 return .success(try await answer(input))
             } catch {
