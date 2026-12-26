@@ -18,8 +18,9 @@ extension FunctionRequirement {
     }
 
     /// Each generic parameter's name, and the type its spy records it as: `any` of its constraints,
-    /// or `Any` when it has none. Refuses what a spy can't record: a `where` clause or a pack. A
-    /// constraint that names another generic parameter is refused only where a spy writes it, by
+    /// as ``recordedType(constrainedTo:)`` gives it, or `Any` when it has none. Refuses what a spy
+    /// can't record: a `where` clause or a pack. A constraint that names another generic parameter
+    /// is refused only where a spy writes it, by
     /// ``refuseConstraintNamingGeneric(_:near:generics:in:)``.
     static func erasedGenerics(of declaration: FunctionDeclSyntax, in subject: String) throws -> [String: String] {
         guard let clause = declaration.genericParameterClause else {
@@ -36,7 +37,7 @@ extension FunctionRequirement {
                 throw UnderstudyError(message, at: declaration.name)
             }
             generics[parameter.name.text] =
-                parameter.inheritedType.map { inherited in "any " + inherited.trimmedDescription } ?? "Any"
+                parameter.inheritedType.map(recordedType(constrainedTo:)) ?? "Any"
         }
         return generics
     }
@@ -183,7 +184,7 @@ extension FunctionRequirement {
         // `var` because an opaque type is recorded as `any` of its constraint below.
         var text = type.trimmedDescription
         if let opaque = type.as(SomeOrAnyTypeSyntax.self), opaque.someOrAnySpecifier.text == "some" {
-            text = "any " + opaque.constraint.trimmedDescription
+            text = recordedType(constrainedTo: opaque.constraint)
         }
         return Stored(type: parameter.ellipsis == nil ? text : "[\(text)]", erased: nil)
     }

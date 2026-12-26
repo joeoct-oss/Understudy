@@ -39,6 +39,8 @@ struct SpyScannerTests {
         "protocol Shelf {\n    func tidy(_ name: inout String)\n    func swap<Value>(_ value: inout Value)\n}",
         "protocol Board {\n    func rank<Item>(_ entry: (item: Item, score: Int)) -> (item: Item, score: Int)\n}",
         "protocol Queue {\n    func add<Value>(_ work: @escaping @Sendable (Value) async throws -> Value)\n}",
+        "protocol Archive {\n    func put<Value: Record>(_ value: Value?) -> Value?\n}",
+        "protocol Vault {\n    func lock() throws(Swift . Never)\n}",
         "protocol Loader {\n    func load<Value>(_ last: Result<Value, any Error>) -> Result<Value, any Error>\n}",
     ]
 

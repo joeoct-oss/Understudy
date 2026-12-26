@@ -44,9 +44,9 @@ extension FunctionRequirement {
             guard let thrownType = throwsClause.type else {
                 return true
             }
-            let thrown = withoutParentheses(thrownType).trimmedDescription
+            let thrown = spelling(of: thrownType)
             return generic(named: thrown, in: generics) != nil
-                || !Effects.neverErrors.contains(unescaped(thrown))
+                || !Effects.neverErrors.contains(thrown)
         }
         if let wrapped = optionalWrapped(type) {
             return isThrowingFunction(wrapped, generics: generics)

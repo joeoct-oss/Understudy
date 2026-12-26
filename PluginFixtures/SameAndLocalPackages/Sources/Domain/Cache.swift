@@ -20,6 +20,19 @@ public protocol Cache {
     func store(_ entry: Entry, forKey key: String)
 }
 
+/// A record an archive keeps.
+open class Record {
+    /// Makes an empty record.
+    public init() { }
+}
+
+// understudy:spy
+/// Records kept for good, each function generic over a class.
+public protocol Archive {
+    /// Keeps `record`, and gives back the one it takes the place of, if any.
+    func put<Item: Record>(_ record: Item, replacing earlier: Item?) -> Item?
+}
+
 // A parent and its child, both in this module.
 
 // understudy:spy
