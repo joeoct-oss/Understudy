@@ -158,12 +158,17 @@ struct WorkingFakeExpansionTests {
         #expect(expanded.contains("init(forwardingTo __understudy_fake: some Store, \(answer)) {"))
     }
 
-    @Test("A metatype that is visibly Sendable goes to the actor")
-    func sendableMetatypeReachesTheActor() {
-        let expanded = expand(
-            "@GenerateSpies\nprotocol Store: Actor {\n"
-                + "    func load<Kind: Decodable & Sendable>(_ kind: Kind.Type) -> Tally\n}"
-        )
+    @Test(
+        "A metatype that is visibly Sendable goes to the actor",
+        arguments: [
+            "func load<Kind: Decodable & Sendable>(_ kind: Kind.Type) -> Tally",
+            "func load<Kind: Error>(_ kind: Kind.Type) -> Tally",
+            "func load(_ kind: (any Decodable & Sendable).Type) -> Tally",
+            "func load(_ kind: any Sendable.Type) -> Tally",
+        ]
+    )
+    func sendableMetatypeReachesTheActor(requirement: String) {
+        let expanded = expand("@GenerateSpies\nprotocol Store: Actor {\n    \(requirement)\n}")
 
         #expect(expanded.contains("init(forwardingTo __understudy_fake: some Store) {"))
     }
