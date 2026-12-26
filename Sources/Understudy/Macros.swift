@@ -77,7 +77,8 @@ public macro GenerateSpies() = #externalMacro(module: "UnderstudyMacros", type: 
 
 /// Writes the spies of a class or an actor as ``GenerateSpies()`` does, and an
 /// `init(forwardingTo:)` that puts them in front of a working fake: a call the test scripts no
-/// answer for goes to the fake, and every call is recorded. Name the protocol the fake conforms to:
+/// answer for goes to the fake, and every call is recorded. A requirement it can't pass on, such as
+/// one with a variadic parameter, answers as usual. Name the protocol the fake conforms to:
 ///
 /// ```swift
 /// @GenerateSpies(forwardingTo: (any Store).self)
