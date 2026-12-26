@@ -18,7 +18,8 @@ It runs as the last job of the scheduled workflow and reads that run's other job
   changes no issue. It still fails, and its summary names them.
 - A run that is no longer the workflow's newest finished one on its branch changes no issue: when an
   older run's report is run again, it can't close the issue of a newer failure, or open one again
-  after a newer pass.
+  after a newer pass. A newer run counts even when it changed no issue itself, since a missing Mac
+  was its only trouble or its mutants never finished: the next full run then sets the issue right.
 - A job named with --gate only reports the others, so it is left out, and so is the job this
   script runs in, which isn't finished yet.
 
