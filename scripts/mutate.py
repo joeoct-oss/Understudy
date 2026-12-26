@@ -567,6 +567,13 @@ SELF_CHECK_COMMIT_NAMES = [
 ]
 SELF_CHECK_TURNS = [("A", 1), ("A", 2), ("A", 3), ("B", 7), ("C", 4), ("C", 5)]
 SELF_CHECK_TURNS_TAKEN = [("A", 1), ("B", 7), ("C", 4), ("A", 2), ("C", 5), ("A", 3)]
+# The first row is the skipped one that goes; the others are another line, mutant or result.
+SELF_CHECK_ROWS = [
+    ["A", "1", "3:+", "skipped", "a + 1"],
+    ["A", "1", "3:+", "skipped", "b + 1"],
+    ["A", "2", "3:+", "skipped", "a + 1"],
+    ["A", "1", "3:+", "survived", "a + 1"],
+]
 SELF_CHECK_TIMEOUTS = [(0.5, 60), (19.9, 60), (20.1, 61), (45, 135)]
 
 
@@ -586,6 +593,9 @@ def self_check() -> int:
     taken = [mutant[1:3] for mutant in in_turns([(ROOT, name, line, 0, "", "") for name, line in SELF_CHECK_TURNS])]
     if taken != SELF_CHECK_TURNS_TAKEN:
         failures.append(f"mutants in turns: got {taken}, want {SELF_CHECK_TURNS_TAKEN}")
+    rows = without_skipped(SELF_CHECK_ROWS, ("A", "1", "3:+"), "a + 1")
+    if rows != SELF_CHECK_ROWS[1:]:
+        failures.append(f"rows without the skipped one: got {rows}, want {SELF_CHECK_ROWS[1:]}")
     for failure in failures:
         print(f"error: {failure}", file=sys.stderr)
     if failures:
@@ -593,6 +603,18 @@ def self_check() -> int:
     else:
         print("mutate.py: every case passed.")
     return 1 if failures else 0
+
+
+def without_skipped(rows: list[list[str]], key: tuple[str, ...], line: str) -> list[list[str]]:
+    """The rows less each one that says this mutant, on this line of code, was skipped."""
+    return [row for row in rows if len(row) != 5 or row[3] != "skipped" or (*row[:3], row[4]) != (*key, line)]
+
+
+def save_rows(out: Path, rows: list[list[str]]) -> None:
+    """Writes every row to the results file in one step, so a run stopped here loses none."""
+    fresh = out.with_name(f"{out.name}.new")
+    fresh.write_text("".join("\t".join(row) + "\n" for row in rows), encoding="utf-8")
+    fresh.replace(out)
 
 
 def options_parsed() -> argparse.Namespace:
@@ -657,8 +679,9 @@ def main() -> int:
                 result = outcome(relative, timeout)
             finally:
                 path.write_text(original, encoding="utf-8")
-        with out.open("a", encoding="utf-8") as file:
-            file.write("\t".join([*key, result, lines[index].strip()]) + "\n")
+        # A mutant an earlier run skipped keeps one row: its new result takes the old one's place.
+        rows = [*without_skipped(rows, key, lines[index].strip()), [*key, result, lines[index].strip()]]
+        save_rows(out, rows)
         print("\t".join([*key, result]), flush=True)
     return 0
 

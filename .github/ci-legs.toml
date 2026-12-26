@@ -21,9 +21,10 @@ merge_group_reuse = true
 [legs.apple]
 check = "Apple platform checks / Apple builds and tests"
 
-# The newest Xcode's tests on a pull request that asks for review (mac-check.yml).
+# The newest Xcode's tests on a pull request that asks for review (mac-check.yml). The tests job's
+# own name, not the gate's "macOS check", which also passes when GitHub had no Mac for the tests.
 [legs.mac-check]
-check = "macOS check"
+check = "Tests on macOS before review"
 
 [legs.benchmarks]
 check = "Benchmarks / Benchmarks (Swift 6.4)"

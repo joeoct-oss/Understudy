@@ -75,13 +75,22 @@ macro_rows() {
     echo "| Macros | Expanding the $sources sources under \`Tests/\` | $median | $fastest–$slowest | ms |" >> "$table"
 }
 
-# Adds the generated code rows, which never vary, so they have no range.
+# Adds the generated code rows, summed over the one line `--count` prints for each file. They never
+# vary, so they have no range.
 code_rows() {
-    local out uses lines declarations
+    local out totals uses lines declarations
     out=$(scripts/compare-expansions.sh --count)
-    uses=$(awk '/^macro uses/ {print $3}' <<< "$out")
-    lines=$(awk '/^lines written/ {print $3}' <<< "$out")
-    declarations=$(awk '/^declarations written/ {print $3}' <<< "$out")
+    totals=$(awk -F ', ' '
+        /: sources [0-9]+, macro uses [0-9]+, lines written [0-9]+, declarations written [0-9]+$/ {
+            sub(/.* /, "", $(NF - 2)); sub(/.* /, "", $(NF - 1)); sub(/.* /, "", $NF)
+            uses += $(NF - 2); lines += $(NF - 1); declarations += $NF; next
+        }
+        { unread = 1; exit 1 }
+        END { if (unread || !NR) exit 1; print uses, lines, declarations }' <<< "$out") || {
+        echo "error: compare-expansions.sh --count printed a line this script can't read" >&2
+        return 1
+    }
+    read -r uses lines declarations <<< "$totals"
     {
         echo "| Generated code | Lines written for the $uses macro uses under \`Tests/\` | $lines | – | lines |"
         echo "| Generated code | Declarations written for them | $declarations | – | declarations |"
