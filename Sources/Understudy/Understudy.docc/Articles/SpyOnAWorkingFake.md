@@ -177,7 +177,7 @@ An actor's spies also keep these, since Swift lets no other actor hand them over
 
 - A `rethrows` function with a throwing closure.
 - A function with an `inout` parameter that isn't `async`.
-- A function or a subscript that takes a metatype Swift can't tell is `Sendable`, such as `Kind.Type` in `func load<Kind: Decodable>(_ kind: Kind.Type)`. Declare the parameter `Kind: Decodable & Sendable` to pass it on.
+- A function, a subscript or a property that takes or gives a metatype Swift can't tell is `Sendable`, such as `Kind.Type` in `func load<Kind: Decodable>(_ kind: Kind.Type)`. Declare the parameter `Kind: Decodable & Sendable` to pass it on. A plain `Note.Type` stays with the spy whatever `Note` is, since the macro can't see whether it names a protocol.
 - The `id` of `Identifiable`, unless the protocol declares it `nonisolated var id`.
 - A requirement on a global actor, such as `@MainActor`, or with an attribute the macro doesn't know, which may be one.
 
