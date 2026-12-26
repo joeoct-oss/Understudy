@@ -5,7 +5,7 @@
 # configuration as main's, so code scanning compares them: without one its CodeQL check reports
 # "1 configuration not found" and can't tell which Swift alerts it adds (Yousef, 2026-12-04).
 # - CodeQL reads Swift only on macOS and a scan takes 12 to 25 minutes, and the whole account gets
-#   5 macOS jobs at once, which the merge queue's Apple checks fill. So only a change to Sources/,
+#   5 macOS jobs at once, of which the merge queue's Apple checks take 4. So only a change to Sources/,
 #   Package.swift or Package.resolved is scanned, on a pull request or a push to main (Yousef,
 #   2026-12-04), and not one to the DocC catalogs in Sources/ alone, which compile no Swift
 #   (engineering-standards#78). A pull request that touches none of them has main's Swift, so a
@@ -153,7 +153,7 @@ jobs:
       - name: Upload main's Swift result for this commit
         id: reuse
         if: env.MODE == 'reuse'
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: ${{ runner.temp }}/swift.sarif
           category: /language:swift
@@ -168,7 +168,7 @@ jobs:
 
       - name: Set up CodeQL
         if: env.MODE != 'reuse'
-        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: swift
           build-mode: manual
@@ -189,7 +189,7 @@ jobs:
       - name: Analyze with CodeQL
         id: analyze
         if: env.MODE != 'reuse'
-        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: /language:swift
 

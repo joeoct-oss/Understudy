@@ -34,12 +34,16 @@ lines `git diff -U0` adds or rewrites, a moved file's unchanged lines left out. 
 it with their base commit, so they test what they changed, not every line of the files they
 touched. A line that was only deleted leaves nothing behind to mutate.
 
+With `--budget MINUTES`, no mutant starts once the run has taken that long, its clean build and test
+run included. Each one left is recorded as "skipped", and a later run takes it up. The mutants then
+run in turns, one from each file, so a run that is cut short has looked at every file.
+
 With `--shard K/N`, only the K-th of N groups of the files is mutated. The groups hold about the
 same number of mutants each, and are the same on every machine, so N jobs can run the N groups in
 parallel and their mutants.tsv files together hold every mutant once.
 
 Usage: scripts/mutate.py [--list] [--timeout <seconds>] [--changed-since <commit>]
-                         [--shard <k>/<n>] [<file or folder under Sources/>...]
+                         [--budget <minutes>] [--shard <k>/<n>] [<file or folder under Sources/>...]
        scripts/mutate.py --self-check   runs its own cases and exits
 """
 
@@ -476,6 +480,17 @@ def planned(options: argparse.Namespace) -> list[tuple[Path, str, int, int, str,
     return plan
 
 
+def in_turns(plan: list[tuple[Path, str, int, int, str, str]]) -> list[tuple[Path, str, int, int, str, str]]:
+    """The same mutants with the first of each file first, then the second of each, and so on."""
+    seen: dict[str, int] = {}
+    turns = []
+    for mutant in plan:
+        relative = mutant[1]
+        seen[relative] = seen.get(relative, 0) + 1
+        turns.append((seen[relative], mutant))
+    return [mutant for _, mutant in sorted(turns, key=lambda turn: turn[0])]
+
+
 def clean_run(timeout: int | None) -> int:
     """Builds the package, runs every test as it is, and returns each mutant's test time limit.
 
@@ -550,11 +565,13 @@ SELF_CHECK_COMMIT_NAMES = [
     ("-p", False),
     ("main..HEAD x", False),
 ]
+SELF_CHECK_TURNS = [("A", 1), ("A", 2), ("A", 3), ("B", 7), ("C", 4), ("C", 5)]
+SELF_CHECK_TURNS_TAKEN = [("A", 1), ("B", 7), ("C", 4), ("A", 2), ("C", 5), ("A", 3)]
 SELF_CHECK_TIMEOUTS = [(0.5, 60), (19.9, 60), (20.1, 61), (45, 135)]
 
 
 def self_check() -> int:
-    """Runs the script's own cases for reading a diff and for the time limit."""
+    """Runs the script's own cases for reading a diff, the time limit and a budgeted run's order."""
     failures = []
     found = parse_changed_lines(SELF_CHECK_DIFF)
     if found != SELF_CHECK_LINES:
@@ -566,6 +583,9 @@ def self_check() -> int:
         if test_timeout(clean_seconds) != want:
             got = test_timeout(clean_seconds)
             failures.append(f"time limit after a {clean_seconds} s clean run: got {got}, want {want}")
+    taken = [mutant[1:3] for mutant in in_turns([(ROOT, name, line, 0, "", "") for name, line in SELF_CHECK_TURNS])]
+    if taken != SELF_CHECK_TURNS_TAKEN:
+        failures.append(f"mutants in turns: got {taken}, want {SELF_CHECK_TURNS_TAKEN}")
     for failure in failures:
         print(f"error: {failure}", file=sys.stderr)
     if failures:
@@ -584,6 +604,9 @@ def options_parsed() -> argparse.Namespace:
         "--timeout", type=int, help="seconds each test run may take, 3 times the clean run's by default"
     )
     parser.add_argument("--changed-since", metavar="COMMIT", help="mutate only lines changed since COMMIT")
+    parser.add_argument(
+        "--budget", type=int, metavar="MINUTES", help="start no mutant once the run has taken this long"
+    )
     parser.add_argument("--shard", metavar="K/N", help="mutate only the K-th of N groups of about equal size")
     parser.add_argument("--self-check", action="store_true", help="run the script's own cases and exit")
     return parser.parse_args()
@@ -591,6 +614,7 @@ def options_parsed() -> argparse.Namespace:
 
 def main() -> int:
     """Runs the mutants the options ask for, or lists them; returns the exit status."""
+    started = time.monotonic()
     options = options_parsed()
     if options.self_check:
         return self_check()
@@ -603,6 +627,8 @@ def main() -> int:
     if changed and not options.list:
         sys.exit(f"error: Sources/ has changes git doesn't have; commit or restore them first:\n{changed}")
     plan = planned(options)
+    if options.budget is not None:
+        plan = in_turns(plan)
     if options.list:
         for mutant in plan:
             relative, index, column, change = mutant[1:5]
@@ -612,9 +638,10 @@ def main() -> int:
         print("No mutant to run: the selected lines hold nothing to change.")
         return 0
     timeout = clean_run(options.timeout)
-    # Each result keeps the line it mutated, so a result whose line has changed since is run again.
+    # Each result keeps the line it mutated, so a result whose line has changed since is run again,
+    # and so is a mutant an earlier run had no time for.
     rows = [line.split("\t", 4) for line in out.read_text(encoding="utf-8").splitlines()] if out.exists() else []
-    done = {(*row[:3], row[4]) for row in rows if len(row) == 5}
+    done = {(*row[:3], row[4]) for row in rows if len(row) == 5 and row[3] != "skipped"}
     originals = {}
     for path, relative, index, column, change, mutated in plan:
         original = originals.setdefault(path, path.read_text(encoding="utf-8"))
@@ -622,11 +649,14 @@ def main() -> int:
         key = (relative, str(index + 1), f"{column}:{change}")
         if (*key, lines[index].strip()) in done:
             continue
-        try:
-            path.write_text("\n".join([*lines[:index], mutated, *lines[index + 1 :]]), encoding="utf-8")
-            result = outcome(relative, timeout)
-        finally:
-            path.write_text(original, encoding="utf-8")
+        if options.budget is not None and time.monotonic() - started >= options.budget * 60:
+            result = "skipped"
+        else:
+            try:
+                path.write_text("\n".join([*lines[:index], mutated, *lines[index + 1 :]]), encoding="utf-8")
+                result = outcome(relative, timeout)
+            finally:
+                path.write_text(original, encoding="utf-8")
         with out.open("a", encoding="utf-8") as file:
             file.write("\t".join([*key, result, lines[index].strip()]) + "\n")
         print("\t".join([*key, result]), flush=True)

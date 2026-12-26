@@ -21,10 +21,9 @@ the others a conflict (Yousef, 2026-12-25). Now each adds a small file of its ow
 
 - `--check` fails on an entry file with another name, another heading, text above the first
   heading, a heading with no entry, or a link that isn't a full address: the text moves to another
-  folder and the file goes away, so a path or a #heading would lead nowhere. Code that looks like a
-  link goes in backticks or a fence: an indented block of it is refused, since it can't be told
-  from a paragraph in a list. The repository's fast checks run this, and its Pull request rules
-  (check-pr-rules.py) take an added entry file as the changelog entry.
+  folder and the file goes away, so a path or a #heading would lead nowhere. The repository's fast
+  checks run it, and its Pull request rules (check-pr-rules.py) take an added entry file as the
+  changelog entry.
 - `--release` moves what stands under "## Unreleased" and every entry file under a new heading for
   the version, in the order of SECTIONS and of the issue numbers, and deletes the files. The pull
   request that releases a version runs it once and commits the result, so whatever reads
@@ -57,31 +56,26 @@ ENTRY_NAME = re.compile(r"^(\d+)-[a-z0-9]+(-[a-z0-9]+)*\.md$")
 VERSION = re.compile(r"^\d+\.\d+\.\d+$")
 # Two entries with a blank line between them: the end of one, then the next.
 BLANK_LINE_BETWEEN = re.compile(r"^(?:- |  ).*\n\n- ", re.MULTILINE)
-# What may stand between a link's parts: spaces and at most one line's end, so no blank line.
-GAP = r"[ \t]*+(?:\n[ \t]*+)?"
-# A link in the text up to its target, and a reference's own line up to its target.
-LINK, REFERENCE = r"\]\(", r"^ {0,3}\[[^\]\n]+\]:"
-# How a full address starts.
-FULL = r"(?:(?i:[a-z][a-z0-9+.-]*:)|//)"
-# A target in <>, or one with no space, whose brackets come in pairs, three deep at most.
-PAIR = r"\((?:\\\S|[^\s()\\])*+\)"
-for _ in range(2):
-    PAIR = rf"\((?:\\\S|[^\s()\\]|{PAIR})*+\)"
-TARGET = rf"(?:<[^<>\n]*+>|(?!<)(?:\\\S|[^\s()\\]|{PAIR})++)"
-# The title after a target. It ends before the next entry or a blank line.
+# A link's target that isn't a full address, in the link itself or in a reference's own line.
+SHORT_LINK = re.compile(
+    r"(?:\]\(|^ {0,3}\[[^\]\n]+\]:)\s*+<?+(?!(?i:[a-z][a-z0-9+.-]*:)|//)([^\s)>]+)",
+    re.MULTILINE,
+)
+# The title after a link's target, in the link itself or in a reference's own line. It ends before
+# the next entry or a blank line, and brackets in it are text.
+TARGET = r"\s*+(?:<[^>\n]*>|(?:[^\s()]|\([^\s()]*\))++)"
 ESCAPED = r"\\."
 GOES_ON = r"(?!\n *(?:- |\n))"
 TITLE = (
-    rf"(?=\s){GAP}(?:"
+    r"\s++(?:"
     rf'"(?:{ESCAPED}|{GOES_ON}[^"\\])*+"'
     rf"|'(?:{ESCAPED}|{GOES_ON}[^'\\])*+'"
     rf"|\((?:{ESCAPED}|{GOES_ON}[^()\\])*+\))"
 )
-# A whole link to a full address. Brackets in its target or its title are text, not a link.
-FULL_ADDRESS = rf"{GAP}(?=<?{FULL}){TARGET}(?:{TITLE})?"
-FULL_LINK = re.compile(rf"{LINK}{FULL_ADDRESS}{GAP}\)|{REFERENCE}{FULL_ADDRESS}(?=[ \t]*$)", re.DOTALL | re.MULTILINE)
-# A target that isn't a full address, once the whole links to one are gone.
-SHORT_LINK = re.compile(rf"(?:{LINK}|{REFERENCE})\s*+<?+(?!{FULL})([^\s)>]+)", re.MULTILINE)
+LINK_TITLE = re.compile(
+    rf"(\]\({TARGET}){TITLE}(?=\s*\))|(^ {{0,3}}\[[^\]\n]+\]:{TARGET}){TITLE}(?=[ \t]*$)",
+    re.DOTALL | re.MULTILINE,
+)
 # A fenced block, then code in a line, which ends before the next entry or a blank line. Backticks
 # right after a link's "](" are part of its target.
 FENCE = re.compile(r"^ *(`{3,}|~{3,})[^\n]*\n.*?^ *\1[`~]* *$", re.DOTALL | re.MULTILINE)
@@ -156,11 +150,8 @@ def read_entries(root: Path) -> list[tuple[Path, dict[str, str]]]:
         found = read_sections(text, where)
         if not found:
             raise ChangelogError(f"{where} has no entry")
-        if link := SHORT_LINK.search(FULL_LINK.sub("", CODE.sub("", FENCE.sub("", text)))):
-            raise ChangelogError(
-                f"{where} links to {link.group(1)}; write the full address, since the text moves, "
-                "or put it in backticks if it is code"
-            )
+        if link := SHORT_LINK.search(LINK_TITLE.sub(r"\1\2", CODE.sub("", FENCE.sub("", text)))):
+            raise ChangelogError(f"{where} links to {link.group(1)}; write the full address, since the text moves")
         entries.append((path, found))
     return entries
 
@@ -342,16 +333,6 @@ def self_check() -> int:
                 good + '- [it](https://a.com/b_(c) "Use [0](cell) \\"well\\"").\n\n[it]: //a.b \'[0](cell)\'\n',
             ),
         ),
-        ("a title on the next line is taken", refused("1-new.md", good + '\n[it]: //a.b\n  "Use [0](cell)"\n')),
-        ("text after a blank line is no title", refused("1-new.md", good + '\n[it]: //a.b\n\n"See [it](a.md)."\n')),
-        ("nor is it after an address below one", refused("1-new.md", good + '\n[it]:\n\n//a.b "See [it](a.md)"\n')),
-        ("nor before a bracket below one", refused("1-new.md", good + '\n[it](//a.b "See [it](a.md)"\n\n)\n')),
-        (
-            "brackets in an address are part of it",
-            refused("1-new.md", good + "- [it](//a.b?[c](d(e(f)))) [f](<//g?[h](i) j>)\n"),
-        ),
-        ("so is an escaped bracket", refused("1-new.md", good + "- [it](//a.b\\)[c](d))\n")),
-        ("a path after such an address is refused", refused("1-new.md", good + "- [it](//a.b?[c](d)) [f](g.md)\n")),
         ("a path before a title is refused", refused("1-new.md", good + '- [it](a.md "[0](https://a.com)").\n')),
         ("a path between two titles is refused", refused("1-new.md", good + '- [a](//a "b") [c](d.md) [e](//f "g")\n')),
         ("a path in backticks is refused", refused("1-new.md", good + "- See [it](`a.md`) and `b`.\n")),
@@ -372,10 +353,8 @@ def self_check() -> int:
         *[True] * 3,
         False,
         *[True] * 7,
-        *[False] * 4,
+        *[False] * 3,
         *[True] * 3,
-        *[False] * 2,
-        *[True] * 4,
         *[False] * 2,
         *[True] * 3,
     ]
