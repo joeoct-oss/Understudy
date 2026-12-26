@@ -10,7 +10,8 @@ import Testing
 import Understudy
 
 /// The protocols whose spies can stand in front of a working fake: with associated types, with
-/// parents, on a global actor and `Identifiable`.
+/// parents, on a global actor and `Identifiable`, and with functions that answer with a stream or
+/// never return.
 @Suite("Shapes of protocols whose spies stand in front of a working fake")
 struct ProtocolSpyForwardingShapesTests {
     @Test("A protocol with primary associated types takes a fake of the same types")
@@ -91,14 +92,31 @@ struct ProtocolSpyForwardingShapesTests {
         #expect(double.pricesFeeds.all.isEmpty)
         #expect(double.pricesSpy.callCount == 1)
     }
+
+    @Test("A function that never returns ends as the fake ends it, or as the test scripts")
+    func functionThatNeverReturnsForwards() {
+        let double = TickingSpy(forwardingTo: WorkingTicker())
+
+        #expect(throws: TickerError(reason: "closed")) { try double.fail("closed") }
+        double.failSpy.willThrow(TickerError(reason: "scripted"))
+        #expect(throws: TickerError(reason: "scripted")) { try double.fail("closed") }
+
+        let reasons = ["closed", "closed"]
+        #expect(double.failSpy.calls == reasons)
+    }
 }
 
 @GenerateSpies
 private protocol Ticking {
     func prices() -> AsyncStream<Int>
+    func fail(_ reason: String) throws -> Never
 }
 
-// A ticker that gives two prices and ends.
+private struct TickerError: Error, Equatable {
+    let reason: String
+}
+
+// A ticker that gives two prices and ends, and fails when told to.
 private struct WorkingTicker: Ticking {
     func prices() -> AsyncStream<Int> {
         AsyncStream { continuation in
@@ -106,6 +124,10 @@ private struct WorkingTicker: Ticking {
             continuation.yield(2)
             continuation.finish()
         }
+    }
+
+    func fail(_ reason: String) throws -> Never {
+        throw TickerError(reason: reason)
     }
 }
 

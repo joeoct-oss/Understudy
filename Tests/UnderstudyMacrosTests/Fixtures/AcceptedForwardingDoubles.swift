@@ -58,5 +58,68 @@ extension ExpansionTests {
                 }
                 """
         ),
+        Accepted(
+            name: "a protocol with primary associated types that a working fake shares",
+            source: """
+                @GenerateSpies
+                protocol Archive<Item> {
+                    associatedtype Item
+                    associatedtype Key where Key == Int
+
+                    func keep(_ item: Item, under key: Key)
+                    func item(under key: Key) -> Item?
+                }
+                """
+        ),
+        Accepted(
+            name: "a child protocol and its parent, whose spies pass calls on to one working fake",
+            source: """
+                @GenerateSpies
+                protocol Lamp {
+                    var isOn: Bool { get set }
+
+                    func describe(_ name: String) -> String
+                }
+
+                @GenerateSpies
+                protocol Dimmer: Lamp {
+                    func dim(to level: Int)
+                    func level() -> Int
+                }
+                """
+        ),
+        Accepted(
+            name: "a main actor protocol and an Identifiable one that a working fake stands behind",
+            source: """
+                enum Room {
+                    @MainActor
+                    @GenerateSpies
+                    protocol BannerBoard {
+                        var text: String { get set }
+
+                        func show(for seconds: Int) async
+                        nonisolated func name() -> String
+                    }
+
+                    @GenerateSpies
+                    protocol Bookmark: Identifiable {
+                        var id: String { get }
+
+                        func title() -> String
+                        func matches(_ other: ID) -> Bool
+                    }
+                }
+                """
+        ),
+        Accepted(
+            name: "functions a working fake answers with a stream, or never returns from",
+            source: """
+                @GenerateSpies
+                protocol Ticking {
+                    func prices() -> AsyncStream<Int>
+                    func fail(_ reason: String) throws -> Never
+                }
+                """
+        ),
     ]
 }
