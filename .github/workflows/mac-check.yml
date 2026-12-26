@@ -27,7 +27,11 @@ on:
 permissions: {}
 
 concurrency:
-  group: mac-check-${{ github.event.pull_request.number }}
+  # A run whose event carries no review-when-green label skips, so it gets a group of its own: a
+  # push and the label can arrive together, in either order, and it would stop the label's run.
+  group: >-
+    mac-check-${{ github.event.pull_request.number }}-${{ github.event.action == 'closed'
+    || contains(github.event.pull_request.labels.*.name, 'review-when-green') }}
   cancel-in-progress: true
 
 jobs:
