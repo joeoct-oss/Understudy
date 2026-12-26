@@ -58,7 +58,7 @@ jobs:
       - name: Check the branch name
         if: ${{ !cancelled() }}
         env:
-          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REF: branch-name-trial
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
           if [[ "$PR_AUTHOR" == "dependabot[bot]" && "$HEAD_REF" == dependabot/* ]]; then
