@@ -54,12 +54,12 @@ struct WorkingFakeArgument {
     /// associated types doesn't: Swift crashes on the key path its set would need.
     func gets(_ requirement: any SpiedMember) -> Bool {
         let isGeneric = constraint.contains("<")
-        return requirement.isForwardable(underGlobalActor: isGlobalActor)
+        return requirement.isForwardable(from: isGlobalActor ? .globalActor : .none)
             && !(isGeneric && requirement is PropertyRequirement)
     }
 
     /// Refuses the argument on anything but a class: a protocol's spy takes a fake without being
-    /// asked, and an actor's would call it across the actor.
+    /// asked, an actor protocol's included.
     func refuseMisplaced(on declaration: some DeclGroupSyntax, at attribute: AttributeSyntax) throws {
         guard !declaration.is(ClassDeclSyntax.self) else {
             return
@@ -67,7 +67,7 @@ struct WorkingFakeArgument {
         let why =
             declaration.is(ProtocolDeclSyntax.self)
             ? "'forwardingTo' is for a class; a protocol's spy has 'init(forwardingTo:)' without it"
-            : "'forwardingTo' is for a class; an actor's spies can't pass calls on to a fake"
+            : "'forwardingTo' is for a class; mark the actor's protocol, whose spy has 'init(forwardingTo:)'"
         throw UnderstudyError(why, at: attribute)
     }
 
@@ -88,7 +88,8 @@ struct WorkingFakeArgument {
             },
             forwarded: forwarded,
             keptSpies: instances.filter { requirement, _ in !gets(requirement) }.map(\.1),
-            isPrivate: true
+            isPrivate: true,
+            isActor: false
         )
     }
 }

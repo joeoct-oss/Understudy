@@ -32,7 +32,8 @@ struct WorkingFakeExpansionTests {
             "@GenerateSpies(forwardingTo: (any Store).self)\nactor SpyStore: Store {\n"
                 + "    @Spied func next() -> Int\n}",
             "1:1: understudy.error: @GenerateSpies: "
-                + "'forwardingTo' is for a class; an actor's spies can't pass calls on to a fake"
+                + "'forwardingTo' is for a class; mark the actor's protocol, "
+                + "whose spy has 'init(forwardingTo:)'"
         ),
         (
             "@GenerateSpies(forwardingTo: MemoryStore.self)\nfinal class SpyStore: Store {\n"
@@ -101,7 +102,7 @@ struct WorkingFakeExpansionTests {
     @Test(
         "A protocol whose spy can't have a fake, or whose requirements can't reach it, gets no such initializer",
         arguments: [
-            "@GenerateSpies\nprotocol Store: Actor {\n    func next() -> Int\n}",
+            "@GenerateSpies\nprotocol Store: Actor {\n    func next() -> Int\n    var unownedExecutor: Int { get }\n}",
             "@GenerateSpies\nprotocol Store {\n    init(name: String)\n    func next() -> Int\n}",
             "@GenerateSpies\nprotocol Store {\n    associatedtype Item\n    func item() -> Item?\n}",
             "@GenerateSpies\nprotocol Store: Identifiable {\n    func find(_ other: ID) -> Bool\n}",
@@ -116,6 +117,70 @@ struct WorkingFakeExpansionTests {
 
         #expect(expanded.contains("StoreSpy"))
         #expect(!expanded.contains("__understudy_fake"))
+    }
+
+    @Test(
+        "An actor protocol's spy takes an actor, and runs on its executor when a call can't await it",
+        arguments: [
+            ("func next() -> Int", true),
+            ("var name: String { get set }", true),
+            ("subscript(index: Int) -> Int { get }", true),
+            ("func next() async -> Int", false),
+            ("nonisolated func next() -> Int", false),
+            ("subscript(index: Int) -> Int { get async }", false),
+        ]
+    )
+    func actorProtocolTakesTheFake(requirement: String, sharesExecutor: Bool) {
+        let expanded = expand("@GenerateSpies\npublic protocol Store: Actor {\n    \(requirement)\n}")
+
+        #expect(expanded.contains("public init(forwardingTo __understudy_fake: some Store) {"))
+        #expect(expanded.contains("public nonisolated var unownedExecutor:") == sharesExecutor)
+        #expect(expanded.contains(".assumeIsolated {") == sharesExecutor)
+    }
+
+    @Test(
+        "The initializer takes the answers of the requirements an actor can't get",
+        arguments: [
+            ("func each(_ body: () throws -> Void) rethrows -> Tally", "each: Tally"),
+            ("func fix(_ name: inout String) -> Tally", "fix: Tally"),
+            ("func load<Kind: Decodable>(_ kind: Kind.Type) -> Tally", "load: Tally"),
+            ("func load<Kind: Decodable>(_ kind: Kind.Type) async -> Tally", "load: Tally"),
+            ("func open(_ kind: any Decodable.Type) -> Tally", "open: Tally"),
+            ("@MainActor func draw() -> Tally", "draw: Tally"),
+            ("@Depot func draw() -> Tally", "draw: Tally"),
+        ]
+    )
+    func actorProtocolKeeps(requirement: String, answer: String) {
+        let expanded = expand(
+            "@GenerateSpies\nprotocol Store: Actor {\n    func next() -> Int\n    \(requirement)\n}"
+        )
+
+        #expect(expanded.contains("init(forwardingTo __understudy_fake: some Store, \(answer)) {"))
+    }
+
+    @Test("A metatype that is visibly Sendable goes to the actor")
+    func sendableMetatypeReachesTheActor() {
+        let expanded = expand(
+            "@GenerateSpies\nprotocol Store: Actor {\n"
+                + "    func load<Kind: Decodable & Sendable>(_ kind: Kind.Type) -> Tally\n}"
+        )
+
+        #expect(expanded.contains("init(forwardingTo __understudy_fake: some Store) {"))
+    }
+
+    @Test("Under primary associated types, the call goes through a function that names the actor's own type")
+    func actorWithAssociatedTypes() {
+        let expanded = expand(
+            "@GenerateSpies\nprotocol Store<Item>: Actor {\n    associatedtype Item: Sendable\n"
+                + "    func item() throws(StoreError) -> Item\n}"
+        )
+
+        #expect(
+            expanded.contains(
+                "func __understudy_forward(to __understudy_fake: some Store<Item>) throws(StoreError) -> Item {"
+            )
+        )
+        #expect(expanded.contains("return try __understudy_forward(to: self.__understudy_fake.called)"))
     }
 
     @Test("A class that names its fake's protocol gets the initializer, with an object when it has properties")

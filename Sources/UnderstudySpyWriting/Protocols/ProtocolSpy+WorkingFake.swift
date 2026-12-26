@@ -23,13 +23,18 @@ extension ProtocolSpy {
         return name
     }
 
+    /// The protocol the fake conforms to, with the associated types that `any` of it names, such as
+    /// `Repository<Item>`.
+    var fakeProtocol: String {
+        let primary = declaration.primaryAssociatedTypeClause?.primaryAssociatedTypes.map(\.name.text) ?? []
+        return name + (primary.isEmpty ? "" : "<" + primary.joined(separator: ", ") + ">")
+    }
+
     /// How the spy keeps the working fake it stands in front of; `nil` when it can't have one.
     var fakeStorage: FakeStorage? {
         guard !forwardedSpies.isEmpty else {
             return nil
         }
-        let primary = declaration.primaryAssociatedTypeClause?.primaryAssociatedTypes.map(\.name.text) ?? []
-        let arguments = primary.isEmpty ? "" : "<" + primary.joined(separator: ", ") + ">"
         let sets = zip(requirements, spyNames).contains { requirement, name in
             guard forwardedSpies.contains(name) else {
                 return false
@@ -39,17 +44,19 @@ extension ProtocolSpy {
         let instances = zip(requirements, spyNames).filter { requirement, _ in !requirement.isStatic }
         return FakeStorage(
             name: storedFake,
-            protocolType: name + arguments,
-            isObject: sets,
+            protocolType: fakeProtocol,
+            isObject: sets && !isActor,
             forwarded: instances.filter { _, name in forwardedSpies.contains(name) },
             keptSpies: instances.map(\.1).filter { name in !forwardedSpies.contains(name) },
-            isPrivate: false
+            isPrivate: false,
+            isActor: isActor
         )
     }
 
-    /// The names of the spies whose unscripted calls can go to a working fake. None for an actor
-    /// protocol, for one with an `init`, whose doubles the code under test builds, and for one with
-    /// an associated type that `any` of the protocol can't name.
+    /// The names of the spies whose unscripted calls can go to a working fake. None for a protocol
+    /// with an `init`, whose doubles the code under test builds, for one with an associated type
+    /// that `any` of the protocol can't name, and for one that declares the `unownedExecutor` the
+    /// spy of an actor protocol may write.
     static func forwardedSpies(
         of declaration: ProtocolDeclSyntax,
         among requirements: Zip2Sequence<[any Requirement], [String]>,
@@ -57,7 +64,13 @@ extension ProtocolSpy {
     ) -> Set<String> {
         let primary = Set(declaration.primaryAssociatedTypeClause?.primaryAssociatedTypes.map(\.name.text) ?? [])
         let hasInit = requirements.contains { requirement, _ in requirement is InitializerRequirement }
-        guard !declaration.inherits("Actor", of: "_Concurrency"), !hasInit,
+        let isActor = declaration.inherits("Actor", of: "_Concurrency")
+        let namesExecutor =
+            isActor
+            && requirements.contains { requirement, _ in
+                FunctionRequirement.unescaped(requirement.baseName) == "unownedExecutor"
+            }
+        guard !hasInit, !namesExecutor,
             primary.isSuperset(of: generics.parameters.map(\.name))
         else {
             return []
@@ -66,13 +79,17 @@ extension ProtocolSpy {
         let isIdentifiable = declaration.inherits("Identifiable")
         // `any` of an `Identifiable` protocol doesn't know its `ID` unless the protocol settles it.
         let hidesIdentity = isIdentifiable && !known.contains("ID")
-        let isGlobalActor = declaration.attributes.mayHoldGlobalActor
+        let isolation: DoubleIsolation =
+            isActor ? .ownActor : declaration.attributes.mayHoldGlobalActor ? .globalActor : .none
         let forwarded = requirements.filter { requirement, _ in
             let namesIdentity = requirement.nameToken.enclosingMember?.unqualifiedNames.contains("ID") == true
-            // Under a global actor, `Identifiable` reads the `id` off the actor its fake lives on.
-            let isNonisolatedIdentity = isIdentifiable && isGlobalActor && requirement.baseName == "id"
-            let isForwardable =
-                (requirement as? any SpiedMember)?.isForwardable(underGlobalActor: isGlobalActor) == true
+            // `Identifiable` reads the `id` off the actor its fake lives on, unless the protocol
+            // lets anyone read it.
+            let isOnActor = (requirement as? PropertyRequirement)?.isNonisolated != true
+            let isNonisolatedIdentity =
+                isIdentifiable && requirement.baseName == "id"
+                && (isolation == .globalActor || isolation == .ownActor && isOnActor)
+            let isForwardable = (requirement as? any SpiedMember)?.isForwardable(from: isolation) == true
             return isForwardable
                 && !(hidesIdentity && namesIdentity) && !isNonisolatedIdentity
         }
