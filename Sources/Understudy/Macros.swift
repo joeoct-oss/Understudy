@@ -73,6 +73,26 @@
 @attached(extension, conformances: StaticSpies, names: arbitrary)
 public macro GenerateSpies() = #externalMacro(module: "UnderstudyMacros", type: "GenerateSpiesMacro")
 
+/// Writes a class's spies as ``GenerateSpies()`` does, and an `init(forwardingTo:)` that puts them
+/// in front of a working fake: a call the test scripts no answer for goes to the fake, and every
+/// call is recorded. Name the protocol the fake conforms to:
+///
+/// ```swift
+/// @GenerateSpies(forwardingTo: (any Store).self)
+/// final class SpyStore: Store {
+///     @Spied func save(_ note: Note) async throws
+/// }
+///
+/// let store = SpyStore(forwardingTo: InMemoryStore())
+/// store.saveSpy.willThrow(StoreError.diskFull)
+/// ```
+///
+/// Only a class takes it. A protocol's spy has `init(forwardingTo:)` without being asked.
+@attached(member, names: arbitrary)
+@attached(extension, conformances: StaticSpies, names: arbitrary)
+public macro GenerateSpies<Working>(forwardingTo protocolType: Working.Type) =
+    #externalMacro(module: "UnderstudyMacros", type: "GenerateSpiesMacro")
+
 /// Marks a function of a ``GenerateSpies()`` class that the macro writes. Give it no body.
 ///
 /// On a subscript, mark its `get`, and its `set` if it has one, each with an empty body, which

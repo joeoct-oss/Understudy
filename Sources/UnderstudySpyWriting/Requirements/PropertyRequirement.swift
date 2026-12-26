@@ -91,7 +91,13 @@ struct PropertyRequirement: SpiedMember {
         isNonisolated = modifiers.contains("nonisolated")
         let accessors = binding.accessorBlock?.accessors.as(AccessorDeclListSyntax.self) ?? []
         isSettable = accessors.contains { accessor in accessor.accessorSpecifier.tokenKind == .keyword(.set) }
-        isPlain = declaration.attributes.isEmpty && accessors.allSatisfy(\.isPlain)
+        // A class's property has the attribute that asks for its spy.
+        let spyAttributes = ["SpiedProperty", "Understudy.SpiedProperty"]
+        let hasOwnAttributes = declaration.attributes.contains { element in
+            let name = element.as(AttributeSyntax.self)?.attributeName.trimmedDescription ?? ""
+            return !spyAttributes.contains(name)
+        }
+        isPlain = !hasOwnAttributes && accessors.allSatisfy(\.isPlain)
         let annotation = try Self.typeAnnotation(of: binding, named: pattern.identifier, in: subject)
         initialValue = binding.initializer?.value.trimmedDescription
         if !inProtocol, binding.accessorBlock != nil {

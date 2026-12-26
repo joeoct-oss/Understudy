@@ -7,8 +7,8 @@
 //
 
 /// Every shape of requirement that a protocol's spy passes on to a working fake, or can't.
-/// The `ProtocolSpyForwarding…Tests` suites and `ProtocolSpyKeptRequirementsTests` build and run
-/// them.
+/// The `ProtocolSpyForwarding…Tests` suites, `ProtocolSpyKeptRequirementsTests` and
+/// `ClassSpyForwardingTests` build and run them.
 extension ExpansionTests {
     static let forwardingAccepted: [Accepted] = [
         Accepted(
@@ -160,6 +160,36 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
+            name: "requirements on global actors of a protocol on none, and attributes that aren't an actor",
+            source: """
+                enum House {
+                    @GenerateSpies
+                    protocol Yard: Sendable {
+                        @MainActor
+                        subscript(row row: Int) -> Int { get }
+
+                        @MainActor func gates() -> Int
+                        @GardenActor func beds() async -> Int
+                        @Shed func barrows() async -> Int
+                    }
+
+                    @GenerateSpies
+                    #if compiler(>=6.0)
+                        @available(macOS 13, *)
+                    #endif
+                    protocol Window: Identifiable {
+                        var id: String { get }
+                    }
+                }
+
+                @usableFromInline
+                @GenerateSpies
+                protocol Glass: Identifiable {
+                    var id: String { get }
+                }
+                """
+        ),
+        Accepted(
             name: "functions a working fake answers with a stream, or never returns from",
             source: """
                 @GenerateSpies
@@ -167,6 +197,38 @@ extension ExpansionTests {
                     func prices() -> AsyncStream<Int>
                     func rates() -> AsyncThrowingStream<Int, any Error>
                     func fail(_ reason: String) throws -> Never
+                }
+                """
+        ),
+        Accepted(
+            name: "a class whose spies stand in front of a working fake",
+            source: """
+                @MainActor
+                @GenerateSpies(forwardingTo: (any Shelving).self)
+                final class SpyShelving: Shelving {
+                    @SpiedProperty var label: String
+                    @SpiedProperty @available(macOS 14, *) var width: Int
+                    @Spied static func reset()
+                    subscript(position: Int) -> String { @Spied get {} @Spied set {} }
+                    @Spied func lend(_ title: String) async throws(ShelvingError)
+                    @Spied nonisolated func name() -> String
+                    @Spied @Depot func crates() async -> Int
+                    @Spied func echo<Value: Equatable>(_ value: Value) -> Value
+                    @Spied func tidy(_ title: inout String)
+                    @Spied func each(_ body: (String) throws -> Void) rethrows
+                    @Spied func check(_ condition: @autoclosure () throws -> Bool) throws
+                    @Spied func sum(_ numbers: Int...)
+                }
+
+                @GenerateSpies(forwardingTo: (any Ringing).self)
+                final class SpyRinging: Ringing {
+                    @Spied @MainActor func ring(times: Int) -> String
+                }
+
+                @GenerateSpies(forwardingTo: (any Holding<Content>).self)
+                final class SpyHolding<Content>: Holding {
+                    @SpiedProperty var label: String
+                    @Spied func open() -> Content
                 }
                 """
         ),

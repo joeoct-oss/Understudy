@@ -23,16 +23,21 @@ extension AttributeListSyntax {
     }
 
     /// Whether the list may hold a global actor attribute, whatever its name: any attribute that
-    /// isn't known to be something else.
+    /// isn't known to be something else, in a clause of an `#if` too.
     var mayHoldGlobalActor: Bool {
         let otherAttributes = [
-            "GenerateSpies", "Understudy.GenerateSpies", "available", "discardableResult", "objc", "preconcurrency",
+            "GenerateSpies", "Understudy.GenerateSpies", "Spied", "Understudy.Spied", "SpiedProperty",
+            "Understudy.SpiedProperty", "_spi", "available", "discardableResult", "objc", "preconcurrency",
+            "usableFromInline",
         ]
         return contains { element in
-            guard let attribute = element.as(AttributeSyntax.self) else {
-                return true
+            if let block = element.as(IfConfigDeclSyntax.self) {
+                return block.clauses.contains { clause in
+                    clause.elements?.as(AttributeListSyntax.self)?.mayHoldGlobalActor == true
+                }
             }
-            return !otherAttributes.contains(attribute.attributeName.trimmedDescription)
+            let name = element.as(AttributeSyntax.self)?.attributeName.trimmedDescription ?? ""
+            return !otherAttributes.contains(name)
         }
     }
 }

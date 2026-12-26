@@ -43,6 +43,27 @@ A function that returns an `AsyncStream` gives the caller the fake's stream, so 
 
 The spies `GenerateSpiesPlugin` writes have the same initializer. See <doc:GenerateSpiesForProtocolsInOtherModules>.
 
+### On a class of your own
+
+A class double gets the same initializer when it names the protocol its fake conforms to, so a protocol in shipped code stays untouched:
+
+```swift
+@GenerateSpies(forwardingTo: (any Notebook).self)
+final class SpyNotebook: Notebook {
+    @SpiedProperty var title: String
+
+    @Spied func add(_ note: String) throws
+    @Spied func sync() async throws -> Int
+}
+```
+
+```swift
+let notebook = MemoryNotebook()
+let double = SpyNotebook(forwardingTo: notebook)
+```
+
+The class may conform to other protocols too: only the calls of the one it names can reach the fake, so spy on the others in a double of their own. An actor can't name one.
+
 ### What comes before the fake
 
 Every answer you script does: a standing one, a queued one, one by argument, or the one you resume a held call with. A held call resumed with its scripted answer gets the one you scripted for it, and reaches the fake then if there is none. A standing answer stays until `willForward()` sends the calls to the fake again, and `reset()` forgets the calls and changes no answer:
@@ -92,6 +113,7 @@ Some requirements can't be passed on. Their spies answer as usual, and `init(for
 - A function with a variadic parameter, `_ numbers: Int...`, which Swift hands the spy as an array it can't spread again.
 - A function with an `@autoclosure @Sendable` parameter.
 - A property whose `get` is `async` or throws, or that has an attribute, such as `@available`, and a property or a subscript with a `mutating` or `nonmutating` accessor.
+- In a class that names a protocol with associated types, such as `(any Repository<Item>).self`, a property.
 - In a protocol on a global actor, a requirement marked `nonisolated` or on another actor, and the `id` of `Identifiable`. An attribute the macro doesn't know counts as an actor there, since it reads names, not types.
 
 Some protocols get no `init(forwardingTo:)`:
@@ -100,7 +122,7 @@ Some protocols get no `init(forwardingTo:)`:
 - A protocol with an associated type that isn't among its primary ones and that no `where` clause fixes: write `protocol Repository<Item>` for `RepositorySpy<Product>(forwardingTo: fake)`.
 - A protocol with no requirement of its own that can be passed on.
 
-When a property or a subscript with a `set` goes to the fake, the fake must be a class: a set would change only the spy's copy of a struct. The spy calls the fake wherever the code under test calls the spy, so a fake that isn't safe to call from two tasks at once isn't safe behind a spy either.
+When a property or a subscript with a `set` goes to the fake, or any `@SpiedProperty` of a class double does, the fake must be a class: a set would change only the spy's copy of a struct. The spy calls the fake wherever the code under test calls the spy, so a fake that isn't safe to call from two tasks at once isn't safe behind a spy either.
 
 For any other double, write the spies by hand: <doc:WriteASpyByHand> shows a double in front of a fake.
 

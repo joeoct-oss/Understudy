@@ -30,6 +30,18 @@ struct SpyOnAWorkingFakeGuide {
         #expect(double.addSpy.callCount == 2)
     }
 
+    @Test("A class that names the fake's protocol passes unscripted calls on")
+    func classStandsInFrontOfTheFake() throws {
+        let notebook = MemoryNotebook()
+        let double = SpyNotebook(forwardingTo: notebook)
+
+        try double.add("Buy milk")
+        double.title = "Errands"
+
+        #expect(notebook.notes.count == 1)
+        #expect(notebook.title == "Errands")
+    }
+
     @Test("A standing answer comes before the fake until the spy forwards again")
     func standingAnswerComesFirst() async throws {
         let notebook = MemoryNotebook()
@@ -65,6 +77,15 @@ private protocol Notebook {
 
     func add(_ note: String) throws
     func sync() async throws -> Int
+}
+
+@GenerateSpies(forwardingTo: (any Notebook).self)
+
+private final class SpyNotebook: Notebook {
+    @SpiedProperty var title: String
+
+    @Spied func add(_ note: String) throws
+    @Spied func sync() async throws -> Int
 }
 
 private enum NotebookError: Error {

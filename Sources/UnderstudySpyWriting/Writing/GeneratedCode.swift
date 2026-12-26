@@ -12,8 +12,12 @@ import SwiftSyntaxMacros
 
 extension FunctionRequirement {
     /// The private function a `@Spied` function's body calls on a class: it takes the function's
-    /// labels, keeps its isolation and its effects, and calls `spy`.
-    func forwarder(spy: String) -> DeclSyntax {
+    /// labels, keeps its isolation and its effects, and calls `spy`. With a `fake`, it is a copy of
+    /// the function under another name, whose body has the caller's own arguments to pass on.
+    func forwarder(spy: String, fake: String?) -> DeclSyntax {
+        if let fake {
+            return copiedForwarder(spy: spy, fake: fake)
+        }
         let actors = declaration.attributes.globalActors
             .map { actor in actor.trimmedDescription + " " }
             .joined()
@@ -38,6 +42,23 @@ extension FunctionRequirement {
             """
     }
 
+    /// The function under the forwarder's name, whose body asks `spy` first and calls `fake`.
+    private func copiedForwarder(spy: String, fake: String) -> DeclSyntax {
+        // `var` because its name, attributes, modifiers and body are set below.
+        var function = declaration
+        let isolation = declaration.modifiers.filter { modifier in modifier.name.text == "nonisolated" }
+        function.attributes = AttributeListSyntax(
+            declaration.attributes.globalActors.map { actor in .attribute(actor.trimmed.with(\.trailingTrivia, .space))
+            }
+        )
+        function.modifiers = [DeclModifierSyntax(name: .keyword(.private), trailingTrivia: .space)] + isolation
+        function.funcKeyword = .keyword(.func, trailingTrivia: .space)
+        function.name = .identifier(forwarderName)
+        let note = (rethrowsNote + forwardedRethrowsNote).map { line in "// \(line)\n" }.joined()
+        function.body = CodeBlockSyntax(statements: "\(raw: note + body(on: spy, fake: fake))")
+        return DeclSyntax(function)
+    }
+
     /// The requirement with a body that calls `spy`, for the spy class written next to a protocol,
     /// and passes an unscripted call on to `fake` when there may be one.
     func implementation(spy: String, access: String, fake: String?) -> DeclSyntax {
@@ -58,8 +79,9 @@ extension FunctionRequirement {
 }
 
 extension PropertyRequirement {
-    /// The private property a `@SpiedProperty` property's accessors go through on a class.
-    func forwarder(spy: String) -> DeclSyntax {
+    /// The private property a `@SpiedProperty` property's accessors go through on a class, with a
+    /// fake or without: the accessors pass an unscripted get or set on.
+    func forwarder(spy: String, fake _: String?) -> DeclSyntax {
         "private \(raw: isStatic ? "static " : "")var \(raw: forwarderName): \(raw: spyType) { self.\(raw: spy) }"
     }
 
