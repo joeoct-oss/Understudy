@@ -61,7 +61,7 @@ pattern = '\.github/(dependabot\.yml|labels\.toml|labels-own\.toml|zizmor\.yml|p
 legs = []
 
 [[rules]]
-pattern = '\.github/workflows/(branch-name|pr-rules|codeql|codeql-swift|security-alerts|stress|nightly|release|cache|publish-github-text|text-commit-pushed|reviewer-approvals|auto-merge|review-gate|pr-type-label|labels|move-board-status|branch-created|mark-conflicts|review-turns)\.yml'
+pattern = '\.github/workflows/(pr-rules|codeql|codeql-swift|security-alerts|stress|nightly|release|cache|publish-github-text|text-commit-pushed|reviewer-approvals|auto-merge|review-gate|pr-type-label|labels|move-board-status|branch-created|mark-conflicts|review-turns)\.yml'
 legs = []
 
 [[rules]]
