@@ -16,13 +16,16 @@ It runs as the last job of the scheduled workflow and reads that run's other job
 - When every job passed, an open issue gets a comment and is closed.
 - A job GitHub never found a runner for proves nothing either way, so a run with only such jobs
   changes no issue. It still fails, and its summary names them.
+- A run that is no longer the workflow's newest finished one on its branch changes no issue: when an
+  older run's report is run again, it can't close the issue of a newer failure, or open one again
+  after a newer pass.
 - A job named with --gate only reports the others, so it is left out, and so is the job this
   script runs in, which isn't finished yet.
 
 With --findings it reports what a run found instead, such as the mutants no test noticed: the file
 holds the issue's text, and an empty one says there is nothing to report. The issue is opened, or
 its text replaced with no comment, since the same findings can stand for weeks, and it is closed
-once there are none.
+once there are none. The rule about the newest finished run holds here too.
 
 Only an issue the workflow's own token opened counts, so nobody else's issue with the same title
 is commented on or closed.
@@ -33,7 +36,7 @@ Usage: report-scheduled-run.py --title <issue title> [--gate <job name>]...
        report-scheduled-run.py --title <issue title> --findings <file>
        report-scheduled-run.py --self-check   runs the script's own cases, and exits
 Environment: GITHUB_REPOSITORY (owner/name), GITHUB_RUN_ID, GITHUB_SERVER_URL, and GITHUB_TOKEN
-with issues: write and, without --findings, actions: read. GITHUB_STEP_SUMMARY is optional.
+with issues: write and actions: read. GITHUB_STEP_SUMMARY is optional.
 """
 
 import argparse
@@ -48,6 +51,8 @@ from dataclasses import dataclass
 from typing import Any
 
 PAGE_SIZE = 100
+# How many of the workflow's newest finished runs are read to tell whether a newer one finished.
+NEWEST_RUNS = 20
 # The login of the issues a workflow's own token opens.
 OPENED_BY = "github-actions[bot]"
 
@@ -110,6 +115,23 @@ def read_pages(call: Caller, path: str, key: str | None) -> list[Json]:
         if len(answer) < PAGE_SIZE:
             return items
         page += 1
+
+
+def is_superseded(call: Caller, repo: str, run_id: str) -> bool:
+    """Whether a newer run of the same workflow on the same branch has passed or failed since.
+
+    Raises:
+        ReportError: the runs couldn't be read, or an answer isn't of the expected form.
+    """
+    run = call("GET", f"/repos/{repo}/actions/runs/{run_id}", None)
+    try:
+        query = urllib.parse.urlencode({"branch": run["head_branch"], "status": "completed", "per_page": NEWEST_RUNS})
+        runs = call("GET", f"/repos/{repo}/actions/workflows/{run['workflow_id']}/runs?{query}", None)["workflow_runs"]
+        return any(
+            later["run_number"] > run["run_number"] and later["conclusion"] in ("success", "failure") for later in runs
+        )
+    except (KeyError, TypeError) as error:
+        raise ReportError(f"run {run_id}: the answer isn't of the expected form") from error
 
 
 def read_outcome(jobs: list[Json], gates: frozenset[str]) -> Outcome:
@@ -188,7 +210,9 @@ def report(title: str, gates: frozenset[str], findings: pathlib.Path | None) -> 
     try:
         repo, run_id = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_RUN_ID"]
         run_url = f"{os.environ['GITHUB_SERVER_URL']}/{repo}/actions/runs/{run_id}"
-        if findings is not None:
+        if is_superseded(call_api, repo, run_id):
+            done = "No issue changed: a newer run of this workflow has finished since."
+        elif findings is not None:
             done = update_findings(call_api, repo, title, findings.read_text(encoding="utf-8"), run_url)
         else:
             jobs = read_pages(call_api, f"/repos/{repo}/actions/runs/{run_id}/jobs?filter=latest", "jobs")
@@ -237,6 +261,17 @@ def writes_for(found: list[Json] | str, issues: list[Json]) -> list[str]:
     return writes
 
 
+def superseded_by(*later: tuple[int, str]) -> bool:
+    """Whether run number 7 counts as superseded beside these finished runs."""
+
+    def call(_method: str, path: str, _body: Json | None) -> Any:  # noqa: ANN401 - any JSON value
+        if path.endswith("/runs/70"):
+            return {"workflow_id": 3, "head_branch": "main", "run_number": 7}
+        return {"workflow_runs": [{"run_number": number, "conclusion": ended} for number, ended in later]}
+
+    return is_superseded(call, "owner/name", "70")
+
+
 def self_check() -> int:
     """Runs the script's own cases; returns the exit status."""
     other_title = {"number": 5, "title": "Another"}
@@ -259,6 +294,14 @@ def self_check() -> int:
         ("no findings, issue open", "", [OWN_ISSUE], CLOSES),
     ]
     failures = [name for name, found, issues, expected in cases if writes_for(found, issues) != expected]
+    superseded_cases = [
+        ("no other run finished", superseded_by(), False),
+        ("a report run again on the newest run", superseded_by((7, "failure"), (6, "success")), False),
+        ("a newer run passed", superseded_by((8, "success"), (7, "failure")), True),
+        ("a newer run failed", superseded_by((8, "failure"), (7, "success")), True),
+        ("a newer run was cancelled", superseded_by((8, "cancelled")), False),
+    ]
+    failures += [name for name, found, expected in superseded_cases if found is not expected]
     if "[Mac](https://x/1): failure" not in failure_text([FAILED], "https://x/run"):
         failures.append("the text names the failed job with its link")
     for failure in failures:

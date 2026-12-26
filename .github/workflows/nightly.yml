@@ -62,6 +62,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
+      actions: read # tells whether a newer run has finished
       contents: read
       issues: write # opens, updates or closes the one issue
     steps:

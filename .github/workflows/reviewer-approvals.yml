@@ -41,8 +41,10 @@
 #   review", which decides at once, without waiting for the bots, so a withdrawn approval takes
 #   the pull request out right away. That job always passes and only hands on its decision, so
 #   it never shows a failure on the pull request while a bot is still reviewing.
-# - Bugbot's check run completing starts "Leave the merge queue" too, since a later run of it can
-#   end the pass that stood in for Gitar's approval, and it posts no review when it skips or fails.
+# - Bugbot's check run completing without a pass starts "Leave the merge queue" too, for each pull
+#   request the run names, since a later run of it can end the pass that stood in for Gitar's
+#   approval, and it posts no review when it skips or fails. A run that passes takes nothing out,
+#   so a pass the queue accepted stands after the month ends, as the script's header says.
 # - The decision is made by the script as it is on the base branch, never by the pull request's
 #   copy, so a pull request can't change the rule that holds it. The pull request's copy only
 #   runs its own cases, in the fast checks (checks.yml), which share no runner or files with the
@@ -209,8 +211,8 @@ jobs:
   leave-the-queue:
     name: Leave the merge queue without both approvals
     needs: reviewer-approvals-at-review
-    # A check run of Bugbot's brings it here without that decision: the job reads the approvals
-    # itself. After a review, anything but a decision that both approved does, so a decision job
+    # A check run of Bugbot's that didn't pass brings it here without that decision: the job reads
+    # the approvals itself, in a run of its own for each pull request with that head commit. After a review, anything but a decision that both approved does, so a decision job
     # that failed before deciding still does. No run cancels another, so this job may start after a
     # later review brought the second approval and the pull request joined the queue: it reads the
     # approvals again, with the base branch's script, and leaves a pull request both bots approve
@@ -225,7 +227,15 @@ jobs:
       || github.event_name == 'check_run'
       && github.event.check_run.pull_requests[0].number
       && github.event.check_run.app.slug == 'cursor'
-      && github.event.check_run.name == 'Cursor Bugbot')
+      && github.event.check_run.name == 'Cursor Bugbot'
+      && github.event.check_run.conclusion != 'success')
+    strategy:
+      fail-fast: false
+      matrix:
+        pull-request: >-
+          ${{ github.event_name == 'check_run'
+          && fromJSON(toJSON(github.event.check_run.pull_requests.*.number))
+          || fromJSON(format('[{0}]', github.event.pull_request.number)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     permissions:
@@ -242,9 +252,7 @@ jobs:
       - name: Take the pull request out of the merge queue
         env:
           GH_TOKEN: ${{ github.token }}
-          PULL_REQUEST_NUMBER: >-
-            ${{ github.event.pull_request.number
-            || github.event.check_run.pull_requests[0].number }}
+          PULL_REQUEST_NUMBER: ${{ matrix.pull-request }}
           # Empty for a check run, whose event names the pull request by number alone.
           PULL_REQUEST_ID: ${{ github.event.pull_request.node_id }}
           QUEUE_ENTRY: >-
