@@ -144,7 +144,9 @@ jobs:
       actions: read # whether a Mac ever took this run's job
     steps:
       # A job no Mac took is cancelled with no runner and no step, 15 minutes or more after it was
-      # made. One cancelled sooner was stopped by a newer run, so it isn't a pass.
+      # made. One cancelled sooner was stopped by a newer run, so it isn't a pass. The jobs API tells
+      # the two apart, so the result here isn't read for it: GitHub gave "abandoned" for a job no
+      # Mac took, a value its docs don't list (run 51955581113, 26 December 2026).
       - name: Check that the tests passed or weren't needed
         env:
           GH_TOKEN: ${{ github.token }}
@@ -160,17 +162,15 @@ jobs:
             echo "The tests passed, or the change doesn't need them."
             exit 0
           fi
-          if [[ "$TESTS" == "cancelled" ]]; then
-            without_mac="$(gh api \
-              "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
-              --jq '[.jobs[]
-                | select(.name == "Tests on macOS before review" and .conclusion == "cancelled")
-                | select((.runner_id // 0) == 0 and (.steps | length) == 0)
-                | select((.completed_at | fromdate) - (.created_at | fromdate) >= 900)] | length')"
-            if [[ "$without_mac" == "1" ]]; then
-              echo "::warning::GitHub had no Mac for the tests, so they run first in the merge queue."
-              exit 0
-            fi
+          without_mac="$(gh api \
+            "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+            --jq '[.jobs[]
+              | select(.name == "Tests on macOS before review" and .conclusion == "cancelled")
+              | select((.runner_id // 0) == 0 and (.steps | length) == 0)
+              | select((.completed_at | fromdate) - (.created_at | fromdate) >= 900)] | length')"
+          if [[ "$without_mac" == "1" ]]; then
+            echo "::warning::GitHub had no Mac for the tests, so they run first in the merge queue."
+            exit 0
           fi
           echo "::error::The tests on macOS ended $TESTS."
           exit 1
