@@ -5,6 +5,9 @@
 # and then leaves a finished draft in line instead of marking it ready itself.
 # - It runs whenever the Review gate or Reviewer approvals has finished: the first follows a pull
 #   request that joins the line, the second every review that starts, ends or is refused.
+# - A failed check of any other workflow takes a pull request out of the line too. So this also runs
+#   when one of those passes in a way that puts such a failure right without a push: on a second
+#   attempt, on a start by hand, or, for Pull request rules, after the title or text was edited.
 # - A turn comes free by time alone, and no event says so. So the run waits for it (--wait), for up
 #   to five hours, while a pull request in line needs nothing but time. The wait takes one of the
 #   repository's free Linux runners. The next run, already waiting in the group below, then goes on.
@@ -26,7 +29,19 @@ on:
     - cron: "23 * * * *"
   # zizmor: ignore[dangerous-triggers] nothing from the pull request is checked out or run
   workflow_run:
-    workflows: [Review gate, Reviewer approvals]
+    workflows:
+      - Review gate
+      - Reviewer approvals
+      # The workflows whose failed check holds a pull request back, but the Review gate's own.
+      - Apple platform checks
+      - Benchmarks
+      - CodeQL
+      - CodeQL Swift
+      - Linux checks
+      - Mutation testing
+      - Pull request rules
+      - Stress
+      - Website
     types: [completed]
   workflow_dispatch:
 
@@ -35,7 +50,10 @@ permissions: {}
 jobs:
   turn:
     name: Give the next review turn
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    if: >-
+      github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' &&
+      (contains(fromJSON('["Review gate", "Reviewer approvals", "Pull request rules"]'), github.event.workflow_run.name) ||
+      github.event.workflow_run.run_attempt > 1 || github.event.workflow_run.event == 'workflow_dispatch'))
     # One run at a time, so two runs never give one turn twice. The group keeps only its newest
     # waiting run, which reads the line as it is then, so the run it replaces is not missed. It is
     # on the job, so a run whose job is skipped never takes the waiting one's place. A run by hand
