@@ -22,6 +22,8 @@ public protocol SpyFeed {
     /// call the spy.
     init()
 
-    /// Ends the stream once the code under test has read every value already fed.
+    /// Ends the stream once the code under test has read every value already fed. It must be safe
+    /// to call twice: a spy's `reset()` finishes its feeds, and `.verifiesMocks` can finish the
+    /// same ones again as the test ends.
     func finish()
 }

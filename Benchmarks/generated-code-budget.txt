@@ -45,6 +45,7 @@ Tests/UnderstudySpyWritingTests/ParentLookupTests.swift: sources 6, macro uses 5
 Tests/UnderstudySpyWritingTests/SpyListCheckTests.swift: sources 6, macro uses 2, lines written 0, declarations written 0
 Tests/UnderstudySpyWritingTests/SpyScannerTests.swift: sources 10, macro uses 8, lines written 47, declarations written 8
 Tests/UnderstudyTests/AnswersByArgumentTests.swift: sources 1, macro uses 1, lines written 78, declarations written 24
+Tests/UnderstudyTests/AsyncAnswerTests.swift: sources 1, macro uses 1, lines written 61, declarations written 18
 Tests/UnderstudyTests/AsyncDoubleTests.swift: sources 1, macro uses 8, lines written 111, declarations written 26
 Tests/UnderstudyTests/AutoclosureParameterTests.swift: sources 1, macro uses 25, lines written 624, declarations written 158
 Tests/UnderstudyTests/AvailabilitySpyTests.swift: sources 1, macro uses 14, lines written 482, declarations written 143
@@ -77,7 +78,7 @@ Tests/UnderstudyTests/Guides/GenerateADoubleNextToYourProtocolGuide.swift: sourc
 Tests/UnderstudyTests/Guides/GiveEachTestItsOwnStaticSpiesGuide.swift: sources 1, macro uses 3, lines written 68, declarations written 20
 Tests/UnderstudyTests/Guides/SampleValuesTutorial.swift: sources 1, macro uses 3, lines written 30, declarations written 5
 Tests/UnderstudyTests/Guides/ScreenThatWaitsTutorial.swift: sources 1, macro uses 2, lines written 12, declarations written 3
-Tests/UnderstudyTests/Guides/ScriptASpyAndReadItsCallsGuide.swift: sources 1, macro uses 18, lines written 108, declarations written 26
+Tests/UnderstudyTests/Guides/ScriptASpyAndReadItsCallsGuide.swift: sources 1, macro uses 20, lines written 120, declarations written 29
 Tests/UnderstudyTests/Guides/ScriptAnswersByArgumentGuide.swift: sources 1, macro uses 3, lines written 89, declarations written 29
 Tests/UnderstudyTests/Guides/TestCodeThatWaitsGuide.swift: sources 1, macro uses 1, lines written 45, declarations written 14
 Tests/UnderstudyTests/InitRequirementTests.swift: sources 1, macro uses 10, lines written 416, declarations written 117

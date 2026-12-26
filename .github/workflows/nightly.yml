@@ -9,8 +9,8 @@
 #   noticed" keeps one issue here with them, its text replaced each night with no comment, and
 #   closes it when there are none. It leaves the issue alone on a night some mutants didn't run.
 # - "Report the night" keeps one issue open here while a night fails, and closes it when one
-#   passes (scripts/report-scheduled-run.py, the one home for that rule). A night on which GitHub
-#   had no Mac for a job changes no issue.
+#   passes (scripts/report-scheduled-run.py, the one home for that rule). A night whose only
+#   trouble was that GitHub had no Mac for a job changes no issue.
 # Hardening as in ci.yml. Only the two report jobs can write, and only issues; they run no
 # package code.
 name: Nightly checks

@@ -32,8 +32,9 @@ public final class PropertySpy<Value> {
     /// Guards every stored value below.
     private let lock: NSLock
 
-    /// What gets answer. `var` because a set or ``willReturn(_:)`` changes it.
-    private var current: Value
+    /// What gets answer, or `nil` while the double passes them on to a working fake. `var` because
+    /// a set, ``willReturn(_:)`` or ``willForward()`` changes it.
+    private var current: Value?
 
     /// How many gets so far. `var` because each get adds one.
     private var gets: Int
@@ -41,11 +42,16 @@ public final class PropertySpy<Value> {
     /// Every value set, oldest first. `var` because each set adds one.
     private var setValues: [Value]
 
-    /// What gets answer now.
+    /// What a get answers when the double didn't ask whether to pass it on: it stops the test.
+    private let stop: () -> Value
+
+    /// What gets answer now. Stops the test while the double passes its gets on to a working fake,
+    /// which keeps the value: read the double's property instead.
     public var value: Value {
-        synchronized {
+        let answer = synchronized {
             current
         }
+        return answer ?? stop()
     }
 
     /// The number of gets so far.
@@ -63,11 +69,38 @@ public final class PropertySpy<Value> {
     }
 
     /// Creates a property spy whose gets answer `value` until a set or the test changes it.
-    public init(returning value: Value) {
+    public convenience init(returning value: Value) {
+        self.init(current: value)
+    }
+
+    /// Creates a property spy whose gets answer `current`, or are passed on when it is `nil`.
+    private init(current: Value?) {
         lock = NSLock()
         gets = 0
         setValues = []
-        current = value
+        self.current = current
+        let message =
+            "Understudy: a property spy of \(Value.self) that forwards has no value of its own; "
+            + "ask it for 'scriptedValue()' and read the fake's property when that is nil"
+        stop = { fatalError(message) }
+    }
+
+    /// Creates a property spy with no value of its own, for a double in front of a working fake.
+    /// The double passes each get on when ``scriptedValue()`` is `nil`, and each set when
+    /// ``setIsForwarded(_:)`` is `true`:
+    ///
+    /// ```swift
+    /// var title: String {
+    ///     get { titleSpy.scriptedValue() ?? notebook.title }
+    ///     set {
+    ///         if titleSpy.setIsForwarded(newValue) {
+    ///             notebook.title = newValue
+    ///         }
+    ///     }
+    /// }
+    /// ```
+    public static func forwarding() -> PropertySpy {
+        PropertySpy(current: nil)
     }
 
     /// Answers later gets with `value`, without counting as a set.
@@ -77,8 +110,19 @@ public final class PropertySpy<Value> {
         }
     }
 
+    /// Passes later gets and sets on to the working fake the double stands in front of, as one from
+    /// ``forwarding()`` starts, until ``willReturn(_:)`` gives the spy a value of its own again.
+    ///
+    /// Only for a double that asks for ``scriptedValue()``: with any other, the next get stops the
+    /// test.
+    public func willForward() {
+        synchronized {
+            current = nil
+        }
+    }
+
     /// Forgets every get and every set, so the test can check what happens next on its own. Keeps
-    /// the value later gets answer.
+    /// the value later gets answer, or keeps passing them on.
     public func reset() {
         synchronized {
             gets = 0
@@ -88,6 +132,11 @@ public final class PropertySpy<Value> {
 
     /// Counts a get and answers it: what the property's getter calls.
     public func get() -> Value {
+        scriptedValue() ?? stop()
+    }
+
+    /// Counts a get and answers it, or gives `nil` when the double passes it on to a working fake.
+    public func scriptedValue() -> Value? {
         synchronized {
             gets += 1
             return current
@@ -96,9 +145,19 @@ public final class PropertySpy<Value> {
 
     /// Keeps `value` and answers later gets with it: what the property's setter calls.
     public func set(_ value: Value) {
+        _ = setIsForwarded(value)
+    }
+
+    /// Keeps `value`, and says whether the double passes the set on to a working fake. When it
+    /// doesn't, later gets answer `value`.
+    public func setIsForwarded(_ value: Value) -> Bool {
         synchronized {
             setValues.append(value)
+            guard current != nil else {
+                return true
+            }
             current = value
+            return false
         }
     }
 

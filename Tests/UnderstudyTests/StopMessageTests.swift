@@ -91,6 +91,49 @@ import Understudy
             #expect(printed(by: stopped).contains("@GenerateSpies: returnSpy threw UnrelatedError, not GateError"))
         }
 
+        @Test("A call that can't wait for an async answer stops, saying how to call the spy")
+        func callWithoutAwaitStops() async {
+            let stopped = await #expect(processExitsWith: .failure, observing: Self.errorOutput) {
+                let titleSpy = Spy<Int, String>(returning: "a title")
+                titleSpy.willAnswer { shelf in
+                    await Task.yield()
+                    return "the title on \(shelf)"
+                }
+
+                _ = titleSpy(1)
+            }
+
+            let message = printed(by: stopped)
+            #expect(message.contains("a spy of Int scripted with an async answer was called without await"))
+            #expect(message.contains("through 'await spy.respond(to:)'"))
+        }
+
+        @Test("A forwarding spy called for an answer it doesn't have stops, saying what to ask for")
+        func forwardingSpyWithNoAnswerStops() async {
+            let stopped = await #expect(processExitsWith: .failure, observing: Self.errorOutput) {
+                let titleSpy = Spy<Int, String>.forwarding()
+
+                _ = titleSpy(1)
+            }
+
+            let message = printed(by: stopped)
+            #expect(message.contains("a spy of Int that forwards was called for an answer it doesn't have"))
+            #expect(message.contains("ask it for 'scriptedAnswer(to:)'"))
+        }
+
+        @Test("A forwarding property spy read for a value stops, saying what to ask for")
+        func forwardingPropertySpyWithNoValueStops() async {
+            let stopped = await #expect(processExitsWith: .failure, observing: Self.errorOutput) {
+                let titleSpy = PropertySpy<String>.forwarding()
+
+                _ = titleSpy.value
+            }
+
+            let message = printed(by: stopped)
+            #expect(message.contains("a property spy of String that forwards has no value of its own"))
+            #expect(message.contains("scriptedValue()"))
+        }
+
         /// What the stopped process printed as it stopped, or nothing when it didn't stop.
         private func printed(by stopped: ExitTest.Result?) -> String {
             String(bytes: stopped?.standardErrorContent ?? [], encoding: .utf8) ?? ""

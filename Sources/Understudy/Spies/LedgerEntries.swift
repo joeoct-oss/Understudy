@@ -18,6 +18,13 @@ extension Ledger {
         /// A value worked out from each call's input, which it may also change: the call then
         /// writes the changed input back to its caller's `inout` argument.
         case changing(@Sendable (inout Input) -> Output)
+        /// A value worked out by an async closure, which only an async call can wait for. It is
+        /// called from the caller's isolation, with an input that is `Sendable`. A call that can't
+        /// wait gets `instead`, which stops the test.
+        case awaited(@Sendable (isolated (any Actor)?, Input) async -> Output, instead: @Sendable (Input) -> Output)
+        /// None: the double passes the call on to the working fake it stands in front of. A double
+        /// that asks for an answer all the same gets `instead`, which stops the test.
+        case forwarded(instead: @Sendable (Input) -> Output)
     }
 
     /// What a call gets when no rule and no queued answer takes it.
@@ -71,5 +78,13 @@ extension Ledger {
         let watching: [(Input) -> Void]
         /// The hold the test set for this call, for an async call.
         let hold: Hold?
+
+        /// Whether the call waits for its answer: the test held it, or its answer awaits.
+        var waits: Bool {
+            guard case .awaited = answer else {
+                return hold != nil
+            }
+            return true
+        }
     }
 }
