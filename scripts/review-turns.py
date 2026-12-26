@@ -35,6 +35,8 @@ The turn:
 - A turn that was just given counts as used for START_MINUTES, until CodeRabbit's check shows, and
   so does a push to a pull request that is ready, since CodeRabbit reviews it. If no check shows
   by then, or it shows that CodeRabbit skipped the pull request, the turn is free again.
+- Only a request from someone who works on the repository counts, on a pull request. Anyone can
+  comment on a public one, and could hold every turn.
 - A refused review is asked for once in REVIEW_MINUTES at most.
 
 Nothing happens unless .github/review-gate.toml says `turns = true`. scripts/review-gate.sh reads
@@ -256,6 +258,15 @@ def announced_wait(body: str) -> timedelta | None:
     return sum((timedelta(**{f"{unit}s": int(count)}) for count, unit in amounts), timedelta())
 
 
+def is_request(comment: dict[str, Any]) -> bool:
+    """Whether the comment asks for a review, on a pull request and by someone who may."""
+    return (
+        (comment["body"] or "").strip() == ASK_COMMENT
+        and comment["author_association"] in MEMBERS
+        and "/pull/" in comment["html_url"]
+    )
+
+
 def free_from_comments(
     comments: list[dict[str, Any]], refused: set[int], skipped: dict[int, datetime]
 ) -> list[datetime]:
@@ -265,7 +276,8 @@ def free_from_comments(
     counts as a turn just given, until CodeRabbit answers it. While the pull request it is on is
     among the refused ones, it counts for REVIEW_MINUTES: CodeRabbit may have refused again and
     named no wait, and asking every few minutes gets no review. A request CodeRabbit answered by
-    skipping the review, at the time `skipped` gives for the pull request, used no turn.
+    skipping the review, at the time `skipped` gives for the pull request, used no turn. An
+    outsider's request, or one on an issue, doesn't count.
     """
     times = []
     for comment in comments:
@@ -274,7 +286,7 @@ def free_from_comments(
             # CodeRabbit writes the wait into the comment it keeps for the pull request, so the
             # wait counts from the comment's last change, not from when it was first written.
             times.append(datetime.fromisoformat(comment["updated_at"]) + wait)
-        elif login != CODERABBIT_LOGIN and (comment["body"] or "").strip() == ASK_COMMENT:
+        elif is_request(comment):
             number = int(comment["issue_url"].rpartition("/")[2])
             asked_at = datetime.fromisoformat(comment["created_at"])
             if number in skipped and skipped[number] >= asked_at:
@@ -438,6 +450,7 @@ def hand_out(repository: str, settings: Settings, now: datetime, call: GitHubCal
 
 NOW = datetime(2026, 12, 25, 12, 0, tzinfo=UTC)
 CASE_REPOSITORY = "owner/repo"
+ISSUE_PAGE = f"https://github.com/{CASE_REPOSITORY}/issues"
 CASE_SETTINGS = Settings(["Fast checks"], turns=True)
 
 
@@ -502,11 +515,13 @@ class StandIn:
         found = {"commit_id": commit, "submitted_at": submitted_at, "user": {"login": login}}
         self.reviews.setdefault(number, []).append(found)
 
-    def comment(self, login: str, body: str, written_at: str, number: int = 5) -> None:
-        """Adds a comment to the pull request with the number."""
+    def comment(self, login: str, body: str, written_at: str, number: int = 5, **fields: str) -> None:
+        """Adds a comment to the pull request with the number, a member's unless fields differ."""
         times = {"created_at": written_at, "updated_at": written_at}
         url = f"https://api.github.com/repos/{CASE_REPOSITORY}/issues/{number}"
-        self.comments.append({"user": {"login": login}, "body": body, "issue_url": url, **times})
+        page = f"https://github.com/{CASE_REPOSITORY}/pull/{number}#issuecomment-1"
+        told = {"author_association": "MEMBER", "issue_url": url, "html_url": page, **times, **fields}
+        self.comments.append({"user": {"login": login}, "body": body, **told})
 
     def __call__(self, arguments: list[str]) -> str:
         """Answers a read, and notes a write."""
@@ -638,8 +653,11 @@ def turn_cases() -> list[Case]:
 
         return prepare
 
-    def said(login: str, body: str, written_at: str) -> Callable[[StandIn], None]:
-        return lambda hub: hub.comment(login, body, written_at)
+    def said(login: str, body: str, written_at: str, **fields: str) -> Callable[[StandIn], None]:
+        return lambda hub: hub.comment(login, body, written_at, 5, **fields)
+
+    def asked(**fields: str) -> Callable[[StandIn], None]:
+        return said("author", ASK_COMMENT, "2026-12-25T11:57:00Z", **fields)
 
     refusal = "Your next included review will be available in 57 minutes."
     note = "> **Next included review available in 1 hour and 20 minutes.**"
@@ -666,7 +684,11 @@ def turn_cases() -> list[Case]:
             waits(said("author", refusal, "2026-12-25T11:59:00Z")),
             False,
         ),
-        ("a review just asked for holds it", waits(said("author", ASK_COMMENT, "2026-12-25T11:57:00Z")), True),
+        ("a review just asked for holds it", waits(asked()), True),
+        ("one a collaborator asked for holds it", waits(asked(author_association="COLLABORATOR")), True),
+        ("one an outsider asked for doesn't", waits(asked(author_association="NONE")), False),
+        ("nor does a past contributor's", waits(asked(author_association="CONTRIBUTOR")), False),
+        ("one asked for on an issue doesn't", waits(asked(html_url=f"{ISSUE_PAGE}/5#issuecomment-1")), False),
         ("one asked for long ago doesn't", waits(said("author", ASK_COMMENT, "2026-12-25T11:50:00Z")), False),
     ]
 

@@ -45,8 +45,8 @@ the clean one. It is the one home for these rules:
 - No message makes, changes or deletes a label: the Labels workflow does that from the lists in
   engineering-standards and the repository's own (2026-12-25). A new issue names one type label.
   An issue published in the seconds after the check of its labels, while that workflow deletes
-  one of them, makes GitHub create the label again. That is accepted: it is rare, and the next
-  run of the workflow deletes it again.
+  one of them, makes GitHub create the label again. That is accepted: it is rare, and a later
+  run handles the label as sync-labels.py's header says for its kind, retired or on neither list.
 - Only Yousef starts it: the push must be his (PUSHED_BY) and the text commit authored and
   committed by his GitHub account. A manual run (workflow dispatch) on main started by him
   passes one message in REQUEST instead of a commit; it can't open a pull request or read a

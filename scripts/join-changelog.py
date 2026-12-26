@@ -58,8 +58,23 @@ VERSION = re.compile(r"^\d+\.\d+\.\d+$")
 BLANK_LINE_BETWEEN = re.compile(r"^(?:- |  ).*\n\n- ", re.MULTILINE)
 # A link's target that isn't a full address, in the link itself or in a reference's own line.
 SHORT_LINK = re.compile(
-    r"(?:\]\(|^ {0,3}\[[^\]\n]+\]:)\s*+<?+(?!(?i:[a-z][a-z0-9+.-]+:)|//)([^\s)>]+)",
+    r"(?:\]\(|^ {0,3}\[[^\]\n]+\]:)\s*+<?+(?!(?i:[a-z][a-z0-9+.-]*:)|//)([^\s)>]+)",
     re.MULTILINE,
+)
+# The title after a link's target, in the link itself or in a reference's own line. It ends before
+# the next entry or a blank line, and brackets in it are text.
+TARGET = r"\s*+(?:<[^>\n]*>|(?:[^\s()]|\([^\s()]*\))++)"
+ESCAPED = r"\\."
+GOES_ON = r"(?!\n *(?:- |\n))"
+TITLE = (
+    r"\s++(?:"
+    rf'"(?:{ESCAPED}|{GOES_ON}[^"\\])*+"'
+    rf"|'(?:{ESCAPED}|{GOES_ON}[^'\\])*+'"
+    rf"|\((?:{ESCAPED}|{GOES_ON}[^()\\])*+\))"
+)
+LINK_TITLE = re.compile(
+    rf"(\]\({TARGET}){TITLE}(?=\s*\))|(^ {{0,3}}\[[^\]\n]+\]:{TARGET}){TITLE}(?=[ \t]*$)",
+    re.DOTALL | re.MULTILINE,
 )
 # A fenced block, then code in a line, which ends before the next entry or a blank line. Backticks
 # right after a link's "](" are part of its target.
@@ -135,7 +150,7 @@ def read_entries(root: Path) -> list[tuple[Path, dict[str, str]]]:
         found = read_sections(text, where)
         if not found:
             raise ChangelogError(f"{where} has no entry")
-        if link := SHORT_LINK.search(CODE.sub("", FENCE.sub("", text))):
+        if link := SHORT_LINK.search(LINK_TITLE.sub(r"\1\2", CODE.sub("", FENCE.sub("", text)))):
             raise ChangelogError(f"{where} links to {link.group(1)}; write the full address, since the text moves")
         entries.append((path, found))
     return entries
@@ -310,7 +325,16 @@ def self_check() -> int:
             "a full address is taken",
             refused("1-new.md", good + "- See [it](HTTPS://a.com) and [it](<https://a.com>).\n"),
         ),
-        ("a full address of another kind is taken", refused("1-new.md", good + "- [it](ftp://a.b), [it](//a.b).\n")),
+        ("a full address of another kind is taken", refused("1-new.md", good + "- [it](x://a), [it](//a.b).\n")),
+        (
+            "a title that looks like a link is taken",
+            refused(
+                "1-new.md",
+                good + '- [it](https://a.com/b_(c) "Use [0](cell) \\"well\\"").\n\n[it]: //a.b \'[0](cell)\'\n',
+            ),
+        ),
+        ("a path before a title is refused", refused("1-new.md", good + '- [it](a.md "[0](https://a.com)").\n')),
+        ("a path between two titles is refused", refused("1-new.md", good + '- [a](//a "b") [c](d.md) [e](//f "g")\n')),
         ("a path in backticks is refused", refused("1-new.md", good + "- See [it](`a.md`) and `b`.\n")),
         ("code that looks like a link is taken", refused("1-new.md", good + "- Fix `rows[0](cell)`.\n")),
         ("so is a fenced block", refused("1-new.md", good + "- Fix:\n\n  ~~~swift\n  rows[0](cell)\n\n  ~~~\n")),
@@ -329,8 +353,8 @@ def self_check() -> int:
         *[True] * 3,
         False,
         *[True] * 7,
-        *[False] * 2,
-        True,
+        *[False] * 3,
+        *[True] * 3,
         *[False] * 2,
         *[True] * 3,
     ]
