@@ -134,7 +134,7 @@ struct AsyncAnswerTests {
     }
 
     @Test("A held call starts its async answer once the test resumes it with that answer")
-    func heldCallStartsItsAsyncAnswerWhenResumed() async throws {
+    func heldCallStartsItsAsyncAnswerWhenResumed() async {
         let asked = Spy<Int, Void>()
         catalog.titleSpy.willAnswer { [library] shelf in
             asked(shelf)
@@ -143,7 +143,8 @@ struct AsyncAnswerTests {
         let held = catalog.titleSpy.holdNextCall()
 
         async let title = catalog.title(at: 1)
-        try #require(await held.arrived(within: callWindow) == 1)
+        // Checked with no throw: a test that ended here would leave the call held.
+        #expect(await held.arrived(within: callWindow) == 1)
         let askedWhileHeld = asked.wasCalled
         held.resumeWithScriptedAnswer()
 

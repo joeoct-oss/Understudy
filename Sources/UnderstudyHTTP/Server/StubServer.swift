@@ -326,11 +326,12 @@ private func delayedAnswer(
 /// `CancellationError` as soon as the task that asks is cancelled. An answer given at once is
 /// given at `start`, the request's start, read before the route recorded the call, so a test that
 /// advances the clock as soon as it sees the call can't move it. A call the test held is answered
-/// when the route's task sees the resume. The route answers in a task of its own that holds only
-/// the route, the clock and `reportBrokenStub`, so a held call never keeps the server alive once
-/// its request is cancelled. An answer that throws a ``BrokenStub`` error goes to
-/// `reportBrokenStub`, even after the request was cancelled, and fails the request with
-/// `URLError(.badServerResponse)`. A stream answer the request no longer waits for is stopped.
+/// when the route's task sees the resume, and one whose answer awaits when it gives it. The route
+/// answers in a task of its own that holds only the route, the clock and `reportBrokenStub`, so a
+/// held call never keeps the server alive once its request is cancelled. An answer that throws a
+/// ``BrokenStub`` error goes to `reportBrokenStub`, even after the request was cancelled, and
+/// fails the request with `URLError(.badServerResponse)`. A stream answer the request no longer
+/// waits for is stopped.
 private func routeAnswer(
     of route: StubServer.Route,
     to request: RecordedRequest,
@@ -341,8 +342,8 @@ private func routeAnswer(
     let outcome = RouteOutcome()
     Task {
         do {
-            let (response, wasHeld) = try await route.respondNotingHold(to: request)
-            let answeredAt = wasHeld ? ServerInstant(nowOn: clock) : start
+            let (response, waited) = try await route.respondNotingWait(to: request)
+            let answeredAt = waited ? ServerInstant(nowOn: clock) : start
             let taken = outcome.finish(.success(RouteAnswer(response: response, answeredAt: answeredAt)))
             _ = taken ? nil : response.stream?.stop(readBy: nil)
         } catch {

@@ -103,7 +103,9 @@ import Understudy
                 _ = titleSpy(1)
             }
 
-            #expect(printed(by: stopped).contains("a spy of Int scripted with an async answer was called"))
+            let message = printed(by: stopped)
+            #expect(message.contains("a spy of Int scripted with an async answer was called without await"))
+            #expect(message.contains("through 'await spy.respond(to:)'"))
         }
 
         /// What the stopped process printed as it stopped, or nothing when it didn't stop.

@@ -144,15 +144,15 @@ final class Ledger<Input, Output> {
     /// Keeps the input like ``record(_:)``, and when the test holds this call, waits until the
     /// test resumes it. Runs in the caller's isolation, so its input never leaves it.
     func recordHolding(_ input: Input, isolation: isolated (any Actor)? = #isolation) async -> Output {
-        await recordNotingHold(input).output
+        await recordNotingWait(input).output
     }
 
     /// Keeps the input like ``recordHolding(_:isolation:)``, and gives the answer with whether
-    /// the test held the call.
-    func recordNotingHold(
+    /// the call waited for it, because the test held the call or its answer awaits.
+    func recordNotingWait(
         _ input: Input,
         isolation: isolated (any Actor)? = #isolation
-    ) async -> (output: Output, wasHeld: Bool) {
+    ) async -> (output: Output, waited: Bool) {
         let (recordedAtOnce, scriptedRules) = synchronized { () -> (RecordedCall?, [Rule]) in
             hasRules ? (nil, rules) : (recordCall(input, matching: nil, holding: true), [])
         }
@@ -160,7 +160,7 @@ final class Ledger<Input, Output> {
         for watch in call.watching {
             watch(input)
         }
-        return (await answer(to: call, for: input), call.hold != nil)
+        return (await answer(to: call, for: input), call.waits)
     }
 
     /// Records a call with `input` under the newest rule that matches it, for a call that may

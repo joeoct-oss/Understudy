@@ -75,5 +75,13 @@ extension Ledger {
         let watching: [(Input) -> Void]
         /// The hold the test set for this call, for an async call.
         let hold: Hold?
+
+        /// Whether the call waits for its answer: the test held it, or its answer awaits.
+        var waits: Bool {
+            guard case .awaited = answer else {
+                return hold != nil
+            }
+            return true
+        }
     }
 }
