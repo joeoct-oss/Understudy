@@ -20,8 +20,14 @@ enum GeneratedName {
     static let throwingStreamFeed = "Understudy.ThrowingStreamFeed"
     static let staticSpies = "Understudy.StaticSpies"
     static let workingFake = "Understudy.WorkingFake"
+    static let workingActor = "Understudy.WorkingActor"
+    static let unownedSerialExecutor = "_Concurrency.UnownedSerialExecutor"
     /// The spy's stored property that holds the working fake it stands in front of.
     static let storedFake = "__understudy_fake"
+    /// The name a body gives the fake on the fake's own actor.
+    static let workingFakeParameter = "__understudy_working"
+    /// The function in a body that takes the fake as `some` of its protocol.
+    static let forwardingFunction = "__understudy_forward"
     /// The name a body gives its spy's scripted answer.
     static let answer = "__understudy_answer"
     static let void = "Swift.Void"

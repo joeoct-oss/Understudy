@@ -266,11 +266,13 @@ struct SubscriptRequirement: SpiedMember {
 
     /// The private subscript a subscript's `@Spied` accessors go through on a class: it takes the
     /// indices after a first label of its own, keeps the subscript's isolation, and calls the
-    /// spies.
-    func forwarder(spy: String) -> DeclSyntax {
+    /// spies, or `fake` for an unscripted get or set, with the subscript's `@available` and
+    /// global actor then, which the fake's subscript has too.
+    func forwarder(spy: String, fake: FakeReach?) -> DeclSyntax {
         let actors = declaration.attributes.globalActors
             .map { actor in actor.trimmedDescription + " " }
             .joined()
+        let attributes = fake == nil ? actors : declaration.attributes.forCallingAFake
         let isolation =
             declaration.modifiers.first { modifier in modifier.name.text == "nonisolated" }
             .map { modifier in modifier.trimmedDescription + " " } ?? ""
@@ -280,14 +282,14 @@ struct SubscriptRequirement: SpiedMember {
             return "\(label) \(parameter.name): \(escaping)\(parameter.type)"
         }.joined(separator: ", ")
         return """
-            \(raw: actors)private \(raw: isolation)subscript(\(raw: indices)) -> \(raw: output) {
-            \(raw: accessors(spy: spy))
+            \(raw: attributes)private \(raw: isolation)subscript(\(raw: indices)) -> \(raw: output) {
+            \(raw: fake.map { holder in accessors(spy: spy, fake: holder) } ?? accessors(spy: spy))
             }
             """
     }
 
     /// The subscript with accessors that call the spies, for the spy class next to a protocol.
-    func implementation(spy: String, access: String, fake: String?) -> DeclSyntax {
+    func implementation(spy: String, access: String, fake: FakeReach?) -> DeclSyntax {
         // `var` because its trivia and access are set below.
         var written = declaration.with(\.accessorBlock, nil)
         written.leadingTrivia = []

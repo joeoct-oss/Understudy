@@ -30,6 +30,9 @@ public struct SpiedPropertyMacro: AccessorMacro {
         guard let property = try? PropertyRequirement(variable, inProtocol: false) else {
             return []
         }
+        if WorkingFakeArgument.enclosing(context)?.gets(property) == true {
+            return property.classAccessors.map { accessor in "\(raw: accessor)" }
+        }
         return accessors(spy: "self." + property.forwarderName)
     }
 

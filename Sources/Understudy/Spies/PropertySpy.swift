@@ -143,9 +143,13 @@ public final class PropertySpy<Value> {
         }
     }
 
-    /// Keeps `value` and answers later gets with it: what the property's setter calls.
+    /// Keeps `value` and answers later gets with it: what the property's setter calls. A double in
+    /// front of a working fake that can set the property asks ``setIsForwarded(_:)`` instead.
     public func set(_ value: Value) {
-        _ = setIsForwarded(value)
+        synchronized {
+            setValues.append(value)
+            current = value
+        }
     }
 
     /// Keeps `value`, and says whether the double passes the set on to a working fake. When it

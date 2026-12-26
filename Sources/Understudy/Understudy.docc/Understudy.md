@@ -55,6 +55,7 @@ The test clock is here too: ``TestClock`` moves only when your test moves it. `@
 - ``ThrowingSpy``
 - ``PropertySpy``
 - ``WorkingFake``
+- ``WorkingActor``
 
 ### Waiting for calls and time
 

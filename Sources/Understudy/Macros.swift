@@ -38,8 +38,9 @@
 /// A protocol's spy can stand in front of a working fake: `CatalogSpy(forwardingTo: fake)` records
 /// every call and passes each one the test scripts no answer for on to `fake`. A requirement it
 /// can't pass on, such as a static one or one with a variadic parameter, answers as usual, and that
-/// initializer takes its first answer when it needs one. An actor protocol, one with an `init`, and
-/// one with an associated type that is neither primary nor fixed get no such initializer.
+/// initializer takes its first answer when it needs one. The spy of an actor protocol runs on its
+/// fake's executor when it passes on a requirement that isn't `async`. A protocol with an `init`,
+/// and one with an associated type that is neither primary nor fixed, get no such initializer.
 ///
 /// Each spy is named after its requirement with `Spy` added, such as `productSpy`; overloads add
 /// their argument labels, such as `removeIdSpy` and `removeNamedSpy`. A requirement with several
@@ -72,6 +73,27 @@
 @attached(peer, names: suffixed(Spy), suffixed(SpyForwarding))
 @attached(extension, conformances: StaticSpies, names: arbitrary)
 public macro GenerateSpies() = #externalMacro(module: "UnderstudyMacros", type: "GenerateSpiesMacro")
+
+/// Writes a class's spies as ``GenerateSpies()`` does, and an `init(forwardingTo:)` that puts them
+/// in front of a working fake: a call the test scripts no answer for goes to the fake, and every
+/// call is recorded. Name the protocol the fake conforms to:
+///
+/// ```swift
+/// @GenerateSpies(forwardingTo: (any Store).self)
+/// final class SpyStore: Store {
+///     @Spied func save(_ note: Note) async throws
+/// }
+///
+/// let store = SpyStore(forwardingTo: InMemoryStore())
+/// store.saveSpy.willThrow(StoreError.diskFull)
+/// ```
+///
+/// Only a class takes it. A protocol's spy has `init(forwardingTo:)` without being asked. Give
+/// a subscript a `@Spied set` only when the protocol's has a `set`, which the macro can't see.
+@attached(member, names: arbitrary)
+@attached(extension, conformances: StaticSpies, names: arbitrary)
+public macro GenerateSpies<Working>(forwardingTo protocolType: Working.Type) =
+    #externalMacro(module: "UnderstudyMacros", type: "GenerateSpiesMacro")
 
 /// Marks a function of a ``GenerateSpies()`` class that the macro writes. Give it no body.
 ///

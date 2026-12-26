@@ -35,8 +35,8 @@ protocol Requirement {
     var isStatic: Bool { get }
 
     /// The requirement written out to call `spy`, for the spy class next to a protocol. With a
-    /// `fake`, such as `self.__understudy_fake`, an unscripted call goes on to it.
-    func implementation(spy: String, access: String, fake: String?) -> DeclSyntax
+    /// `fake`, an unscripted call goes on to it.
+    func implementation(spy: String, access: String, fake: FakeReach?) -> DeclSyntax
 }
 
 extension Requirement {
@@ -74,10 +74,15 @@ extension Requirement {
 /// A requirement a class marks with `@Spied` or `@SpiedProperty`, which reaches its spy through a
 /// private forwarder `@GenerateSpies` writes into the class.
 protocol SpiedMember: Requirement {
-    /// Whether a spy in front of a working fake can pass an unscripted call on to it;
-    /// `underGlobalActor` says that the protocol has a global actor, so its fake lives there.
-    func isForwardable(underGlobalActor: Bool) -> Bool
+    /// Whether it is on its double's own actor and isn't async, so it can't await a fake that is
+    /// another actor.
+    var isOnActor: Bool { get }
 
-    /// What the requirement goes through to reach `spy` on a class.
-    func forwarder(spy: String) -> DeclSyntax
+    /// Whether a double with `isolation`, in front of a working fake, can pass an unscripted call
+    /// on to it.
+    func isForwardable(from isolation: DoubleIsolation) -> Bool
+
+    /// What the requirement goes through to reach `spy` on a class, and the `fake` an unscripted
+    /// call goes to, when it has one.
+    func forwarder(spy: String, fake: FakeReach?) -> DeclSyntax
 }

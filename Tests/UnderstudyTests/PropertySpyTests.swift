@@ -49,4 +49,15 @@ struct PropertySpyTests {
         #expect(count.get() == 5)
         #expect(count.sets.isEmpty)
     }
+
+    @Test("A set on a spy that forwards gives it a value of its own, for a fake whose property can't be set")
+    func setOnAForwardingSpy() {
+        let title = PropertySpy<String>.forwarding()
+
+        title.set("Notes")
+
+        let expected = ["Notes"]
+        #expect(title.sets == expected)
+        #expect(title.scriptedValue() == "Notes")
+    }
 }

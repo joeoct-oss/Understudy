@@ -109,7 +109,7 @@ struct ProtocolSpy {
     /// The protocol's `@available` attributes, one per line, which every declaration written
     /// for it repeats, since each one names the protocol. One under an `#if` keeps its `#if`.
     var availability: String {
-        Self.availability(in: declaration.attributes)
+        declaration.attributes.availability
     }
 
     /// The protocol's global actor attributes, such as `@MainActor`, one per line.
@@ -306,7 +306,8 @@ struct ProtocolSpy {
     /// extension: `nonisolated` when it is the `id` of `nonisolatedIdentity`. `holder` is the spy
     /// that may hold a working fake: `self`, or a child's stored spy of this protocol.
     func implementation(of requirement: any Requirement, spy: String, holder: String = "self") -> DeclSyntax {
-        let fake = forwardedSpies.contains(spy) ? "\(holder).\(storedFake)" : nil
+        let reach = FakeReach(holder: "\(holder).\(storedFake)", actorProtocol: isActor ? fakeProtocol : nil)
+        let fake = forwardedSpies.contains(spy) ? reach : nil
         let written = requirement.implementation(spy: spy, access: access, fake: fake)
         guard spy == nonisolatedIdentity, var property = written.as(VariableDeclSyntax.self) else {
             return written

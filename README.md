@@ -76,6 +76,7 @@ A test target that runs the plugin then uses `UserStorageSpy()` like any other s
 | Tool | What it does | Product |
 |---|---|---|
 | [Spies](https://understudy.yousefmohamed.com/documentation/understudy/scriptaspyandreaditscalls/) | A double for your protocol from one macro: functions, properties, subscripts, async and throwing calls, generics and actors | `Understudy` |
+| [Spies over a working fake](https://understudy.yousefmohamed.com/documentation/understudy/spyonaworkingfake/) | Records every call and passes it on to your in-memory fake, unless the test scripts an answer | `Understudy` |
 | [Test clock](https://understudy.yousefmohamed.com/documentation/understudy/testcodethatwaits/) | Time that moves only when your test moves it, so a delay or a retry takes no real time | `Understudy` |
 | [Network stubs](https://understudy.yousefmohamed.com/documentation/understudyhttp/stubyourfirstrequest/) | A real `URLSession` that talks to scripted routes, with no network | `UnderstudyHTTP` |
 | [Sample values](https://understudy.yousefmohamed.com/documentation/understudysamples/) | `@Sample` gives a struct, a class or an enum a complete value in one call | `UnderstudySamples` |
