@@ -83,6 +83,7 @@ import time
 import tomllib
 from collections.abc import Callable, Collection, Iterator
 from datetime import UTC, datetime, timedelta
+from operator import itemgetter
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -106,7 +107,6 @@ LATE_LIMIT = timedelta(minutes=30)
 # The longest wait CodeRabbit is believed on, below WAIT_LIMIT. After it, asking again is cheap: a
 # review refused again names its new wait. The longest seen was an hour.
 LONGEST_WAIT = timedelta(hours=4)
-MOST_FAILURES = 60
 # How far back a review or a refusal can still hold the turn. The longest wait seen was an hour;
 # this is longer than WAIT_LIMIT, so a run never forgets what it is waiting for.
 LOOK_BACK = timedelta(hours=6)
@@ -224,7 +224,11 @@ def read_pages(call: GitHubCall, path: str) -> list[dict[str, Any]]:
 
 
 def read_checks(repository: str, commit: str, call: GitHubCall) -> list[Check]:
-    """Returns the latest run of each check on the commit."""
+    """Returns the runs of the checks on the commit, the newest first.
+
+    GitHub gives the latest run in each check suite, so one check has several when a push and a
+    label each started its workflow.
+    """
     path = f"repos/{repository}/commits/{commit}/check-runs?filter=latest&per_page=100"
     pages = json.loads(call(["api", "--paginate", "--slurp", path]))
     return [
@@ -237,8 +241,7 @@ def read_checks(repository: str, commit: str, call: GitHubCall) -> list[Check]:
             (run.get("output") or {}).get("title") or "",
             moment(run["started_at"]),
         )
-        for page in pages
-        for run in page["check_runs"]
+        for run in sorted((run for page in pages for run in page["check_runs"]), key=itemgetter("id"), reverse=True)
     ]
 
 
@@ -290,7 +293,12 @@ def waiting_reason(pull: Pull, required_checks: list[str]) -> str:
     """Returns why the pull request can't take a turn now, or "" when it can."""
     if HOLD_LABEL in pull.labels:
         return f"it carries {HOLD_LABEL}"
-    actions = {check.name: check.conclusion or check.status for check in pull.checks if check.app_id == ACTIONS_APP_ID}
+    # The newest run of each check. A skipped run says nothing about the head, so it counts only
+    # when no other run of the check exists.
+    actions: dict[str, str] = {}
+    for check in pull.checks:
+        if check.app_id == ACTIONS_APP_ID and actions.get(check.name, "skipped") == "skipped":
+            actions[check.name] = check.conclusion or check.status
     for name in required_checks:
         if actions.get(name) != "success":
             return f"{name} is {actions.get(name, 'missing')}"
@@ -558,6 +566,7 @@ CASE_SETTINGS = Settings(["Fast checks"], turns=True)
 def check_run(name: str, conclusion: str = "success", *, app: str = "github-actions", **more: str) -> dict[str, Any]:
     """A check run as GitHub's API gives it, started an hour and a half before NOW unless said."""
     return {
+        "id": int(more.get("id", "1")),
         "name": name,
         "app": {"slug": app, "id": ACTIONS_APP_ID if app == "github-actions" else 1},
         "status": "completed" if conclusion else "in_progress",
@@ -686,6 +695,20 @@ def order_cases() -> list[Case]:
     plain: tuple[int, tuple[str, ...], dict[str, Any]] = (5, (), {})
     refused = {"draft": False, "runs": [check_run("Fast checks"), rabbit_run("2026-12-25T10:00:00Z", REFUSED_TITLE)]}
     red = [check_run("Fast checks"), check_run("Unit tests", "failure")]
+    # The newer run of a check has the higher id, wherever it stands in GitHub's list.
+    skipped_then_passed = [check_run("Fast checks", id="8"), check_run("Fast checks", "skipped", id="7")]
+    passed_then_skipped = [check_run("Fast checks", "skipped", id="8"), check_run("Fast checks", id="7")]
+    passed_then_failed = [check_run("Fast checks", id="7"), check_run("Fast checks", "failure", id="8")]
+    failed_then_passed = [
+        check_run("Unit tests", id="8"),
+        check_run("Unit tests", "failure", id="7"),
+        check_run("Fast checks"),
+    ]
+    failed_then_skipped = [
+        check_run("Unit tests", "skipped", id="8"),
+        check_run("Unit tests", "failure", id="7"),
+        check_run("Fast checks"),
+    ]
     answered = StandIn()
     answered.add(7, **refused)
     answered.review(7, "head7", "2026-12-25T10:20:00Z")
@@ -707,6 +730,11 @@ def order_cases() -> list[Case]:
         ),
         ("a draft without the label isn't in line", next_of((4, ("fix",), {}), plain), ["pr ready #5"]),
         ("a held one is passed over", next_of((4, (IN_LINE_LABEL, HOLD_LABEL), {}), plain), ["pr ready #5"]),
+        ("a pass after a skipped run counts", next_of((4, (), {"runs": skipped_then_passed}), plain), ["pr ready #4"]),
+        ("a skipped run hides no pass", next_of((4, (), {"runs": passed_then_skipped}), plain), ["pr ready #4"]),
+        ("a failure after a pass counts", next_of((4, (), {"runs": passed_then_failed}), plain), ["pr ready #5"]),
+        ("a pass after a failure counts", next_of((4, (), {"runs": failed_then_passed}), plain), ["pr ready #4"]),
+        ("a skipped run hides no failure", next_of((4, (), {"runs": failed_then_skipped}), plain), ["pr ready #5"]),
         ("a failed check passes one over", next_of((4, (), {"runs": red}), plain), ["pr ready #5"]),
         ("a missing check passes one over", next_of((4, (), {"runs": []}), plain), ["pr ready #5"]),
         (
