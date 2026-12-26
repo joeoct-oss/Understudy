@@ -109,7 +109,7 @@ struct ProtocolSpy {
     /// The protocol's `@available` attributes, one per line, which every declaration written
     /// for it repeats, since each one names the protocol. One under an `#if` keeps its `#if`.
     var availability: String {
-        Self.availability(in: declaration.attributes)
+        declaration.attributes.availability
     }
 
     /// The protocol's global actor attributes, such as `@MainActor`, one per line.

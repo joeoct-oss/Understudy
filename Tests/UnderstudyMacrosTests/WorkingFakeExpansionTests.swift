@@ -133,6 +133,35 @@ struct WorkingFakeExpansionTests {
         #expect(property.contains("init(forwardingTo __understudy_fake: some Store & Swift.AnyObject) {"))
     }
 
+    @Test("What a class's spy calls the fake from keeps the requirement's actor, whatever its name, in an #if too")
+    func classWithActors() throws {
+        let source = """
+            @objcMembers
+            @GenerateSpies(forwardingTo: (any Ferry).self)
+            final class SpyFerry: Ferry {
+                @Spied @Depot @discardableResult func unload() -> Bool
+                #if os(macOS)
+                @MainActor
+                #endif
+                @Spied func greet()
+                @Depot subscript(deck: String) -> Int { @Spied get {} }
+                @Spied nonisolated func name() -> String
+            }
+            """
+
+        let lines = expand(source).split(separator: "\n").map { line in line.drop { character in character == " " } }
+
+        let unload = try #require(lines.firstIndex { line in line.hasPrefix("private func __understudy_unload") })
+        #expect(lines[unload - 1] == "@Depot")
+        #expect(!lines[unload - 2].hasPrefix("@"))
+        let greet = try #require(lines.firstIndex { line in line.hasPrefix("private func __understudy_greet") })
+        let condition: [Substring] = ["#if os(macOS)", "@MainActor", "#endif"]
+        #expect(Array(lines[(greet - 3)..<greet]) == condition)
+        let deck = try #require(lines.firstIndex { line in line.hasPrefix("private subscript(") })
+        #expect(lines[deck - 1] == "@Depot")
+        #expect(lines.contains { line in line.hasPrefix("return self.") && line.contains(".called.name()") })
+    }
+
     @Test("A class that names no protocol gets no such initializer")
     func classWithNoFake() {
         let expanded = expand("@GenerateSpies\nfinal class SpyStore: Store {\n    @Spied func next() -> Int\n}")

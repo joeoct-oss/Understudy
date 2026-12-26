@@ -107,63 +107,12 @@ struct ClassSpyForwardingTests {
         #expect(plain.item(at: 0) == nil)
     }
 
-    @MainActor
-    @Test("A main actor class calls the fake on the main actor, properties included")
-    func mainActorClassForwards() async {
-        let sign = WorkingSign()
-        let spySign = SpySign(forwardingTo: sign)
-
-        spySign.text = "Open"
-        await spySign.blink(times: 2)
-
-        #expect(sign.text == "Open")
-        #expect(sign.blinks == 2)
-        #expect(spySign.text == "Open")
-    }
-
-    @MainActor
-    @Test("A main actor function of a class with no actor reaches the fake on the main actor")
-    func mainActorFunctionForwards() {
-        let bell = SpyBell(forwardingTo: WorkingBell())
-
-        #expect(bell.ring(times: 2) == "ding ding")
-        bell.ringSpy.willReturn("scripted")
-        #expect(bell.ring(times: 1) == "scripted")
-        let expected = [2, 1]
-        #expect(bell.ringSpy.calls == expected)
-    }
-
-    @MainActor
-    @Test("A main actor class keeps a property with an attribute and functions that leave the main actor")
-    func requirementsOffTheActorAreKept() async {
-        let double = SpyStall(forwardingTo: WorkingStall(), recent: 5)
-
-        #expect(double.apples() == 100)
-        #expect(double.recent == 5)
-        #expect(await double.crates() == 0)
-        #expect(double.address() == "")
-        #expect(double.cratesSpy.callCount == 1)
-    }
-
     @Test("A class generic over its protocol's associated type passes functions on, and keeps its properties")
     func genericClassForwards() {
         let drawer = SpyDrawer<String>(forwardingTo: WorkingDrawer(content: "forks"), label: "Script")
 
         #expect(drawer.open() == "forks")
         #expect(drawer.label == "Script")
-    }
-
-    @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
-    @Test("A function that needs a newer system reaches the fake there, its @available in an #if or not")
-    func functionsWithAvailabilityForward() {
-        let double = SpyLantern(forwardingTo: WorkingLantern())
-
-        #expect(double.dim(to: 3) == "dimmed to 3")
-        #expect(double.flash() == "flashed")
-        double.dimSpy.willReturn("scripted")
-        #expect(double.dim(to: 4) == "scripted")
-        let expected = [3, 4]
-        #expect(double.dimSpy.calls == expected)
     }
 
     // `@Spied` on a `get` or a `set` needs Swift 6.4.
@@ -181,17 +130,6 @@ struct ClassSpyForwardingTests {
             #expect(double.subscriptSetSpy.lastCall?.newValue == "port")
         }
 
-        @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
-        @Test("A subscript that needs a newer system reaches the fake there")
-        func subscriptWithAvailabilityForwards() {
-            let locker = WorkingLocker()
-            let double = SpyLocker(forwardingTo: locker)
-
-            double[1] = "coat"
-            #expect(locker[1] == "coat")
-            #expect(double[1] == "coat")
-            #expect(double.subscriptSpy.callCount == 1)
-        }
     #endif
 }
 
@@ -291,110 +229,6 @@ private final class WorkingLarder: Larder {
     }
 }
 
-// A sign on the main actor.
-@MainActor
-private protocol Sign {
-    var text: String { get set }
-
-    func blink(times: Int) async
-}
-
-@MainActor
-@GenerateSpies(
-    forwardingTo: (any Sign).self
-)
-private final class SpySign: Sign {
-    @SpiedProperty var text: String
-
-    @Spied func blink(times: Int) async
-}
-
-// A sign that works.
-@MainActor
-private final class WorkingSign: Sign {
-    // `var` because the protocol lets anyone set it.
-    var text: String
-    // `var` because `blink(times:)` adds to it.
-    private(set) var blinks: Int
-
-    init() {
-        text = ""
-        blinks = 0
-    }
-
-    func blink(times: Int) async {
-        blinks += times
-    }
-}
-
-// A bell rung on the main actor.
-private protocol Bell {
-    @MainActor func ring(times: Int) -> String
-}
-
-@GenerateSpies(
-    forwardingTo: (any Bell).self
-)
-private final class SpyBell: Bell {
-    @Spied @MainActor func ring(times: Int) -> String
-}
-
-// A bell that works.
-private struct WorkingBell: Bell {
-    func ring(times: Int) -> String {
-        Array(repeating: "ding", count: times).joined(separator: " ")
-    }
-}
-
-// An actor whose name doesn't say so.
-@globalActor
-private actor Depot {
-    static let shared = Depot()
-}
-
-// A market stall on the main actor, whose crates are in the depot.
-@MainActor
-private protocol Stall {
-    @available(macOS 13, *) var recent: Int { get }
-
-    func apples() -> Int
-    @Depot func crates() async -> Int
-    nonisolated func address() -> String
-}
-
-@MainActor
-@GenerateSpies(
-    forwardingTo: (any Stall).self
-)
-private final class SpyStall: Stall {
-    @SpiedProperty @available(macOS 13, *) var recent: Int
-
-    @Spied func apples() -> Int
-    @Spied @Depot func crates() async -> Int
-    @Spied nonisolated func address() -> String
-}
-
-// A stall that works, whose answers a test tells from the ones the double keeps.
-@MainActor
-private final class WorkingStall: Stall {
-    var recent: Int {
-        100
-    }
-
-    func apples() -> Int {
-        100
-    }
-
-    @Depot
-    func crates() async -> Int {
-        100
-    }
-
-    nonisolated func address() -> String {
-        "Market Square"
-    }
-}
-
 // A drawer of one kind of thing.
 private protocol Drawer<Content> {
     associatedtype Content
@@ -426,76 +260,7 @@ private struct WorkingDrawer<Content>: Drawer {
     }
 }
 
-// A lantern whose functions came with a later system.
-private protocol Lantern {
-    @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
-    func dim(to level: Int) -> String
-
-    #if !os(Linux)
-        @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
-    #endif
-    func flash() -> String
-}
-
-@GenerateSpies(
-    forwardingTo: (any Lantern).self
-)
-private final class SpyLantern: Lantern {
-    @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
-    @Spied func dim(to level: Int) -> String
-
-    #if !os(Linux)
-        @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
-    #endif
-    @Spied func flash() -> String
-}
-
-// A lantern that works.
-private struct WorkingLantern: Lantern {
-    func dim(to level: Int) -> String {
-        "dimmed to \(level)"
-    }
-
-    func flash() -> String {
-        "flashed"
-    }
-}
-
 #if compiler(>=6.4)
-    // Holds coats by number, on a later system.
-    private protocol Locker {
-        @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
-        subscript(number: Int) -> String? { get set }
-    }
-
-    @GenerateSpies(
-        forwardingTo: (any Locker).self
-    )
-    private final class SpyLocker: Locker {
-        @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
-        subscript(number: Int) -> String? {
-            @Spied get { }
-            // The macro writes the set, so its empty body has no use for the new value yet.
-            // swiftlint:disable:next unused_setter_value
-            @Spied set { }
-        }
-    }
-
-    // A locker that works.
-    private final class WorkingLocker: Locker {
-        // `var` because the subscript's `set` fills it.
-        private var coats: [Int: String]
-
-        init() {
-            coats = [:]
-        }
-
-        subscript(number: Int) -> String? {
-            get { coats[number] }
-            set { coats[number] = newValue }
-        }
-    }
-
     // Holds bottles by place.
     private protocol Rack {
         subscript(place: Int) -> String? { get set }

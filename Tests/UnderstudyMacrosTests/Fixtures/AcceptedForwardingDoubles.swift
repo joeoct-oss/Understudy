@@ -225,6 +225,18 @@ extension ExpansionTests {
                     @Spied @MainActor func ring(times: Int) -> String
                 }
 
+                @objcMembers
+                @GenerateSpies(forwardingTo: (any Ferry).self)
+                final class SpyFerry: Ferry {
+                    @Spied @Depot func unload() -> Bool
+                    #if os(macOS)
+                    @MainActor
+                    #endif
+                    @Spied func greet()
+                    @Depot subscript(deck: String) -> Int { @Spied get {} }
+                    @Spied nonisolated func name() -> String
+                }
+
                 @GenerateSpies(forwardingTo: (any Lighting).self)
                 final class SpyLighting: Lighting {
                     @Spied @available(macOS 99, *) func dim(to level: Int) -> Bool

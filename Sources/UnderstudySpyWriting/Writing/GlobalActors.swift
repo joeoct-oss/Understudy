@@ -22,22 +22,45 @@ extension AttributeListSyntax {
         !globalActors.isEmpty
     }
 
-    /// Whether the list may hold a global actor attribute, whatever its name: any attribute that
-    /// isn't known to be something else, in a clause of an `#if` too.
+    /// Whether the list may hold a global actor attribute, whatever its name, in a clause of an
+    /// `#if` too.
     var mayHoldGlobalActor: Bool {
+        contains { element in
+            switch element {
+            case .attribute(let attribute):
+                attribute.mayBeGlobalActor
+            case .ifConfigDecl(let block):
+                block.mayHoldGlobalActor
+            }
+        }
+    }
+
+    /// The attributes a copy of the declaration needs to call a fake's: its `@available`, and any
+    /// that may be a global actor. One per line, each in the `#if` it is in.
+    var forCallingAFake: String {
+        lines { attribute in attribute.isAvailability || attribute.mayBeGlobalActor }
+    }
+}
+
+extension IfConfigDeclSyntax {
+    /// Whether a clause of the block may hold a global actor attribute.
+    var mayHoldGlobalActor: Bool {
+        clauses.contains { clause in
+            clause.elements?.as(AttributeListSyntax.self)?.mayHoldGlobalActor == true
+        }
+    }
+}
+
+extension AttributeSyntax {
+    /// Whether the attribute may be a global actor, whatever its name: any that isn't known to be
+    /// something else.
+    var mayBeGlobalActor: Bool {
         let otherAttributes = [
-            "GenerateSpies", "Understudy.GenerateSpies", "Spied", "Understudy.Spied", "SpiedProperty",
-            "Understudy.SpiedProperty", "_spi", "available", "discardableResult", "objc", "preconcurrency",
+            "GenerateSpies", "Understudy.GenerateSpies", "Observable", "Observation.Observable", "Spied",
+            "Understudy.Spied", "SpiedProperty", "Understudy.SpiedProperty", "_spi", "available",
+            "discardableResult", "inlinable", "inline", "nonobjc", "objc", "objcMembers", "preconcurrency",
             "usableFromInline",
         ]
-        return contains { element in
-            if let block = element.as(IfConfigDeclSyntax.self) {
-                return block.clauses.contains { clause in
-                    clause.elements?.as(AttributeListSyntax.self)?.mayHoldGlobalActor == true
-                }
-            }
-            let name = element.as(AttributeSyntax.self)?.attributeName.trimmedDescription ?? ""
-            return !otherAttributes.contains(name)
-        }
+        return !otherAttributes.contains(attributeName.trimmedDescription)
     }
 }

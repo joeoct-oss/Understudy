@@ -43,21 +43,19 @@ extension FunctionRequirement {
     }
 
     /// The function under the forwarder's name, whose body asks `spy` first and calls `fake`. It
-    /// keeps the function's `@available`, since the fake has the function no sooner.
+    /// keeps the function's `@available` and global actor, which the fake's function has too.
     private func copiedForwarder(spy: String, fake: String) -> DeclSyntax {
         // `var` because its name, attributes, modifiers and body are set below.
         var function = declaration
         let isolation = declaration.modifiers.filter { modifier in modifier.name.text == "nonisolated" }
-        function.attributes = AttributeListSyntax(
-            declaration.attributes.globalActors.map { actor in .attribute(actor.trimmed.with(\.trailingTrivia, .space))
-            }
-        )
+        // The ones to keep go before the function, as text.
+        function.attributes = []
         function.modifiers = [DeclModifierSyntax(name: .keyword(.private), trailingTrivia: .space)] + isolation
         function.funcKeyword = .keyword(.func, trailingTrivia: .space)
         function.name = .identifier(forwarderName)
         let note = (rethrowsNote + forwardedRethrowsNote).map { line in "// \(line)\n" }.joined()
         function.body = CodeBlockSyntax(statements: "\(raw: note + body(on: spy, fake: fake))")
-        return "\(raw: ProtocolSpy.availability(in: declaration.attributes))\(function)"
+        return "\(raw: declaration.attributes.forCallingAFake)\(function)"
     }
 
     /// The requirement with a body that calls `spy`, for the spy class written next to a protocol,
