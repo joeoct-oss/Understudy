@@ -212,14 +212,18 @@ jobs:
     name: Leave the merge queue without both approvals
     needs: reviewer-approvals-at-review
     # A check run of Bugbot's that didn't pass brings it here without that decision: the job reads
-    # the approvals itself, in a run of its own for each pull request with that head commit. After a review, anything but a decision that both approved does, so a decision job
-    # that failed before deciding still does. No run cancels another, so this job may start after a
-    # later review brought the second approval and the pull request joined the queue: it reads the
+    # the approvals itself, in a run of its own for each pull request with that head commit. After
+    # a review, anything but a decision that both approved does, so a decision job that failed
+    # before deciding still does. No run cancels another, so this job may start after a later
+    # review brought the second approval and the pull request joined the queue: it reads the
     # approvals again, with the base branch's script, and leaves a pull request both bots approve
     # in the queue. It reads them after it found the queue entry, as the last step before taking
     # the pull request out, so an approval that queued it a moment earlier is seen. It doesn't join
     # the Auto-merge concurrency group: that group keeps only its newest waiting run, so this job
     # could take the place of the run that turns auto-merge on, or be cancelled itself.
+    # Auto-merge puts a pull request back only after a review or a change to it, never after a
+    # check run. One that Bugbot's check run took out, and a later clean run would let in again,
+    # returns when someone puts the hold label on and takes it off.
     if: >-
       !cancelled()
       && (github.event_name == 'pull_request_review'
@@ -255,6 +259,10 @@ jobs:
           PULL_REQUEST_NUMBER: ${{ matrix.pull-request }}
           # Empty for a check run, whose event names the pull request by number alone.
           PULL_REQUEST_ID: ${{ github.event.pull_request.node_id }}
+          WAY_BACK: >-
+            ${{ github.event_name == 'check_run'
+            && 'Once both approvals stand, put the hold label on and take it off to queue it again.'
+            || 'When this run ends, Auto-merge reads the approvals again and puts it back once it reads both; if that read fails too, the next review or push tries again.' }}
           QUEUE_ENTRY: >-
             query($id: ID!) { node(id: $id) { ... on PullRequest { mergeQueueEntry { id } } } }
           DEQUEUE: >-
@@ -298,7 +306,7 @@ jobs:
               if [[ "$verdict" -eq 3 ]]; then
                 echo "::warning::An approval was withdrawn, so the pull request left the merge queue."
               else
-                echo "::warning::The approvals couldn't be read after 5 attempts (the script last exited with status $verdict, and its error is in the log above), so the pull request left the merge queue to be safe. When this run ends, Auto-merge reads the approvals again and puts it back once it reads both; if that read fails too, the next review or push tries again."
+                echo "::warning::The approvals couldn't be read after 5 attempts (the script last exited with status $verdict, and its error is in the log above), so the pull request left the merge queue to be safe. $WAY_BACK"
               fi
               exit 0
             fi

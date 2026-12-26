@@ -13,7 +13,8 @@
 # - GitHub gives up on a job that no Mac took within 15 minutes. That says nothing about the code,
 #   so the gate passes then, with a warning, and the review isn't held.
 # - A newer push stops the run still going for the pull request, and so does closing it. Another
-#   label put on it starts the run again, which finds the head's own pass and takes no Mac.
+#   label put on it starts the run again, which takes no Mac when the tests passed on the head.
+#   That pass counts even when main has moved on since: the merge queue tests the merged result.
 # Hardening as in ci.yml: standard GitHub-hosted runners only, actions pinned to a full commit SHA,
 # no checkout keeps the token, no secret, and every job can only read.
 name: macOS check
@@ -26,7 +27,11 @@ on:
 permissions: {}
 
 concurrency:
-  group: mac-check-${{ github.event.pull_request.number }}
+  # A run whose event carries no review-when-green label skips, so it gets a group of its own: a
+  # push and the label can arrive together, in either order, and it would stop the label's run.
+  group: >-
+    mac-check-${{ github.event.pull_request.number }}-${{ github.event.action == 'closed'
+    || contains(github.event.pull_request.labels.*.name, 'review-when-green') }}
   cancel-in-progress: true
 
 jobs:
@@ -79,7 +84,7 @@ jobs:
             echo "needed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          passes="$(conclusions "macOS check" all)"
+          passes="$(conclusions "Tests on macOS before review" all)"
           if grep -qx success <<< "$passes"; then
             echo "The tests already passed on this head."
             echo "needed=false" >> "$GITHUB_OUTPUT"
@@ -161,7 +166,7 @@ jobs:
               --jq '[.jobs[]
                 | select(.name == "Tests on macOS before review" and .conclusion == "cancelled")
                 | select((.runner_id // 0) == 0 and (.steps | length) == 0)
-                | select((.completed_at | fromdate) - (.created_at | fromdate) >= 840)] | length')"
+                | select((.completed_at | fromdate) - (.created_at | fromdate) >= 900)] | length')"
             if [[ "$without_mac" == "1" ]]; then
               echo "::warning::GitHub had no Mac for the tests, so they run first in the merge queue."
               exit 0

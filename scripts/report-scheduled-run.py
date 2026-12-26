@@ -51,8 +51,6 @@ from dataclasses import dataclass
 from typing import Any
 
 PAGE_SIZE = 100
-# How many of the workflow's newest finished runs are read to tell whether a newer one finished.
-NEWEST_RUNS = 20
 # The login of the issues a workflow's own token opens.
 OPENED_BY = "github-actions[bot]"
 
@@ -125,11 +123,18 @@ def is_superseded(call: Caller, repo: str, run_id: str) -> bool:
     """
     run = call("GET", f"/repos/{repo}/actions/runs/{run_id}", None)
     try:
-        query = urllib.parse.urlencode({"branch": run["head_branch"], "status": "completed", "per_page": NEWEST_RUNS})
-        runs = call("GET", f"/repos/{repo}/actions/workflows/{run['workflow_id']}/runs?{query}", None)["workflow_runs"]
-        return any(
-            later["run_number"] > run["run_number"] and later["conclusion"] in ("success", "failure") for later in runs
-        )
+        query = urllib.parse.urlencode({"branch": run["head_branch"], "status": "completed", "per_page": PAGE_SIZE})
+        path = f"/repos/{repo}/actions/workflows/{run['workflow_id']}/runs?{query}"
+        # Newest first, so a page that holds no newer run, or isn't full, is the last one to read.
+        page = 1
+        while True:
+            runs = call("GET", f"{path}&page={page}", None)["workflow_runs"]
+            newer = [later for later in runs if later["run_number"] > run["run_number"]]
+            if any(later["conclusion"] in ("success", "failure") for later in newer):
+                return True
+            if not newer or len(runs) < PAGE_SIZE:
+                return False
+            page += 1
     except (KeyError, TypeError) as error:
         raise ReportError(f"run {run_id}: the answer isn't of the expected form") from error
 
@@ -267,7 +272,9 @@ def superseded_by(*later: tuple[int, str]) -> bool:
     def call(_method: str, path: str, _body: Json | None) -> Any:  # noqa: ANN401 - any JSON value
         if path.endswith("/runs/70"):
             return {"workflow_id": 3, "head_branch": "main", "run_number": 7}
-        return {"workflow_runs": [{"run_number": number, "conclusion": ended} for number, ended in later]}
+        first = (int(path.rpartition("&page=")[2]) - 1) * PAGE_SIZE
+        page = later[first : first + PAGE_SIZE]
+        return {"workflow_runs": [{"run_number": number, "conclusion": ended} for number, ended in page]}
 
     return is_superseded(call, "owner/name", "70")
 
@@ -294,12 +301,15 @@ def self_check() -> int:
         ("no findings, issue open", "", [OWN_ISSUE], CLOSES),
     ]
     failures = [name for name, found, issues, expected in cases if writes_for(found, issues) != expected]
+    cancelled = [(number, "cancelled") for number in range(8 + PAGE_SIZE, 8, -1)]
     superseded_cases = [
         ("no other run finished", superseded_by(), False),
         ("a report run again on the newest run", superseded_by((7, "failure"), (6, "success")), False),
         ("a newer run passed", superseded_by((8, "success"), (7, "failure")), True),
         ("a newer run failed", superseded_by((8, "failure"), (7, "success")), True),
         ("a newer run was cancelled", superseded_by((8, "cancelled")), False),
+        ("a newer run failed before a page of cancelled ones", superseded_by(*cancelled, (8, "failure")), True),
+        ("a page of newer runs was cancelled", superseded_by(*cancelled, (7, "success")), False),
     ]
     failures += [name for name, found, expected in superseded_cases if found is not expected]
     if "[Mac](https://x/1): failure" not in failure_text([FAILED], "https://x/run"):

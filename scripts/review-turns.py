@@ -204,6 +204,16 @@ def can_be_in_line(pull: dict[str, Any], repository: str) -> bool:
     )
 
 
+def is_review(review: dict[str, Any]) -> bool:
+    """Whether CodeRabbit wrote it as a review.
+
+    GitHub also stores its answer in a thread as a comment-only review of the head, with no text of
+    its own. Counting that would take a refused pull request out of the line for good.
+    """
+    by_coderabbit = (review["user"] or {}).get("login") == CODERABBIT_LOGIN
+    return by_coderabbit and (review["state"] != "COMMENTED" or bool(review["body"]))
+
+
 def read_pull(repository: str, pull: dict[str, Any], call: GitHubCall) -> Pull:
     """Reads the checks on the pull request's head and the commits CodeRabbit reviewed."""
     reviews = read_pages(call, f"repos/{repository}/pulls/{pull['number']}/reviews?per_page=100")
@@ -213,7 +223,7 @@ def read_pull(repository: str, pull: dict[str, Any], call: GitHubCall) -> Pull:
         pull["draft"],
         frozenset(label["name"] for label in pull["labels"]),
         read_checks(repository, pull["head"]["sha"], call),
-        [review["commit_id"] for review in reviews if (review["user"] or {}).get("login") == CODERABBIT_LOGIN],
+        [review["commit_id"] for review in reviews if is_review(review)],
     )
 
 
@@ -358,7 +368,7 @@ def turn_is_free_at(repository: str, pulls: list[Pull], now: datetime, call: Git
         commits: dict[str, datetime | None] = {pull["head"]["sha"]: None}
         for review in reviews:
             # A person's review that isn't sent yet has no time.
-            if (review["user"] or {}).get("login") != CODERABBIT_LOGIN:
+            if not is_review(review):
                 continue
             submitted_at = datetime.fromisoformat(review["submitted_at"])
             if submitted_at >= since:
@@ -510,9 +520,12 @@ class StandIn:
             }
         )
 
-    def review(self, number: int, commit: str, submitted_at: str | None, login: str = CODERABBIT_LOGIN) -> None:
-        """Adds a review, by CodeRabbit unless another login is given."""
-        found = {"commit_id": commit, "submitted_at": submitted_at, "user": {"login": login}}
+    def review(
+        self, number: int, commit: str, submitted_at: str | None, login: str = CODERABBIT_LOGIN, **fields: str
+    ) -> None:
+        """Adds a review that comments, by CodeRabbit unless another login or fields are given."""
+        told = {"commit_id": commit, "submitted_at": submitted_at, "state": "COMMENTED", "body": "Findings."}
+        found = {**told, "user": {"login": login}, **fields}
         self.reviews.setdefault(number, []).append(found)
 
     def comment(self, login: str, body: str, written_at: str, number: int = 5, **fields: str) -> None:
@@ -583,6 +596,12 @@ def order_cases() -> list[Case]:
     answered = StandIn()
     answered.add(7, **refused)
     answered.review(7, "head7", "2026-12-25T10:20:00Z")
+    replied = StandIn()
+    replied.add(7, **refused)
+    replied.review(7, "head7", "2026-12-25T10:20:00Z", body="")
+    approved = StandIn()
+    approved.add(7, **refused)
+    approved.review(7, "head7", "2026-12-25T10:20:00Z", state="APPROVED", body="")
     asked = [f"api -X POST repos/owner/repo/issues/7/comments -f body={ASK_COMMENT}"]
     return [
         ("the oldest finished draft goes first", next_of((8, (), {}), plain), ["pr ready #5"]),
@@ -618,6 +637,8 @@ def order_cases() -> list[Case]:
         ("Dependabot's is left alone", next_of((4, (), {"user": {"login": DEPENDABOT}}), plain), ["pr ready #5"]),
         ("an outsider's is left alone", next_of((4, (), {"author_association": "NONE"}), plain), ["pr ready #5"]),
         ("a refused one reviewed since isn't in line", outcome(answered), []),
+        ("nor is one approved since, with no words", outcome(approved), []),
+        ("one CodeRabbit only answered in a thread stays in line", outcome(replied), asked),
         ("one ready for review already isn't in line", next_of((4, (), {"draft": False})), []),
         ("with nobody in line nothing happens", next_of(), []),
     ]
@@ -744,12 +765,12 @@ def start_cases() -> list[Case]:
 
         return prepare
 
-    def skipped(reviewed_at: str = "") -> Callable[[StandIn], None]:
+    def skipped(reviewed_at: str = "", body: str = "Findings.") -> Callable[[StandIn], None]:
         def prepare(hub: StandIn) -> None:
             run = check_run(CODERABBIT_CHECK, "skipped", app=CODERABBIT_APP, started_at="2026-12-25T11:57:00Z")
             hub.add(3, "fix", draft=False, runs=[run])
             if reviewed_at:
-                hub.review(3, "head3", reviewed_at)
+                hub.review(3, "head3", reviewed_at, body=body)
 
         return prepare
 
@@ -773,6 +794,7 @@ def start_cases() -> list[Case]:
         ("a skipped review doesn't hold it", waits(skipped()), False),
         ("one skipped before it was marked ready does", waits(marked_after_skip), True),
         ("one skipped after a review does", waits(skipped("2026-12-25T11:15:00Z")), True),
+        ("one skipped after an answer in a thread doesn't", waits(skipped("2026-12-25T11:15:00Z", "")), False),
         ("a person's review that isn't sent yet doesn't", waits(unsent_review), False),
         ("a refused one asked for within the hour holds it", waits(refused_and_asked("2026-12-25T11:01:00Z")), True),
         ("one asked for and then skipped frees it", waits(asked_and_skipped("2026-12-25T11:56:00Z")), False),
