@@ -124,7 +124,7 @@ Some protocols get no `init(forwardingTo:)`:
 - A protocol with an associated type that isn't among its primary ones and that no `where` clause fixes: write `protocol Repository<Item>` for `RepositorySpy<Product>(forwardingTo: fake)`.
 - A protocol with no requirement of its own that can be passed on.
 
-When a property or a subscript with a `set` goes to the fake, or any `@SpiedProperty` of a class double does, the fake must be a class: a set would change only the spy's copy of a struct. The spy calls the fake wherever the code under test calls the spy, so a fake that isn't safe to call from two tasks at once isn't safe behind a spy either.
+When a property or a subscript with a `set` goes to the fake, or any `@SpiedProperty` of a class double does, the fake must be a class: a set would change only the spy's copy of a struct. The spy calls the fake wherever the code under test calls the spy, so a fake that isn't safe to call from two tasks at once isn't safe behind a spy either. The spy records a call, then makes it, so two calls made at the same time can reach the fake in the other order than the spy recorded them.
 
 For any other double, write the spies by hand: <doc:WriteASpyByHand> shows a double in front of a fake.
 

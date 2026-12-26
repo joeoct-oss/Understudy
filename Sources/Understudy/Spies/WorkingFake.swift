@@ -33,6 +33,9 @@ public struct WorkingFake<Fake> {
 
     /// Records the set, and sets the property at `path` of the fake, an object, unless the test
     /// scripted a value. Stops when there is no fake to set, like ``called``.
+    ///
+    /// The fake is set after the spy lets go of its lock, since the fake may call the spy back. So
+    /// two sets made at the same time can reach the fake in the other order than recorded.
     public func set<Value>(_ value: Value, at path: WritableKeyPath<Fake, Value>, spy: PropertySpy<Value>) {
         guard spy.setIsForwarded(value) else {
             return

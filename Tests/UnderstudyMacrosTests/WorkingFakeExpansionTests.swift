@@ -140,6 +140,31 @@ struct WorkingFakeExpansionTests {
         #expect(!expanded.contains("__understudy_fake"))
     }
 
+    @Test("What a class's spy calls the fake from keeps the requirement's @available, in an #if too")
+    func classWithAvailability() throws {
+        let source = """
+            @GenerateSpies(forwardingTo: (any Lighting).self)
+            final class SpyLighting: Lighting {
+                @Spied @available(macOS 99, *) func dim(to level: Int) -> Bool
+                #if os(macOS)
+                @available(macOS 98, *)
+                #endif
+                @Spied func flash()
+                @available(macOS 97, *) subscript(room: String) -> Int { @Spied get {} }
+            }
+            """
+
+        let lines = expand(source).split(separator: "\n").map { line in line.drop { character in character == " " } }
+
+        let dim = try #require(lines.firstIndex { line in line.hasPrefix("private func __understudy_dim") })
+        #expect(lines[dim - 1] == "@available(macOS 99, *)")
+        let flash = try #require(lines.firstIndex { line in line.hasPrefix("private func __understudy_flash") })
+        let condition: [Substring] = ["#if os(macOS)", "@available(macOS 98, *)", "#endif"]
+        #expect(Array(lines[(flash - 3)..<flash]) == condition)
+        let room = try #require(lines.firstIndex { line in line.hasPrefix("private subscript(") })
+        #expect(lines[room - 1] == "@available(macOS 97, *)")
+    }
+
     @Test(
         "The argument is refused where no fake can go, with what to do instead",
         arguments: refused

@@ -225,6 +225,17 @@ extension ExpansionTests {
                     @Spied @MainActor func ring(times: Int) -> String
                 }
 
+                @GenerateSpies(forwardingTo: (any Lighting).self)
+                final class SpyLighting: Lighting {
+                    @Spied @available(macOS 99, *) func dim(to level: Int) -> Bool
+                    @available(macOS 99, *) subscript(room: String) -> Int { @Spied get {} @Spied set {} }
+                    #if os(macOS)
+                    @available(macOS 99, *)
+                    #endif
+                    @Spied func flash()
+                    @Spied @available(macOS 99, *) func count(_ rooms: Int...)
+                }
+
                 @GenerateSpies(forwardingTo: (any Holding<Content>).self)
                 final class SpyHolding<Content>: Holding {
                     @SpiedProperty var label: String

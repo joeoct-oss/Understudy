@@ -153,6 +153,19 @@ struct ClassSpyForwardingTests {
         #expect(drawer.label == "Script")
     }
 
+    @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
+    @Test("A function that needs a newer system reaches the fake there, its @available in an #if or not")
+    func functionsWithAvailabilityForward() {
+        let double = SpyLantern(forwardingTo: WorkingLantern())
+
+        #expect(double.dim(to: 3) == "dimmed to 3")
+        #expect(double.flash() == "flashed")
+        double.dimSpy.willReturn("scripted")
+        #expect(double.dim(to: 4) == "scripted")
+        let expected = [3, 4]
+        #expect(double.dimSpy.calls == expected)
+    }
+
     // `@Spied` on a `get` or a `set` needs Swift 6.4.
     #if compiler(>=6.4)
         @Test("A subscript's get and set reach the fake, until the test scripts them")
@@ -166,6 +179,18 @@ struct ClassSpyForwardingTests {
             double.subscriptSpy.willReturn("scripted")
             #expect(double[2] == "scripted")
             #expect(double.subscriptSetSpy.lastCall?.newValue == "port")
+        }
+
+        @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
+        @Test("A subscript that needs a newer system reaches the fake there")
+        func subscriptWithAvailabilityForwards() {
+            let locker = WorkingLocker()
+            let double = SpyLocker(forwardingTo: locker)
+
+            double[1] = "coat"
+            #expect(locker[1] == "coat")
+            #expect(double[1] == "coat")
+            #expect(double.subscriptSpy.callCount == 1)
         }
     #endif
 }
@@ -401,7 +426,76 @@ private struct WorkingDrawer<Content>: Drawer {
     }
 }
 
+// A lantern whose functions came with a later system.
+private protocol Lantern {
+    @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
+    func dim(to level: Int) -> String
+
+    #if !os(Linux)
+        @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
+    #endif
+    func flash() -> String
+}
+
+@GenerateSpies(
+    forwardingTo: (any Lantern).self
+)
+private final class SpyLantern: Lantern {
+    @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
+    @Spied func dim(to level: Int) -> String
+
+    #if !os(Linux)
+        @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
+    #endif
+    @Spied func flash() -> String
+}
+
+// A lantern that works.
+private struct WorkingLantern: Lantern {
+    func dim(to level: Int) -> String {
+        "dimmed to \(level)"
+    }
+
+    func flash() -> String {
+        "flashed"
+    }
+}
+
 #if compiler(>=6.4)
+    // Holds coats by number, on a later system.
+    private protocol Locker {
+        @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
+        subscript(number: Int) -> String? { get set }
+    }
+
+    @GenerateSpies(
+        forwardingTo: (any Locker).self
+    )
+    private final class SpyLocker: Locker {
+        @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
+        subscript(number: Int) -> String? {
+            @Spied get { }
+            // The macro writes the set, so its empty body has no use for the new value yet.
+            // swiftlint:disable:next unused_setter_value
+            @Spied set { }
+        }
+    }
+
+    // A locker that works.
+    private final class WorkingLocker: Locker {
+        // `var` because the subscript's `set` fills it.
+        private var coats: [Int: String]
+
+        init() {
+            coats = [:]
+        }
+
+        subscript(number: Int) -> String? {
+            get { coats[number] }
+            set { coats[number] = newValue }
+        }
+    }
+
     // Holds bottles by place.
     private protocol Rack {
         subscript(place: Int) -> String? { get set }
