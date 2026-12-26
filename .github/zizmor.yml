@@ -16,6 +16,3 @@ rules:
             # A seconds-long check of the pushed script with a read-only token: each push gets its
             # own run, so the publish run that follows it knows which push it is for.
             - text-commit-pushed.yml
-            # A seconds-long check of the branch name: a run that a newer push makes stale costs
-            # nothing and reports on its own commit only.
-            - branch-name.yml
