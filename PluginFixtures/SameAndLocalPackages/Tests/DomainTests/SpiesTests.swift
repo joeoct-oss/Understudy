@@ -24,6 +24,18 @@ import Understudy
         #expect(storage.userSpy.callCount == 1)
     }
 
+    @Test("A marked protocol's spy passes unscripted calls on to a working fake")
+    func spyStandsInFrontOfAWorkingFake() async throws {
+        let storage = UserStorageSpy(forwardingTo: MemoryUserStorage())
+        try await storage.save(User(name: "Hassan"))
+
+        let greeting = try await Greeter(storage: storage).greeting(for: "Hassan")
+
+        #expect(greeting == "Hello, Hassan")
+        #expect(storage.userSpy.callCount == 1)
+        #expect(storage.saveSpy.callCount == 1)
+    }
+
     @Test("A protocol with an associated type gets a generic spy")
     func cacheSpyKeepsItsEntryType() {
         let cache = CacheSpy<Int>()
@@ -124,5 +136,23 @@ import Understudy
         ledger.balanceSpy.willReturn(250)
 
         #expect(ledger.balance() == 250)
+    }
+}
+
+/// A storage that works, in memory.
+private actor MemoryUserStorage: UserStorage {
+    // `var` because `save` adds to it.
+    private var users: [String: User]
+
+    init() {
+        users = [:]
+    }
+
+    func user(named name: String) -> User? {
+        users[name]
+    }
+
+    func save(_ user: User) {
+        users[user.name] = user
     }
 }

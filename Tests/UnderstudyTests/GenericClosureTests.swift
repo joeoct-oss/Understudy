@@ -192,6 +192,25 @@ struct GenericClosureTests {
         }
     }
 
+    @Test("A handler a static function takes as an autoclosure is recorded and can be called")
+    func staticAutoclosureHandlerIsRecorded() async throws {
+        let received = Received<Int>()
+        let handler = { @Sendable (value: Int) in received.add(value) }
+        try await LoaderSpy.withFreshSpies {
+            LoaderSpy.finishLater(handler)
+            let recorded = try #require(LoaderSpy.finishLaterSpy.lastCall)
+            recorded(1)
+        }
+        try await SpyLoader.withFreshSpies {
+            SpyLoader.finishLater(handler)
+            let recorded = try #require(SpyLoader.finishLaterSpy.lastCall)
+            recorded(2)
+        }
+
+        let expected = [1, 2]
+        #expect(received.values == expected)
+    }
+
     @Test("A static function's handler is recorded and can be called")
     func staticHandlerIsRecorded() async throws {
         let received = Received<Int>()
@@ -276,6 +295,7 @@ final class Received<Value>: @unchecked Sendable {
 @GenerateSpies
 private protocol Loader {
     static func prepare<Value: Sendable>(_ done: @escaping @Sendable (Value) -> Void)
+    static func finishLater<Value: Sendable>(_ handler: @autoclosure () -> @Sendable (Value) -> Void)
     func load<Value: Decodable & Sendable>(
         _ key: String,
         completion: @escaping @Sendable (Result<Value, any Error>) -> Void
@@ -298,6 +318,7 @@ private protocol Loader {
 @GenerateSpies
 private final class SpyLoader: Loader {
     @Spied static func prepare<Value: Sendable>(_ done: @escaping @Sendable (Value) -> Void)
+    @Spied static func finishLater<Value: Sendable>(_ handler: @autoclosure () -> @Sendable (Value) -> Void)
     @Spied func load<Value: Decodable & Sendable>(
         _ key: String,
         completion: @escaping @Sendable (Result<Value, any Error>) -> Void

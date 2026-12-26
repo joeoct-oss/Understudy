@@ -38,14 +38,17 @@ extension FunctionRequirement {
             """
     }
 
-    /// The requirement with a body that calls `spy`, for the spy class written next to a protocol.
-    func implementation(spy: String, access: String) -> DeclSyntax {
+    /// The requirement with a body that calls `spy`, for the spy class written next to a protocol,
+    /// and passes an unscripted call on to `fake` when there may be one.
+    func implementation(spy: String, access: String, fake: String?) -> DeclSyntax {
         // `var` because its body, trivia and access are set below.
         var function = declaration
         // A `rethrows` requirement's note goes inside the body, before its first statement: the
         // spy class is written from each member's trimmed text, which drops a doc comment.
-        let note = rethrowsNote.map { line in "// \(line)\n" }.joined()
-        function.body = CodeBlockSyntax(statements: "\(raw: note)\(SpiedMacro.body(of: self, spy: spy))")
+        let lines = fake == nil ? rethrowsNote : rethrowsNote + forwardedRethrowsNote
+        let note = lines.map { line in "// \(line)\n" }.joined()
+        let statements = fake.map { holder in body(on: spy, fake: holder) } ?? body(on: spy)
+        function.body = CodeBlockSyntax(statements: "\(raw: note + statements)")
         function.leadingTrivia = []
         if !access.isEmpty {
             function.modifiers.append(DeclModifierSyntax(name: .identifier(access), trailingTrivia: .space))
@@ -61,10 +64,12 @@ extension PropertyRequirement {
     }
 
     /// The property with accessors that go through `spy`, for the spy class written next to a
-    /// protocol.
-    func implementation(spy: String, access: String) -> DeclSyntax {
+    /// protocol, and pass an unscripted get or set on to `fake` when there may be one.
+    func implementation(spy: String, access: String, fake: String?) -> DeclSyntax {
         let prefix = access.isEmpty ? "" : access + " "
-        let accessors = SpiedPropertyMacro.accessors(spy: "self." + spy).map(\.description).joined(separator: "\n")
+        let accessors =
+            fake.map { holder in self.accessors(spy: spy, fake: holder) }
+            ?? SpiedPropertyMacro.accessors(spy: "self." + spy).map(\.description).joined(separator: "\n")
         return """
             \(raw: prefix)\(raw: isStatic ? "static " : "")var \(raw: baseName): \(raw: type) {
             \(raw: accessors)

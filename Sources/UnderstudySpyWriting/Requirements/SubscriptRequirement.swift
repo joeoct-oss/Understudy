@@ -58,6 +58,11 @@ struct SubscriptRequirement: SpiedMember {
         parameters.map(\.name)
     }
 
+    /// The accessors as written, `get` first or not.
+    var writtenAccessors: AccessorDeclListSyntax {
+        declaration.accessorBlock?.accessors.as(AccessorDeclListSyntax.self) ?? []
+    }
+
     /// The get spy's input: the one index's type, or a labelled tuple of them all.
     var input: String {
         guard parameters.count > 1 else {
@@ -105,7 +110,7 @@ struct SubscriptRequirement: SpiedMember {
     }
 
     /// The argument the set spy records.
-    private var setArgument: String {
+    var setArgument: String {
         let indices = parameters.map { parameter in "\(parameter.name): \(parameter.reference)" }
         return "(" + (indices + ["newValue: newValue"]).joined(separator: ", ") + ")"
     }
@@ -236,8 +241,14 @@ struct SubscriptRequirement: SpiedMember {
 
     /// The call that records the indices and gives the get spy's answer: through `respond(to:)`
     /// when the `get` is async, so the test can hold the get.
-    private func getCall(on spy: String) -> String {
-        parameters.call(on: "self", spy: spy, attempt: throwsError ? "try " : "", isAsync: isAsync)
+    func getCall(on spy: String, askingForScript: Bool = false) -> String {
+        parameters.call(
+            on: "self",
+            spy: spy,
+            attempt: throwsError ? "try " : "",
+            isAsync: isAsync,
+            askingForScript: askingForScript
+        )
     }
 
     /// The getter and setter that call the spies. The getter has the `get`'s effects, awaits the
@@ -276,7 +287,7 @@ struct SubscriptRequirement: SpiedMember {
     }
 
     /// The subscript with accessors that call the spies, for the spy class next to a protocol.
-    func implementation(spy: String, access: String) -> DeclSyntax {
+    func implementation(spy: String, access: String, fake: String?) -> DeclSyntax {
         // `var` because its trivia and access are set below.
         var written = declaration.with(\.accessorBlock, nil)
         written.leadingTrivia = []
@@ -285,7 +296,7 @@ struct SubscriptRequirement: SpiedMember {
         }
         return """
             \(raw: written.trimmedDescription) {
-            \(raw: accessors(spy: spy))
+            \(raw: fake.map { holder in accessors(spy: spy, fake: holder) } ?? accessors(spy: spy))
             }
             """
     }

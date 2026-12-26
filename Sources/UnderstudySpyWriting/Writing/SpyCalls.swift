@@ -37,6 +37,12 @@ extension [FunctionRequirement.Parameter] {
         count == 1 && first?.inoutArgument != nil && first?.inoutArgument?.erased == nil ? first : nil
     }
 
+    /// The variable a body passes its spy to change: the `inout` argument itself, or the one that
+    /// keeps them all.
+    private var changedArgument: String {
+        "&" + (changedInPlace?.reference ?? changedInput)
+    }
+
     /// The argument a body passes `spy` for these parameters, in the shape of ``recordedType``.
     private func recordedArgument(on spy: String) -> String {
         switch count {
@@ -64,18 +70,29 @@ extension [FunctionRequirement.Parameter] {
     /// The call that records these arguments on `spy`, a member of `owner` such as `self`, and
     /// gives its answer: through `respond` when the requirement is async, so the test can hold the
     /// call. `attempt` is `try ` when the spy throws. With an `inout` argument, the spy may change
-    /// its input, and ``writingBack(from:)`` goes before the call.
-    func call(on owner: String, spy: String, attempt: String, isAsync: Bool) -> String {
+    /// its input, and ``writingBack(from:)`` goes before the call. When `askingForScript`, the
+    /// call gives `nil` for one the test scripts no answer for.
+    func call(
+        on owner: String,
+        spy: String,
+        attempt: String,
+        isAsync: Bool,
+        askingForScript: Bool = false
+    ) -> String {
         let member = "\(owner).\(spy)"
+        guard !askingForScript else {
+            let method = isAsync ? "await \(member).scriptedResponse" : "\(member).scriptedAnswer"
+            let argument = isEmpty ? "()" : recordedArgument(on: spy)
+            return "\(attempt)\(method)(\(hasInout ? "toChanging: " + changedArgument : "to: " + argument))"
+        }
         guard hasInout else {
             return isAsync
                 ? "\(attempt)await \(member).respond(to: \(isEmpty ? "()" : recordedArgument(on: spy)))"
                 : "\(attempt)\(member)(\(recordedArgument(on: spy)))"
         }
-        let changed = "&" + (changedInPlace?.reference ?? changedInput)
         return isAsync
-            ? "\(attempt)await \(member).respond(toChanging: \(changed))"
-            : "\(attempt)\(member)(changing: \(changed))"
+            ? "\(attempt)await \(member).respond(toChanging: \(changedArgument))"
+            : "\(attempt)\(member)(changing: \(changedArgument))"
     }
 
     /// The statements that go before the call on `spy` when it may change more than one plain

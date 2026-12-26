@@ -38,6 +38,7 @@ The test clock is here too: ``TestClock`` moves only when your test moves it. `@
 - <doc:DoubleGenericFunctionsAndActors>
 - <doc:GenerateADoubleNextToYourProtocol>
 - <doc:GenerateSpiesForProtocolsInOtherModules>
+- <doc:SpyOnAWorkingFake>
 - <doc:WriteASpyByHand>
 - <doc:WhatTheMacrosRefuse>
 
@@ -53,6 +54,7 @@ The test clock is here too: ``TestClock`` moves only when your test moves it. `@
 - ``Spy``
 - ``ThrowingSpy``
 - ``PropertySpy``
+- ``WorkingFake``
 
 ### Waiting for calls and time
 
