@@ -69,8 +69,8 @@
 #   finding of important severity or higher.
 # - Reusable workflows are called as ./.github/workflows/<file>, at the same commit. zizmor prefers
 #   GitHub's newer $/ form, which actionlint doesn't accept yet, so each call ignores that finding.
-# - The branch name check stays in its own workflow: it runs no package code and is the same file
-#   in every repo.
+# - The branch name is checked in Pull request rules (pr-rules.yml), which runs no package code and
+#   is the same file in every repo.
 # - Drafts run every check too (Yousef, 2026-12-04): the Review gate (review-gate.yml) keeps a pull
 #   request a draft until its fast checks and the quick build pass on its head, so the review bots
 #   never spend a review on a head that doesn't lint or build: CodeRabbit and Gitar both skip

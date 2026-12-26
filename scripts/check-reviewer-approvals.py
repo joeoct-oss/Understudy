@@ -87,11 +87,14 @@ head commit, is the one home for these rules:
   failure only when both finished and one didn't approve. A bot has finished when its own check
   run on the head commit, the newest of that name from its app, has completed, or when it has no
   such check run there but has reviewed that commit. CodeRabbit's answer in a thread is no
-  review. CodeRabbit completes its check run without
-  reviewing when it is over its hourly limit. It hasn't finished then: the status stays pending
-  and says that the review was refused and has to be asked for again. It replaces a job that
-  waited up to 30 minutes and was cancelled by each review, which the pull request then listed
-  as a failing check.
+  review. A failure names each bot that asked for changes on the head commit, and each that
+  finished without a verdict on it. Gitar's approval can come some seconds after its check run
+  completes, so a failure is set only after RED_WAIT_SECONDS while no bot that finished has given
+  the head commit a verdict. A change request on an older commit is named with that commit.
+  CodeRabbit completes its check run without reviewing when it is over its hourly limit. It hasn't
+  finished then: the status stays pending and says that the review was refused and has to be asked
+  for again. It replaces a job that waited up to 30 minutes and was cancelled by each review, which
+  the pull request then listed as a failing check.
   It reads the reviews again after each write, so a review that landed meanwhile is never lost
   behind an older status. The workflow also runs it when a bot's own check run completes, since
   a bot can finish after its last review or without a new one. A bot's review can also arrive a
@@ -141,10 +144,11 @@ Usage: check-reviewer-approvals.py               reads GH_TOKEN, GITHUB_REPOSITO
        check-reviewer-approvals.py --self-check  runs its own cases and exits
 
 REVIEWER_APPROVALS_DECISION_SECONDS, REVIEWER_APPROVALS_CALL_SECONDS,
-REVIEWER_APPROVALS_POLL_SECONDS, REVIEWER_APPROVALS_SETTLE_SECONDS and
-REVIEWER_APPROVALS_STATUS_SECONDS, when set, replace DECISION_LIMIT_SECONDS,
-CALL_TIMEOUT_SECONDS, POLL_SECONDS, SETTLE_LIMIT_SECONDS and STATUS_LIMIT_SECONDS with shorter
-times. Only the self-check sets them, so its cases run the script itself without the real waits.
+REVIEWER_APPROVALS_POLL_SECONDS, REVIEWER_APPROVALS_RED_WAIT_SECONDS,
+REVIEWER_APPROVALS_SETTLE_SECONDS and REVIEWER_APPROVALS_STATUS_SECONDS, when set, replace
+DECISION_LIMIT_SECONDS, CALL_TIMEOUT_SECONDS, POLL_SECONDS, RED_WAIT_SECONDS,
+SETTLE_LIMIT_SECONDS and STATUS_LIMIT_SECONDS with shorter times. Only the self-check sets them,
+so its cases run the script itself without the real waits.
 """
 
 import json
@@ -273,6 +277,9 @@ DESCRIPTION_LIMIT = 140
 # check run going, and how often it looks.
 SETTLE_LIMIT_SECONDS = seconds_setting("REVIEWER_APPROVALS_SETTLE_SECONDS", 2 * 60)
 POLL_SECONDS = seconds_setting("REVIEWER_APPROVALS_POLL_SECONDS", 15)
+# How long --status waits before it says that a bot finished without a verdict. Gitar's approval
+# was seen to come 20 seconds after its check run completed.
+RED_WAIT_SECONDS = seconds_setting("REVIEWER_APPROVALS_RED_WAIT_SECONDS", 30)
 # How many GitHub calls --status lets fail since the last write GitHub took before it fails.
 CALL_ATTEMPTS = 4
 # The review states that set a reviewer's standing. COMMENTED and PENDING don't.
@@ -845,6 +852,8 @@ class Decision(NamedTuple):
     lines: list[str]
     settling: bool
     known: bool
+    # Whether a bot finished without ever giving the head commit a verdict, which may still come.
+    unsaid: bool
 
 
 def missing_approvals(
@@ -854,16 +863,51 @@ def missing_approvals(
     return [name for login, name in reviewers.items() if not standing(reviews, login, head)[0]]
 
 
+def change_requests(reviews: list[dict[str, Any]], reviewers: dict[str, str] = REQUIRED_REVIEWERS) -> dict[str, str]:
+    """The commit of each standing change request, by the name its reviewer has in reviewers."""
+    standing_requests = {}
+    for login, name in reviewers.items():
+        latest = latest_deciding(reviews, login) or {}
+        if latest.get("state") == "CHANGES_REQUESTED":
+            standing_requests[name] = str(latest.get("commit_id") or "")
+    return standing_requests
+
+
 class Progress(NamedTuple):
     """Where the reviews of the head commit stand, by the reviewers' names.
 
-    missing names the reviewers that haven't approved it, reviewing those still reviewing it, and
-    refused those that refused to review it for their review limit.
+    missing names the reviewers that haven't approved it, reviewing those still reviewing it,
+    refused those that refused to review it for their review limit, and requests the commit each
+    standing change request is on.
     """
 
     missing: list[str]
     reviewing: list[str]
     refused: list[str]
+    requests: dict[str, str]
+
+
+def finished_reviewers(progress: Progress, outcome: str) -> list[str]:
+    """The names of the reviewers that hold the head commit back though they aren't owed a review.
+
+    Gitar isn't one while it is out of reviews with a change request on an older commit.
+    """
+    gitar = REQUIRED_REVIEWERS[STOOD_IN_FOR]
+    return [
+        name for name in progress.missing if name not in progress.refused and (outcome != GITAR_HELD or name != gitar)
+    ]
+
+
+def failure_words(finished: list[str], requests: dict[str, str], head: str) -> str:
+    """What each bot that finished without approving the head commit did instead."""
+    asked = [name for name in finished if requests.get(name) == head]
+    older = [name for name in finished if requests.get(name, head) != head]
+    silent = [name for name in finished if name not in requests]
+    said = [f"{' and '.join(asked)} asked for changes on {head[:7]}."] if asked else []
+    said += [f"{name}'s change request on {requests[name][:7]} still stands." for name in older]
+    if silent:
+        said.append(f"{' and '.join(silent)} finished reviewing {head[:7]} without a verdict.")
+    return " ".join(said)
 
 
 def commit_status(
@@ -880,16 +924,14 @@ def commit_status(
     to fix first. outcome is what stand_in found, with progress as stand_in_progress leaves it, and
     held the commit of Gitar's change request that holds the pull request while Gitar is out.
     """
-    missing, reviewing, refused = progress
+    missing, reviewing, refused, requests = progress
     if not missing:
         return "success", f"{' and '.join(reviewer_names(reviewers, outcome))} approved {head[:7]}."
     if reviewing:
         hint = " If Bugbot hasn't started, switch it on or comment bugbot run." if outcome == BUGBOT_NOT_STARTED else ""
         return "pending", f"Waiting for {' and '.join(reviewing)} to finish reviewing {head[:7]}.{hint}"
-    gitar = REQUIRED_REVIEWERS[STOOD_IN_FOR]
-    finished = [name for name in missing if name not in refused and (outcome != GITAR_HELD or name != gitar)]
-    if finished:
-        return "failure", f"{' and '.join(finished)} finished reviewing {head[:7]} without approving it."
+    if finished := finished_reviewers(progress, outcome):
+        return "failure", failure_words(finished, requests, head)
     if outcome == GITAR_HELD:
         return "pending", (
             f"Gitar is out of reviews, and its change request on {held[:7]} holds {head[:7]} until it is "
@@ -907,7 +949,7 @@ def refusal(refused: list[str], head: str) -> str:
     return f"{refused[0]} is over its review limit, so ask it to review {head[:7]} again."
 
 
-def stand_in_progress(outcome: str, progress: Progress) -> Progress:
+def stand_in_progress(outcome: str, progress: Progress, head: str) -> Progress:
     """The progress commit_status reads, with Bugbot in Gitar's place while it stands in.
 
     Gitar out of reviews isn't reviewing, whatever its check runs show. Bugbot's place is missing
@@ -916,17 +958,19 @@ def stand_in_progress(outcome: str, progress: Progress) -> Progress:
     if not outcome:
         return progress
     gitar = REQUIRED_REVIEWERS[STOOD_IN_FOR]
-    missing, reviewing, refused = progress
+    missing, reviewing, refused, requests = progress
     reviewing = [name for name in reviewing if name != gitar]
     if outcome == GITAR_HELD:
-        return Progress(missing, reviewing, refused)
+        return progress._replace(reviewing=reviewing)
     others = [name for name in missing if name != gitar]
     missing = others if outcome == BUGBOT_PASSED else [*others, STAND_IN_NAME]
     if outcome in {BUGBOT_REVIEWING, BUGBOT_NOT_STARTED}:
         reviewing = [*reviewing, STAND_IN_NAME]
     if outcome == BUGBOT_NOT_RUN:
         refused = [*refused, STAND_IN_NAME]
-    return Progress(missing, reviewing, refused)
+    if outcome == BUGBOT_FOUND:
+        requests = {**requests, STAND_IN_NAME: head}
+    return Progress(missing, reviewing, refused, requests)
 
 
 def is_reply(submitted: dict[str, Any]) -> bool:
@@ -980,9 +1024,17 @@ def read_decision(repository: str, number: str) -> Decision:
         outcome = stand_in(PullRequest(repository, number, head, author), reviews, checks.get(STOOD_IN_FOR))
     if outcome:
         lines = [*lines, stand_in_line(outcome, head, reviews)]
-    progress = stand_in_progress(outcome, Progress(missing, reviewing, refused))
+    requests = change_requests(reviews, reviewers)
+    progress = stand_in_progress(outcome, Progress(missing, reviewing, refused, requests), head)
     state, description = commit_status(progress, head, reviewers, outcome, held_commit(reviews))
-    return Decision(head, bool(pull_request.get("draft")), state, description, lines, settling, known)
+    finished = set(finished_reviewers(progress, outcome))
+    silent = {
+        name for login, name in reviewers.items() if (latest_deciding(reviews, login) or {}).get("commit_id") != head
+    }
+    # One bot's verdict on the head makes the failure certain, whatever a silent one still says. The
+    # stand-in is never silent here: its findings are its verdict.
+    unsaid = state == "failure" and bool(finished) and finished <= silent
+    return Decision(head, bool(pull_request.get("draft")), state, description, lines, settling, known, unsaid)
 
 
 def write_status(repository: str, decision: Decision) -> None:
@@ -1134,6 +1186,33 @@ def pause(seconds: float) -> None:
     time.sleep(seconds)
 
 
+class RedWait:
+    """Holds back a failure that a late approval of a bot that finished may still end.
+
+    One run waits RED_WAIT_SECONDS once, from the first such failure it reads.
+    """
+
+    def __init__(self) -> None:
+        self.ends: float | None = None
+
+    def holds(self, decision: Decision) -> bool:
+        """Whether the decision's failure must wait and be read again."""
+        if not decision.unsaid:
+            return False
+        if self.ends is None:
+            self.ends = time.monotonic() + RED_WAIT_SECONDS
+        return time.monotonic() < self.ends
+
+
+def no_status_reason(decision: Decision, number: str, event_head: str) -> str:
+    """Why this run sets no status on the pull request, or an empty string when it sets one."""
+    if decision.draft:
+        return f"#{number} is a draft, which neither bot reviews, so it gets no status."
+    if event_head and decision.head != event_head:
+        return f"A push replaced {event_head[:7]}, the head commit this run was for; the run for the new head decides."
+    return ""
+
+
 def run_status() -> None:
     """Sets the "Reviewer approvals so far" status of the pull request the environment names.
 
@@ -1145,6 +1224,7 @@ def run_status() -> None:
     event_head = os.environ.get("EVENT_HEAD_SHA", "")
     CALL_LIMIT.start(STATUS_LIMIT_SECONDS, each=CALL_TIMEOUT_SECONDS)
     deadline = time.monotonic() + SETTLE_LIMIT_SECONDS
+    red_wait = RedWait()
     written: tuple[str, str, str] | None = None
     failed = 0
     while True:
@@ -1155,14 +1235,12 @@ def run_status() -> None:
             print(f"::warning::GitHub could not be read: {failure_detail(failure)}")
             retry_or_fail(failed)
             continue
-        if decision.draft:
-            print(f"#{number} is a draft, which neither bot reviews, so it gets no status.")
+        if reason := no_status_reason(decision, number, event_head):
+            print(reason)
             return
-        if event_head and decision.head != event_head:
-            print(
-                f"A push replaced {event_head[:7]}, the head commit this run was for; the run for the new head decides."
-            )
-            return
+        if red_wait.holds(decision):
+            pause(POLL_SECONDS)
+            continue
         if (decision.head, decision.state, decision.description) != written:
             try:
                 write_status(repository, decision)
@@ -1451,6 +1529,7 @@ def run_script(
             "GITHUB_REPOSITORY": "owner/repo",
             "PULL_REQUEST_NUMBER": "1",
             "REVIEWER_APPROVALS_POLL_SECONDS": "0",
+            "REVIEWER_APPROVALS_RED_WAIT_SECONDS": "0",
             "REVIEWER_APPROVALS_SETTLE_SECONDS": "10",
             "FAKE_GH_SCENARIO": str(place / "scenario.json"),
             "FAKE_GH_STORED": str(stored_path),
@@ -1698,7 +1777,7 @@ STATUS_CASES = [
     (
         github([review(RABBIT, "CHANGES_REQUESTED", OLD), review(GITAR, "APPROVED")]),
         "failure",
-        "CodeRabbit finished reviewing",
+        f"CodeRabbit's change request on {OLD[:7]} still stands.",
         "the status fails only once both finished and one didn't approve",
     ),
     (
@@ -1753,7 +1832,7 @@ STATUS_CASES += [
     (
         github([review(RABBIT, "CHANGES_REQUESTED"), review(GITAR, "APPROVED")], checks=REFUSED_CHECKS),
         "failure",
-        "CodeRabbit finished reviewing",
+        f"CodeRabbit asked for changes on {HEAD[:7]}.",
         "a second request refused after a review of the head changes nothing",
     ),
     (
@@ -1771,14 +1850,32 @@ STATUS_CASES += [
     (
         github([review(RABBIT, "CHANGES_REQUESTED", body=""), review(GITAR, "APPROVED")], checks=REFUSED_CHECKS),
         "failure",
-        "CodeRabbit finished reviewing",
+        "CodeRabbit asked for changes",
         "a change request with no words is a review",
     ),
     (
         github([review(GITAR, "CHANGES_REQUESTED")], checks=REFUSED_CHECKS),
         "failure",
-        "Gitar finished reviewing",
+        "Gitar asked for changes",
         "another bot's refusal to approve comes before the refused review",
+    ),
+    (
+        github([review(RABBIT, "CHANGES_REQUESTED"), review(GITAR, "COMMENTED")]),
+        "failure",
+        f"CodeRabbit asked for changes on {HEAD[:7]}. Gitar finished reviewing {HEAD[:7]} without a verdict.",
+        "a change request and a missing verdict are told apart",
+    ),
+    (
+        github([review(RABBIT, "CHANGES_REQUESTED"), review(GITAR, "CHANGES_REQUESTED")]),
+        "failure",
+        f"CodeRabbit and Gitar asked for changes on {HEAD[:7]}.",
+        "both change requests are named together",
+    ),
+    (
+        github([review(RABBIT, "CHANGES_REQUESTED", OLD), review(RABBIT, "COMMENTED"), review(GITAR, "APPROVED")]),
+        "failure",
+        f"CodeRabbit's change request on {OLD[:7]} still stands.",
+        "a change request on an older commit is named with that commit, also after a comment",
     ),
 ]
 # A bot that hasn't reviewed the head commit starts its own run when it does, so this run stops
@@ -1986,7 +2083,33 @@ def status_failures() -> int:
             print(
                 f"FAIL: {promise}: expected exit {expected_exit}, got {outcome.exit_status}, {state}", file=sys.stderr
             )
-    return failures + read_failures() + timed_out_write_failures()
+    return failures + red_wait_failures() + read_failures() + timed_out_write_failures()
+
+
+def red_wait_failures() -> int:
+    """Runs --status with its wait before red, and returns how many cases failed."""
+    failures = 0
+    # A run that waited here would last longer than CASE_LIMIT_SECONDS, and so end as hung.
+    held = [review(GITAR, "CHANGES_REQUESTED", OLD), review(RABBIT, "CHANGES_REQUESTED")]
+    for scenario, promise in (
+        (github([review(GITAR, "CHANGES_REQUESTED"), review(RABBIT, "APPROVED")]), "a change request is said at once"),
+        (github([review(GITAR, "DISMISSED"), review(RABBIT, "APPROVED")]), "a dismissed review is said at once"),
+        (github([review(RABBIT, "CHANGES_REQUESTED")]), "a change request is said at once beside a silent bot"),
+        (stand_in_scenario(held, None), "a change request is said at once while Gitar's older one holds"),
+        (stand_in_scenario([], bugbot_run(conclusion="neutral")), "Bugbot's findings are said at once"),
+    ):
+        outcome = run_script(scenario, "--status", REVIEWER_APPROVALS_RED_WAIT_SECONDS="")
+        if last_status(outcome)[0] != "failure":
+            failures += 1
+            print(f"FAIL: {promise}: got exit {outcome.exit_status}, {outcome.statuses}", file=sys.stderr)
+    # Gitar's approval arrives a few reads after its check run completed.
+    scenario = github([review(RABBIT, "APPROVED"), review(GITAR, "APPROVED")])
+    scenario["first"] = {"reviews": [{"json": [review(RABBIT, "APPROVED")]}] * 3}
+    outcome = run_script(scenario, "--status", REVIEWER_APPROVALS_RED_WAIT_SECONDS="")
+    if [status["state"] for status in outcome.statuses] != ["success"]:
+        failures += 1
+        print(f"FAIL: an approval that comes a moment late shows no red: {outcome.statuses}", file=sys.stderr)
+    return failures
 
 
 def read_failures() -> int:
@@ -2541,7 +2664,7 @@ STAND_IN_STATUS_CASES = [
     (
         stand_in_scenario(RABBIT_APPROVED, BUGBOT_FINDINGS),
         "failure",
-        f"{STAND_IN_NAME} finished reviewing",
+        f"{STAND_IN_NAME} asked for changes",
         "Bugbot's findings fail the status",
     ),
     (
@@ -2661,7 +2784,7 @@ def self_check() -> None:
         + 2 * len(MALFORMED_ACCOUNT_CASES)
         + len(STAND_IN_CASES)
         + len(STAND_IN_STATUS_CASES)
-        + 24
+        + 30
     )
     print(f"All {count} cases pass.")
 
