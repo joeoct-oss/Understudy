@@ -68,6 +68,25 @@ struct SpyOnAWorkingFakeGuide {
         double.dim(to: 4)
         #expect(double.isOn())
     }
+
+    @Test("An actor's spy in front of a working actor fails only the call the test scripts")
+    func forwardingToAnActorGuideRuns() async {
+        let store = MemoryNoteStore()
+        let double = NoteStoreSpy(forwardingTo: store)
+        let drafts = Drafts(store: double)
+
+        // the store keeps this note
+        await drafts.save("Buy milk")
+        // only this call fails
+        double.saveSpy.willGiveNext(.failure(NoteStoreError.full))
+        await drafts.save("Call Ana")
+
+        let kept = ["Buy milk"]
+        #expect(await store.notes() == kept)
+        // read without await
+        #expect(double.saveSpy.callCount == 2)
+        #expect(await drafts.message == "The store is full")
+    }
 }
 
 // Keeps notes.
@@ -158,5 +177,54 @@ private final class MemoryDimmer: Dimmer {
 
     func dim(to level: Int) {
         self.level = level
+    }
+}
+
+// Keeps notes, on an actor.
+@GenerateSpies
+private protocol NoteStore: Actor {
+    func save(_ note: String) throws
+    func notes() -> [String]
+}
+
+private enum NoteStoreError: Error {
+    case full
+}
+
+// A store that works, in memory.
+private actor MemoryNoteStore: NoteStore {
+    // `var` because `save` adds to it.
+    private var kept: [String]
+
+    init() {
+        kept = []
+    }
+
+    func save(_ note: String) throws {
+        kept.append(note)
+    }
+
+    func notes() -> [String] {
+        kept
+    }
+}
+
+// The code under test: saves a draft and says what went wrong.
+private actor Drafts {
+    // `var` because a failed save sets it.
+    private(set) var message: String?
+    private let store: any NoteStore
+
+    init(store: any NoteStore) {
+        self.store = store
+        message = nil
+    }
+
+    func save(_ note: String) async {
+        do {
+            try await store.save(note)
+        } catch {
+            message = "The store is full"
+        }
     }
 }

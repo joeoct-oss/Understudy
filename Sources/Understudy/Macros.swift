@@ -38,8 +38,9 @@
 /// A protocol's spy can stand in front of a working fake: `CatalogSpy(forwardingTo: fake)` records
 /// every call and passes each one the test scripts no answer for on to `fake`. A requirement it
 /// can't pass on, such as a static one or one with a variadic parameter, answers as usual, and that
-/// initializer takes its first answer when it needs one. An actor protocol, one with an `init`, and
-/// one with an associated type that is neither primary nor fixed get no such initializer.
+/// initializer takes its first answer when it needs one. The spy of an actor protocol runs on its
+/// fake's executor when it passes on a requirement that isn't `async`. A protocol with an `init`,
+/// and one with an associated type that is neither primary nor fixed, get no such initializer.
 ///
 /// Each spy is named after its requirement with `Spy` added, such as `productSpy`; overloads add
 /// their argument labels, such as `removeIdSpy` and `removeNamedSpy`. A requirement with several

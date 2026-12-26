@@ -111,8 +111,8 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
         }
         let names = try spyNames(for: requirements)
         let forwarders = zip(requirements, names).map { requirement, name in
-            let holder = fake?.gets(requirement) == true ? "self." + GeneratedName.storedFake : nil
-            return requirement.forwarder(spy: name, fake: holder)
+            let reach = FakeReach(holder: "self." + GeneratedName.storedFake, actorProtocol: nil)
+            return requirement.forwarder(spy: name, fake: fake?.gets(requirement) == true ? reach : nil)
         }
         let typeName = declaration.asProtocol((any NamedDeclSyntax).self)?.name.text ?? ""
         let access = access(of: declaration.modifiers)

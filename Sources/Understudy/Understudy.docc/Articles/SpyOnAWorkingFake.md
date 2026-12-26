@@ -62,9 +62,42 @@ let notebook = MemoryNotebook()
 let double = SpyNotebook(forwardingTo: notebook)
 ```
 
-The class may conform to other protocols too: only the calls of the one it names can reach the fake, so spy on the others in a double of their own. An actor can't name one.
+The class may conform to other protocols too: only the calls of the one it names can reach the fake, so spy on the others in a double of their own. An actor of your own can't name one: use the spy of its protocol, as the next section shows.
 
 The macro doesn't see the protocol, so give a subscript a `@Spied set` only when the protocol's subscript has a `set`: with a get-only one, Swift says the generated code can't assign through it. The test scripts what such a subscript answers through its spy, `double.subscriptSpy.willReturn(...)`.
+
+### In front of an actor
+
+The spy of an actor protocol takes a fake too, which is an actor, since nothing else conforms to the protocol:
+
+```swift
+@GenerateSpies
+protocol NoteStore: Actor {
+    func save(_ note: String) throws
+    func notes() -> [String]
+}
+```
+
+```swift
+let store = MemoryNoteStore()
+let double = NoteStoreSpy(forwardingTo: store)
+let drafts = Drafts(store: double)
+
+// the store keeps this note
+await drafts.save("Buy milk")
+// only this call fails
+double.saveSpy.willGiveNext(.failure(NoteStoreError.full))
+await drafts.save("Call Ana")
+
+let kept = ["Buy milk"]
+#expect(await store.notes() == kept)
+// read without await
+#expect(double.saveSpy.callCount == 2)
+```
+
+A requirement that isn't `async`, such as `save` above, leaves the spy no place to wait for another actor. So the spy runs where its fake runs: its `unownedExecutor` is the fake's. Its calls and the ones a test makes straight to the fake never run at once, and a fake that runs on the main actor's executor takes its spy there. A spy with no fake runs on an executor of its own, and so does one whose passed-on requirements are all `async` or `nonisolated`.
+
+An actor's spy keeps a few more requirements than others do: "What the fake never gets" below lists them.
 
 ### What comes before the fake
 
@@ -118,9 +151,19 @@ Some requirements can't be passed on. Their spies answer as usual, and `init(for
 - In a class that names a protocol with associated types, such as `(any Repository<Item>).self`, a property.
 - In a protocol on a global actor, a requirement marked `nonisolated` or on another actor, and the `id` of `Identifiable`. An attribute the macro doesn't know counts as an actor there, since it reads names, not types.
 
+An actor protocol's spy also keeps these, since Swift lets no other actor hand them over:
+
+- A `rethrows` function with a throwing closure.
+- A function with an `inout` parameter that isn't `async`.
+- A function, a subscript or a property that takes or gives a metatype Swift can't tell is `Sendable`, such as `Kind.Type` in `func load<Kind: Decodable>(_ kind: Kind.Type)`. Declare the parameter `Kind: Decodable & Sendable` to pass it on. A plain `Note.Type` stays with the spy whatever `Note` is, since the macro can't see whether it names a protocol.
+- The `id` of `Identifiable`, unless the protocol declares it `nonisolated var id`.
+- A requirement on a global actor, such as `@MainActor`, or with an attribute the macro doesn't know, which may be one.
+
+A requirement marked `nonisolated` goes straight to the fake, whichever of the first three it is.
+
 Some protocols get no `init(forwardingTo:)`:
 
-- An actor protocol, and a protocol that declares an `init`.
+- A protocol that declares an `init`, and an actor protocol that declares its own `unownedExecutor`.
 - A protocol with an associated type that isn't among its primary ones and that no `where` clause fixes: write `protocol Repository<Item>` for `RepositorySpy<Product>(forwardingTo: fake)`.
 - A protocol with no requirement of its own that can be passed on.
 

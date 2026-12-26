@@ -201,6 +201,25 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
+            name: "an actor protocol whose spy stands in front of a working actor",
+            source: """
+                @GenerateSpies
+                public protocol Depot<Item>: Actor, Identifiable {
+                    associatedtype Item: Sendable
+                    nonisolated var id: Int { get }
+                    var name: String { get set }
+                    subscript(bay: Int) -> Item { get throws(DepotError) }
+                    subscript(later: String) -> Item { get async throws }
+                    func store(_ item: Item, in bay: Int) throws
+                    func audit<Failure: Error>(_ failure: Failure.Type) throws(Failure)
+                    func ship(_ label: inout String) async
+                    nonisolated func title() -> String
+                    func relabel(_ label: inout String)
+                    func each(_ body: (Item) throws -> Void) rethrows
+                }
+                """
+        ),
+        Accepted(
             name: "a class whose spies stand in front of a working fake",
             source: """
                 @MainActor
