@@ -11,7 +11,8 @@
 
 CodeRabbit's free plan reviews about one commit an hour in each repository, so finished pull
 requests wait for a turn. People used to agree the order by hand; this script is the one home for
-it (Yousef, 2026-12-25). A repository's workflow runs it every few minutes.
+it (Yousef, 2026-12-25). A repository's workflow runs it with --wait after each run of the Review
+gate and of Reviewer approvals.
 
 The line:
 
@@ -28,7 +29,8 @@ The line:
 The turn:
 
 - It is free REVIEW_MINUTES after CodeRabbit's last review started, and not before the time
-  CodeRabbit gave when it last refused one ("available in 57 minutes"): its limit adapts.
+  CodeRabbit gave when it last refused one ("available in 57 minutes"): its limit adapts. A wait
+  counts for LONGEST_WAIT at most, and then a review is tried.
 - A draft gets its turn by being marked ready, which starts both review bots. A refused one gets
   it by the comment "@coderabbitai review".
 - `review-next` comes off when the turn starts.
@@ -38,6 +40,22 @@ The turn:
 - Only a request from someone who works on the repository counts, on a pull request. Anyone can
   comment on a public one, and could hold every turn.
 - A refused review is asked for once in REVIEW_MINUTES at most.
+
+The wait:
+
+- A turn comes free by time alone, and no event says so. GitHub starts scheduled runs hours late
+  and drops some, so a schedule can't stand in for one (engineering-standards issue 204).
+- With --wait the script looks again, LOOK_MINUTES apart at most, for as long as a pull request in
+  line waits for nothing but time, and once more after a turn it gave, since CodeRabbit may refuse
+  it. Each look reads the line, the labels and the checks anew.
+- It ends when no pull request can take a turn. What makes one ready for its turn, such as a check
+  that passes, is an event, and starts the workflow again.
+- It also ends after WAIT_LIMIT, with a warning, while a pull request still waits. No wait is
+  longer than LONGEST_WAIT, so by then the run has given a turn. Reviewer approvals ran for that
+  turn and started the workflow's next run, which waits for this one to end and then goes on.
+- A failed look is tried again until the run ends, and the run then ends as failed. After a turn
+  the run stays up to LATE_LIMIT longer, for the look that shows whether CodeRabbit refused it.
+- One run waits at a time: the workflow's concurrency group sees to that.
 
 Nothing happens unless .github/review-gate.toml says `turns = true`. scripts/review-gate.sh reads
 the same setting, and then leaves a green draft to this script instead of marking it ready itself.
@@ -49,6 +67,7 @@ This is a shared file. Its home is engineering-standards' workflows/ folder, and
 holds an unchanged copy at scripts/review-turns.py, so change it only in engineering-standards.
 
 Usage: review-turns.py               reads GH_TOKEN and GITHUB_REPOSITORY (owner/name)
+       review-turns.py --wait        the same, and stays while a pull request waits for its time
        review-turns.py --dry-run     prints the line and whose turn it is, and changes nothing;
                                      it works before `turns` is set
        review-turns.py --self-check  runs its own cases and exits
@@ -60,8 +79,9 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import tomllib
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -75,8 +95,21 @@ GITHUB_CLI = shutil.which("gh") or "gh"
 REVIEW_MINUTES = 60
 # How long a turn that was given may take to show as CodeRabbit's check.
 START_MINUTES = 5
-# How far back a review or a refusal can still hold the turn: the longest wait seen was an hour.
-LOOK_BACK = timedelta(hours=3)
+# With --wait: the longest time between two looks at the line, and the time before the next look
+# when GitHub needs only a moment, as to work out whether a pull request conflicts.
+LOOK_MINUTES = 10
+SOON_MINUTES = 1
+# With --wait: when a run ends whatever the line is, and how much longer it may stay after a turn.
+# Together they stay below the six hours GitHub gives a job.
+WAIT_LIMIT = timedelta(hours=5)
+LATE_LIMIT = timedelta(minutes=30)
+# The longest wait CodeRabbit is believed on, below WAIT_LIMIT. After it, asking again is cheap: a
+# review refused again names its new wait. The longest seen was an hour.
+LONGEST_WAIT = timedelta(hours=4)
+MOST_FAILURES = 60
+# How far back a review or a refusal can still hold the turn. The longest wait seen was an hour;
+# this is longer than WAIT_LIMIT, so a run never forgets what it is waiting for.
+LOOK_BACK = timedelta(hours=6)
 CODERABBIT_LOGIN = "coderabbitai[bot]"
 CODERABBIT_APP = "coderabbitai"
 CODERABBIT_CHECK = "CodeRabbit"
@@ -85,12 +118,20 @@ ASK_COMMENT = "@coderabbitai review"
 ACTIONS_APP_ID = 15368
 DEPENDABOT = "dependabot[bot]"
 MEMBERS = {"OWNER", "MEMBER", "COLLABORATOR"}
+UNKNOWN_CONFLICT = "GitHub hasn't said yet whether it conflicts with main"
 RED = {"failure", "timed_out", "startup_failure"}
 # CodeRabbit's words for when its next review is included, and one amount of time in them.
 AVAILABLE = re.compile(r"next included review (?:will be )?available in ([^.*\n]+)", re.IGNORECASE)
 AMOUNT = re.compile(r"(\d+) (hour|minute|second)")
 # Runs the GitHub CLI with the arguments given and returns what it printed.
 type GitHubCall = Callable[[list[str]], str]
+
+
+class Clock(NamedTuple):
+    """The time and how to let it pass, so the self-check needs no real wait."""
+
+    now: Callable[[], datetime]
+    sleep: Callable[[float], None]
 
 
 class TurnError(Exception):
@@ -102,6 +143,18 @@ class Settings(NamedTuple):
 
     required_checks: list[str]
     turns: bool
+
+
+class Look(NamedTuple):
+    """The line as one look at it found it.
+
+    `again_at` is when to look again, or None when nothing in line waits for time alone. `gave`
+    says whether this look gave the turn.
+    """
+
+    lines: list[str]
+    again_at: datetime | None = None
+    gave: bool = False
 
 
 class Check(NamedTuple):
@@ -260,12 +313,13 @@ def in_line(pulls: list[Pull]) -> list[Pull]:
 
 
 def announced_wait(body: str) -> timedelta | None:
-    """Returns the wait CodeRabbit's comment names, or None when it names none."""
+    """Returns the wait CodeRabbit's comment names, up to LONGEST_WAIT, or None without one."""
     found = AVAILABLE.search(body)
     amounts = AMOUNT.findall(found.group(1)) if found else []
     if not amounts:
         return None
-    return sum((timedelta(**{f"{unit}s": int(count)}) for count, unit in amounts), timedelta())
+    wait = sum((timedelta(**{f"{unit}s": int(count)}) for count, unit in amounts), timedelta())
+    return min(wait, LONGEST_WAIT)
 
 
 def is_request(comment: dict[str, Any]) -> bool:
@@ -397,19 +451,18 @@ def conflict_reason(repository: str, number: int, call: GitHubCall) -> str:
     GitHub works that out only when asked, and says "unknown" until it has: the next run asks again.
     """
     state = json.loads(call(["api", f"repos/{repository}/pulls/{number}"]))["mergeable_state"]
-    reasons = {"dirty": "it conflicts with main", "unknown": "GitHub hasn't said yet whether it conflicts with main"}
-    return reasons.get(state, "")
+    return {"dirty": "it conflicts with main", "unknown": UNKNOWN_CONFLICT}.get(state, "")
 
 
-def give_turn(repository: str, pull: Pull, call: GitHubCall) -> str:
-    """Starts the review of the pull request, and returns what was done."""
+def give_turn(repository: str, pull: Pull, call: GitHubCall) -> tuple[str, bool]:
+    """Starts the review of the pull request, and returns what was done and if it has the turn."""
     now = json.loads(call(["api", f"repos/{repository}/pulls/{pull.number}"]))
     if now["head"]["sha"] != pull.head or now["draft"] != pull.draft or now["state"] != "open":
-        return f"#{pull.number} changed while this ran, so the next run looks again."
+        return f"#{pull.number} changed while this ran, so the next look decides again.", False
     # The author may have taken it out of the line since it was read.
     labels = {label["name"] for label in now["labels"]}
     if HOLD_LABEL in labels or (pull.draft and IN_LINE_LABEL not in labels):
-        return f"#{pull.number} left the line while this ran, so the next run looks again."
+        return f"#{pull.number} left the line while this ran, so the next look decides again.", False
     url = f"https://github.com/{repository}/pull/{pull.number}"
     if pull.draft:
         call(["pr", "ready", url])
@@ -418,16 +471,16 @@ def give_turn(repository: str, pull: Pull, call: GitHubCall) -> str:
         head = json.loads(call(["api", f"repos/{repository}/pulls/{pull.number}"]))["head"]["sha"]
         if head != pull.head:
             call(["pr", "ready", "--undo", url])
-            return f"#{pull.number} is a draft again: {head[:7]} was pushed while it was marked ready."
+            return f"#{pull.number} is a draft again: {head[:7]} was pushed while it was marked ready.", False
     else:
         call(["api", "-X", "POST", f"repos/{repository}/issues/{pull.number}/comments", "-f", f"body={ASK_COMMENT}"])
         done = f"#{pull.number}: CodeRabbit was asked again for the review it refused."
     if NEXT_LABEL in pull.labels:
         call(["api", "-X", "DELETE", f"repos/{repository}/issues/{pull.number}/labels/{NEXT_LABEL}"])
-    return done
+    return done, True
 
 
-def hand_out(repository: str, settings: Settings, now: datetime, call: GitHubCall, *, write: bool) -> list[str]:
+def hand_out(repository: str, settings: Settings, now: datetime, call: GitHubCall, *, write: bool) -> Look:
     """Gives a free turn to the next pull request, and returns the line as it stands."""
     listed = read_pages(call, f"repos/{repository}/pulls?state=open&per_page=100")
     pulls = [
@@ -439,21 +492,59 @@ def hand_out(repository: str, settings: Settings, now: datetime, call: GitHubCal
     ]
     lines = []
     chosen = None
+    soon = now + timedelta(minutes=SOON_MINUTES)
+    unknown = False
     for pull in in_line(pulls):
         reason = waiting_reason(pull, settings.required_checks) or conflict_reason(repository, pull.number, call)
         if reason:
+            unknown = unknown or reason == UNKNOWN_CONFLICT
             lines.append(f"#{pull.number} is passed over: {reason}.")
             continue
         chosen = chosen or pull
         lines.append(f"#{pull.number} is {'next' if chosen is pull else 'in line'}.")
     if chosen is None:
-        return [*lines, "No pull request can take a turn now."]
+        return Look([*lines, "No pull request can take a turn now."], soon if unknown else None)
     free_at = turn_is_free_at(repository, pulls, now, call)
     if free_at > now:
-        return [*lines, f"The next turn is free at {free_at:%H:%M} UTC."]
+        again_at = min(free_at, now + timedelta(minutes=LOOK_MINUTES))
+        return Look([*lines, f"The next turn is free at {free_at:%H:%M} UTC."], again_at)
     if not write:
-        return [*lines, f"The turn is free: #{chosen.number} would get it."]
-    return [*lines, give_turn(repository, chosen, call)]
+        return Look([*lines, f"The turn is free: #{chosen.number} would get it."])
+    done, gave = give_turn(repository, chosen, call)
+    # After a turn, by then CodeRabbit's check shows whether it took it or refused it.
+    after_turn = now + timedelta(minutes=START_MINUTES + SOON_MINUTES)
+    return Look([*lines, done], after_turn if gave else soon, gave)
+
+
+def wait_for_turns(look: Callable[[datetime], Look], clock: Clock, report: Callable[[list[str]], None]) -> None:
+    """Looks at the line again and again while a pull request in it waits for time alone.
+
+    Raises:
+        TurnError: the last look before the limit failed.
+    """
+    ends_at = clock.now() + WAIT_LIMIT
+    told: list[str] = []
+    gave = False
+    while True:
+        failure = None
+        try:
+            lines, again_at, gave = look(clock.now())
+        except TurnError as error:
+            failure = error
+            # `gave` stays as it was: a look after a turn is still owed when it fails.
+            lines, again_at = [f"This look failed: {error}"], clock.now() + timedelta(minutes=SOON_MINUTES)
+        # A long wait finds the same line many times, and says it once.
+        if lines != told:
+            report(lines)
+            told = lines
+        if again_at is None:
+            return
+        if again_at > ends_at + (LATE_LIMIT if gave else timedelta()):
+            if failure:
+                raise failure
+            report(["::warning::This run has waited as long as it may. The next run goes on with the line."])
+            return
+        clock.sleep(max((again_at - clock.now()).total_seconds(), 1))
 
 
 # The rest is the self-check: a stand-in for GitHub with a few pull requests, and its cases.
@@ -546,6 +637,8 @@ class StandIn:
         path = arguments[-1].removeprefix(f"repos/{CASE_REPOSITORY}/").partition("?")[0]
         page = re.search(r"&page=(\d+)", arguments[-1])
         answer = self.answer(path.split("/"), int(page.group(1)) if page else 1)
+        if since := re.search(r"since=([^&]+)", arguments[-1]):
+            answer = [comment for comment in self.comments if comment["updated_at"] >= since.group(1)]
         return json.dumps([answer] if "--slurp" in arguments else answer)
 
     def answer(self, parts: list[str], page: int) -> object:
@@ -850,9 +943,137 @@ def other_cases() -> list[Case]:
     ]
 
 
+def waited(
+    hub: StandIn, *changes: tuple[int, Callable[[StandIn], None]], failing: Collection[int] = ()
+) -> tuple[object, ...]:
+    """Runs a waiting run on the stand-in, without the wait.
+
+    Each change happens once that many minutes have passed. The looks `failing` numbers fail.
+    Returns the writes, the minutes the run took, and how it ended.
+    """
+    time_now = NOW
+    left = list(changes)
+    looks = 0
+    said: list[str] = []
+
+    def sleep(seconds: float) -> None:
+        nonlocal time_now
+        time_now += timedelta(seconds=seconds)
+        while left and time_now >= NOW + timedelta(minutes=left[0][0]):
+            left.pop(0)[1](hub)
+
+    def look(now: datetime) -> Look:
+        nonlocal looks
+        looks += 1
+        if looks in failing:
+            raise TurnError("GitHub is down")
+        return hand_out(CASE_REPOSITORY, CASE_SETTINGS, now, hub, write=True)
+
+    ended = "done"
+    try:
+        wait_for_turns(look, Clock(lambda: time_now, sleep), said.extend)
+    except TurnError:
+        ended = "failed"
+    if any(line.startswith("::warning::") for line in said):
+        ended = "limit"
+    return hub.writes, round((time_now - NOW).total_seconds() / 60), ended
+
+
+def line_of(*numbers: int, reviewed_at: str = "") -> StandIn:
+    """Drafts in line, and a ready pull request whose review started at reviewed_at."""
+    hub = StandIn()
+    for number in numbers:
+        hub.add(number)
+    if reviewed_at:
+        hub.add(1, draft=False, runs=[check_run("Fast checks"), rabbit_run(reviewed_at)])
+    return hub
+
+
+def taken(number: int, started_at: str, title: str = "Finished") -> Callable[[StandIn], None]:
+    """CodeRabbit answers the turn: the pull request is ready, and its check started then."""
+
+    def change(hub: StandIn) -> None:
+        pull = next(pull for pull in hub.pulls if pull["number"] == number)
+        pull.update(draft=False, updated_at=started_at)
+        hub.runs[f"head{number}"] = [check_run("Fast checks"), rabbit_run(started_at, title)]
+
+    return change
+
+
+def wait_cases() -> list[Case]:
+    """What a run that waits does as time passes."""
+    unknown = StandIn()
+    unknown.add(5, mergeable_state="unknown")
+    red = StandIn()
+    red.add(5, runs=[check_run("Fast checks", "failure")])
+    busy = line_of(5)
+    busy.comment(CODERABBIT_LOGIN, "Next included review available in 9 hours", "2026-12-25T12:00:00Z")
+    long = waited(busy, (241, taken(5, "2026-12-25T16:01:00Z")))
+    # A review that started 35 minutes before NOW: the next turn is free 25 minutes on.
+    before = "2026-12-25T11:25:00Z"
+    asked = f"api -X POST repos/owner/repo/issues/5/comments -f body={ASK_COMMENT}"
+
+    def held(hub: StandIn) -> None:
+        hub.pulls[0]["labels"] = [{"name": IN_LINE_LABEL}, {"name": HOLD_LABEL}]
+
+    def conflicting(hub: StandIn) -> None:
+        hub.pulls[0]["mergeable_state"] = "dirty"
+
+    one = waited(line_of(5, reviewed_at=before), (26, taken(5, "2026-12-25T12:26:00Z")))
+    two = waited(
+        line_of(5, 6, reviewed_at=before),
+        (26, taken(5, "2026-12-25T12:26:00Z")),
+        (87, taken(6, "2026-12-25T13:27:00Z")),
+    )
+    refused = waited(
+        line_of(5), (1, taken(5, "2026-12-25T12:01:00Z", REFUSED_TITLE)), (7, taken(5, "2026-12-25T12:07:00Z"))
+    )
+    leaving = line_of(5, 6)
+    leaving.relabels_to = ("fix",)
+    left = waited(leaving, (2, taken(6, "2026-12-25T12:02:00Z")))
+    outage = waited(line_of(5), (181, taken(5, "2026-12-25T15:01:00Z")), failing=range(1, 181))
+    ended = waited(line_of(5), failing=range(1, 1000))
+
+    def late_line() -> StandIn:
+        """Gives the turn four minutes before the limit, so its second look comes after it."""
+        hub = line_of(5)
+        hub.comment(CODERABBIT_LOGIN, "Next included review available in 4 hours", "2026-12-25T12:56:00Z")
+        return hub
+
+    late_outage = waited(late_line(), failing=range(32, 1000))
+    late = waited(
+        late_line(),
+        (297, taken(5, "2026-12-25T16:57:00Z", REFUSED_TITLE)),
+        (304, lambda hub: hub.comment("author", ASK_COMMENT, "2026-12-25T17:03:00Z")),
+        failing=(32,),
+    )
+    down = waited(line_of(5), (3, taken(5, "2026-12-25T12:03:00Z")), failing=(1, 2))
+    return [
+        # The turn comes at minute 25, and the look 6 minutes later finds no one in line.
+        ("a draft gets its turn once the time comes", one, (["pr ready #5"], 31, "done")),
+        ("the next in line gets the turn after that one", two, (["pr ready #5", "pr ready #6"], 92, "done")),
+        ("a turn CodeRabbit refused is asked for again", refused, (["pr ready #5", asked], 12, "done")),
+        ("a hold added meanwhile stops it", waited(line_of(5, reviewed_at=before), (12, held)), ([], 20, "done")),
+        ("no one in line ends the run at once", waited(line_of()), ([], 0, "done")),
+        ("a failed check is nothing to wait for", waited(red), ([], 0, "done")),
+        ("an unknown conflict is looked at again soon", waited(unknown, (1, conflicting)), ([], 1, "done")),
+        ("a wait of many hours is believed for four", long, (["pr ready #5"], 246, "done")),
+        ("a look that failed is tried again", down, (["pr ready #5"], 8, "done")),
+        ("an outage of three hours only delays the turn", outage, (["pr ready #5"], 186, "done")),
+        ("an outage until the limit ends the run as failed", ended, ([], 300, "failed")),
+        ("one after a late turn does too, half an hour later", late_outage, (["pr ready #5"], 330, "failed")),
+        ("one that leaves the line passes the turn on soon", left, (["pr ready #6"], 7, "done")),
+        (
+            "a turn at the limit gets its second look, also after a failed one",
+            late,
+            (["pr ready #5", asked], 309, "limit"),
+        ),
+    ]
+
+
 def self_check() -> int:
     """Runs the script's own cases and returns the exit status."""
-    cases = [*order_cases(), *turn_cases(), *start_cases(), *other_cases()]
+    cases = [*order_cases(), *turn_cases(), *start_cases(), *wait_cases(), *other_cases()]
     failed = [f"{name}: expected {expected}, got {found}" for name, found, expected in cases if found != expected]
     for line in failed:
         print(f"::error::self-check: {line}", file=sys.stderr)
@@ -875,27 +1096,39 @@ def read_environment() -> tuple[str, Settings]:
         raise TurnError(f"{SETTINGS_FILE} can't be read: {error}") from error
 
 
+def report(lines: list[str]) -> None:
+    """Prints the lines at once, and adds them to the run's summary."""
+    print("\n".join(lines), flush=True)
+    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with Path(summary).open("a", encoding="utf-8") as output:
+            output.write("".join(f"- {line.removeprefix('::warning::')}\n" for line in lines))
+
+
 def main() -> int:
     """Hands out the turn, or runs the self-check, and returns the exit status."""
     arguments = sys.argv[1:]
     if arguments == ["--self-check"]:
         return self_check()
-    if arguments not in ([], ["--dry-run"]):
-        print(f"::error::review-turns.py takes --dry-run or --self-check, not {' '.join(arguments)}", file=sys.stderr)
+    if arguments not in ([], ["--dry-run"], ["--wait"]):
+        told = " ".join(arguments)
+        print(f"::error::review-turns.py takes --wait, --dry-run or --self-check, not {told}", file=sys.stderr)
         return 1
+    dry_run = arguments == ["--dry-run"]
     try:
         repository, settings = read_environment()
-        if not settings.turns and not arguments:
-            lines = [f"{SETTINGS_FILE} doesn't set turns, so the Review gate marks finished drafts ready itself."]
+
+        def look(now: datetime) -> Look:
+            return hand_out(repository, settings, now, run_gh, write=not dry_run)
+
+        if not settings.turns and not dry_run:
+            report([f"{SETTINGS_FILE} doesn't set turns, so the Review gate marks finished drafts ready itself."])
+        elif arguments == ["--wait"]:
+            wait_for_turns(look, Clock(lambda: datetime.now(UTC), time.sleep), report)
         else:
-            lines = hand_out(repository, settings, datetime.now(UTC), run_gh, write=not arguments)
+            report(look(datetime.now(UTC)).lines)
     except TurnError as error:
         print(f"::error::{error}", file=sys.stderr)
         return 1
-    print("\n".join(lines))
-    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
-        with Path(summary).open("a", encoding="utf-8") as output:
-            output.write("".join(f"- {line}\n" for line in lines))
     return 0
 
 
