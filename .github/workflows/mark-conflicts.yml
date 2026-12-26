@@ -1,0 +1,50 @@
+# Puts the `conflict` label on each open pull request that conflicts with main, and takes it off
+# once it merges cleanly again. A conflict usually appears when another pull request merges, so
+# nothing on the pull request itself changes and it would wait unseen.
+# scripts/mark-conflicts.py does the work and its header says how. It reads every open pull
+# request on each run, so any run brings all of them up to date.
+# - It runs on a push to main and to every other branch, not on pull_request: GitHub starts no
+#   pull_request run while the branch conflicts, which is the case this is for. A pull request
+#   from a fork is read with the rest at the next push here.
+# - It always checks out main, so the script never comes from the pushed branch, and only the
+#   job's own token writes. A label that token sets starts no other workflow.
+# - Dependabot's own pushes are left out, since GitHub gives their runs a token that can only
+#   read. The next push by anyone else reads its pull requests too.
+# It is not a required check.
+# Hardening: actions pinned to a full commit SHA, the checkout keeps no token, and the job gets
+# only the permissions its steps use.
+name: Mark conflicts
+
+on:
+  push:
+    # The merge queue's own branches and the text publisher's hold no pull request of their own.
+    branches-ignore: ["gh-readonly-queue/**", "publish/**"]
+
+permissions: {}
+
+# One run at a time. The group keeps only its newest waiting run, which reads every pull request
+# as it is then, so the run it replaces is not missed.
+concurrency:
+  group: mark-conflicts
+  cancel-in-progress: false
+
+jobs:
+  mark:
+    name: Mark conflicts
+    if: github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write # adds and takes off the conflict label
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Mark the pull requests that conflict with main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/mark-conflicts.py

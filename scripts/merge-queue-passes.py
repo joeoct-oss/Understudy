@@ -75,6 +75,9 @@ LOOKUP_BUDGET = 60
 # commit's other runs finished.
 QUEUE_LOOKS = 12
 QUEUE_LOOK_SECONDS = 15
+# How often `return` asks GitHub again after a failed answer, and how many seconds apart.
+RETRIES = 2
+RETRY_SECONDS = 10
 PAGE_SIZE = 100
 # A job or run that didn't pass is one with any other conclusion, a missing one included.
 PASSED = frozenset({"success", "skipped", "neutral"})
@@ -127,6 +130,24 @@ def api_call(path: str, body: Json | None = None) -> Json:
     if not isinstance(answer, dict):
         raise LookupFailedError(f"{path}: the answer isn't a JSON object")
     return answer
+
+
+def with_retries(call: Callable[..., Json], wait: Callable[[], None]) -> Callable[..., Json]:
+    """Returns the call, made again after a wait when GitHub couldn't be read.
+
+    Nothing starts `return` a second time, so one failed answer would leave a pull request out of
+    the queue. Every call it makes only reads, the query for the queue's entry too.
+    """
+
+    def patient(path: str, body: Json | None = None) -> Json:
+        for _ in range(RETRIES):
+            try:
+                return call(path, body)
+            except LookupFailedError:
+                wait()
+        return call(path, body)
+
+    return patient
 
 
 def read_list(read: Reader, path: str, key: str) -> list[Json]:
@@ -395,12 +416,13 @@ def find_return(run_id: int, gates: frozenset[str]) -> int | None:
         LookupFailedError: GitHub couldn't be read.
     """
     repo = os.environ["GITHUB_REPOSITORY"]
-    run = api_call(f"/repos/{repo}/actions/runs/{run_id}")
+    call = with_retries(api_call, lambda: time.sleep(RETRY_SECONDS))
+    run = call(f"/repos/{repo}/actions/runs/{run_id}")
     if not is_queue_run(run, repo):
         raise LookupFailedError(f"Run {run_id} isn't a merge queue run of {repo}")
     number = pull_request_of(run)
     if reason := decide_return(
-        api_call, run, lambda: is_queued(api_call, repo, number), lambda: time.sleep(QUEUE_LOOK_SECONDS), gates
+        call, run, lambda: is_queued(call, repo, number), lambda: time.sleep(QUEUE_LOOK_SECONDS), gates
     ):
         note(f"#{number}: not put back into the merge queue ({reason}).")
         return None
@@ -634,6 +656,21 @@ def answer_failures() -> list[str]:
     return failures
 
 
+def retry_failures() -> list[str]:
+    """Returns the cases of a read that fails a few times that went wrong."""
+    failures = []
+    for failed, expected in ((0, ({"id": 1}, 0)), (RETRIES, ({"id": 1}, RETRIES)), (RETRIES + 1, (None, RETRIES))):
+        answers = unittest.mock.Mock(side_effect=[*[LookupFailedError("busy")] * failed, {"id": 1}])
+        waits: list[int] = []
+        try:
+            found = with_retries(answers, lambda waits=waits: waits.append(1))("/sample")
+        except LookupFailedError:
+            found = None
+        if (found, len(waits)) != expected:
+            failures.append(f"a read that fails {failed} times")
+    return failures
+
+
 def queue_failures() -> list[str]:
     """Returns the cases of the queue's branch, the wait and a bad answer that went wrong."""
     failures = []
@@ -667,7 +704,14 @@ def queue_failures() -> list[str]:
 
 def self_check() -> int:
     """Runs the script's own cases; returns the exit status."""
-    failures = [*reuse_failures(), *return_failures(), *decision_failures(), *answer_failures(), *queue_failures()]
+    failures = [
+        *reuse_failures(),
+        *return_failures(),
+        *decision_failures(),
+        *answer_failures(),
+        *retry_failures(),
+        *queue_failures(),
+    ]
     for failure in failures:
         print(f"Self-check failed: {failure}", file=sys.stderr)
     if not failures:

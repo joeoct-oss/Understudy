@@ -1,6 +1,11 @@
 # The check runs a pull request's head must pass before the review bots see it, for
 # scripts/review-gate.sh, the organization's shared script, whose header says how the gate works.
 # This file is their one home. Each is named as GitHub lists its check run: the fast checks
-# (format and lint among them) and the quick build of the package and its tests (checks.yml). The
-# Review gate workflow reads this file from main, as it does the script.
-required_checks = ["Fast checks", "Build (Swift 6.4)"]
+# (format and lint among them), the quick build of the package and its tests (checks.yml), and the
+# tests on a Mac (mac-check.yml), which run once the pull request has the review-when-green label
+# and pass at once when the change doesn't need them. The Review gate workflow reads this file from
+# main, as it does the script.
+required_checks = ["Fast checks", "Build (Swift 6.4)", "macOS check"]
+# Finished drafts wait in line for CodeRabbit's next review, which scripts/review-turns.py gives out
+# (review-turns.yml), instead of all being marked ready at once.
+turns = true

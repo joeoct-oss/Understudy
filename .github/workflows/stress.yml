@@ -2,8 +2,8 @@
 # random (plan 50's flakiness criterion: 100 runs in parallel with no failure). Each suite run also
 # runs the clock hop test 1,000 times (`UNDERSTUDY_CLOCK_HOP_RUNS`, read by TestClockTests), so 100
 # runs hop 100,000 times.
-# - Manual runs only, from main, one at a time: it takes many runner hours and no pull request
-#   waits on it.
+# - By hand, from main, one at a time: it takes many runner hours and no pull request waits on it.
+#   The nightly checks (nightly.yml) call it with fewer runs.
 # - The runs are spread over parallel jobs, each built once with the sanitizer and running its
 #   share of the runs one after another, so the runs inside a job don't compete for threads with
 #   each other, while the jobs together run at once. Every run goes ahead after a failure, so the
@@ -13,6 +13,16 @@
 name: Stress
 
 on:
+  workflow_call:
+    inputs:
+      runs:
+        description: How many times the suite runs in all (1 to 200)
+        type: number
+        required: true
+      jobs:
+        description: How many parallel jobs share the runs (1 to 20)
+        type: number
+        required: true
   workflow_dispatch:
     inputs:
       runs:

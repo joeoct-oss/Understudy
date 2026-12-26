@@ -3,8 +3,10 @@
 # ci.yml are pinned by digest and bumped by hand in the actions PR. Dependabot's pull requests
 # read SONAR_TOKEN from the repo's Dependabot secrets, since their pull_request runs get none of
 # its Actions secrets (only the Auto-merge workflow, which runs from main, uses one for them:
-# auto-merge.yml). Patch and minor updates merge on their own once green and approved by both review bots; a major one waits
-# (.github/workflows/auto-merge.yml). Their titles stay
+# auto-merge.yml). Patch and minor updates merge on their own once green and approved by Gitar,
+# the one review bot a Dependabot pull request needs while every commit is Dependabot's own
+# (scripts/check-reviewer-approvals.py); a major one waits (.github/workflows/auto-merge.yml).
+# Their titles stay
 # Dependabot's own: a grouped title can't be changed, and a commit-message prefix would only add
 # one. CodeRabbit's title check passes dependabot/ branches instead
 # (.coderabbit/pre-merge-checks/pr-title.md).

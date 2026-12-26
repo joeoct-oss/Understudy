@@ -21,6 +21,10 @@ merge_group_reuse = true
 [legs.apple]
 check = "Apple platform checks / Apple builds and tests"
 
+# The newest Xcode's tests on a pull request that asks for review (mac-check.yml).
+[legs.mac-check]
+check = "macOS check"
+
 [legs.benchmarks]
 check = "Benchmarks / Benchmarks (Swift 6.4)"
 
@@ -30,7 +34,7 @@ check = "Mutation testing / Mutation testing (Swift 6.4)"
 # Read by no leg: root Markdown, review tool config, and workflows and scripts no leg calls on a
 # pull request (the fast checks and SonarQube run on every pull request anyway).
 [[rules]]
-pattern = '[^/]+\.md|LICENSE|\.gitignore|\.coderabbit\.yaml|\.spi\.yml|codecov\.yml'
+pattern = '[^/]+\.md|changelog/.*|LICENSE|\.gitignore|\.coderabbit\.yaml|\.spi\.yml|codecov\.yml'
 legs = []
 
 [[rules]]
@@ -56,11 +60,11 @@ pattern = '\.github/(dependabot\.yml|labels\.toml|labels-own\.toml|zizmor\.yml|p
 legs = []
 
 [[rules]]
-pattern = '\.github/workflows/(branch-name|pr-rules|codeql|codeql-swift|security-alerts|stress|release|cache|delete-unused-claude-branches|publish-github-text|text-commit-pushed|reviewer-approvals|auto-merge|review-gate|pr-type-label|labels|move-board-status|branch-created)\.yml'
+pattern = '\.github/workflows/(branch-name|pr-rules|codeql|codeql-swift|security-alerts|stress|nightly|release|cache|publish-github-text|text-commit-pushed|reviewer-approvals|auto-merge|review-gate|pr-type-label|labels|move-board-status|branch-created|mark-conflicts|review-turns)\.yml'
 legs = []
 
 [[rules]]
-pattern = 'scripts/(check-pr-rules\.py|codeql-gate\.sh|codeql-swift-scope\.sh|main-swift-result\.sh|post-security-alerts\.sh|release-notes\.sh|sonar-scan\.sh|check-doc-examples\.py|delete-unused-claude-branches\.py|publish-github-text\.py|check-reviewer-approvals\.py|auto-merge\.sh|review-gate\.sh|set-pr-type-label\.sh|sync-labels\.py|install-cloud-tools\.sh)'
+pattern = 'scripts/(check-pr-rules\.py|codeql-gate\.sh|codeql-swift-scope\.sh|main-swift-result\.sh|post-security-alerts\.sh|release-notes\.sh|sonar-scan\.sh|check-doc-examples\.py|publish-github-text\.py|check-reviewer-approvals\.py|auto-merge\.sh|review-gate\.sh|set-pr-type-label\.sh|sync-labels\.py|report-scheduled-run\.py|mark-conflicts\.py|join-changelog\.py|review-turns\.py|install-cloud-tools\.sh)'
 legs = []
 
 # The website, its build scripts and its deploy workflow (site.yml): no leg reads them.
@@ -104,7 +108,11 @@ legs = ["docs"]
 # The spy plugin's sample app and its script: only a Mac builds an Xcode project.
 [[rules]]
 pattern = 'PluginSample/.*|scripts/test-plugin-sample\.sh'
-legs = ["apple"]
+legs = ["apple", "mac-check"]
+
+[[rules]]
+pattern = '\.github/workflows/mac-check\.yml'
+legs = ["mac-check"]
 
 # The Apple leg installs Tuist at the version .mise.toml pins, and skips the jobs
 # scripts/merge-queue-passes.py says already passed.
@@ -128,7 +136,7 @@ legs = ["linux", "benchmarks"]
 # Paths and the legs that read them, which --self-check checks. "*" is every leg.
 
 [[cases]]
-paths = ["CHANGELOG.md", ".gitignore"]
+paths = ["CHANGELOG.md", "changelog/README.md", "changelog/31-new-entry.md", ".gitignore"]
 legs = []
 
 [[cases]]
@@ -157,6 +165,10 @@ legs = []
 
 [[cases]]
 paths = [".swiftlint.yml", ".swiftlint-shared.yml", ".swift-format", "scripts/lint.sh"]
+legs = []
+
+[[cases]]
+paths = [".github/workflows/mark-conflicts.yml", "scripts/mark-conflicts.py", "scripts/join-changelog.py", ".github/workflows/review-turns.yml", "scripts/review-turns.py"]
 legs = []
 
 [[cases]]
@@ -225,7 +237,11 @@ legs = ["linux"]
 
 [[cases]]
 paths = ["PluginSample/Account/SignIn.swift", "PluginSample/PluginSample.xcodeproj/project.pbxproj", "scripts/test-plugin-sample.sh"]
-legs = ["apple"]
+legs = ["apple", "mac-check"]
+
+[[cases]]
+paths = [".github/workflows/mac-check.yml"]
+legs = ["mac-check"]
 
 [[cases]]
 paths = ["Plugins/GenerateSpiesPlugin/GenerateSpiesPlugin.swift"]
@@ -237,10 +253,6 @@ legs = []
 
 [[cases]]
 paths = [".github/workflows/codeql-swift.yml"]
-legs = []
-
-[[cases]]
-paths = [".github/workflows/delete-unused-claude-branches.yml", "scripts/delete-unused-claude-branches.py"]
 legs = []
 
 [[cases]]
@@ -285,6 +297,10 @@ legs = []
 
 [[cases]]
 paths = [".github/codeql-swift.toml", "scripts/install-cloud-tools.sh"]
+legs = []
+
+[[cases]]
+paths = [".github/workflows/nightly.yml", ".github/workflows/stress.yml", "scripts/report-scheduled-run.py"]
 legs = []
 
 [[cases]]

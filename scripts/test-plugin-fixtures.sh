@@ -19,6 +19,9 @@
 # Each fixture gets the package's own pins, or with --lowest-swift-syntax the lowest swift-syntax
 # Package.swift allows, as the lowest-versions job tests the package. Linux CI runs it
 # (.github/workflows/ci.yml).
+# The fixtures share one build folder, so swift-syntax, most of the work, is built once and not
+# once for each. Everything else in the folder is removed before the next fixture, so none finds a
+# module or a spy another one built.
 #
 # Usage: scripts/test-plugin-fixtures.sh [--lowest-swift-syntax]
 
@@ -43,13 +46,47 @@ marker=$(mktemp)
 # Regeneration edits a copy of its fixture, so a checkout's own changes are never touched. The copy
 # sits beside the fixtures so that its path to Understudy, ../.., still holds.
 regeneration_copy=""
-trap 'rm -f "$log" "$marker"; [[ -z $regeneration_copy ]] || rm -rf "$regeneration_copy"' EXIT
+shared_build=$PWD/.build/plugin-fixtures
+swift_syntax_files=$(mktemp)
+trap 'rm -f "$log" "$marker" "$swift_syntax_files"; [[ -z $regeneration_copy ]] || rm -rf "$regeneration_copy"' EXIT
+
+# Lists what is in the shared build folder, sorted.
+built_files() {
+    find "$shared_build" | LC_ALL=C sort
+}
+
+# Builds swift-syntax in an empty shared build folder, through the spy writer, the package's target
+# that needs nothing else, and notes which files that made.
+build_swift_syntax() {
+    echo "==> swift-syntax, for every fixture"
+    rm -rf "$shared_build"
+    pin "$fixtures/SameAndLocalPackages"
+    swift_in build "$fixtures/SameAndLocalPackages" --target UnderstudySpyWriting ||
+        fail "the spy writer didn't build."
+    built_files > "$swift_syntax_files"
+}
+
+# Readies the fixture $1: takes out of the shared build folder what the last one built, and gives
+# $1 its pins.
+prepare() {
+    local added path
+    added=$(built_files | LC_ALL=C comm -13 "$swift_syntax_files" -) || fail "could not read the build folder."
+    # A folder is listed before what it holds, so most of the paths are gone when their turn comes.
+    while IFS= read -r path; do
+        [[ -z $path ]] || rm -rf "$path"
+    done <<< "$added"
+    # Swift 6.0 follows the last fixture's build plan when it finds one, and tests that fixture again.
+    rm -f "$shared_build"/*.yaml "$shared_build"/*/*/description.json
+    pin "$1"
+}
 
 # Gives the fixture $1 its pins.
-prepare() {
+pin() {
     if $lowest; then
-        swift package resolve --package-path "$1" > "$log" 2>&1 || fail "$1 didn't resolve."
-        swift package resolve --package-path "$1" swift-syntax --version "$floor" > "$log" 2>&1 ||
+        swift package resolve --package-path "$1" --scratch-path "$shared_build" > "$log" 2>&1 ||
+            fail "$1 didn't resolve."
+        swift package resolve --package-path "$1" --scratch-path "$shared_build" \
+            swift-syntax --version "$floor" > "$log" 2>&1 ||
             fail "$1 didn't resolve swift-syntax $floor."
     else
         cp Package.resolved "$1/"
@@ -72,28 +109,34 @@ fail() {
 
 # Runs `swift $1` in the fixture $2, its output kept in the log.
 swift_in() {
-    swift "$1" --package-path "$2" ${pin_flags[@]+"${pin_flags[@]}"} -Xswiftc -warnings-as-errors "${@:3}" > "$log" 2>&1
+    swift "$1" --package-path "$2" --scratch-path "$shared_build" ${pin_flags[@]+"${pin_flags[@]}"} -Xswiftc -warnings-as-errors "${@:3}" > "$log" 2>&1
 }
 
 passes() {
+    local check
     echo "==> $1"
     prepare "$fixtures/$1"
     swift_in test "$fixtures/$1" || fail "$1's tests failed."
+    # `prepare` left no spy file, so this one, in a folder named after the fixture, shows that the
+    # tests were this fixture's.
+    check=$(find "$shared_build/plugins/outputs/$(tr '[:upper:]' '[:lower:]' <<< "$1")" \
+        -name "UnderstudySpies+Check.generated.swift") || fail "could not look for $1's spies."
+    [[ -n $check ]] || fail "$1 itself wasn't built."
 }
 
-# Whether the plugin's file $2 of the package in the folder $1 was written since the marker.
+# Whether the plugin's file $1 of the fixture being built was written since the marker.
 written() {
     local found
-    found=$(find "$1/.build/plugins" -name "$2" -newer "$marker") ||
-        fail "could not look for $2 in $1's build folder."
+    found=$(find "$shared_build/plugins" -name "$1" -newer "$marker") ||
+        fail "could not look for $1 in the build folder."
     [[ -n $found ]]
 }
 
-# The text of the plugin's file $2 of the package in the folder $1. Read it into a variable, as
+# The text of the plugin's file $1 of the fixture being built. Read it into a variable, as
 # `text=$(plugin_file ...)`, so a failed read stops the script instead of reading as no text.
 plugin_file() {
     local text
-    text=$(find "$1/.build/plugins" -name "$2" -exec cat {} +) || fail "could not read $2 in $1's build folder."
+    text=$(find "$shared_build/plugins" -name "$1" -exec cat {} +) || fail "could not read $1 in the build folder."
     printf '%s\n' "$text"
 }
 
@@ -134,13 +177,13 @@ regeneration() {
     rebuild "the build after the first"
 
     rebuild "with no change"
-    if written "$folder" "$spies" || written "$folder" "$names" || written "$folder" "$check"; then
+    if written "$spies" || written "$names" || written "$check"; then
         fail "a build with no change wrote a spy file again."
     fi
 
     printf '\n// An edit to a test that declares no new type.\n' >> "$folder/Tests/DomainTests/InboxTests.swift"
     rebuild "after an edit to a test"
-    if written "$folder" "$spies" || written "$folder" "$names"; then
+    if written "$spies" || written "$names"; then
         fail "an edit to a test that declares no new type wrote the spies or the type names again."
     fi
 
@@ -150,7 +193,7 @@ regeneration() {
         "$folder/Sources/Domain/Inbox.swift"
     rm "$folder/Sources/Domain/Inbox.swift.original"
     rebuild "after adding a requirement"
-    spies_text=$(plugin_file "$folder" "$spies")
+    spies_text=$(plugin_file "$spies")
     grep -q "markAllReadSpy" <<< "$spies_text" || fail "the new requirement got no spy."
 
     # The copy holds only the fixture's tracked files, so anything already at this path, a link
@@ -158,12 +201,12 @@ regeneration() {
     [[ ! -e $added && ! -L $added ]] || fail "$added already exists in the copy."
     printf '// understudy:spy\npublic protocol Outbox: Sendable {\n    func send(_ text: String)\n}\n' > "$added"
     rebuild "after adding a file"
-    spies_text=$(plugin_file "$folder" "$spies")
+    spies_text=$(plugin_file "$spies")
     grep -q "class OutboxSpy" <<< "$spies_text" || fail "the added file's protocol got no spy."
 
     rm "$added"
     rebuild "after removing a file"
-    spies_text=$(plugin_file "$folder" "$spies")
+    spies_text=$(plugin_file "$spies")
     if grep -q "OutboxSpy" <<< "$spies_text"; then
         fail "the removed file's spy is still written."
     fi
@@ -179,8 +222,9 @@ regeneration() {
     swift_in test "$folder" || fail "Regeneration's tests failed after the edits."
 }
 
+build_swift_syntax
 passes SameAndLocalPackages
-remote_outputs=$(find "$fixtures/SameAndLocalPackages/.build/plugins/outputs" -path "*/GenerateSpiesPlugin/SwiftSyntax*") ||
+remote_outputs=$(find "$shared_build/plugins/outputs" -path "*/GenerateSpiesPlugin/SwiftSyntax*") ||
     fail "could not look through SameAndLocalPackages' plugin outputs."
 if [[ -n $remote_outputs ]]; then
     fail "the plugin read a remote package's module, SwiftSyntax."

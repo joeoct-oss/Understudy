@@ -20,8 +20,9 @@ import UnderstudySamplesMacros
 // - each string literal in it that holds a macro, as the macro tests expand it, with every
 //   diagnostic: its place, message and fix-its.
 // Files are read in the order given. A review aid, not a test: two records are compared with diff.
-// With `--count`, prints how much code the macros write for those sources instead; with `--time`,
-// how long expanding them all takes, as the median and range of 10 rounds after 3 warm-up rounds.
+// With `--count`, prints how much code the macros write for the sources of each file instead, one
+// line for each file that uses a macro; with `--time`, how long expanding them all takes, as the
+// median and range of 10 rounds after 3 warm-up rounds.
 //
 // Usage: ExpansionRecord [--count | --time] [--] <file.swift>...
 
@@ -159,18 +160,48 @@ func isMacroUse(_ node: Syntax) -> Bool {
         ?? false
 }
 
-/// Prints how many macro uses the sources hold, and the lines and declarations the macros add.
-func printCount(of all: [ExpandedSource]) {
-    let uses = all.reduce(0) { total, file in total + count(in: file.text, where: isMacroUse) }
-    let added = all.map { source in
-        let code = expansion(of: source.text).code
-        let declarations = count(in: code, where: isDeclaration) - count(in: source.text, where: isDeclaration)
-        return (lineCount(code) - lineCount(source.text), declarations)
+/// How much code the macros write for the sources of one file.
+struct FileCount {
+    /// The file's path.
+    let path: String
+    /// The sources in the file that use a macro: the file itself and its string literals.
+    let sources: Int
+    /// The macro uses in those sources.
+    let uses: Int
+    /// The lines the macros add to them.
+    let lines: Int
+    /// The declarations the macros add to them.
+    let declarations: Int
+
+    /// Counts what the macros write for `sources`, all from the file at `path`.
+    init(path: String, sources: [ExpandedSource]) {
+        let added = sources.map { source in
+            let code = expansion(of: source.text).code
+            let declarations = count(in: code, where: isDeclaration) - count(in: source.text, where: isDeclaration)
+            return (lines: lineCount(code) - lineCount(source.text), declarations: declarations)
+        }
+        self.path = path
+        self.sources = sources.count
+        uses = sources.reduce(0) { total, source in total + count(in: source.text, where: isMacroUse) }
+        lines = added.reduce(0) { total, written in total + written.lines }
+        declarations = added.reduce(0) { total, written in total + written.declarations }
     }
-    print("sources \(all.count)")
-    print("macro uses \(uses)")
-    print("lines written \(added.reduce(0) { total, written in total + written.0 })")
-    print("declarations written \(added.reduce(0) { total, written in total + written.1 })")
+}
+
+/// Prints one line for each of the files at `paths` that uses a macro: how many sources and macro
+/// uses it holds, and the lines and declarations the macros add to them.
+func printCount(of paths: [String]) throws {
+    for path in paths {
+        let found = try sources(in: path)
+        guard !found.isEmpty else {
+            continue
+        }
+        let file = FileCount(path: path, sources: found)
+        print(
+            "\(file.path): sources \(file.sources), macro uses \(file.uses),",
+            "lines written \(file.lines), declarations written \(file.declarations)"
+        )
+    }
 }
 
 /// Prints the median, fastest and slowest of 10 rounds that expand every source, after 3 rounds
@@ -198,11 +229,11 @@ func milliseconds(_ duration: Duration) -> String {
 }
 
 let arguments = CommandLine.arguments.dropFirst()
-let all = try arguments.filter { argument in !argument.hasPrefix("--") }.flatMap(sources(in:))
+let paths = arguments.filter { argument in !argument.hasPrefix("--") }
 if arguments.contains("--count") {
-    printCount(of: all)
+    try printCount(of: paths)
 } else if arguments.contains("--time") {
-    printTime(of: all)
+    try printTime(of: paths.flatMap(sources(in:)))
 } else {
-    printRecord(of: all)
+    try printRecord(of: paths.flatMap(sources(in:)))
 }

@@ -35,6 +35,8 @@ The turn:
 - A turn that was just given counts as used for START_MINUTES, until CodeRabbit's check shows, and
   so does a push to a pull request that is ready, since CodeRabbit reviews it. If no check shows
   by then, or it shows that CodeRabbit skipped the pull request, the turn is free again.
+- Only a request from someone who works on the repository counts, on a pull request. Anyone can
+  comment on a public one, and could hold every turn.
 - A refused review is asked for once in REVIEW_MINUTES at most.
 
 Nothing happens unless .github/review-gate.toml says `turns = true`. scripts/review-gate.sh reads
@@ -256,13 +258,26 @@ def announced_wait(body: str) -> timedelta | None:
     return sum((timedelta(**{f"{unit}s": int(count)}) for count, unit in amounts), timedelta())
 
 
-def free_from_comments(comments: list[dict[str, Any]], refused: set[int]) -> list[datetime]:
+def is_request(comment: dict[str, Any]) -> bool:
+    """Whether the comment asks for a review, on a pull request and by someone who may."""
+    return (
+        (comment["body"] or "").strip() == ASK_COMMENT
+        and comment["author_association"] in MEMBERS
+        and "/pull/" in comment["html_url"]
+    )
+
+
+def free_from_comments(
+    comments: list[dict[str, Any]], refused: set[int], skipped: dict[int, datetime]
+) -> list[datetime]:
     """Returns the times the comments put the next turn off to.
 
     CodeRabbit's name the wait after a refusal. A person's or this script's request for a review
     counts as a turn just given, until CodeRabbit answers it. While the pull request it is on is
     among the refused ones, it counts for REVIEW_MINUTES: CodeRabbit may have refused again and
-    named no wait, and asking every few minutes gets no review.
+    named no wait, and asking every few minutes gets no review. A request CodeRabbit answered by
+    skipping the review, at the time `skipped` gives for the pull request, used no turn. An
+    outsider's request, or one on an issue, doesn't count.
     """
     times = []
     for comment in comments:
@@ -271,10 +286,12 @@ def free_from_comments(comments: list[dict[str, Any]], refused: set[int]) -> lis
             # CodeRabbit writes the wait into the comment it keeps for the pull request, so the
             # wait counts from the comment's last change, not from when it was first written.
             times.append(datetime.fromisoformat(comment["updated_at"]) + wait)
-        elif login != CODERABBIT_LOGIN and (comment["body"] or "").strip() == ASK_COMMENT:
+        elif is_request(comment):
             number = int(comment["issue_url"].rpartition("/")[2])
-            minutes = REVIEW_MINUTES if number in refused else START_MINUTES
-            times.append(datetime.fromisoformat(comment["created_at"]) + timedelta(minutes=minutes))
+            asked_at = datetime.fromisoformat(comment["created_at"])
+            if number in skipped and skipped[number] >= asked_at:
+                continue
+            times.append(asked_at + timedelta(minutes=REVIEW_MINUTES if number in refused else START_MINUTES))
     return times
 
 
@@ -330,7 +347,10 @@ def turn_is_free_at(repository: str, pulls: list[Pull], now: datetime, call: Git
     """Returns when the next review is included: now or earlier when the turn is free."""
     since = now - LOOK_BACK
     comments = read_pages(call, f"repos/{repository}/issues/comments?since={since:%Y-%m-%dT%H:%M:%SZ}&per_page=100")
-    times = [since, *free_from_comments(comments, {pull.number for pull in pulls if is_refused(pull)})]
+    refused = {pull.number for pull in pulls if is_refused(pull)}
+    times = [since]
+    # When CodeRabbit skipped each pull request's head, also one that merged or left the line since.
+    skipped: dict[int, datetime] = {}
     known = {pull.head: pull.checks for pull in pulls}
     for pull in recent_pulls(repository, since, call):
         # The head, and the commits CodeRabbit reviewed before a later push.
@@ -343,11 +363,13 @@ def turn_is_free_at(repository: str, pulls: list[Pull], now: datetime, call: Git
             submitted_at = datetime.fromisoformat(review["submitted_at"])
             if submitted_at >= since:
                 commits[review["commit_id"]] = submitted_at
-        found = [
-            free_from_checks(known.get(commit) or read_checks(repository, commit, call), reviewed_at, now)
-            for commit, reviewed_at in commits.items()
-        ]
+        checks = {commit: known.get(commit) or read_checks(repository, commit, call) for commit in commits}
+        found = [free_from_checks(checks[commit], reviewed_at, now) for commit, reviewed_at in commits.items()]
         times += [time for time in found if time]
+        check = coderabbit_check(checks[pull["head"]["sha"]])
+        if check and check.conclusion == "skipped" and check.started_at:
+            skipped[pull["number"]] = check.started_at
+    times += free_from_comments(comments, refused, skipped)
     for pull in pulls:
         check = coderabbit_check(pull.checks)
         if pull.draft or (check and check.conclusion != "skipped"):
@@ -374,6 +396,10 @@ def give_turn(repository: str, pull: Pull, call: GitHubCall) -> str:
     now = json.loads(call(["api", f"repos/{repository}/pulls/{pull.number}"]))
     if now["head"]["sha"] != pull.head or now["draft"] != pull.draft or now["state"] != "open":
         return f"#{pull.number} changed while this ran, so the next run looks again."
+    # The author may have taken it out of the line since it was read.
+    labels = {label["name"] for label in now["labels"]}
+    if HOLD_LABEL in labels or (pull.draft and IN_LINE_LABEL not in labels):
+        return f"#{pull.number} left the line while this ran, so the next run looks again."
     url = f"https://github.com/{repository}/pull/{pull.number}"
     if pull.draft:
         call(["pr", "ready", url])
@@ -424,6 +450,7 @@ def hand_out(repository: str, settings: Settings, now: datetime, call: GitHubCal
 
 NOW = datetime(2026, 12, 25, 12, 0, tzinfo=UTC)
 CASE_REPOSITORY = "owner/repo"
+ISSUE_PAGE = f"https://github.com/{CASE_REPOSITORY}/issues"
 CASE_SETTINGS = Settings(["Fast checks"], turns=True)
 
 
@@ -448,7 +475,8 @@ class StandIn:
     """Stands in for GitHub in the self-check, and keeps the writes it was asked for.
 
     A pull request is added with `add`. `moves_to` is the head a pull request gets when it is
-    marked ready, as when a push lands at that moment.
+    marked ready, as when a push lands at that moment. `relabels_to` are the labels the first pull
+    request gets once the line has been read.
     """
 
     def __init__(self) -> None:
@@ -459,6 +487,7 @@ class StandIn:
         self.events: dict[int, list[dict[str, Any]]] = {}
         self.comments: list[dict[str, Any]] = []
         self.moves_to = ""
+        self.relabels_to: tuple[str, ...] | None = None
         self.writes: list[str] = []
 
     def add(self, number: int, *labels: str, runs: list[dict[str, Any]] | None = None, **more: object) -> None:
@@ -486,11 +515,13 @@ class StandIn:
         found = {"commit_id": commit, "submitted_at": submitted_at, "user": {"login": login}}
         self.reviews.setdefault(number, []).append(found)
 
-    def comment(self, login: str, body: str, written_at: str, number: int = 5) -> None:
-        """Adds a comment to the pull request with the number."""
+    def comment(self, login: str, body: str, written_at: str, number: int = 5, **fields: str) -> None:
+        """Adds a comment to the pull request with the number, a member's unless fields differ."""
         times = {"created_at": written_at, "updated_at": written_at}
         url = f"https://api.github.com/repos/{CASE_REPOSITORY}/issues/{number}"
-        self.comments.append({"user": {"login": login}, "body": body, "issue_url": url, **times})
+        page = f"https://github.com/{CASE_REPOSITORY}/pull/{number}#issuecomment-1"
+        told = {"author_association": "MEMBER", "issue_url": url, "html_url": page, **times, **fields}
+        self.comments.append({"user": {"login": login}, "body": body, **told})
 
     def __call__(self, arguments: list[str]) -> str:
         """Answers a read, and notes a write."""
@@ -516,6 +547,9 @@ class StandIn:
             case ["commits", commit, "check-runs"]:
                 return {"check_runs": self.runs.get(commit, [])}
             case ["issues", "comments"]:
+                # Read after the line is, and before the turn is given.
+                if self.relabels_to is not None:
+                    self.pulls[0]["labels"] = [{"name": name} for name in self.relabels_to]
                 return self.comments
             case ["issues", number, "events"]:
                 return self.events.get(int(number), [])
@@ -619,8 +653,11 @@ def turn_cases() -> list[Case]:
 
         return prepare
 
-    def said(login: str, body: str, written_at: str) -> Callable[[StandIn], None]:
-        return lambda hub: hub.comment(login, body, written_at)
+    def said(login: str, body: str, written_at: str, **fields: str) -> Callable[[StandIn], None]:
+        return lambda hub: hub.comment(login, body, written_at, 5, **fields)
+
+    def asked(**fields: str) -> Callable[[StandIn], None]:
+        return said("author", ASK_COMMENT, "2026-12-25T11:57:00Z", **fields)
 
     refusal = "Your next included review will be available in 57 minutes."
     note = "> **Next included review available in 1 hour and 20 minutes.**"
@@ -647,7 +684,11 @@ def turn_cases() -> list[Case]:
             waits(said("author", refusal, "2026-12-25T11:59:00Z")),
             False,
         ),
-        ("a review just asked for holds it", waits(said("author", ASK_COMMENT, "2026-12-25T11:57:00Z")), True),
+        ("a review just asked for holds it", waits(asked()), True),
+        ("one a collaborator asked for holds it", waits(asked(author_association="COLLABORATOR")), True),
+        ("one an outsider asked for doesn't", waits(asked(author_association="NONE")), False),
+        ("nor does a past contributor's", waits(asked(author_association="CONTRIBUTOR")), False),
+        ("one asked for on an issue doesn't", waits(asked(html_url=f"{ISSUE_PAGE}/5#issuecomment-1")), False),
         ("one asked for long ago doesn't", waits(said("author", ASK_COMMENT, "2026-12-25T11:50:00Z")), False),
     ]
 
@@ -676,6 +717,21 @@ def marked_after_skip(hub: StandIn) -> None:
     run = check_run(CODERABBIT_CHECK, "skipped", app=CODERABBIT_APP, started_at="2026-12-25T11:50:00Z")
     hub.add(3, "fix", draft=False, runs=[run])
     hub.events[3] = [{"event": "ready_for_review", "created_at": "2026-12-25T11:57:00Z"}]
+
+
+def asked_and_skipped(at_time: str, *, merged: bool = False) -> Callable[[StandIn], None]:
+    """A review asked for at that time, on a commit whose review CodeRabbit skipped at 11:57."""
+
+    def prepare(hub: StandIn) -> None:
+        run = check_run(CODERABBIT_CHECK, "skipped", app=CODERABBIT_APP, started_at="2026-12-25T11:57:00Z")
+        hub.add(3, "fix", draft=False, runs=[run])
+        hub.comment("author", ASK_COMMENT, at_time, 3)
+        if merged:
+            pull = hub.pulls.pop()
+            # The list ends at one that hasn't changed for long.
+            hub.later = [{**pull, "state": "closed"}, {**pull, "updated_at": "2026-12-24T12:00:00Z"}]
+
+    return prepare
 
 
 def start_cases() -> list[Case]:
@@ -719,6 +775,9 @@ def start_cases() -> list[Case]:
         ("one skipped after a review does", waits(skipped("2026-12-25T11:15:00Z")), True),
         ("a person's review that isn't sent yet doesn't", waits(unsent_review), False),
         ("a refused one asked for within the hour holds it", waits(refused_and_asked("2026-12-25T11:01:00Z")), True),
+        ("one asked for and then skipped frees it", waits(asked_and_skipped("2026-12-25T11:56:00Z")), False),
+        ("so does one that merged since", waits(asked_and_skipped("2026-12-25T11:56:00Z", merged=True)), False),
+        ("one skipped before it was asked for holds it", waits(asked_and_skipped("2026-12-25T11:58:00Z")), True),
         ("one asked for an hour ago is asked for again", waits(refused_and_asked("2026-12-25T11:00:00Z")), False),
     ]
 
@@ -738,6 +797,16 @@ def other_cases() -> list[Case]:
         hub.moves_to = "newer"
         return outcome(hub)
 
+    def relabeled(*labels: str, ready: bool = False) -> list[str]:
+        hub = StandIn()
+        if ready:
+            runs = [check_run("Fast checks"), rabbit_run("2026-12-25T10:00:00Z", REFUSED_TITLE)]
+            hub.add(5, draft=False, runs=runs)
+        else:
+            hub.add(5)
+        hub.relabels_to = labels
+        return outcome(hub)
+
     def looked() -> list[str]:
         hub = StandIn()
         hub.add(5)
@@ -751,6 +820,10 @@ def other_cases() -> list[Case]:
         ("settings without checks are refused", settings_of("turns = true"), "refused"),
         ("broken settings are refused", settings_of("turns ="), "refused"),
         ("a push while it is marked ready undoes it", moved(), ["pr ready #5", "pr ready --undo #5"]),
+        ("a hold added meanwhile stops the turn", relabeled(IN_LINE_LABEL, HOLD_LABEL), []),
+        ("a hold added to a refused one stops it too", relabeled(HOLD_LABEL, ready=True), []),
+        ("a draft whose label came off meanwhile gets no turn", relabeled("fix"), []),
+        ("another label added meanwhile changes nothing", relabeled(IN_LINE_LABEL, "fix"), ["pr ready #5"]),
         ("a dry run changes nothing", looked(), []),
     ]
 
