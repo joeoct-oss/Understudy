@@ -261,7 +261,7 @@ private protocol Ferry: Sendable {
 private final class SpyFerry: Ferry {
     @Spied @Depot func unload() -> String
 
-    #if swift(>=6)
+    #if compiler(>=6)
         @MainActor
     #endif
     @Spied func greet() -> String
