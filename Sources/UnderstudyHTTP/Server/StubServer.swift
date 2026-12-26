@@ -342,8 +342,8 @@ private func routeAnswer(
     let outcome = RouteOutcome()
     Task {
         do {
-            let (response, waited) = try await route.respondNotingWait(to: request)
-            let answeredAt = waited ? ServerInstant(nowOn: clock) : start
+            let (response, wasHeld) = try await route.respondNotingHold(to: request)
+            let answeredAt = wasHeld ? ServerInstant(nowOn: clock) : start
             let taken = outcome.finish(.success(RouteAnswer(response: response, answeredAt: answeredAt)))
             _ = taken ? nil : response.stream?.stop(readBy: nil)
         } catch {

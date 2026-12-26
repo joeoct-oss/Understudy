@@ -215,13 +215,13 @@ public final class ThrowingSpy<Input, Output> {
         try await ledger.recordHolding(changing: &input).get()
     }
 
-    /// Answers like ``respond(to:isolation:)``, and says whether the call waited for its answer,
-    /// because the test held it or its answer awaits, for the packages' own doubles, such as
-    /// `UnderstudyHTTP`'s server, that time what comes after an answer from when it was given.
-    package func respondNotingWait(
+    /// Answers like ``respond(to:isolation:)``, and says whether the call was held, by the test or
+    /// by an answer that awaits, for the packages' own doubles, such as `UnderstudyHTTP`'s server,
+    /// that time what comes after an answer from when it was given.
+    package func respondNotingHold(
         to input: Input,
         isolation: isolated (any Actor)? = #isolation
-    ) async throws -> (output: Output, waited: Bool) {
+    ) async throws -> (output: Output, wasHeld: Bool) {
         let (outcome, waited) = await ledger.recordNotingWait(input)
         return (try outcome.get(), waited)
     }
