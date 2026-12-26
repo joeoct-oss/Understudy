@@ -3,10 +3,14 @@
 # scripts/review-turns.py is the one home for the line and its order; this file only starts it, and
 # `turns = true` in .github/review-gate.toml turns it on. The Review gate reads the same setting,
 # and then leaves a finished draft in line instead of marking it ready itself.
-# - It runs every ten minutes, since a turn comes free by time alone, and whenever the Review gate
-#   has finished, so a pull request that joins an empty line doesn't wait for the next ten minutes.
-#   GitHub may start a scheduled run late; the next run of either kind catches up.
-# - Both kinds run on main, so the file, the script and the settings come from main, and nothing
+# - It runs whenever the Review gate or Reviewer approvals has finished: the first follows a pull
+#   request that joins the line, the second every review that starts, ends or is refused.
+# - A turn comes free by time alone, and no event says so. So the run waits for it (--wait), for up
+#   to five hours, while a pull request in line needs nothing but time. The wait takes one of the
+#   repository's free Linux runners. The next run, already waiting in the group below, then goes on.
+# - The schedule is only a backup, for a run that was stopped or failed. GitHub starts scheduled
+#   runs hours late here and drops most: none started in the three hours after this file landed.
+# - Every kind runs on main, so the file, the script and the settings come from main, and nothing
 #   from a pull request is checked out or run.
 # - YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN, Yousef's own token (see publish-github-text.yml), marks
 #   the pull request ready, so that starts the workflows a change by the job's own token wouldn't.
@@ -19,30 +23,31 @@ name: Review turns
 
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "23 * * * *"
   # zizmor: ignore[dangerous-triggers] nothing from the pull request is checked out or run
   workflow_run:
-    workflows: [Review gate]
+    workflows: [Review gate, Reviewer approvals]
     types: [completed]
   workflow_dispatch:
 
 permissions: {}
 
-# One run at a time, so two runs never give one turn twice. The group keeps only its newest waiting
-# run, which reads the line as it is then, so the run it replaces is not missed.
-concurrency:
-  group: review-turns
-  cancel-in-progress: false
-
 jobs:
   turn:
     name: Give the next review turn
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    # One run at a time, so two runs never give one turn twice. The group keeps only its newest
+    # waiting run, which reads the line as it is then, so the run it replaces is not missed. It is
+    # on the job, so a run whose job is skipped never takes the waiting one's place. A run by hand
+    # only prints, so it has a group of its own and doesn't wait for one that waits.
+    concurrency:
+      group: review-turns${{ github.event_name == 'workflow_dispatch' && '-print' || '' }}
+      cancel-in-progress: false
     environment:
       name: github-text-publisher
       deployment: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 345 # the script ends itself after five and a half hours at most
     permissions:
       contents: read
     steps:
@@ -64,5 +69,5 @@ jobs:
           if [ "$ONLY_PRINT" = true ]; then
               python3 -I scripts/review-turns.py --dry-run
           else
-              python3 -I scripts/review-turns.py
+              python3 -I scripts/review-turns.py --wait
           fi
