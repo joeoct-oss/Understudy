@@ -28,7 +28,8 @@ the others a conflict (Yousef, 2026-12-25). Now each adds a small file of its ow
 - `--release` moves what stands under "## Unreleased" and every entry file under a new heading for
   the version, in the order of SECTIONS and of the issue numbers, and deletes the files. The pull
   request that releases a version runs it once and commits the result, so whatever reads
-  CHANGELOG.md for a release still finds the notes there.
+  CHANGELOG.md for a release still finds the notes there. One that stopped halfway runs again
+  once git has put CHANGELOG.md and the folder back.
 - changelog/README.md, which keeps the folder and says how to add an entry, is left alone.
 
 This is a shared file. Its home is engineering-standards' workflows/ folder, and each repository
@@ -78,10 +79,11 @@ TITLE = (
     rf"|\((?:{ESCAPED}|{GOES_ON}[^()\\])*+\))"
 )
 # A whole link to a full address. Brackets in its target or its title are text, not a link.
-FULL_ADDRESS = rf"{GAP}(?=<?{FULL}){TARGET}(?:{TITLE})?"
+FULL_ADDRESS = rf"{GAP}(?=(?:<[ \t]*+)?{FULL}){TARGET}(?:{TITLE})?"
 FULL_LINK = re.compile(rf"{LINK}{FULL_ADDRESS}{GAP}\)|{REFERENCE}{FULL_ADDRESS}(?=[ \t]*$)", re.DOTALL | re.MULTILINE)
-# A target that isn't a full address, once the whole links to one are gone.
-SHORT_LINK = re.compile(rf"(?:{LINK}|{REFERENCE})\s*+<?+(?!{FULL})([^\s)>]+)", re.MULTILINE)
+# A target that isn't a full address, once the whole links to one are gone. An empty one, "()" or
+# "<>", counts too: that link leads nowhere.
+SHORT_LINK = re.compile(rf"(?:{LINK}|{REFERENCE}){GAP}(?:<[ \t]*+)?+(?!{FULL})([^\s)>]+|(?=[)>]))", re.MULTILINE)
 # A fenced block, then code in a line, which ends before the next entry or a blank line. Backticks
 # right after a link's "](" are part of its target.
 FENCE = re.compile(r"^ *(`{3,}|~{3,})[^\n]*\n.*?^ *\1[`~]* *$", re.DOTALL | re.MULTILINE)
@@ -158,7 +160,7 @@ def read_entries(root: Path) -> list[tuple[Path, dict[str, str]]]:
             raise ChangelogError(f"{where} has no entry")
         if link := SHORT_LINK.search(FULL_LINK.sub("", CODE.sub("", FENCE.sub("", text)))):
             raise ChangelogError(
-                f"{where} links to {link.group(1)}; write the full address, since the text moves, "
+                f"{where} links to {link.group(1) or 'nothing'}; write the full address, since the text moves, "
                 "or put it in backticks if it is code"
             )
         entries.append((path, found))
@@ -183,7 +185,10 @@ def released(changelog: str, entries: list[dict[str, str]], heading: str) -> str
         raise ChangelogError(f'{CHANGELOG} has no "{UNRELEASED}" heading')
     version = heading.partition(" - ")[0]
     if any(line == version or line.startswith(f"{version} ") for line in lines):
-        raise ChangelogError(f'{CHANGELOG} has the heading "{version}" already')
+        raise ChangelogError(
+            f'{CHANGELOG} has the heading "{version}" already. If a release stopped halfway, '
+            f"put {CHANGELOG} and {FOLDER}/ back with git restore, then run it again"
+        )
     start = lines.index(UNRELEASED)
     end = next((index for index in range(start + 1, len(lines)) if lines[index].startswith("## ")), len(lines))
     unreleased = "\n".join(lines[start + 1 : end])
@@ -351,7 +356,13 @@ def self_check() -> int:
             refused("1-new.md", good + "- [it](//a.b?[c](d(e(f)))) [f](<//g?[h](i) j>)\n"),
         ),
         ("so is an escaped bracket", refused("1-new.md", good + "- [it](//a.b\\)[c](d))\n")),
+        ("so is a title after a spaced one", refused("1-new.md", good + "- [it](< //a.b> '[c]()')\n")),
         ("a path after such an address is refused", refused("1-new.md", good + "- [it](//a.b?[c](d)) [f](g.md)\n")),
+        ("an empty address is refused", refused("1-new.md", good + "- [it]()\n")),
+        ("so are empty angle brackets", refused("1-new.md", good + '- [it](< > "New")\n')),
+        ("so is a reference to them", refused("1-new.md", good + "\n[it]:\n  <>\n")),
+        ("a path after a space in angle brackets is refused", refused("1-new.md", good + "- [it](< a.md>)\n")),
+        ("a paragraph after a colon is no target", refused("1-new.md", good + "\n[it]:\n\nNew.\n")),
         ("a path before a title is refused", refused("1-new.md", good + '- [it](a.md "[0](https://a.com)").\n')),
         ("a path between two titles is refused", refused("1-new.md", good + '- [a](//a "b") [c](d.md) [e](//f "g")\n')),
         ("a path in backticks is refused", refused("1-new.md", good + "- See [it](`a.md`) and `b`.\n")),
@@ -374,8 +385,10 @@ def self_check() -> int:
         *[True] * 7,
         *[False] * 4,
         *[True] * 3,
-        *[False] * 2,
-        *[True] * 4,
+        *[False] * 3,
+        *[True] * 5,
+        False,
+        *[True] * 3,
         *[False] * 2,
         *[True] * 3,
     ]
