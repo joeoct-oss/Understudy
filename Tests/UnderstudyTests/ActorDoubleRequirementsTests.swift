@@ -63,6 +63,18 @@ struct ActorDoubleRequirementsTests {
         #expect(await double.pilots() == 20)
     }
 
+    @Test("A static function answers from the double's type, never the actor's, and takes a script")
+    func staticFunctionStaysWithTheDouble() async throws {
+        try await SpyHarbour.withFreshSpies {
+            #expect(SpyHarbour.capacity() == 0)
+
+            SpyHarbour.capacitySpy.willReturn(5)
+
+            #expect(SpyHarbour.capacity() == 5)
+            #expect(SpyHarbour.capacitySpy.callCount == 2)
+        }
+    }
+
     @Test("In front of an actor on the main actor's executor, the double's calls run there")
     func doubleRunsWhereItsActorRuns() async {
         let bell = MainBell()
@@ -83,10 +95,11 @@ struct ActorDoubleRequirementsTests {
 
     #if compiler(>=6.4)
         // Swift 6.4 is the first to expand a body macro on a subscript's `get`.
-        @Test("A subscript whose get throws gives the caller the actor's answer, or its typed error")
-        func throwingSubscriptReachesTheActor() async throws {
+        @Test("A subscript that throws or is nonisolated gives the caller the actor's answer, or its typed error")
+        func subscriptsReachTheActor() async throws {
             let double = SpyBerths(forwardingTo: WorkingBerths())
 
+            #expect(double["Nefertiti"] == 9)
             #expect(try await double.ship(at: 1) == "Nefertiti")
             await #expect(throws: HarbourError.noBerth) {
                 try await double.ship(at: 9)
@@ -101,6 +114,7 @@ private enum HarbourError: Error, Equatable {
 
 // One function for each kind the actor gets or can't.
 private protocol Harbour: Actor {
+    static func capacity() -> Int
     func describe(_ text: @autoclosure () -> String) -> String
     func arrivals() -> AsyncStream<Int>
     func relabel(_ label: inout String) async
@@ -112,6 +126,7 @@ private protocol Harbour: Actor {
 @GenerateSpies(forwardingTo: (any Harbour).self)
 
 private actor SpyHarbour: Harbour {
+    @Spied static func capacity() -> Int
     @Spied func describe(_ text: @autoclosure () -> String) -> String
     @Spied func arrivals() -> AsyncStream<Int>
     @Spied func relabel(_ label: inout String) async
@@ -122,6 +137,10 @@ private actor SpyHarbour: Harbour {
 
 // A harbour that works, whose answers a test tells from the ones the double keeps.
 private actor WorkingHarbour: Harbour {
+    static func capacity() -> Int {
+        100
+    }
+
     func describe(_ text: @autoclosure () -> String) -> String {
         text() + "!"
     }
@@ -222,9 +241,11 @@ private struct WorkingSignal: Signal {
 }
 
 #if compiler(>=6.4)
-    // Names the ship at each berth, on an actor.
+    // Names the ship at each berth, and gives the length of a name, on an actor.
     private protocol Berths: Actor {
         subscript(berth: Int) -> String { get throws(HarbourError) }
+
+        nonisolated subscript(name: String) -> Int { get }
     }
 
     extension Berths {
@@ -240,6 +261,10 @@ private struct WorkingSignal: Signal {
         subscript(berth: Int) -> String {
             @Spied get throws(HarbourError) { }
         }
+
+        nonisolated subscript(name: String) -> Int {
+            @Spied get { }
+        }
     }
 
     // Berths that work.
@@ -251,6 +276,10 @@ private struct WorkingSignal: Signal {
                 }
                 return "Nefertiti"
             }
+        }
+
+        nonisolated subscript(name: String) -> Int {
+            name.count
         }
     }
 #endif
