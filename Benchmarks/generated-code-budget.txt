@@ -28,7 +28,7 @@ Tests/UnderstudyMacrosTests/RecordedConstraintExpansionTests.swift: sources 1, m
 Tests/UnderstudyMacrosTests/RethrowsExpansionTests.swift: sources 3, macro uses 4, lines written 114, declarations written 29
 Tests/UnderstudyMacrosTests/SpacedErrorTypeExpansionTests.swift: sources 1, macro uses 0, lines written 0, declarations written 0
 Tests/UnderstudyMacrosTests/StandardParentExpansionTests.swift: sources 5, macro uses 5, lines written 228, declarations written 59
-Tests/UnderstudyMacrosTests/WorkingFakeExpansionTests.swift: sources 10, macro uses 9, lines written 291, declarations written 85
+Tests/UnderstudyMacrosTests/WorkingFakeExpansionTests.swift: sources 11, macro uses 10, lines written 345, declarations written 99
 Tests/UnderstudySamplesMacrosTests/ClassSampleExpansionTests.swift: sources 18, macro uses 20, lines written 154, declarations written 24
 Tests/UnderstudySamplesMacrosTests/EnumSampleExpansionTests.swift: sources 9, macro uses 8, lines written 21, declarations written 6
 Tests/UnderstudySamplesMacrosTests/InitParameterExpansionTests.swift: sources 4, macro uses 1, lines written 0, declarations written 0

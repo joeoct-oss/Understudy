@@ -51,6 +51,14 @@ struct WorkingFakeExpansionTests {
         #expect(expanded.contains("public " + initializer))
     }
 
+    @Test("The fake's parameter never has the name of a parent's")
+    func parentWithTheFakesName() {
+        let expanded = expand("@GenerateSpies\nprotocol Store: __understudy_fake {\n    func next() -> Int\n}")
+        let parent = "__understudy_fake: __understudy_fakeSpy"
+
+        #expect(expanded.contains("init(forwardingTo __understudy_fake_: some Store, \(parent)) {"))
+    }
+
     @Test("A protocol's primary associated types are in the type of the fake")
     func primaryAssociatedTypes() {
         let expanded = expand(
