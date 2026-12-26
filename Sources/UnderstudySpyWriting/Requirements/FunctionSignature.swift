@@ -13,17 +13,16 @@ extension FunctionRequirement {
     /// What a function's signature says it does besides answering: whether it is async, and
     /// whether and what it throws.
     struct Effects {
-        /// The ways to write a typed `throws` that is a plain `throws`.
-        static let untypedErrors = ["any Error", "Error", "any Swift.Error", "Swift.Error"]
-        /// The ways to write a typed `throws` that throws nothing.
-        static let neverErrors = ["Never", "Swift.Never"]
+        /// The ways to write a typed `throws` that throws nothing, as
+        /// ``FunctionRequirement/spelling(of:)`` gives them.
+        static let neverErrors = ["Never", "Swift . Never"]
 
         /// Whether it throws.
         let throwsError: Bool
         /// The error type a typed `throws` names; `nil` for a plain `throws` or none.
         let typedError: String?
-        /// ``typedError`` without parentheses around it or backticks in it, to compare it with
-        /// another type's name: `LogError` for `throws((LogError))`.
+        /// ``typedError`` as ``FunctionRequirement/spelling(of:)`` gives it, to compare it with
+        /// another type's: `LogError` for `throws((LogError))`.
         let plainError: String?
         /// The generic parameter a typed `throws` names, such as `Failure` for `throws(Failure)`
         /// with `<Failure: Error>`; `nil` when it names none.
@@ -93,7 +92,7 @@ extension FunctionRequirement {
             // calls that closure, so it never throws.
             isRethrows = throwsClause?.throwsSpecifier.tokenKind == .keyword(.rethrows)
             let thrown = throwsClause?.type
-            let thrownName = thrown?.trimmedDescription
+            let thrownName = thrown.map(FunctionRequirement.withoutParentheses).map(FunctionRequirement.oneLine)
             // A generic parameter on its own is thrown as the type the caller chose, as a concrete
             // typed `throws` is; one inside another type, such as `Wrapped<Failure>`, can't be.
             // Names are matched without backticks, so `Failure` and `` `Failure` `` are one name;
@@ -122,12 +121,13 @@ extension FunctionRequirement {
             // `throws(Never)` throws nothing, and `throws(any Error)` is a plain `throws`; a
             // generic parameter names its own error type, even one spelled `Never` or `Error`.
             let isGeneric = thrownGeneric != nil
+            let thrownSpelling = thrown.map(FunctionRequirement.spelling(of:)) ?? ""
             throwsError =
                 throwsClause != nil && !isRethrows
-                && (isGeneric || !Self.neverErrors.contains(thrownName ?? ""))
-            if throwsError, let thrownName, isGeneric || !Self.untypedErrors.contains(thrownName) {
+                && (isGeneric || !Self.neverErrors.contains(thrownSpelling))
+            if throwsError, let thrownName, isGeneric || !FunctionRequirement.isAnyError(thrownSpelling) {
                 typedError = thrownName
-                plainError = thrown.map(FunctionRequirement.plainName(of:))
+                plainError = thrownSpelling
             } else {
                 typedError = nil
                 plainError = nil

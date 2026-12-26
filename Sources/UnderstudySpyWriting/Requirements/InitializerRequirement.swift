@@ -167,7 +167,7 @@ struct InitializerRequirement: Requirement {
         }
         let wrongType =
             "\(GeneratedName.fatalError)(\"@GenerateSpies: \(spy) threw "
-            + "\\(Swift.type(of: \(GeneratedName.caughtError))), not \\(\(typedError).self)\")"
+            + "\\(Swift.type(of: \(GeneratedName.caughtError))), not \\((\(typedError)).self)\")"
         return """
             \(writingBack)do {
             \(call)

@@ -32,6 +32,19 @@ import Understudy
         #expect(cache.entry(forKey: "answer") == 7)
     }
 
+    @Test("A marked protocol's spy records and answers an object of a generic constrained to a class")
+    func spyRecordsAnObject() {
+        let archive = ArchiveSpy()
+        let (old, new) = (Record(), Record())
+        archive.putSpy.willReturn(old)
+
+        let given = archive.put(new, replacing: nil)
+
+        #expect(given === old)
+        #expect(archive.putSpy.lastCall?.record === new)
+        #expect(archive.putSpy.lastCall?.earlier == nil)
+    }
+
     @Test("A marked protocol's spy changes an inout argument, a generic one too")
     func spyChangesAnInoutArgument() {
         let formatter = NameFormatterSpy()
