@@ -42,6 +42,11 @@ legs = []
 pattern = '\.gitar/.*|\.coderabbit/.*'
 legs = []
 
+# The skills Claude Code reads, which the settings update brings here. No job builds or runs them.
+[[rules]]
+pattern = '\.claude/skills/.*'
+legs = []
+
 # The lint config and scripts: lint runs in the fast checks on every pull request. So do the
 # pull request rules and SonarQube, which read the next two settings files.
 [[rules]]
@@ -162,6 +167,10 @@ legs = []
 
 [[cases]]
 paths = [".coderabbit/instructions/swift-style.md", ".coderabbit/pre-merge-checks/pr-title.md"]
+legs = []
+
+[[cases]]
+paths = [".claude/skills/reviewing-a-diff/SKILL.md", ".claude/skills/reviewing-a-diff/references/steps.md"]
 legs = []
 
 [[cases]]
