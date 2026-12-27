@@ -39,6 +39,10 @@ Each is narrow, and the compiler points at every line to change.
 - A double or a protocol that already declares a member of that name gets a redeclaration error: rename that member.
 - A requirement that returns a type of your own named `AsyncStream` or `AsyncThrowingStream` gets a spy that doesn't build, since the macro sees only the name: write the type with its module, such as `Market.AsyncStream<Int>`.
 
+**1.7.0 writes an executor in the spies of some actor protocols.** When the protocol has a requirement on the actor that isn't `async`, its spy now has an `unownedExecutor`. A test that extends that spy with an `unownedExecutor` of its own gets a redeclaration error: remove yours. The same goes for an `init(forwardingTo:)` you added to any spy with exactly the parameters the macro now writes, such as `some Store`. See <doc:SpyOnAWorkingFake>.
+
+**1.7.0 marks the spy of a deprecated protocol as deprecated too.** A protocol whose `@available` marks it deprecated, renamed or obsoleted passes that mark on to its spy, so a test that uses the spy gets the warning that code using the protocol gets. Only a build that treats warnings as errors stops: move the test off the protocol, or let that warning through.
+
 ## See Also
 
 - <doc:SetUpUnderstudy>

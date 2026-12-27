@@ -27,7 +27,7 @@ platforms: [.iOS(.v16), .macOS(.v13)],
 dependencies: [
     .package(
         url: "https://github.com/joeoct-oss/Understudy",
-        from: "1.6.0"
+        from: "1.7.0"
     )
 ],
 targets: [
