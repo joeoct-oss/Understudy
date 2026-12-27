@@ -1,20 +1,20 @@
 # Starts CodeRabbit's and Gitar's reviews only on a head whose checks passed (Yousef, 2026-12-04):
-# it keeps a pull request a draft, which CodeRabbit skips, until its fast checks, format and lint
-# among them, the quick build and the tests on a Mac pass on its head. Then it is in line for
-# CodeRabbit's next review, and review-turns.yml marks it ready at its turn. Gitar skips drafts too,
-# so both bots start once it is marked ready. Without `turns = true` in .github/review-gate.toml
-# this gate marks it ready itself, right away.
+# it keeps a pull request a draft, which CodeRabbit skips, until the checks that
+# .github/review-gate.toml names pass on its head. Then it is in line for CodeRabbit's next review,
+# and review-turns.yml marks it ready at its turn. Gitar skips drafts too, so both bots start once
+# it is marked ready. Without `turns = true` in that file this gate marks it ready itself, right
+# away.
 # scripts/review-gate.sh is the one home for the rule, and .github/review-gate.toml for the checks
 # it waits for; this file only starts it with the pull request's number, and the script reads the
 # rest from the pull request as it is when it runs.
 # - An author asks for review with the review-when-green label instead of marking the pull request
 #   ready. A push to a pull request that is ready turns it back into a draft until that push
 #   passes too.
-# - The Checks workflow's "Start the Review gate" job starts it (workflow_dispatch) once the fast
-#   checks and the quick build passed, so a pull request is marked ready while SonarQube and the
-#   tests still run. GitHub starts no workflow for a check run GitHub Actions made, so a dispatch
-#   is the signal. A Checks run that completes starts it too, for a run whose dispatch failed,
-#   such as Dependabot's, whose token can only read. So does a macOS check run (mac-check.yml),
+# - The Checks workflow's "Start the Review gate" job starts it (workflow_dispatch) once its part of
+#   those checks passed, so a pull request is marked ready while SonarQube and the tests still run.
+#   GitHub starts no workflow for a check run GitHub Actions made, so a dispatch is the signal. A
+#   Checks run that completes starts it too, for a run whose dispatch failed, such as Dependabot's,
+#   whose token can only read. So does a macOS check run, where a repository has that workflow,
 #   often the last of the checks to pass; one that skipped every job, on a pull request without
 #   the label, doesn't.
 # - It also runs on a push, an opening and the label being added, so the pull request is turned
@@ -23,14 +23,15 @@
 #   from main, never from the pull request, and nothing from the pull request is checked out or
 #   run. A dispatch names only a pull request number, which the script checks is a number.
 #   GitHub blocks pull_request_target in a public repository unless an Actions policy allows it;
-#   the repository's policy "Allow pull_request_target for auto-merge and type label" names this
-#   file (Settings, Actions, Policies), and must list each of the three events, or the runs they
-#   start fail before they begin.
-# - YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN, Yousef's own token (see publish-github-text.yml),
-#   turns the pull request into a draft, marks it ready and adds the label, so marking it ready
-#   starts Reviewer approvals and Auto-merge, which a change made with the workflow's own token
-#   wouldn't. It lives in the "github-text-publisher" environment, which only main and publish/**
-#   branches may use; on all three triggers the run is on main, so it may.
+#   the repository's Actions policy for this file, Auto-merge and the type label names it
+#   (Settings, Actions, Policies), and must list each of the three events, or the runs they start
+#   fail before they begin.
+# - The text publisher's token, Yousef's own (see publish-github-text.yml), turns the pull request
+#   into a draft, marks it ready and adds the label, so marking it ready starts Reviewer approvals
+#   and Auto-merge, which a change made with the workflow's own token wouldn't. It lives in the
+#   "github-text-publisher" environment; on all three triggers the run is on main, which may use
+#   it. Each repository keeps it under a name of its own, and holds only that one, so the step
+#   names both and gets its own. With neither, it stops and says so.
 # - The concurrency groups are on the job, not the workflow, so a run whose job is skipped never
 #   joins one. A group keeps only its newest waiting run, so a push or an opening has a group of
 #   its own: only such a run turns a ready pull request into a draft, and a run a check or the
@@ -38,6 +39,8 @@
 #   each decides from the pull request as it is then. Runs in the two groups may overlap, and
 #   still agree: each reads the head as it is now, only a draft is marked ready, and only after
 #   its current head passed, and marking it ready reads the head again.
+# The same file is in every repository that runs it: it changes in engineering-standards'
+# workflows/github/, never here.
 # Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkout
 # keeps no token and holds only the script the job runs, and the job's own token can only read;
 # the secret does the writing. The script reads the check runs with the secret, which a public
@@ -66,8 +69,8 @@ jobs:
   gate:
     name: Review gate
     # This repository's own pull requests only: a push, an opening or the review-when-green
-    # label, a dispatch once the quick build passed, or a Checks or macOS check run for a pull
-    # request completing. A fork's pull request is named by neither of the last two.
+    # label, a dispatch from Checks, or a Checks or macOS check run for a pull request completing.
+    # A fork's pull request is named by neither of the last two.
     if: >-
       github.event_name == 'pull_request_target'
       && github.event.pull_request.head.repo.full_name == github.repository
@@ -107,11 +110,18 @@ jobs:
 
       - name: Hold the pull request as a draft until its checks pass
         env:
-          GH_TOKEN: ${{ secrets.YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN }}
+          GH_TOKEN: >-
+            ${{ secrets.YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN
+            || secrets.YOUSEF_WAYPOINT_TEXT_PUBLISHER_TOKEN }}
           PULL_REQUEST_NUMBER: >-
             ${{ github.event.pull_request.number
             || inputs.pull-request
             || github.event.workflow_run.pull_requests[0].number }}
           PUSHED: >-
             ${{ github.event_name == 'pull_request_target' && github.event.action != 'labeled' }}
-        run: scripts/review-gate.sh
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::The github-text-publisher environment has no text publisher token: neither YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN nor YOUSEF_WAYPOINT_TEXT_PUBLISHER_TOKEN is set."
+            exit 1
+          fi
+          scripts/review-gate.sh

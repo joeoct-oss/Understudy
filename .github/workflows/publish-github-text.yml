@@ -21,17 +21,19 @@
 # - Only JoeOCT91 can start it: the script checks the account that started the run and the text
 #   commit's author and committer, so a fork, a bot or anyone else gets nothing. A manual run
 #   uses main's copy too.
-# - YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN holds "Yousef - Understudy text publisher", a
-#   fine-grained personal access token of Yousef's: owner joeoct-oss, the Understudy repos only,
-#   Actions, Administration, Contents, Issues, Pull requests and Workflows set to read and
-#   write. Administration could also change repo settings, so only the allowlisted ruleset
-#   calls may reach it. The steps map it into TEXT_PUBLISHER_TOKEN, the name the script reads
-#   in every project.
+# - The text publisher's token is a fine-grained personal access token of Yousef's, one for each
+#   project: owner joeoct-oss, that project's repos only, Actions, Administration, Contents,
+#   Issues, Pull requests and Workflows set to read and write, with no expiry where the
+#   organisation allows it. Administration could also change repo settings, so only the allowlisted
+#   ruleset calls may reach it. Each repository keeps it under a name of its own, and holds only
+#   that one, so the steps name both and map its own into TEXT_PUBLISHER_TOKEN, the name the script
+#   reads in every project. With neither, they stop and say so.
 # - The secret lives in the "github-text-publisher" environment (Settings > Environments), which
 #   only main may use, so a workflow pushed to any other branch never gets it; a run started by
 #   "Text commit pushed" counts as main's. The job uses the environment with deployment: false, so
 #   no deployment is recorded.
-# The same file is in every repo.
+# The same file is in every repository that runs it: it changes in engineering-standards'
+# workflows/github/, never here.
 # Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkout
 # keeps no token, and the job's own token can only read; the secret does the writing.
 name: Publish GitHub text
@@ -159,16 +161,30 @@ jobs:
       - name: Publish the text
         if: github.event_name == 'workflow_run'
         env:
-          TEXT_PUBLISHER_TOKEN: ${{ secrets.YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN }}
+          TEXT_PUBLISHER_TOKEN: >-
+            ${{ secrets.YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN
+            || secrets.YOUSEF_WAYPOINT_TEXT_PUBLISHER_TOKEN }}
           PUSHED_BY: ${{ github.event.workflow_run.triggering_actor.login }}
           TEXT_COMMIT: ${{ github.event.workflow_run.head_sha }}
           PUSHED_BRANCH: ${{ github.event.workflow_run.head_branch }}
-        run: python3 -I "$RUNNER_TEMP/publish-github-text.py"
+        run: |
+          if [[ -z "$TEXT_PUBLISHER_TOKEN" ]]; then
+            echo "::error::The github-text-publisher environment has no text publisher token: neither YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN nor YOUSEF_WAYPOINT_TEXT_PUBLISHER_TOKEN is set."
+            exit 1
+          fi
+          python3 -I "$RUNNER_TEMP/publish-github-text.py"
 
       - name: Run the requested message
         if: github.event_name == 'workflow_dispatch'
         env:
-          TEXT_PUBLISHER_TOKEN: ${{ secrets.YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN }}
+          TEXT_PUBLISHER_TOKEN: >-
+            ${{ secrets.YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN
+            || secrets.YOUSEF_WAYPOINT_TEXT_PUBLISHER_TOKEN }}
           PUSHED_BY: ${{ github.triggering_actor }}
           REQUEST: ${{ inputs.request }}
-        run: python3 -I "$RUNNER_TEMP/publish-github-text.py"
+        run: |
+          if [[ -z "$TEXT_PUBLISHER_TOKEN" ]]; then
+            echo "::error::The github-text-publisher environment has no text publisher token: neither YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN nor YOUSEF_WAYPOINT_TEXT_PUBLISHER_TOKEN is set."
+            exit 1
+          fi
+          python3 -I "$RUNNER_TEMP/publish-github-text.py"
