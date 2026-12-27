@@ -1,15 +1,19 @@
 # Fails a pull request that breaks a yes-or-no pull request rule (Yousef, 2026-11-26): the
-# template filled in, one issue per PR, a changelog entry, and no AI or tool
-# attribution (in the title, body, commits or added lines) or private planning references, no
-# file under .github/text-to-publish/ (2026-11-28), which never merges, and a title that starts
-# with its purpose and its area, such as "[Fix] [Clock] Stop the clock hop" (2026-11-30).
-# scripts/check-pr-rules.py holds the rules and checks itself first. It reruns when the title or
-# body is edited, so fixing them clears it with no new push. CodeRabbit's pre-merge checks of the
-# same names, where one exists, explain a failure in words.
+# template filled in, one issue per PR, a changelog entry, no AI or tool attribution (in the title,
+# body, commits or added lines) or private planning references, and no file under
+# .github/text-to-publish/ (2026-11-28), which never merges. .github/pr-rules.toml turns on the
+# rules a repository chooses: a title that starts with its purpose and its area, such as
+# "[Fix] [Clock] Stop the clock hop", or commits that each say why, with no merge commit on the
+# branch (2026-11-30).
 # The last step checks the branch name.
-# The same file is in every package repo. It runs no package code.
-# In the merge queue the check reports on the merge group as a skipped job, which passes: it
-# reads the pull request's text, which passed before the pull request joined the queue.
+# scripts/check-pr-rules.py holds the other rules and checks itself first. It reruns when the title
+# or body is edited, so fixing them clears it with no new push; a commit is fixed with a new push.
+# CodeRabbit's pre-merge checks of the same names, where one exists, explain a failure in words.
+# In the merge queue the check reports on the merge group as a skipped job, which passes: it reads
+# the pull request's text, which passed before the pull request joined the queue.
+# The same file is in every repository that runs it: it changes in engineering-standards'
+# workflows/github/, never here.
+# It runs no package code.
 name: Pull request rules
 
 on:
@@ -50,7 +54,6 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: python3 -I scripts/check-pr-rules.py
-
       # The branch rule: <type>/<issue number>-<plain words>, for example
       # fix/462-wishlist-child-flow. The type is one lowercase plain word for the kind of work, and
       # the list is open. A tool's own prefix fails even with an issue number. A dependabot/ branch

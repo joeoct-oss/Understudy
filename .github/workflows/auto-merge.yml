@@ -1,49 +1,54 @@
 # Lets pull requests into main merge on their own once every required check and review passes
 # (Yousef, 2026-11-28): it sets GitHub auto-merge, so a pull request joins main's merge queue
-# once it can. scripts/auto-merge.sh is the one home for which pull requests get it; this file
-# only starts it with the pull request's number, and the script reads the rest from the pull
-# request as it is when it runs.
-# - One workflow and one rule (Yousef, 2026-12-04): auto-merge is on only once the review bots
-#   the head needs approved it, and off otherwise: both, or Gitar alone for a Dependabot pull
-#   request whose commits are all its own (scripts/check-reviewer-approvals.py). Before, this
-#   workflow turned it on as soon as a pull request was ready, the merge queue dropped an entry
-#   that joined before both approvals, which turned auto-merge off, and a second workflow,
-#   Auto-merge after approvals, turned it back on. Both ran the same script.
+# once it can, and the queue squashes it into main. scripts/auto-merge.sh is the one home for
+# which pull requests get it; this file only starts it with the pull request's number, and the
+# script reads the rest from the pull request as it is when it runs.
+# - One workflow and one rule (Yousef, 2026-12-04): auto-merge is on only once the review bots the
+#   head needs approved it, and off otherwise: both, or Gitar alone for a Dependabot pull request
+#   whose commits are all its own (scripts/check-reviewer-approvals.py). Before, this workflow
+#   turned it on as soon as a pull request was ready, the merge queue dropped an entry that joined
+#   before both approvals, which turned auto-merge off, and a second workflow, Auto-merge after
+#   approvals, turned it back on. Both ran the same script.
 # - It runs after a change to the pull request that the rule reads: a push, a "hold" label put
 #   on or taken off, a draft, a pull request marked ready or reopened, and an edit, since the
 #   script reads the description. A pull request that was just opened has no approval yet, so
 #   opening one starts no run.
 # - It also runs when a Reviewer approvals run that a review started has finished, whether it
 #   passed or not: that run only says a review came in, and the script reads the approvals
-#   itself before it turns anything on. So a run that failed for another reason, such as its
-#   check of a proposed script, still lets the last approval turn auto-merge on. Any other
-#   Reviewer approvals run, and one for a fork's pull request, which names no pull request,
-#   skips the job, which takes no runner.
+#   itself before it turns anything on. So a run that failed for another reason, such as a call
+#   to GitHub, still lets the last approval turn auto-merge on. Any other Reviewer approvals run,
+#   and one for a fork's pull request, which names no pull request, skips the job, which takes no
+#   runner.
+# - A Bugbot pass that stands in for Gitar's posts no review, so it starts no run here. When it is
+#   the last approval to arrive, add or remove any label to turn auto-merge on.
 # - It also puts a pull request back into the merge queue when its queue run failed only because
-#   GitHub had no runner for a job, which it gives up on after 15 minutes. "Read the failed queue
-#   run" decides that with scripts/merge-queue-passes.py, the one home for the rule, and "Return to
-#   the merge queue" then runs scripts/auto-merge.sh, so a pull request that got a "hold" label or
-#   lost an approval meanwhile stays out. Only the number passes between the two jobs, so a queue
-#   run that starts and fails in the seconds between them is missed: the pull request then gets one
-#   more try in the queue, never a merge without its checks. A finished Checks
-#   run that isn't such a failure skips both jobs.
+#   GitHub had no runner for a job, which it gives up on after about 15 minutes. "Read the failed
+#   queue run" decides that with scripts/merge-queue-passes.py, the one home for the rule, and
+#   "Return to the merge queue" then runs scripts/auto-merge.sh, so a pull request that got a
+#   "hold" label or lost an approval meanwhile stays out. Only the number passes between the two
+#   jobs, so a queue run that starts and fails in the seconds between them is missed: the pull
+#   request then gets one more try in the queue, never a merge without its checks. A finished
+#   Checks run that isn't such a failure skips both jobs.
 # - It runs on pull_request_target and workflow_run, so the file and scripts come from main,
 #   never from the pull request, and nothing from the pull request is checked out or run. That
 #   is also what lets a Dependabot pull request read the secret: on pull_request it would get
 #   neither the secret nor a token that can write. GitHub blocks pull_request_target in a public
-#   repository unless an Actions policy allows it; the repository's policy "Allow
-#   pull_request_target for auto-merge and type label" names this file (Settings, Actions,
-#   Policies). That policy lists the events this file may start on, so it must list
-#   workflow_run too, or every run a review starts fails before it begins.
-# - YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN, Yousef's own token (see publish-github-text.yml),
-#   sets auto-merge and takes a pull request out of the queue. A merge made with the workflow's
-#   own token would start no workflows, so main's push checks would never run. It lives in the
-#   "github-text-publisher" environment, which only main and publish/** branches may use; on
-#   both triggers the run is on main, so it may.
+#   repository unless an Actions policy allows it; the repository's Actions policy for this file
+#   and the type label names it (Settings, Actions, Policies). That policy lists the events this
+#   file may start on, so it must list workflow_run too, or every run a review starts fails before
+#   it begins.
+# - The text publisher's token, Yousef's own (see publish-github-text.yml), sets auto-merge and
+#   takes a pull request out of the queue. A merge made with the workflow's own token would start no
+#   workflows, so main's push checks would never run. It lives in the "github-text-publisher"
+#   environment; on both triggers the run is on main, which may use it. Each repository keeps it
+#   under a name of its own, and holds only that one, so the step names both and gets its own. With
+#   neither, it stops and says so.
 # - The concurrency group is on the job, not the workflow, so a run whose job is skipped never
 #   joins it. The group keeps only its newest waiting run, and every run decides from the pull
 #   request as it is then, so the run that is kept reaches the decision the dropped one would.
 # - Needs "Allow auto-merge" on in the repo settings.
+# The same file is in every repository that runs it: it changes in engineering-standards'
+# workflows/github/, never here.
 # Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkout
 # keeps no token and holds only the scripts the job runs, and the job's own token can only
 # read; the secret does the writing.
@@ -110,8 +115,15 @@ jobs:
 
       - name: Set auto-merge
         env:
-          GH_TOKEN: ${{ secrets.YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN }}
-        run: scripts/auto-merge.sh
+          GH_TOKEN: >-
+            ${{ secrets.YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN
+            || secrets.YOUSEF_WAYPOINT_TEXT_PUBLISHER_TOKEN }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::The github-text-publisher environment has no text publisher token: neither YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN nor YOUSEF_WAYPOINT_TEXT_PUBLISHER_TOKEN is set."
+            exit 1
+          fi
+          scripts/auto-merge.sh
 
   read-failed-queue-run:
     name: Read the failed queue run
