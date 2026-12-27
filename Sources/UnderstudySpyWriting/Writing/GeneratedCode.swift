@@ -50,7 +50,10 @@ extension FunctionRequirement {
         let isolation = declaration.modifiers.filter { modifier in modifier.name.text == "nonisolated" }
         // The ones to keep go before the function, as text.
         function.attributes = []
-        function.modifiers = [DeclModifierSyntax(name: .keyword(.private), trailingTrivia: .space)] + isolation
+        // A `class func` too: nothing overrides the forwarder.
+        let keywords: [Keyword] = isStatic ? [.private, .static] : [.private]
+        let written = keywords.map { keyword in DeclModifierSyntax(name: .keyword(keyword), trailingTrivia: .space) }
+        function.modifiers = DeclModifierListSyntax(written + Array(isolation))
         function.funcKeyword = .keyword(.func, trailingTrivia: .space)
         function.name = .identifier(forwarderName)
         let note = (rethrowsNote + forwardedRethrowsNote).map { line in "// \(line)\n" }.joined()

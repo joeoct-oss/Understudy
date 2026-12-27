@@ -32,7 +32,8 @@ extension ProtocolSpy {
             protocolType: name,
             staysOnActor: DoubleIsolation(isActor: isActor, attributes: declaration.attributes) == .globalActor,
             forwardedSpies: statics.filter { name in forwardedStatics.contains(name) },
-            keptSpies: statics.filter { name in !forwardedStatics.contains(name) }
+            keptSpies: statics.filter { name in !forwardedStatics.contains(name) },
+            isPrivate: false
         )
     }
 

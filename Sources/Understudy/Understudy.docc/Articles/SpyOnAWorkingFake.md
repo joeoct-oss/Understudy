@@ -209,6 +209,26 @@ From Swift 6.2, the type's conformance must not belong to one actor, as in `exte
 
 A protocol that declares an `init` has `forwardStatics(to:)` too, and its `init` still makes the double.
 
+A class or an actor of your own that names the protocol gets `forwardStatics(to:)` for its `@Spied` static functions, and `init(forwardingTo:)` for the others. With only static ones, it gets no such initializer:
+
+```swift
+@GenerateSpies(forwardingTo: (any FeatureFlags).self)
+final class SpyFeatureFlags: FeatureFlags {
+    @Spied static func isEnabled(_ flag: String) -> Bool
+}
+```
+
+```swift
+@Test("The old editor opens by default", .freshSpies(SpyFeatureFlags.self))
+func keepsTheOldEditorByDefault() {
+    SpyFeatureFlags.forwardStatics(to: LiveFeatureFlags.self)
+
+    #expect(!EditorScreen(flags: SpyFeatureFlags.self).usesNewEditor)
+}
+```
+
+The macro doesn't see the protocol, so write each static function as the protocol does, `async` and `throws` included, and mark with `@Spied` only those the protocol declares: put any other static function in a double of its own. A static `@SpiedProperty` stays with the double.
+
 ### What the fake never gets
 
 Some requirements can't be passed on. Their spies answer as usual, and `init(forwardingTo:)` takes the first answer of each one that needs it, as in `CounterSpy(forwardingTo: counter, total: 7)`. The same shapes of a static requirement stay with the spy after `forwardStatics(to:)`:
@@ -217,7 +237,7 @@ Some requirements can't be passed on. Their spies answer as usual, and `init(for
 - A function with an `@autoclosure @Sendable` parameter.
 - A property whose `get` is `async` or throws, or that has an attribute, such as `@available`, and a property or a subscript with a `mutating` or `nonmutating` accessor.
 - A function that names the `ID` of `Identifiable`, the protocol's own or a parent's, unless the protocol itself says which type that is, as with `var id: String { get }`. The macro reads names, not types, so in a protocol with a parent it takes a type of your own called `ID` for that one.
-- In a class or an actor of your own, a static function or property.
+- In a class or an actor of your own, a static property.
 - In a class that names a protocol with associated types, such as `(any Repository<Item>).self`, a property. In an actor of your own, every property.
 - In a protocol on a global actor, a requirement marked `nonisolated` or on another actor, and the `id` of `Identifiable`. An attribute the macro doesn't know counts as an actor there, since it reads names, not types.
 

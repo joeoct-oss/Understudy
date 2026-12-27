@@ -6,8 +6,8 @@
 //  Copyright © 2026 Yousef Mohamed. MIT License.
 //
 
-/// Every shape of static requirement that a protocol's spy passes on to a working type, or can't.
-/// The `ProtocolStaticForwarding…Tests` suites build and run them.
+/// Every shape of static requirement that a protocol's spy, or a double of one's own, passes on to
+/// a working type, or can't. The `…StaticForwarding…Tests` suites build and run them.
 extension ExpansionTests {
     static let staticForwardingAccepted: [Accepted] = [
         Accepted(
@@ -179,6 +179,58 @@ extension ExpansionTests {
                 protocol Curator {
                     static var __understudy_fakeType: Int { get }
                     static func read(_ Understudy: Int, statics: Int, type: Int) -> Int
+                }
+                """
+        ),
+        Accepted(
+            name: "a class with static functions of every kind, a class func and a static property",
+            source: """
+                @GenerateSpies(forwardingTo: (any Mint).self)
+                class SpyMint: Mint {
+                    @SpiedProperty static var city: String
+                    @Spied static func value(of coin: String) -> Int
+                    @Spied class func motto() -> String
+                    @Spied static func strike(_ coin: String) async throws -> String
+                    @Spied static func polish(_ label: inout String)
+                    @Spied static func first<Item: Sendable>(of items: [Item]) -> Item?
+                    @Spied static func each(_ body: (String) throws -> Void) rethrows
+                    @Spied static func check(_ isEmpty: @autoclosure () -> Bool) -> Bool
+                    @Spied static func total(_ numbers: Int...) -> Int
+                    @Spied static func log(_ message: @autoclosure @Sendable () -> String) -> Int
+                }
+                """
+        ),
+        Accepted(
+            name: "static functions of a class that names associated types, or two protocols",
+            source: """
+                @GenerateSpies(forwardingTo: (any Shelf<String>).self)
+                final class SpyShelf: Shelf {
+                    @Spied static func width(of item: String) -> Int
+                    @Spied func top() -> String
+                }
+
+                @GenerateSpies(forwardingTo: (any Opening & Closing).self)
+                final class SpyKiosk: Opening, Closing {
+                    @Spied static func opens() -> Int
+                    @Spied static func closes() -> Int
+                }
+                """
+        ),
+        Accepted(
+            name: "static functions of an actor and of a main actor class",
+            source: """
+                @GenerateSpies(forwardingTo: (any Bank).self)
+                actor SpyBank: Bank {
+                    @Spied static func branches() -> Int
+                    @Spied static func audit() async -> String
+                    @Spied @MainActor static func greeting() -> String
+                }
+
+                @MainActor
+                @GenerateSpies(forwardingTo: (any Lobby).self)
+                final class SpyLobby: Lobby {
+                    @Spied static func seats() -> Int
+                    @Spied nonisolated static func floor() -> Int
                 }
                 """
         ),
