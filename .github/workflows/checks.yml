@@ -33,9 +33,10 @@
 #    there, since the deeper Linux and Apple checks build and test the merged code, and the push to main runs the fast checks again (Yousef, 2026-12-04). SonarQube's
 #    gate passes without an analysis (it passed on the pull request, and main's push analyses the
 #    merged code); the release check; and
-#    the full Apple platform checks beside the Linux checks, not after them, since the pull
-#    request already proved Linux. The Linux checks reuse the pull request head's pass when the
-#    files they read are the same. An Apple job that already passed in the queue on exactly the
+#    the Apple platform checks beside the Linux checks, not after them, since the pull
+#    request already proved Linux. Their two macos-15 jobs run there only when the merge releases a
+#    version, and otherwise at night (apple.yml says why). The Linux checks reuse the pull request
+#    head's pass when the files they read are the same. An Apple job that already passed in the queue on exactly the
 #    same files and the same main commit is skipped too (scripts/merge-queue-passes.py), and a pull
 #    request whose run failed only because GitHub had no Mac for a job goes back into the queue by
 #    itself (auto-merge.yml).
@@ -123,6 +124,7 @@ jobs:
       benchmarks: ${{ steps.changes.outputs.benchmarks }}
       mutation: ${{ steps.changes.outputs.mutation }}
       apple-passed-jobs: ${{ steps.apple-passes.outputs.passed-jobs }}
+      releases: ${{ steps.releases.outputs.releases }}
     steps:
       # The base commit is fetched too, to list the files the pull request changes.
       - name: Check out
@@ -322,6 +324,21 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 -I scripts/ci-legs.py
 
+      # Whether the merge releases a version, one CHANGELOG.md names and no tag has, as release.yml
+      # decides it. The Apple checks then run their two macos-15 jobs too, whatever changed.
+      - name: Does the merge release a version
+        id: releases
+        if: github.event_name == 'merge_group'
+        run: |
+          version=$(scripts/release-notes.sh "$RUNNER_TEMP/notes.md")
+          if git rev-parse --verify --quiet "refs/tags/$version" > /dev/null; then
+            echo "$version is already released."
+            echo "releases=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "This merge releases $version."
+            echo "releases=true" >> "$GITHUB_OUTPUT"
+          fi
+
       # Which Apple jobs already passed in an earlier merge queue run on exactly these files, so
       # this one asks only for the Macs it still needs. The script's own cases run on the pull
       # request.
@@ -331,7 +348,9 @@ jobs:
 
       - name: Which Apple jobs already passed
         id: apple-passes
-        if: ${{ github.event_name == 'merge_group' && steps.changes.outputs.apple != 'false' }}
+        if: >-
+          ${{ github.event_name == 'merge_group'
+          && (steps.changes.outputs.apple != 'false' || steps.releases.outputs.releases == 'true') }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 -I scripts/merge-queue-passes.py reuse --caller "Apple platform checks"
@@ -520,8 +539,9 @@ jobs:
 
   # The full Apple checks take 4 of the 5 macOS jobs a free plan runs at once, so they run in the
   # merge queue, which builds one group at a time, beside the Linux checks (Yousef, 2026-11-29). A pull
-  # request skips every job and its gate passes. On main, the release workflow runs them only for
-  # a push that skipped the queue.
+  # request skips every job and its gate passes. The two macos-15 jobs run in the queue only when the
+  # merge releases a version: apple.yml says why, and how to put them back. On main, the release
+  # workflow runs all four, only for a push that skipped the queue.
   apple:
     name: Apple platform checks
     needs: fast
@@ -533,6 +553,7 @@ jobs:
     uses: ./.github/workflows/apple.yml # zizmor: ignore[self-repository] actionlint refuses $/
     with:
       skip-tests: ${{ github.event_name == 'pull_request' || needs.fast.outputs.apple == 'false' }}
+      skip-oldest: ${{ github.event_name == 'pull_request' || needs.fast.outputs.releases == 'false' }}
       passed-jobs: ${{ needs.fast.outputs.apple-passed-jobs || '[]' }}
 
   benchmarks:
