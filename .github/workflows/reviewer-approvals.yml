@@ -41,14 +41,17 @@
 #   waiting for the bots, so a withdrawn approval takes the pull request out right away.
 # - Bugbot's check run completing without a pass starts "Leave the merge queue" too, since a later
 #   run of it can end the pass that stood in for Gitar's approval, and it posts no review when it
-#   skips or fails. It has every queued pull request read again, since more than one can rely on
-#   the same pass. A run that passes takes nothing out, so a pass the queue accepted stands after
-#   the month ends, as the script's header says.
+#   skips or fails. It looks at every queued pull request whose commits include the run's, since
+#   more than one can rely on the same pass. The script's --queued takes a pull request out only
+#   when something ended an approval, so a pass the queue accepted stands after the month ends and
+#   while a newer Bugbot run is going, as the script's header says.
 # - The decision is made by the script as it is on the base branch, never by the pull request's
 #   copy, so a pull request can't change the rule that holds it. The pull request's copy only
 #   runs its own cases, in the fast checks (checks.yml), which share no runner or files with the
 #   decision, so a change to the script is still tested. A pull request that adds the script fails
 #   this check, since its base has no copy yet.
+# The same file is in every repository that runs it: it changes in engineering-standards'
+# workflows/github/, never here.
 # Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkouts
 # keep no token and hold only the script, and the decision jobs may only read the pull request.
 # The status job also reads the check runs on the head commit, which a public repository lets any
@@ -188,8 +191,8 @@ jobs:
     # A Bugbot run that passed can't end a pass, so only the others start it, which also leaves an
     # entry alone when the month that let Bugbot stand in has ended. The run's commit can be in more
     # than one pull request, as when one branch starts from another, and the event names only those
-    # of the run's own branch, or none, so a Bugbot run has every pull request in the queue read
-    # again.
+    # of the run's own branch, or none, so a Bugbot run has the script look at every pull request in
+    # the queue, and it passes over each whose commits don't include the run's.
     if: >-
       github.event_name == 'pull_request_review'
       || github.event_name == 'check_run'
@@ -197,23 +200,27 @@ jobs:
       && github.event.check_run.name == 'Cursor Bugbot'
       && github.event.check_run.conclusion != 'success'
     runs-on: ubuntu-24.04
-    timeout-minutes: 17
+    timeout-minutes: 23
     permissions:
       contents: write # takes a pull request out of the merge queue
       pull-requests: write # takes a pull request out of the merge queue
     steps:
-      - name: Check out the base branch's script
+      # The default branch and not the event's base commit, which can be older than this file and
+      # hold a script that doesn't know --queued.
+      - name: Check out main's script
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
           sparse-checkout: scripts/check-reviewer-approvals.py
           sparse-checkout-cone-mode: false
       - name: Take out of the merge queue what no longer has both approvals
         env:
           GH_TOKEN: ${{ github.token }}
-          # Empty for a check run, which has the whole queue read again.
+          # Empty for a check run, which can matter to any pull request in the queue.
           REVIEWED: ${{ github.event.pull_request.number }}
+          # Empty for a review.
+          BUGBOT_RUN_COMMIT: ${{ github.event.check_run.head_sha }}
           NAMED: >-
             ${{ github.event.pull_request.number
             || join(github.event.check_run.pull_requests.*.number, ' ') }}
@@ -238,9 +245,10 @@ jobs:
         # entry made after this job first read the queue is left alone, since the queue reads the
         # approvals for it by itself. GitHub's call to take an entry out names the pull request and
         # not the entry, so one made between the last look and that call would go too. When every
-        # attempt fails, the job fails so the entry is seen. The pull requests are read side by side.
-        # Each call gets 30 seconds, so reading the queue and then five attempts of four calls, with
-        # their waits, end inside the job's 17 minutes.
+        # attempt fails, the job fails so the entry is seen. The pull requests are read side by
+        # side. An approvals read gets 60 seconds, the last one 150, and each other call 30, so
+        # reading the queue and then five attempts, with their waits, end inside the job's 23
+        # minutes.
         run: |
           read_queue() {
             timeout 30 gh api graphql -f owner="${GITHUB_REPOSITORY%/*}" -f name="${GITHUB_REPOSITORY#*/}" \
@@ -256,10 +264,13 @@ jobs:
               fi
               # Exit 3 is the script's verdict that an approval is missing; any other failure means
               # it couldn't read the approvals, which is tried again rather than taken for one.
-              PULL_REQUEST_NUMBER=$number timeout 30 python3 -I scripts/check-reviewer-approvals.py \
+              # The first four tries end after 60 seconds, so reads that GitHub never answers still
+              # take the pull request out within minutes. The last gets the script's full time.
+              REVIEWER_APPROVALS_DECISION_SECONDS=$((attempt == 5 ? 150 : 60)) \
+                PULL_REQUEST_NUMBER=$number python3 -I scripts/check-reviewer-approvals.py --queued \
                 && verdict=0 || verdict=$?
               if [[ "$verdict" -eq 0 ]]; then
-                echo "#$number: both bots approve the head commit now, so it stays in the queue."
+                echo "#$number: nothing this run can matter to ended its approvals, so it stays in the queue."
                 return 0
               fi
               if [[ "$verdict" -eq 3 || "$attempt" -eq 5 ]]; then

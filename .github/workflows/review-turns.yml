@@ -12,14 +12,18 @@
 #   to five hours, while a pull request in line needs nothing but time. The wait takes one of the
 #   repository's free Linux runners. The next run, already waiting in the group below, then goes on.
 # - The schedule is only a backup, for a run that was stopped or failed. GitHub starts scheduled
-#   runs hours late here and drops most: none started in the three hours after this file landed.
+#   runs hours late here and drops some.
 # - Every kind runs on main, so the file, the script and the settings come from main, and nothing
 #   from a pull request is checked out or run.
-# - YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN, Yousef's own token (see publish-github-text.yml), marks
-#   the pull request ready, so that starts the workflows a change by the job's own token wouldn't.
-#   It lives in the "github-text-publisher" environment, which only main may use.
+# - The text publisher's token, Yousef's own (see publish-github-text.yml), marks the pull request
+#   ready, so that starts the workflows a change by the job's own token wouldn't. It lives in the
+#   "github-text-publisher" environment, which main may use. Each repository keeps it under a name
+#   of its own, and holds only that one, so the step names both and gets its own. With neither, it
+#   stops and says so.
 # - From the Actions tab it can also be run by hand, which only prints the line.
 # It is not a required check.
+# The same file is in every repository that runs it: it changes in engineering-standards'
+# workflows/github/, never here.
 # Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkout
 # keeps no token and holds only the script and its settings, and the job's own token can only read.
 name: Review turns
@@ -32,12 +36,17 @@ on:
     workflows:
       - Review gate
       - Reviewer approvals
-      # The workflows whose failed check holds a pull request back, but the Review gate's own.
+      # The workflows whose failed check holds a pull request back, in any repository that runs
+      # this file, but for those after which the Review gate runs. A repository starts nothing for
+      # a name it has no workflow for.
       - Apple platform checks
+      - Apple rehearsal
       - Benchmarks
       - CodeQL
       - CodeQL Swift
+      - Labels
       - Linux checks
+      - Move pull requests on the project board
       - Mutation testing
       - Pull request rules
       - Stress
@@ -81,9 +90,15 @@ jobs:
 
       - name: Give a free turn to the next pull request in line
         env:
-          GH_TOKEN: ${{ secrets.YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN }}
+          GH_TOKEN: >-
+            ${{ secrets.YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN
+            || secrets.YOUSEF_WAYPOINT_TEXT_PUBLISHER_TOKEN }}
           ONLY_PRINT: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::The github-text-publisher environment has no text publisher token: neither YOUSEF_UNDERSTUDY_TEXT_PUBLISHER_TOKEN nor YOUSEF_WAYPOINT_TEXT_PUBLISHER_TOKEN is set."
+            exit 1
+          fi
           if [ "$ONLY_PRINT" = true ]; then
               python3 -I scripts/review-turns.py --dry-run
           else

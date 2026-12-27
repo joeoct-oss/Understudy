@@ -613,7 +613,7 @@ custom_rules:
     # The shared rules, Values: "`let` by default. Every remaining stored or local `var` has a
     # comment above it that starts "`var` because"", except a property wrapper or macro that needs
     # a `var`: SwiftUI's own, Waypoint's navigation wrappers, Understudy's `@SpiedProperty` macro,
-    # which turns the `var` into accessors, and its `@Recorded` wrapper.
+    # which turns the `var` into accessors, its `@Recorded` wrapper, and Swift's `@TaskLocal`.
     # SwiftLint drops a match that covers any comment or string, so the match is the declaration
     # up to the name, and the rest is looked at around it: the reason may sit in the 9 comment lines
     # above, wrapped after "`var`" too, and a comment or string later on the line hides nothing. The
@@ -642,7 +642,7 @@ custom_rules:
                     |FocusState|FocusedValue|AppStorage|SceneStorage|GestureState|ScaledMetric|Query
                     |Entry|Namespace|SpiedProperty|Recorded|UIApplicationDelegateAdaptor
                     |NSApplicationDelegateAdaptor|StackNavigation|FlowNavigation|DismissFlow
-                    |FinishFlow|TabSelection|RouteHint
+                    |FinishFlow|TabSelection|RouteHint|TaskLocal
                 )
                 \b(?:\((?:[^)"\n]|"[^"\n]{0,100}"){0,100}\))?
                 (?:[\x20\t]{1,8}@\w{1,60}(?:\((?:[^)"\n]|"[^"\n]{0,100}"){0,100}\))?){0,4}
@@ -662,7 +662,7 @@ custom_rules:
                         |Environment|FocusState|FocusedValue|AppStorage|SceneStorage|GestureState
                         |ScaledMetric|Query|Entry|Namespace|SpiedProperty|Recorded
                         |UIApplicationDelegateAdaptor|NSApplicationDelegateAdaptor|StackNavigation
-                        |FlowNavigation|DismissFlow|FinishFlow|TabSelection|RouteHint
+                        |FlowNavigation|DismissFlow|FinishFlow|TabSelection|RouteHint|TaskLocal
                     )
                     \b
                 )

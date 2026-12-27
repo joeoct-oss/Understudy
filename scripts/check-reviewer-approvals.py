@@ -73,11 +73,20 @@ head commit, is the one home for these rules:
   page, until it is dismissed or Gitar reviews again. A check run belongs to its commit, so
   Bugbot's run counts for each pull request with that head commit, and each still needs
   CodeRabbit's own approval. The status calls Bugbot "Bugbot (for Gitar)" and says what its run
-  shows. A pass that counted when the merge queue tested the pull request stays counted: it isn't
-  read again when the month ends or while a newer Bugbot run is going, on purpose, since the
-  review was a real one (2026-12-25). A failed read of what the stand-in needs leaves a decision
+  shows. A failed read of what the stand-in needs leaves a decision
   undecided, as a failed commit read does. Bugbot reviews a repository only while it is switched
   on there; engineering-standards' README says when.
+- With --queued it decides whether a pull request that waits in main's merge queue stays there.
+  "Leave the merge queue" runs it after a review, and after a Bugbot run that didn't pass. The
+  queue tested the entry once, or decides it by itself when it does, so this asks only whether
+  something ended the approvals it accepted: a withdrawn approval, a change request, or a finished
+  Bugbot run or an unresolved Bugbot comment that ends its pass. Bugbot's pass stays counted when
+  the month ends, when Gitar starts a review or only comments, and while a newer Bugbot run is
+  going, since the review was a real one (2026-12-25). BUGBOT_RUN_COMMIT, when set, is the commit
+  of the Bugbot run that started it: a pull request whose commits don't include it stays without
+  reading its approvals, since that run can't matter to it, so a failed read of those takes
+  nothing out. When its commits can't be read, or may be cut short, the approvals decide, and a
+  list GitHub never answers leaves them most of the run's time.
 - The run summary says, for each reviewer, whether it approved, and if not, what it did last.
 - With --status it sets one commit status, "Reviewer approvals so far", on the head commit, and
   the run itself passes (Yousef, 2026-12-04). Each push, each review and each completed bot
@@ -141,14 +150,17 @@ Usage: check-reviewer-approvals.py               reads GH_TOKEN, GITHUB_REPOSITO
        check-reviewer-approvals.py --status      sets the commit status instead of deciding;
                                                  also reads EVENT_HEAD_SHA, GITHUB_SERVER_URL
                                                  and GITHUB_RUN_ID when set
+       check-reviewer-approvals.py --queued      decides whether a pull request stays in the
+                                                 merge queue; also reads BUGBOT_RUN_COMMIT when set
        check-reviewer-approvals.py --self-check  runs its own cases and exits
 
 REVIEWER_APPROVALS_DECISION_SECONDS, REVIEWER_APPROVALS_CALL_SECONDS,
 REVIEWER_APPROVALS_POLL_SECONDS, REVIEWER_APPROVALS_RED_WAIT_SECONDS,
 REVIEWER_APPROVALS_SETTLE_SECONDS and REVIEWER_APPROVALS_STATUS_SECONDS, when set, replace
 DECISION_LIMIT_SECONDS, CALL_TIMEOUT_SECONDS, POLL_SECONDS, RED_WAIT_SECONDS,
-SETTLE_LIMIT_SECONDS and STATUS_LIMIT_SECONDS with shorter times. Only the self-check sets them,
-so its cases run the script itself without the real waits.
+SETTLE_LIMIT_SECONDS and STATUS_LIMIT_SECONDS with shorter times. The self-check sets them, so its
+cases run the script itself without the real waits. "Leave the merge queue" sets the first, so
+its tries end within minutes.
 """
 
 import json
@@ -201,6 +213,9 @@ CALL_TIMEOUT_SECONDS = seconds_setting("REVIEWER_APPROVALS_CALL_SECONDS", 60)
 # The time all the GitHub CLI calls of a decision share. The merge queue's required job stops after
 # 3 minutes, so this ends before it and the run still says why it failed.
 DECISION_LIMIT_SECONDS = seconds_setting("REVIEWER_APPROVALS_DECISION_SECONDS", 150)
+# The longest the --queued commit list may take, a quarter of that time, so a list GitHub never
+# answers still leaves the approvals most of it.
+QUEUED_COMMITS_SECONDS = DECISION_LIMIT_SECONDS / 4
 # The time all the GitHub CLI calls of one --status run share. Its job stops after 5 minutes, so
 # this, with one POLL_SECONDS wait after it, ends before it. It is longer than SETTLE_LIMIT_SECONDS,
 # so a run that stops looking on time never reaches it.
@@ -299,8 +314,8 @@ class CallLimit:
     """How long the next GitHub CLI call may take.
 
     A run gives all its calls one deadline. A decision lets a slow read use the time a quick one
-    left; --status also stops each call after CALL_TIMEOUT_SECONDS, so a stalled one is tried
-    again while time is left.
+    left, but the commit list of --queued gets QUEUED_COMMITS_SECONDS at most. --status also stops
+    each call after CALL_TIMEOUT_SECONDS, so a stalled one is tried again while time is left.
     """
 
     def __init__(self) -> None:
@@ -634,8 +649,8 @@ def first_parent(repository: str, commit: str) -> str:
     return parent
 
 
-def bugbot_runs(repository: str, commit: str) -> list[dict[str, Any]]:
-    """Every Bugbot check run on the commit, newest first.
+def bugbot_runs(repository: str, commit: str, *, finished_only: bool = False) -> list[dict[str, Any]]:
+    """Every Bugbot check run on the commit, newest first, or only those that finished.
 
     A run another app posted under Bugbot's name is left out.
 
@@ -651,7 +666,10 @@ def bugbot_runs(repository: str, commit: str) -> list[dict[str, Any]]:
     runs = answer.get("check_runs", [])
     if answer.get("total_count", len(runs)) > len(runs):
         raise ValueError(f"{commit[:7]} has more {name} runs than one page holds.")
-    return sorted((run for run in runs if (run.get("app") or {}).get("slug") == app), key=run_id, reverse=True)
+    own = [run for run in runs if (run.get("app") or {}).get("slug") == app]
+    if finished_only:
+        own = [run for run in own if run.get("status") == "completed"]
+    return sorted(own, key=run_id, reverse=True)
 
 
 def run_id(check: dict[str, Any]) -> int:
@@ -698,12 +716,17 @@ def gitar_out_of_reviews(comments: list[dict[str, Any]], month: str) -> bool:
 
 
 class PullRequest(NamedTuple):
-    """The pull request a decision is for: its repository, number, head commit and author."""
+    """The pull request a decision is for: its repository, number, head commit and author.
+
+    queued is whether the merge queue holds it, so the decision is only whether something ended the
+    approvals the queue accepted.
+    """
 
     repository: str
     number: str
     head: str
     author: dict[str, Any] | None
+    queued: bool = False
 
 
 def opened_by_person(author: dict[str, Any] | None) -> bool:
@@ -736,7 +759,7 @@ def last_review(pull: PullRequest, runs: list[dict[str, Any]]) -> dict[str, Any]
         commit = first_parent(pull.repository, commit)
         if commit not in own:
             return None
-        found = deciding_run(bugbot_runs(pull.repository, commit))
+        found = deciding_run(bugbot_runs(pull.repository, commit, finished_only=pull.queued))
         if found is not None:
             return found
     return None
@@ -794,11 +817,17 @@ def bugbot_verdict(pull: PullRequest, reviews: list[dict[str, Any]]) -> str:
     changed since Bugbot's last review: then the run last_review finds decides for it, and no
     review within reach counts as a run that couldn't review. A pass counts only while Bugbot has
     posted no review on the pull request after it and no thread Bugbot opened is unresolved, as
-    Bugbot's own success asks; otherwise it counts as findings.
+    Bugbot's own success asks; otherwise it counts as findings. For a queued pull request a run
+    still going has ended nothing, so the newest finished run decides, and BUGBOT_REVIEWING means
+    that none has finished.
     """
     runs = bugbot_runs(pull.repository, pull.head)
     if not runs:
         return BUGBOT_NOT_STARTED
+    if pull.queued:
+        runs = [run for run in runs if run.get("status") == "completed"]
+        if not runs:
+            return BUGBOT_REVIEWING
     run = runs[0] if bugbot_outcome(runs[0]) != BUGBOT_SKIPPED else last_review(pull, runs)
     if run is None:
         return BUGBOT_NOT_RUN
@@ -814,12 +843,17 @@ def stand_in(pull: PullRequest, reviews: list[dict[str, Any]], gitar_check: dict
     gitar_check is Gitar's newest check run on the head commit, or None. Bugbot never stands in on
     a pull request a bot opened. Gitar's comments are read only once Gitar has no review of the
     head commit and no check run going on it, and Bugbot's runs only once Gitar's note says it is
-    out of reviews.
+    out of reviews. For a queued pull request neither is asked, since a pass the queue accepted
+    stands when the month ends or Gitar starts a review. Gitar's comments on its head end nothing
+    either; only its verdict there does.
     """
     reviewing = gitar_check is not None and gitar_check.get("status") != "completed"
-    if not opened_by_person(pull.author) or reviewing or STOOD_IN_FOR in reviewed_logins(reviews, pull.head):
+    decided = held_commit(reviews) == pull.head
+    reviewed = decided if pull.queued else STOOD_IN_FOR in reviewed_logins(reviews, pull.head)
+    if not opened_by_person(pull.author) or reviewing or reviewed:
         return ""
-    if not gitar_out_of_reviews(issue_comments(pull.repository, pull.number), time.strftime("%Y-%m", time.gmtime())):
+    month = time.strftime("%Y-%m", time.gmtime())
+    if not pull.queued and not gitar_out_of_reviews(issue_comments(pull.repository, pull.number), month):
         return ""
     if (latest_deciding(reviews, STOOD_IN_FOR) or {}).get("state") == "CHANGES_REQUESTED":
         return GITAR_HELD
@@ -1094,11 +1128,34 @@ def wrong_head(required_head: str, current_head: str) -> bool:
     return bool(required_head) and required_head != current_head
 
 
-def run() -> None:
-    """Checks the reviews of the pull request the environment names, and exits with the verdict."""
+def outside_pull_request(repository: str, number: str, commit: str) -> bool:
+    """Whether the pull request surely doesn't hold the commit.
+
+    Commits that can't be read, or as many as GitHub lists, prove nothing, so the answer is no.
+    """
+    try:
+        commits = pull_request_commits(repository, number)
+    except GITHUB_FAILURES as failure:
+        print(f"The commits of #{number} could not be read: {failure_detail(failure)}", file=sys.stderr)
+        return False
+    return len(commits) < COMMIT_LIST_LIMIT and commit not in {found.get("sha") for found in commits}
+
+
+def run(*, queued: bool = False) -> None:
+    """Checks the reviews of the pull request the environment names, and exits with the verdict.
+
+    queued asks only whether something ended the approvals the merge queue accepted.
+    """
     number = pull_request_number()
     repository = os.environ["GITHUB_REPOSITORY"]
     CALL_LIMIT.start(DECISION_LIMIT_SECONDS, each=None)
+    run_commit = os.environ.get("BUGBOT_RUN_COMMIT", "") if queued else ""
+    if run_commit:
+        CALL_LIMIT.each = QUEUED_COMMITS_SECONDS
+        if outside_pull_request(repository, number, run_commit):
+            print(f"Bugbot's run on {run_commit[:7]} can't matter to #{number}, which doesn't hold that commit.")
+            return
+        CALL_LIMIT.each = None
     try:
         # The reviews are read before the head, so they are never older than the head they meet.
         reviews = pull_request_reviews(repository, number)
@@ -1116,7 +1173,7 @@ def run() -> None:
     # reading the commits. A pass, Bugbot's in Gitar's place too, is decided again once the
     # commits say which reviewers the head needs.
     least = exempt_reviewers(author, reviews)
-    pull = PullRequest(repository, number, current_head, author)
+    pull = PullRequest(repository, number, current_head, author, queued)
     decision = decision_with_stand_in(pull, reviews, least)
     reviewers, known = least, True
     if decision[0]:
@@ -1130,7 +1187,8 @@ def run() -> None:
             decision = decision_with_stand_in(pull, reviews, reviewers)
     passed, lines, outcome = decision
     names = " and ".join(reviewer_names(reviewers, outcome))
-    heading = f"{names} approved the head commit." if passed else f"Waiting for {names} to approve the head commit."
+    approved = "kept their approval of" if queued else "approved"
+    heading = f"{names} {approved} the head commit." if passed else f"Waiting for {names} to approve the head commit."
     report = "\n".join([f"### Reviewer approvals: #{number}", "", heading, "", *lines])
     print(report)
     write_summary(report)
@@ -1155,14 +1213,16 @@ def decision_with_stand_in(
     """(passed, lines, outcome): the verdict, with Bugbot in Gitar's place while it stands in.
 
     Bugbot is looked at only when Gitar is the one reviewer missing, since only then can its review
-    change the verdict. A read that fails leaves the run undecided.
+    change the verdict. A read that fails leaves the run undecided. A queued pull request passes
+    while Bugbot's first run on its head is going too, since nothing has ended an approval yet.
     """
     passed, lines = verdict(reviews, pull.head, reviewers)
     if passed or missing_approvals(reviews, pull.head, reviewers) != [REQUIRED_REVIEWERS[STOOD_IN_FOR]]:
         return passed, lines, ""
     app, name = REVIEW_CHECKS[STOOD_IN_FOR]
     try:
-        outcome = stand_in(pull, reviews, newest_check(pull.repository, pull.head, app, name))
+        gitar_check = None if pull.queued else newest_check(pull.repository, pull.head, app, name)
+        outcome = stand_in(pull, reviews, gitar_check)
     except GITHUB_FAILURES as failure:
         undecided(
             pull.number,
@@ -1170,7 +1230,8 @@ def decision_with_stand_in(
         )
     if not outcome:
         return False, lines, ""
-    return outcome == BUGBOT_PASSED, [*lines, stand_in_line(outcome, pull.head, reviews)], outcome
+    standing_outcomes = {BUGBOT_PASSED, BUGBOT_REVIEWING} if pull.queued else {BUGBOT_PASSED}
+    return outcome in standing_outcomes, [*lines, stand_in_line(outcome, pull.head, reviews)], outcome
 
 
 def undecided(number: str, reason: str) -> NoReturn:
@@ -2282,12 +2343,14 @@ def bugbot_review(submitted_at: str) -> dict[str, Any]:
 
 
 def with_stand_in(
-    scenario: dict[str, Any], bugbot: dict[str, Any] | None, comments: list[dict[str, Any]] | None = None
+    scenario: dict[str, Any],
+    bugbot: dict[str, Any] | tuple[dict[str, Any], ...] | None,
+    comments: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """The scenario, with the conversation's comments and Bugbot's newest check run on every commit.
 
-    bugbot is None for no run, and comments Gitar's note that its review limit is reached when
-    left out.
+    bugbot is None for no run or a tuple for several, newest first, and comments Gitar's note that
+    its review limit is reached when left out.
     """
     scenario["comments"] = [[0, {"json": [gitar_note()] if comments is None else comments}]]
     scenario[f"checks:{BUGBOT_CHECK[1]}"] = [[0, {"json": checks_answer(bugbot)}]]
@@ -2296,7 +2359,7 @@ def with_stand_in(
 
 def stand_in_scenario(
     reviews: list[dict[str, Any]],
-    bugbot: dict[str, Any] | None = None,
+    bugbot: dict[str, Any] | tuple[dict[str, Any], ...] | None = None,
     *,
     comments: list[dict[str, Any]] | None = None,
     checks: Mapping[str, dict[str, Any] | None] | None = None,
@@ -2322,7 +2385,7 @@ PAGED_RUNS = {"total_count": 101, "check_runs": [bugbot_run()]}
 
 def walked(
     runs: Sequence[dict[str, Any] | tuple[dict[str, Any], ...] | None],
-    earlier: dict[str, Any] | None,
+    earlier: dict[str, Any] | tuple[dict[str, Any], ...] | None,
     *,
     reviews: list[dict[str, Any]] | None = None,
     own: bool = True,
@@ -2692,6 +2755,121 @@ STAND_IN_STATUS_CASES = [
 ]
 
 
+# (scenario, the exit status with --queued, promise), for a pull request in the merge queue, with
+# Bugbot's runs and Gitar as in STAND_IN_CASES.
+QUEUED_CASES = [
+    (
+        stand_in_scenario(RABBIT_APPROVED, (BUGBOT_GOING, BUGBOT_PASS)),
+        0,
+        "a newer Bugbot run still going doesn't end the pass the queue accepted",
+    ),
+    (stand_in_scenario(RABBIT_APPROVED, BUGBOT_GOING), 0, "Bugbot's only run still going has ended nothing"),
+    (
+        stand_in_scenario(RABBIT_APPROVED, BUGBOT_PASS, comments=[gitar_note(updated_at="2000-01-31T23:59:59Z")]),
+        0,
+        "the end of the month in which Gitar was out doesn't end the pass",
+    ),
+    (
+        unreadable("comments", stand_in_scenario(RABBIT_APPROVED, BUGBOT_PASS)),
+        0,
+        "whether Gitar is out isn't asked again, so comments that can't be read end nothing",
+    ),
+    (
+        stand_in_scenario(RABBIT_APPROVED, BUGBOT_PASS, checks=GITAR_REVIEWING),
+        0,
+        "Gitar's own check run going doesn't end the pass",
+    ),
+    (
+        walked([(BUGBOT_GOING, BUGBOT_SKIP)], BUGBOT_PASS),
+        0,
+        "a run still going leaves the skip before it to stand for Bugbot's last review",
+    ),
+    (
+        walked([BUGBOT_SKIP], (BUGBOT_GOING, BUGBOT_FINDINGS)),
+        NOT_APPROVED,
+        "a run still going on an older commit doesn't hide the findings before it",
+    ),
+    (stand_in_scenario(RABBIT_APPROVED, (BUGBOT_FINDINGS, BUGBOT_PASS)), NOT_APPROVED, "later findings end the pass"),
+    (stand_in_scenario(RABBIT_APPROVED, (BUGBOT_ERROR, BUGBOT_PASS)), NOT_APPROVED, "a later failed run ends the pass"),
+    (
+        stand_in_scenario(RABBIT_APPROVED, (BUGBOT_GOING, BUGBOT_FINDINGS, BUGBOT_PASS)),
+        NOT_APPROVED,
+        "a run still going doesn't bring back a pass that findings ended",
+    ),
+    (stand_in_scenario(RABBIT_APPROVED), NOT_APPROVED, "without a Bugbot run there is no pass to keep"),
+    (
+        with_threads(stand_in_scenario(RABBIT_APPROVED, BUGBOT_PASS), [review_thread()]),
+        NOT_APPROVED,
+        "an unresolved comment by Bugbot ends the pass",
+    ),
+    (stand_in_scenario([], BUGBOT_PASS), NOT_APPROVED, "CodeRabbit's withdrawn approval still counts"),
+    (
+        stand_in_scenario([*RABBIT_APPROVED, review(GITAR, "DISMISSED")], BUGBOT_PASS),
+        NOT_APPROVED,
+        "Gitar's dismissed approval of the head commit isn't replaced by Bugbot's pass",
+    ),
+    (
+        stand_in_scenario([review(GITAR, "CHANGES_REQUESTED", OLD), *RABBIT_APPROVED], BUGBOT_PASS),
+        NOT_APPROVED,
+        "Gitar's change request on an older commit still holds a queued pull request",
+    ),
+    (
+        stand_in_scenario([*RABBIT_APPROVED, review(GITAR, "COMMENTED")], BUGBOT_PASS),
+        0,
+        "Gitar's comments without a verdict leave Bugbot's pass standing in the queue",
+    ),
+    (github(BOTH_APPROVED), 0, "both approvals keep a pull request in the queue"),
+]
+# (scenario, the exit status with --queued and BUGBOT_RUN_COMMIT set to OLD, promise), for a Bugbot
+# run on OLD that didn't pass. The queued pull request's head is HEAD.
+RUN_COMMIT_CASES = [
+    (
+        unreadable("reviews", github([], commits=[commit(PERSON["login"])])),
+        0,
+        "a run on a commit the pull request doesn't hold changes nothing, and its reviews aren't read",
+    ),
+    (
+        github([], commits=[commit(PERSON["login"], sha=OLD), commit(PERSON["login"])]),
+        NOT_APPROVED,
+        "a run on one of its commits has the approvals read",
+    ),
+    (github([], commit_read="refused"), NOT_APPROVED, "unread commits have the approvals decide"),
+    (github(BOTH_APPROVED, commit_read="refused"), 0, "unread commits alone take nothing out"),
+    (
+        github([], commits=[commit(PERSON["login"])] * COMMIT_LIST_LIMIT),
+        NOT_APPROVED,
+        "a list of commits that may be cut short doesn't prove the run's commit isn't there",
+    ),
+]
+
+
+def queued_failures() -> int:
+    """Runs the cases for a pull request in the merge queue, and returns how many failed."""
+    failures = 0
+    runs = [(*case, "") for case in QUEUED_CASES] + [(*case, OLD) for case in RUN_COMMIT_CASES]
+    for scenario, expected, promise, run_commit in runs:
+        outcome = run_script(scenario, "--queued", BUGBOT_RUN_COMMIT=run_commit)
+        if outcome.exit_status != expected:
+            failures += 1
+            print(f"FAIL: {promise}: expected exit {expected}, got {outcome.exit_status}", file=sys.stderr)
+    # A commit list that GitHub never answers gets only a share of the decision's time.
+    outcome = run_script(
+        github(BOTH_APPROVED, commit_read="timeout"),
+        "--queued",
+        BUGBOT_RUN_COMMIT=OLD,
+        REVIEWER_APPROVALS_DECISION_SECONDS="8",
+    )
+    if outcome.exit_status != 0:
+        failures += 1
+        print(
+            f"FAIL: a commit list that never answers leaves time to read the approvals: got {outcome.exit_status}",
+            outcome.output,
+            sep="\n  ",
+            file=sys.stderr,
+        )
+    return failures
+
+
 def stand_in_failures() -> int:
     """Runs the cases for Bugbot standing in for Gitar, and returns how many failed."""
     failures = 0
@@ -2766,9 +2944,8 @@ def timed_out_write_failures() -> int:
 
 def self_check() -> None:
     """Runs the script's own cases, and exits with a failure when one fails."""
-    failures = (
-        decision_failures() + stalled_read_failures() + status_failures() + stand_in_failures() + setting_failures()
-    )
+    failures = decision_failures() + stalled_read_failures() + status_failures() + setting_failures()
+    failures += stand_in_failures() + queued_failures()
     if failures:
         sys.exit(1)
     count = (
@@ -2784,6 +2961,9 @@ def self_check() -> None:
         + 2 * len(MALFORMED_ACCOUNT_CASES)
         + len(STAND_IN_CASES)
         + len(STAND_IN_STATUS_CASES)
+        + len(QUEUED_CASES)
+        + len(RUN_COMMIT_CASES)
+        + 1  # the commit list that never answers
         + 30
     )
     print(f"All {count} cases pass.")
@@ -2796,10 +2976,10 @@ def main() -> None:
         self_check()
     elif arguments == ["--status"]:
         run_status()
-    elif not arguments:
-        run()
+    elif arguments in ([], ["--queued"]):
+        run(queued=bool(arguments))
     else:
-        sys.exit("Usage: check-reviewer-approvals.py [--status | --self-check]")
+        sys.exit("Usage: check-reviewer-approvals.py [--status | --queued | --self-check]")
 
 
 if __name__ == "__main__":

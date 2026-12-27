@@ -7,7 +7,8 @@
 # - Every push, not only those changing the text folder, so a branch pushed to during a run gets a
 #   run of its own that clears it. A forced push or a branch delete is skipped here, so nothing is
 #   published for it.
-# The same file is in every repo.
+# The same file is in every repository that runs it: it changes in engineering-standards'
+# workflows/github/, never here.
 name: Text commit pushed
 
 on:
