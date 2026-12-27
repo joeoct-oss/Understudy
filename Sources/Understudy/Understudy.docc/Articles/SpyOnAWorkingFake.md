@@ -45,7 +45,7 @@ The spies `GenerateSpiesPlugin` writes have the same initializer. See <doc:Gener
 
 ### On a class or an actor of your own
 
-A class double gets the same initializer for the members it doesn't declare `static` when it names the protocol its fake conforms to, so a protocol in shipped code stays untouched. Its static functions go to a type instead, as *Static members* below shows:
+A class double gets the same initializer for its instance members when it names the protocol its fake conforms to, so a protocol in shipped code stays untouched. Its static functions go to a type instead, as *Static members* below shows:
 
 ```swift
 @GenerateSpies(forwardingTo: (any Notebook).self)
