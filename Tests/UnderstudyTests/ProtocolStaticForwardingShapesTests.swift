@@ -160,6 +160,25 @@ struct ProtocolStaticForwardingShapesTests {
         }
     }
 
+    @Test("A child that names a type of the test's own called ID keeps those functions, and takes a script")
+    func ownTypeNamedIdentityStaysWithTheSpy() async throws {
+        try await Depot.CrateSpy.withFreshSpies {
+            Depot.CrateSpy.forwardStatics(to: WorkingCrate.self)
+            let double = Depot.CrateSpy(forwardingTo: WorkingCrate(), plain: PlainSpy())
+            let label = Depot.ID(number: 4)
+
+            #expect(Depot.CrateSpy.capacity() == 12)
+            #expect(!Depot.CrateSpy.accepts(label))
+            #expect(double.contents() == 5)
+            #expect(!double.holds(label))
+
+            Depot.CrateSpy.acceptsSpy.willReturn(true)
+            double.holdsSpy.willReturn(true)
+            #expect(Depot.CrateSpy.accepts(label))
+            #expect(double.holds(label))
+        }
+    }
+
     @Test("The spy's fake for an instance and its type for the statics are apart")
     func instanceAndStaticForwardingAreSeparate() async throws {
         try await PlainSpy.withFreshSpies {
@@ -454,6 +473,49 @@ private struct WorkingFancy: Fancy {
     }
 
     func holds<ID: Sendable>(_: ID) -> Bool {
+        true
+    }
+}
+
+// `ID` is a type of its own here, which a macro can't tell from the one a parent may have.
+private enum Depot {
+    // swiftlint:disable:next type_name - a type with this very name is what this tests
+    struct ID {
+        let number: Int
+    }
+
+    @GenerateSpies
+    protocol Crate: Plain {
+        static func capacity() -> Int
+        static func accepts(_ label: ID) -> Bool
+
+        func contents() -> Int
+        func holds(_ label: ID) -> Bool
+    }
+}
+
+private struct WorkingCrate: Depot.Crate {
+    static func unit() -> String {
+        "kilogram"
+    }
+
+    static func capacity() -> Int {
+        12
+    }
+
+    static func accepts(_: Depot.ID) -> Bool {
+        true
+    }
+
+    func weight() -> Int {
+        3
+    }
+
+    func contents() -> Int {
+        5
+    }
+
+    func holds(_: Depot.ID) -> Bool {
         true
     }
 }

@@ -216,7 +216,7 @@ Some requirements can't be passed on. Their spies answer as usual, and `init(for
 - A function with a variadic parameter, `_ numbers: Int...`, which Swift hands the spy as an array it can't spread again.
 - A function with an `@autoclosure @Sendable` parameter.
 - A property whose `get` is `async` or throws, or that has an attribute, such as `@available`, and a property or a subscript with a `mutating` or `nonmutating` accessor.
-- A function that names the `ID` of `Identifiable`, the protocol's own or a parent's, unless the protocol itself says which type that is, as with `var id: String { get }`.
+- A function that names the `ID` of `Identifiable`, the protocol's own or a parent's, unless the protocol itself says which type that is, as with `var id: String { get }`. The macro reads names, not types, so in a protocol with a parent it takes a type of your own called `ID` for that one.
 - In a class or an actor of your own, a static function or property.
 - In a class that names a protocol with associated types, such as `(any Repository<Item>).self`, a property. In an actor of your own, every property.
 - In a protocol on a global actor, a requirement marked `nonisolated` or on another actor, and the `id` of `Identifiable`. An attribute the macro doesn't know counts as an actor there, since it reads names, not types.

@@ -67,6 +67,27 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
+            name: "requirements of a child protocol that name a type of the source's own called ID",
+            source: """
+                @GenerateSpies
+                protocol Plain {
+                    func weight() -> Int
+                }
+
+                enum Depot {
+                    struct ID {}
+
+                    @GenerateSpies
+                    protocol Crate: Plain {
+                        static func capacity() -> Int
+                        static func accepts(_ label: ID) -> Bool
+                        func contents() -> Int
+                        func holds(_ label: ID) -> Bool
+                    }
+                }
+                """
+        ),
+        Accepted(
             name: "functions of a child protocol with a generic parameter of their own named ID",
             source: """
                 @GenerateSpies
