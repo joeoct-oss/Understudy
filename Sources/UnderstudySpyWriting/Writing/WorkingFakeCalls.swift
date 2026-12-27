@@ -73,7 +73,7 @@ extension FunctionRequirement {
     /// Whether the body can pass its arguments on: a variadic one arrives as an array, and Swift
     /// doesn't let a body wrap the value of a `@Sendable` autoclosure again.
     func isForwardable(from isolation: DoubleIsolation) -> Bool {
-        guard !isStatic, declaration.signature.parameterClause.parameters.allSatisfy(\.isForwardable) else {
+        guard declaration.signature.parameterClause.parameters.allSatisfy(\.isForwardable) else {
             return false
         }
         switch isolation {
@@ -148,7 +148,7 @@ extension PropertyRequirement {
 
     /// Whether the fake's property can be read, and written when it has a `set`, from the spy's.
     func isForwardable(from isolation: DoubleIsolation) -> Bool {
-        !isStatic && isPlain && !(isolation == .globalActor && isNonisolated)
+        isPlain && !(isolation == .globalActor && isNonisolated)
             && !(isolation == .ownActor && !isNonisolated && typeSyntax.namesUnsendableMetatype(generics: nil))
     }
 

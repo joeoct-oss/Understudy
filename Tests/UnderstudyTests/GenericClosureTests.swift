@@ -211,6 +211,19 @@ struct GenericClosureTests {
         #expect(received.values == expected)
     }
 
+    @Test("A handler taken as an autoclosure beside an init is recorded and can be called")
+    func autoclosureHandlerBesideAnInitIsRecorded() throws {
+        let received = Received<Int>()
+        let uploader = UploaderSpy()
+
+        uploader.later { (value: Int) in received.add(value) }
+
+        let recorded = try #require(uploader.laterSpy.lastCall)
+        recorded(3)
+        let expected = [3]
+        #expect(received.values == expected)
+    }
+
     @Test("A static function's handler is recorded and can be called")
     func staticHandlerIsRecorded() async throws {
         let received = Received<Int>()
@@ -290,6 +303,14 @@ final class Received<Value>: @unchecked Sendable {
     func add(_ value: Value) {
         lock.withLock { added.append(value) }
     }
+}
+
+// Its `init` keeps its spy from standing in front of a working fake.
+@GenerateSpies
+private protocol Uploader {
+    init(name: String)
+
+    func later<Value>(_ handler: @autoclosure () -> (Value) -> Void)
 }
 
 @GenerateSpies

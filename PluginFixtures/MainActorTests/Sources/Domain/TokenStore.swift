@@ -22,3 +22,10 @@ public protocol Banner {
     /// Shows `message`.
     func show(_ message: String)
 }
+
+// understudy:spy
+/// Which features are on.
+public protocol FeatureFlags {
+    /// Whether `flag` is on.
+    static func isOn(_ flag: String) -> Bool
+}
