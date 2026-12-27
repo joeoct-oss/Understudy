@@ -45,7 +45,7 @@ The spies `GenerateSpiesPlugin` writes have the same initializer. See <doc:Gener
 
 ### On a class or an actor of your own
 
-A class double gets the same initializer when it names the protocol its fake conforms to, so a protocol in shipped code stays untouched:
+A class double gets the same initializer for the members it doesn't declare `static` when it names the protocol its fake conforms to, so a protocol in shipped code stays untouched. Its static functions go to a type instead, as *Static members* below shows:
 
 ```swift
 @GenerateSpies(forwardingTo: (any Notebook).self)
@@ -209,7 +209,7 @@ From Swift 6.2, the type's conformance must not belong to one actor, as in `exte
 
 A protocol that declares an `init` has `forwardStatics(to:)` too, and its `init` still makes the double.
 
-A class or an actor of your own that names the protocol gets `forwardStatics(to:)` for its `@Spied` static functions, and `init(forwardingTo:)` for the others. With only static ones, it gets no such initializer:
+A class or an actor of your own that names the protocol gets `forwardStatics(to:)` for its `@Spied` static functions, and `init(forwardingTo:)` for the others. With only static ones, it gets no such initializer. The test below uses `.freshSpies(_:)`, which needs Swift 6.1; on Swift 6.0, use `withFreshSpies` as above:
 
 ```swift
 @GenerateSpies(forwardingTo: (any FeatureFlags).self)
@@ -224,6 +224,8 @@ func keepsTheOldEditorByDefault() {
     SpyFeatureFlags.forwardStatics(to: LiveFeatureFlags.self)
 
     #expect(!EditorScreen(flags: SpyFeatureFlags.self).usesNewEditor)
+    // the shipped flags turn this one on
+    #expect(SpyFeatureFlags.isEnabled("autosave"))
 }
 ```
 

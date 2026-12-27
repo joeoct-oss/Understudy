@@ -28,7 +28,7 @@ struct ActorStaticForwardingTests {
 
             #expect(name == "brass, polished")
             #expect(seen == expected)
-            #expect(EtcherSpy.make(Int.self) == nil)
+            #expect(EtcherSpy.make(String.self) == "etched")
             #expect(EtcherSpy.depth == 3)
             #expect(EtcherSpy.polishSpy.callCount == 1)
         }
@@ -60,6 +60,6 @@ private actor WorkingEtcher: Etcher {
     }
 
     static func make<Item: Sendable>(_: Item.Type) -> Item? {
-        nil
+        "etched" as? Item
     }
 }
