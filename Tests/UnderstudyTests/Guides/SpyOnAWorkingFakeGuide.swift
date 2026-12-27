@@ -87,6 +87,19 @@ struct SpyOnAWorkingFakeGuide {
         #expect(double.saveSpy.callCount == 2)
         #expect(await drafts.message == "The store is full")
     }
+
+    @Test("An actor double that names its protocol stands in front of a working actor")
+    func forwardingFromAnActorOfYourOwnRuns() async throws {
+        let store = MemoryNoteStore()
+        let double = SpyNoteStore(forwardingTo: store)
+
+        try await double.save("Buy milk")
+
+        let kept = ["Buy milk"]
+        #expect(await double.notes() == kept)
+        #expect(await store.notes() == kept)
+        #expect(double.saveSpy.callCount == 1)
+    }
 }
 
 // Keeps notes.
@@ -185,6 +198,13 @@ private final class MemoryDimmer: Dimmer {
 private protocol NoteStore: Actor {
     func save(_ note: String) throws
     func notes() -> [String]
+}
+
+@GenerateSpies(forwardingTo: (any NoteStore).self)
+
+private actor SpyNoteStore: NoteStore {
+    @Spied func save(_ note: String) throws
+    @Spied func notes() -> [String]
 }
 
 private enum NoteStoreError: Error {

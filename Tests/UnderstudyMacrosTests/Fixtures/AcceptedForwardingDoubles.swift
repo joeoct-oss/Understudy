@@ -7,8 +7,8 @@
 //
 
 /// Every shape of requirement that a protocol's spy passes on to a working fake, or can't.
-/// The `ProtocolSpyForwarding…Tests` suites, `ProtocolSpyKeptRequirementsTests` and
-/// `ClassSpyForwardingTests` build and run them.
+/// The `ProtocolSpyForwarding…Tests` suites, `ProtocolSpyKeptRequirementsTests`,
+/// `ClassSpyForwardingTests` and the `ActorDouble…Tests` suites build and run them.
 extension ExpansionTests {
     static let forwardingAccepted: [Accepted] = [
         Accepted(
@@ -271,6 +271,71 @@ extension ExpansionTests {
                 final class SpyHolding<Content>: Holding {
                     @SpiedProperty var label: String
                     @Spied func open() -> Content
+                }
+                """
+        ),
+        Accepted(
+            name: "an actor whose spies stand in front of a working fake",
+            source: """
+                @GenerateSpies(forwardingTo: (any Vault).self)
+                public actor SpyVault: Vault {
+                    @SpiedProperty public var label: String
+                    subscript(place: Int) -> String { @Spied get throws(VaultError) {} }
+                    @Spied public func withdraw(_ amount: Int) throws(VaultError) -> Int
+                    @Spied public nonisolated func motto() -> String
+                    @Spied public func audit(_ label: inout String) async throws -> Int
+                    @Spied public func sum(_ numbers: Int...)
+                }
+
+                @GenerateSpies(forwardingTo: (any Chest<Content>).self)
+                actor SpyChest<Content: Sendable>: Chest {
+                    @Spied func open() throws -> Content
+                    @Spied func peek() async -> Content
+                }
+                """
+        ),
+        Accepted(
+            name: "an actor whose functions of every kind go to a working actor, or stay with the double",
+            source: """
+                @GenerateSpies(forwardingTo: (any Harbour).self)
+                actor SpyHarbour: Harbour {
+                    @Spied static func capacity() -> Int
+                    @Spied func describe(_ text: @autoclosure () -> String) -> String
+                    @Spied func arrivals() -> AsyncStream<Int>
+                    @Spied func echo<Value: Sendable>(_ value: Value) -> Value
+                    @Spied func relabel(_ label: inout String) async
+                    @Spied func inspect(then body: @Sendable () throws -> Void) rethrows -> Int
+                    @Spied func correct(_ name: inout String)
+                    @Spied @MainActor func pilots() -> Int
+                }
+
+                @GenerateSpies(forwardingTo: (any Drawers).self)
+                actor SpyDrawers: Drawers {
+                    subscript(place: Int) -> String? { @Spied get {} @Spied set {} }
+                    nonisolated subscript(name: String) -> Int { @Spied get {} }
+                }
+                """
+        ),
+        Accepted(
+            name: "an actor that awaits a working fake of any kind, or names an executor the macro leaves alone",
+            source: """
+                @GenerateSpies(forwardingTo: (any Feed).self)
+                actor SpyFeed: Feed {
+                    @Spied func headline(at index: Int) async throws -> String
+                }
+
+                @GenerateSpies(forwardingTo: (any Signal).self)
+                actor SpySignal: Signal {
+                    nonisolated var unownedExecutor: UnownedSerialExecutor { MainActor.sharedUnownedExecutor }
+                    @Spied func send(_ word: String) async -> String
+                }
+
+                @GenerateSpies(forwardingTo: (any Bell).self)
+                actor SpyBell: Bell {
+                    #if BELL_HAS_ITS_OWN_EXECUTOR
+                    nonisolated var unownedExecutor: UnownedSerialExecutor { MainActor.sharedUnownedExecutor }
+                    #endif
+                    @Spied func ring() -> Int
                 }
                 """
         ),

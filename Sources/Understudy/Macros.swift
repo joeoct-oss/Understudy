@@ -40,7 +40,8 @@
 /// can't pass on, such as a static one or one with a variadic parameter, answers as usual, and that
 /// initializer takes its first answer when it needs one. The spy of an actor protocol runs on its
 /// fake's executor when it passes on a requirement that isn't `async`. A protocol with an `init`,
-/// and one with an associated type that is neither primary nor fixed, get no such initializer.
+/// one with an associated type that is neither primary nor fixed, and an actor protocol that
+/// declares its own `unownedExecutor` get no such initializer.
 ///
 /// Each spy is named after its requirement with `Spy` added, such as `productSpy`; overloads add
 /// their argument labels, such as `removeIdSpy` and `removeNamedSpy`. A requirement with several
@@ -74,9 +75,10 @@
 @attached(extension, conformances: StaticSpies, names: arbitrary)
 public macro GenerateSpies() = #externalMacro(module: "UnderstudyMacros", type: "GenerateSpiesMacro")
 
-/// Writes a class's spies as ``GenerateSpies()`` does, and an `init(forwardingTo:)` that puts them
-/// in front of a working fake: a call the test scripts no answer for goes to the fake, and every
-/// call is recorded. Name the protocol the fake conforms to:
+/// Writes the spies of a class or an actor as ``GenerateSpies()`` does, and an
+/// `init(forwardingTo:)` that puts them in front of a working fake: a call the test scripts no
+/// answer for goes to the fake, and every call is recorded. A requirement it can't pass on, such as
+/// one with a variadic parameter, answers as usual. Name the protocol the fake conforms to:
 ///
 /// ```swift
 /// @GenerateSpies(forwardingTo: (any Store).self)
@@ -88,8 +90,10 @@ public macro GenerateSpies() = #externalMacro(module: "UnderstudyMacros", type: 
 /// store.saveSpy.willThrow(StoreError.diskFull)
 /// ```
 ///
-/// Only a class takes it. A protocol's spy has `init(forwardingTo:)` without being asked. Give
-/// a subscript a `@Spied set` only when the protocol's has a `set`, which the macro can't see.
+/// A protocol's spy has `init(forwardingTo:)` without being asked. Write each requirement as the
+/// protocol does, which the macro can't see: `async` on an actor's function when the protocol's is,
+/// and a subscript's `@Spied set` only when the protocol's has a `set`. An actor's
+/// `@SpiedProperty` stays with the double.
 @attached(member, names: arbitrary)
 @attached(extension, conformances: StaticSpies, names: arbitrary)
 public macro GenerateSpies<Working>(forwardingTo protocolType: Working.Type) =

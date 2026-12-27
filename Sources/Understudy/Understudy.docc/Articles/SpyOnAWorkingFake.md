@@ -43,7 +43,7 @@ A function that returns an `AsyncStream` gives the caller the fake's stream, so 
 
 The spies `GenerateSpiesPlugin` writes have the same initializer. See <doc:GenerateSpiesForProtocolsInOtherModules>.
 
-### On a class of your own
+### On a class or an actor of your own
 
 A class double gets the same initializer when it names the protocol its fake conforms to, so a protocol in shipped code stays untouched:
 
@@ -62,7 +62,7 @@ let notebook = MemoryNotebook()
 let double = SpyNotebook(forwardingTo: notebook)
 ```
 
-The class may conform to other protocols too: only the calls of the one it names can reach the fake, so spy on the others in a double of their own. An actor of your own can't name one: use the spy of its protocol, as the next section shows.
+The class may conform to other protocols too: only the calls of the one it names can reach the fake, so spy on the others in a double of their own. An actor of your own can name one too, as "In front of an actor" below shows.
 
 The macro doesn't see the protocol, so give a subscript a `@Spied set` only when the protocol's subscript has a `set`: with a get-only one, Swift says the generated code can't assign through it. The test scripts what such a subscript answers through its spy, `double.subscriptSpy.willReturn(...)`.
 
@@ -96,6 +96,28 @@ let kept = ["Buy milk"]
 ```
 
 A requirement that isn't `async`, such as `save` above, leaves the spy no place to wait for another actor. So the spy runs where its fake runs: its `unownedExecutor` is the fake's. Its calls and the ones a test makes straight to the fake never run at once, and a fake that runs on the main actor's executor takes its spy there. A spy with no fake runs on an executor of its own, and so does one whose passed-on requirements are all `async` or `nonisolated`.
+
+An actor double of your own names the protocol, as a class does:
+
+```swift
+@GenerateSpies(forwardingTo: (any NoteStore).self)
+actor SpyNoteStore: NoteStore {
+    @Spied func save(_ note: String) throws
+    @Spied func notes() -> [String]
+}
+```
+
+```swift
+let store = MemoryNoteStore()
+let double = SpyNoteStore(forwardingTo: store)
+```
+
+The protocol may also be an ordinary one whose requirements are `async`. The double then awaits its fake, which must be `Sendable`, as an actor always is. The macro doesn't see the protocol, so on an actor:
+
+- Write each requirement as the protocol does, `async` included. Swift lets a function that isn't `async` stand in for an `async` one, but the code the macro writes for it then calls the fake with no `await`, and doesn't build.
+- A `@SpiedProperty` stays with the double, which answers what the test scripts.
+- A protocol named with its associated types, such as `(any Repository<Item>).self`, must inherit `Actor` or `Sendable`.
+- Don't declare `unownedExecutor` on a double with a passed-on requirement that isn't `async` or `nonisolated`: it runs where its fake runs, so the macro writes that property. Any other double keeps its own executor and may name one.
 
 An actor's spy keeps a few more requirements than others do: "What the fake never gets" below lists them.
 
@@ -148,10 +170,10 @@ Some requirements can't be passed on. Their spies answer as usual, and `init(for
 - A function with a variadic parameter, `_ numbers: Int...`, which Swift hands the spy as an array it can't spread again.
 - A function with an `@autoclosure @Sendable` parameter.
 - A property whose `get` is `async` or throws, or that has an attribute, such as `@available`, and a property or a subscript with a `mutating` or `nonmutating` accessor.
-- In a class that names a protocol with associated types, such as `(any Repository<Item>).self`, a property.
+- In a class that names a protocol with associated types, such as `(any Repository<Item>).self`, a property. In an actor of your own, every property.
 - In a protocol on a global actor, a requirement marked `nonisolated` or on another actor, and the `id` of `Identifiable`. An attribute the macro doesn't know counts as an actor there, since it reads names, not types.
 
-An actor protocol's spy also keeps these, since Swift lets no other actor hand them over:
+An actor's spies also keep these, since Swift lets no other actor hand them over:
 
 - A `rethrows` function with a throwing closure.
 - A function with an `inout` parameter that isn't `async`.

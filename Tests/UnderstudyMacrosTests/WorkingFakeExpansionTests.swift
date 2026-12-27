@@ -25,15 +25,22 @@ struct WorkingFakeExpansionTests {
         (
             "@GenerateSpies(forwardingTo: (any Base).self)\nprotocol Store {\n    func next() -> Int\n}",
             "1:1: understudy.error: @GenerateSpies: "
-                + "'forwardingTo' is for a class; a protocol's spy has 'init(forwardingTo:)' "
-                + "without it"
+                + "'forwardingTo' is for a class or an actor; a protocol's spy has "
+                + "'init(forwardingTo:)' without it"
         ),
         (
             "@GenerateSpies(forwardingTo: (any Store).self)\nactor SpyStore: Store {\n"
-                + "    @Spied func next() -> Int\n}",
+                + "    @SpiedProperty var name: String\n}",
             "1:1: understudy.error: @GenerateSpies: "
-                + "'forwardingTo' is for a class; mark the actor's protocol, "
-                + "whose spy has 'init(forwardingTo:)'"
+                + "none of the spied requirements can go to a working fake; remove 'forwardingTo'"
+        ),
+        (
+            "@GenerateSpies(forwardingTo: (any Store).self)\nactor SpyStore: Store {\n"
+                + "    nonisolated var unownedExecutor: UnownedSerialExecutor { host.unownedExecutor }\n"
+                + "    @Spied func next() -> Int\n}",
+            "3:21: understudy.error: @GenerateSpies: "
+                + "the double runs on its fake's executor, so @GenerateSpies writes 'unownedExecutor'; "
+                + "remove this one"
         ),
         (
             "@GenerateSpies(forwardingTo: MemoryStore.self)\nfinal class SpyStore: Store {\n"
@@ -185,6 +192,39 @@ struct WorkingFakeExpansionTests {
 
         #expect(functions.contains("init(forwardingTo __understudy_fake: some Store) {"))
         #expect(property.contains("init(forwardingTo __understudy_fake: some Store & Swift.AnyObject) {"))
+    }
+
+    @Test(
+        "An actor that names its fake's protocol takes a Sendable one, unless the protocol has associated types",
+        arguments: [
+            ("(any Store).self", "@Spied func next() -> Int", "some Store & Swift.Sendable"),
+            ("(any Store).self", "@Spied func next() async -> Int", "some Store & Swift.Sendable"),
+            ("(any Store<Int>).self", "@Spied func next() -> Int", "some Store<Int>"),
+            (
+                "(any Store).self", "nonisolated subscript(index: Int) -> Int { @Spied get {} @Spied set {} }",
+                "some Store & Swift.Sendable & Swift.AnyObject"
+            ),
+        ]
+    )
+    func actorTakesTheFake(argument: String, member: String, fake: String) {
+        let expanded = expand(
+            "@GenerateSpies(forwardingTo: \(argument))\npublic actor SpyStore: Store {\n    \(member)\n}"
+        )
+
+        #expect(expanded.contains("public init(forwardingTo __understudy_fake: \(fake)) {"))
+    }
+
+    @Test(
+        "An actor whose fake is only awaited, or called from anywhere, keeps its own executor",
+        arguments: ["@Spied func next() async -> Int", "@Spied nonisolated func next() -> Int"]
+    )
+    func actorKeepsItsExecutor(member: String) {
+        let expanded = expand(
+            "@GenerateSpies(forwardingTo: (any Store).self)\nactor SpyStore: Store {\n    \(member)\n}"
+        )
+
+        #expect(expanded.contains("init(forwardingTo"))
+        #expect(!expanded.contains("unownedExecutor"))
     }
 
     @Test("What a class's spy calls the fake from keeps the requirement's actor, whatever its name, in an #if too")
