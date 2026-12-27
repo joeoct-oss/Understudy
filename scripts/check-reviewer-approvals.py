@@ -81,11 +81,12 @@ head commit, is the one home for these rules:
   queue tested the entry once, or decides it by itself when it does, so this asks only whether
   something ended the approvals it accepted: a withdrawn approval, a change request, or a finished
   Bugbot run or an unresolved Bugbot comment that ends its pass. Bugbot's pass stays counted when
-  the month ends, when Gitar starts a review and while a newer Bugbot run is going, since the
-  review was a real one (2026-12-25). BUGBOT_RUN_COMMIT, when set, is the commit of the Bugbot run
-  that started it: a pull request whose commits don't include it stays without reading its
-  approvals, since that run can't matter to it, so a failed read of those takes nothing out. When
-  its commits can't be read, or may be cut short, the approvals decide.
+  the month ends, when Gitar starts a review or only comments, and while a newer Bugbot run is
+  going, since the review was a real one (2026-12-25). BUGBOT_RUN_COMMIT, when set, is the commit
+  of the Bugbot run that started it: a pull request whose commits don't include it stays without
+  reading its approvals, since that run can't matter to it, so a failed read of those takes
+  nothing out. When its commits can't be read, or may be cut short, the approvals decide, and a
+  list GitHub never answers leaves them most of the run's time.
 - The run summary says, for each reviewer, whether it approved, and if not, what it did last.
 - With --status it sets one commit status, "Reviewer approvals so far", on the head commit, and
   the run itself passes (Yousef, 2026-12-04). Each push, each review and each completed bot
@@ -212,6 +213,9 @@ CALL_TIMEOUT_SECONDS = seconds_setting("REVIEWER_APPROVALS_CALL_SECONDS", 60)
 # The time all the GitHub CLI calls of a decision share. The merge queue's required job stops after
 # 3 minutes, so this ends before it and the run still says why it failed.
 DECISION_LIMIT_SECONDS = seconds_setting("REVIEWER_APPROVALS_DECISION_SECONDS", 150)
+# The longest the --queued commit list may take, a quarter of that time, so a list GitHub never
+# answers still leaves the approvals most of it.
+QUEUED_COMMITS_SECONDS = DECISION_LIMIT_SECONDS / 4
 # The time all the GitHub CLI calls of one --status run share. Its job stops after 5 minutes, so
 # this, with one POLL_SECONDS wait after it, ends before it. It is longer than SETTLE_LIMIT_SECONDS,
 # so a run that stops looking on time never reaches it.
@@ -310,8 +314,8 @@ class CallLimit:
     """How long the next GitHub CLI call may take.
 
     A run gives all its calls one deadline. A decision lets a slow read use the time a quick one
-    left; --status also stops each call after CALL_TIMEOUT_SECONDS, so a stalled one is tried
-    again while time is left.
+    left, but the commit list of --queued gets QUEUED_COMMITS_SECONDS at most. --status also stops
+    each call after CALL_TIMEOUT_SECONDS, so a stalled one is tried again while time is left.
     """
 
     def __init__(self) -> None:
@@ -840,10 +844,13 @@ def stand_in(pull: PullRequest, reviews: list[dict[str, Any]], gitar_check: dict
     a pull request a bot opened. Gitar's comments are read only once Gitar has no review of the
     head commit and no check run going on it, and Bugbot's runs only once Gitar's note says it is
     out of reviews. For a queued pull request neither is asked, since a pass the queue accepted
-    stands when the month ends or Gitar starts a review.
+    stands when the month ends or Gitar starts a review. Gitar's comments on its head end nothing
+    either; only its verdict there does.
     """
     reviewing = gitar_check is not None and gitar_check.get("status") != "completed"
-    if not opened_by_person(pull.author) or reviewing or STOOD_IN_FOR in reviewed_logins(reviews, pull.head):
+    decided = held_commit(reviews) == pull.head
+    reviewed = decided if pull.queued else STOOD_IN_FOR in reviewed_logins(reviews, pull.head)
+    if not opened_by_person(pull.author) or reviewing or reviewed:
         return ""
     month = time.strftime("%Y-%m", time.gmtime())
     if not pull.queued and not gitar_out_of_reviews(issue_comments(pull.repository, pull.number), month):
@@ -1143,9 +1150,12 @@ def run(*, queued: bool = False) -> None:
     repository = os.environ["GITHUB_REPOSITORY"]
     CALL_LIMIT.start(DECISION_LIMIT_SECONDS, each=None)
     run_commit = os.environ.get("BUGBOT_RUN_COMMIT", "") if queued else ""
-    if run_commit and outside_pull_request(repository, number, run_commit):
-        print(f"Bugbot's run on {run_commit[:7]} can't matter to #{number}, which doesn't hold that commit.")
-        return
+    if run_commit:
+        CALL_LIMIT.each = QUEUED_COMMITS_SECONDS
+        if outside_pull_request(repository, number, run_commit):
+            print(f"Bugbot's run on {run_commit[:7]} can't matter to #{number}, which doesn't hold that commit.")
+            return
+        CALL_LIMIT.each = None
     try:
         # The reviews are read before the head, so they are never older than the head they meet.
         reviews = pull_request_reviews(repository, number)
@@ -2803,6 +2813,11 @@ QUEUED_CASES = [
         NOT_APPROVED,
         "Gitar's change request on an older commit still holds a queued pull request",
     ),
+    (
+        stand_in_scenario([*RABBIT_APPROVED, review(GITAR, "COMMENTED")], BUGBOT_PASS),
+        0,
+        "Gitar's comments without a verdict leave Bugbot's pass standing in the queue",
+    ),
     (github(BOTH_APPROVED), 0, "both approvals keep a pull request in the queue"),
 ]
 # (scenario, the exit status with --queued and BUGBOT_RUN_COMMIT set to OLD, promise), for a Bugbot
@@ -2837,6 +2852,21 @@ def queued_failures() -> int:
         if outcome.exit_status != expected:
             failures += 1
             print(f"FAIL: {promise}: expected exit {expected}, got {outcome.exit_status}", file=sys.stderr)
+    # A commit list that GitHub never answers gets only a share of the decision's time.
+    outcome = run_script(
+        github(BOTH_APPROVED, commit_read="timeout"),
+        "--queued",
+        BUGBOT_RUN_COMMIT=OLD,
+        REVIEWER_APPROVALS_DECISION_SECONDS="8",
+    )
+    if outcome.exit_status != 0:
+        failures += 1
+        print(
+            f"FAIL: a commit list that never answers leaves time to read the approvals: got {outcome.exit_status}",
+            outcome.output,
+            sep="\n  ",
+            file=sys.stderr,
+        )
     return failures
 
 
@@ -2933,6 +2963,7 @@ def self_check() -> None:
         + len(STAND_IN_STATUS_CASES)
         + len(QUEUED_CASES)
         + len(RUN_COMMIT_CASES)
+        + 1  # the commit list that never answers
         + 30
     )
     print(f"All {count} cases pass.")
