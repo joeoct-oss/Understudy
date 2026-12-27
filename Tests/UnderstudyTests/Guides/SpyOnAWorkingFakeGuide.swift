@@ -116,6 +116,16 @@ struct SpyOnAWorkingFakeGuide {
         }
     }
 
+    // A trait that gives a test its own spies needs Swift 6.1.
+    #if compiler(>=6.1)
+        @Test("The old editor opens by default", .freshSpies(SpyFeatureFlags.self))
+        func keepsTheOldEditorByDefault() {
+            SpyFeatureFlags.forwardStatics(to: LiveFeatureFlags.self)
+
+            #expect(!EditorScreen(flags: SpyFeatureFlags.self).usesNewEditor)
+        }
+    #endif
+
     @Test("A child's static spies and its parent's each take the type")
     func childAndParentStaticsShareAType() async throws {
         try await LampSwitchSpy.withFreshSpies {
@@ -134,6 +144,12 @@ struct SpyOnAWorkingFakeGuide {
 @GenerateSpies
 private protocol FeatureFlags {
     static func isEnabled(_ flag: String) -> Bool
+}
+
+@GenerateSpies(forwardingTo: (any FeatureFlags).self)
+
+private final class SpyFeatureFlags: FeatureFlags {
+    @Spied static func isEnabled(_ flag: String) -> Bool
 }
 
 // The flags the app ships with: the new editor is still off.

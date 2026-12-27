@@ -95,6 +95,11 @@ public macro GenerateSpies() = #externalMacro(module: "UnderstudyMacros", type: 
 /// protocol does, which the macro can't see: `async` on an actor's function when the protocol's is,
 /// and a subscript's `@Spied set` only when the protocol's has a `set`. An actor's
 /// `@SpiedProperty` stays with the double.
+///
+/// `@Spied` static functions go to a type instead, which the test gives with
+/// `SpyStore.forwardStatics(to: InMemoryStore.self)`, for its own static spies only when they are
+/// fresh: see ``Testing/Trait/freshSpies(_:)``. Each must be one of the protocol's. A static
+/// `@SpiedProperty` stays with the double.
 @attached(member, names: arbitrary)
 @attached(extension, conformances: StaticSpies, names: arbitrary)
 public macro GenerateSpies<Working>(forwardingTo protocolType: Working.Type) =

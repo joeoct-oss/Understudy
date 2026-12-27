@@ -24,10 +24,17 @@ struct FakeTypeStorage {
     let forwardedSpies: [String]
     /// The names of the spies of the other static requirements.
     let keptSpies: [String]
+    /// Whether nothing but the double reads the type: a child's spy reads a protocol's.
+    let isPrivate: Bool
+
+    /// Whether the type conforms to more than one protocol, as in `Store & Sendable`.
+    private var isComposition: Bool {
+        protocolType.contains("&")
+    }
 
     /// The type of what holds the working type, whatever the type is.
     private var holder: String {
-        "\(GeneratedName.workingFakeType)<any \(protocolType).Type>"
+        "\(GeneratedName.workingFakeType)<any \(isComposition ? "(\(protocolType))" : protocolType).Type>"
     }
 
     /// The box's property that holds the type, or none.
@@ -46,8 +53,10 @@ struct FakeTypeStorage {
     }
 
     /// The static property that reads this test's working type, for the double's bodies and those
-    /// of a child's spy, and `forwardStatics(to:)`.
-    func members(prefix: String) -> [DeclSyntax] {
+    /// of a child's spy, and `forwardStatics(to:)`. `isolation` is what goes before `static`, such
+    /// as `nonisolated `.
+    func members(prefix: String, isolation: String) -> [DeclSyntax] {
+        let access = isPrivate ? "private " : prefix
         let passed = forwardedSpies.map { spy in "statics.\(spy).willForward()" }
         let constraint = staysOnActor ? protocolType : "\(protocolType) & \(GeneratedName.fakeOnAnyActor)"
         // The type first: a call from another task never finds a spy that forwards and no type.
@@ -56,14 +65,14 @@ struct FakeTypeStorage {
         return [
             """
             /// The working type that this test's unscripted static calls go to, if there is one.
-            \(raw: prefix)static var \(raw: name): \(raw: holder) {
+            \(raw: access + isolation)static var \(raw: name): \(raw: holder) {
             \(raw: GeneratedName.staticsBox).get().\(raw: name)
             }
             """,
             """
             /// Puts this test's static spies in front of a working type, which answers every static
             /// call the test scripts no answer for. Answers scripted before for those are dropped.
-            \(raw: prefix)static func forwardStatics(to type: (some \(raw: constraint)).Type) {
+            \(raw: prefix + isolation)static func forwardStatics(to type: (some \(raw: constraint)).Type) {
             \(raw: statements.joined(separator: "\n"))
             }
             """,

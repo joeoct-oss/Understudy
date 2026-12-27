@@ -35,6 +35,12 @@ struct WorkingFakeExpansionTests {
                 + "none of the spied requirements can go to a working fake; remove 'forwardingTo'"
         ),
         (
+            "@GenerateSpies(forwardingTo: (any Store).self)\nfinal class SpyStore: Store {\n"
+                + "    @SpiedProperty static var limit: Int\n    @Spied static func sum(_ numbers: Int...)\n}",
+            "1:1: understudy.error: @GenerateSpies: "
+                + "none of the spied requirements can go to a working fake; remove 'forwardingTo'"
+        ),
+        (
             "@GenerateSpies(forwardingTo: (any Store).self)\nactor SpyStore: Store {\n"
                 + "    nonisolated var unownedExecutor: UnownedSerialExecutor { host.unownedExecutor }\n"
                 + "    @Spied func next() -> Int\n}",
@@ -219,6 +225,27 @@ struct WorkingFakeExpansionTests {
 
         #expect(expanded.contains("Spy"))
         #expect(!expanded.contains("forwardStatics"))
+    }
+
+    @Test(
+        "A double of its own takes a type for its static functions, and no fake when it has only those",
+        arguments: [
+            ("(any Store).self", "public final class", "(some Store & Understudy.FakeOnAnyActor).Type"),
+            ("(any Store<Item>).self", "public actor", "(some Store<Item> & Understudy.FakeOnAnyActor).Type"),
+            ("(any Store & Depot).self", "public class", "(some Store & Depot & Understudy.FakeOnAnyActor).Type"),
+            ("(any Store).self", "@MainActor public final class", "(some Store).Type"),
+        ]
+    )
+    func doubleStaticsTakeTheType(argument: String, kind: String, type: String) {
+        let expanded = expand(
+            "@GenerateSpies(forwardingTo: \(argument))\n\(kind) SpyStore: Store {\n"
+                + "    @Spied public static func reset()\n"
+                + "    @SpiedProperty public static var limit: Int\n}"
+        )
+
+        #expect(expanded.contains("static func forwardStatics(to type: \(type)) {"))
+        #expect(expanded.contains("// Never passed on to the type, so scripted as usual: `limitSpy`."))
+        #expect(!expanded.contains("init(forwardingTo"))
     }
 
     @Test("A class that names its fake's protocol gets the initializer, with an object when it has properties")

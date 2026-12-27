@@ -220,7 +220,7 @@ extension GenerateSpiesMacro {
             }
             }
             """,
-        ] + readers + (fakeType?.members(prefix: prefix + isolation) ?? [])
+        ] + readers + (fakeType?.members(prefix: prefix, isolation: isolation) ?? [])
     }
 
     /// What the box declares for a static requirement: its spy, or, for one that returns a stream a

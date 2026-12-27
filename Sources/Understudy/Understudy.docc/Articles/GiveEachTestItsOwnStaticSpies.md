@@ -45,7 +45,7 @@ Without `.freshSpies(...)` or `withFreshSpies`, every test shares one set of sta
 
 Each spy class has static spies of its own: `withFreshSpies` on the spy of a protocol that inherits another leaves the parent's spy with the shared ones, so run the body inside both.
 
-A protocol's static spies can also stand in front of a type that works, in one test, with `forwardStatics(to:)`: see <doc:SpyOnAWorkingFake>.
+Static spies can also stand in front of a type that works, in one test, with `forwardStatics(to:)`: see <doc:SpyOnAWorkingFake>.
 
 ### Limits
 
