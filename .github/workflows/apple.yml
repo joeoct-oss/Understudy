@@ -3,17 +3,26 @@
 # error only Xcode's compiler makes, and the code the macros write compiles in users' Apple test
 # targets, so these jobs check it there.
 # - The checks workflow (checks.yml) calls it on pull requests to main and their merge groups in
-#   main's merge queue, drafts included. In the merge queue every job runs, beside the Linux checks,
-#   except one that already passed there on the same files (below). A pull request, and a merge
-#   group that needs none of these checks (decided by scripts/ci-legs.py from .github/ci-legs.toml,
-#   the one home of the skip rules), passes the skip-tests input: every job is skipped and the gate
-#   reports a pass, so a pull request uses none of these macOS jobs (Yousef, 2026-11-29);
-#   one of them runs before the review in a workflow of its own (mac-check.yml). The release
-#   workflow (release.yml) calls it on a push to main only when the merge queue didn't already pass
-#   it on that commit, before it publishes. The nightly checks (nightly.yml) call it on main, every
-#   job.
-# - "Apple builds and tests" is its one gate: it passes only when every job below passed, in this
-#   run or in the earlier one the next point allows.
+#   main's merge queue, drafts included. In the merge queue the two newest Xcode jobs run, beside
+#   the Linux checks, except one that already passed there on the same files (below). A pull
+#   request, and a merge group that needs none of these checks (decided by scripts/ci-legs.py from
+#   .github/ci-legs.toml, the one home of the skip rules), passes the skip-tests input: both are
+#   skipped and the gate reports a pass, so a pull request uses none of these macOS jobs (Yousef,
+#   2026-11-29); one of them runs before the review in a workflow of its own (mac-check.yml). The
+#   release workflow (release.yml) calls it on a push to main only when the merge queue didn't
+#   already pass it on that commit, before it publishes. The nightly checks (nightly.yml) call it on
+#   main, every job.
+# - The two macos-15 jobs, the oldest Xcode and the lowest platform versions, stay out of the merge
+#   queue (skip-oldest input) and run every night, and in the queue for a merge that releases a
+#   version. The reason is GitHub's Mac shortage: from 25 to 27 December 2026, 15 of 50 macos-15
+#   jobs in the queue got no Mac, against 4 of 37 on macos-26, and 10 of the 14 failed queue runs
+#   would have passed without them. The price: code that breaks only on them reaches main, and
+#   that night's run reports it. Looked at again when the count of failed queue runs ends on
+#   6 January 2027. To put them back in every queue run, give skip-oldest the same value as
+#   skip-tests in checks.yml's call.
+# - "Apple builds and tests" is the gate: it passes only when every job below that this run asks
+#   for passed, in this run or in the earlier one the next point allows. "Oldest Xcode and
+#   platforms" says that the two macos-15 jobs did, which release.yml asks for before it publishes.
 # - A job that already passed in the merge queue on exactly the same files, on top of the same main
 #   commit, is skipped (passed-jobs input, from scripts/merge-queue-passes.py). GitHub gives up on a
 #   job that gets no Mac within 15 minutes, which fails the run, so without this a merge needed
@@ -39,7 +48,7 @@
 #   the lowest swift-syntax Package.swift allows, as the Linux lowest versions job does.
 # - Spy plugin sample: the newest and the oldest Xcode jobs also build and test the app in
 #   PluginSample/ (scripts/test-plugin-sample.sh), since only Xcode runs GenerateSpiesPlugin on an
-#   Xcode project. A step in each rather than a job, so a run stays at 4 macOS jobs.
+#   Xcode project. A step in each rather than a job, so a full run stays at 4 macOS jobs.
 # - CodeQL's Swift scan isn't here: codeql-swift.yml runs it when a pull request or push to main
 #   changes the Swift it reads (its header says which files count), another pull request reuses
 #   main's result, and its required CodeQL Swift gate judges it (Yousef, 2026-12-04).
@@ -48,9 +57,9 @@
 #   fails here. Xcode 16 deploys back to iOS 12, so each floor is built as declared, and 16.4 is
 #   the Xcode 16 whose platforms the macos-15 runner has installed. Built only: running them needs a
 #   simulator of that version, which the runners don't have. The four
-#   share one job, about 10 minutes long, so a run asks for 4 Macs: a free plan runs 5 macOS jobs
-#   at once, and two jobs of 5 minutes each with the same runner and Xcode only waited longer for
-#   a second Mac.
+#   share one job, about 10 minutes long, so a full run asks for 4 Macs: a free plan runs 5 macOS
+#   jobs at once, and two jobs of 5 minutes each with the same runner and Xcode only waited longer
+#   for a second Mac.
 # Hardening as in ci.yml: standard GitHub-hosted runners only, never a larger runner (those are
 # billed) and no self-hosted Mac. Every action is pinned to a full commit SHA with the version in a
 # comment, each job reads the repo and nothing else, and no checkout keeps the token. Runner labels
@@ -66,7 +75,12 @@ on:
   workflow_call:
     inputs:
       skip-tests:
-        description: Nothing these checks read changed since they passed, so every job is skipped
+        description: >-
+          Nothing these checks read changed since they passed, so the newest Xcode's jobs are skipped
+        type: boolean
+        default: false
+      skip-oldest:
+        description: The two macos-15 jobs aren't needed in this run, so both are skipped
         type: boolean
         default: false
       passed-jobs:
@@ -109,7 +123,7 @@ jobs:
 
   macos-lowest:
     name: Tests on macOS (Xcode 16.0)
-    if: ${{ !inputs.skip-tests && !contains(fromJSON(inputs.passed-jobs || '[]'), 'Tests on macOS (Xcode 16.0)') }}
+    if: ${{ !inputs.skip-oldest && !contains(fromJSON(inputs.passed-jobs || '[]'), 'Tests on macOS (Xcode 16.0)') }}
     runs-on: macos-15
     timeout-minutes: 30
     permissions:
@@ -240,7 +254,7 @@ jobs:
 
   platforms:
     name: Builds for every platform at the lowest versions
-    if: ${{ !inputs.skip-tests && !contains(fromJSON(inputs.passed-jobs || '[]'), 'Builds for every platform at the lowest versions') }}
+    if: ${{ !inputs.skip-oldest && !contains(fromJSON(inputs.passed-jobs || '[]'), 'Builds for every platform at the lowest versions') }}
     runs-on: macos-15
     timeout-minutes: 30
     permissions:
@@ -293,27 +307,24 @@ jobs:
     timeout-minutes: 2
     permissions: {}
     steps:
-      # A pull request, and a change these checks don't read, skips every job on purpose, so it
-      # passes. Otherwise a job counts when it passed here, or when passed-jobs names it: it then
-      # skipped because it already passed on exactly these files. A job skipped for any other
-      # reason fails the gate.
+      # Each line is a job's result, whether the run left the job out on purpose, and its name. A
+      # job left out on purpose doesn't count. Any other counts when it passed here, or when
+      # passed-jobs names it: it then skipped because it already passed on exactly these files. A
+      # job skipped for any other reason fails the gate.
       - name: Check that every job passed
         env:
-          SKIP_TESTS: ${{ inputs.skip-tests }}
           PASSED_JOBS: ${{ inputs.passed-jobs || '[]' }}
           RESULTS: |
-            ${{ needs.macos.result }} Tests on macOS (Xcode 26.6)
-            ${{ needs.macos-lowest.result }} Tests on macOS (Xcode 16.0)
-            ${{ needs.ios.result }} Tests on an iOS simulator (Xcode 26.6)
-            ${{ needs.platforms.result }} Builds for every platform at the lowest versions
+            ${{ needs.macos.result }} ${{ inputs.skip-tests || false }} Tests on macOS (Xcode 26.6)
+            ${{ needs.macos-lowest.result }} ${{ inputs.skip-oldest || false }} Tests on macOS (Xcode 16.0)
+            ${{ needs.ios.result }} ${{ inputs.skip-tests || false }} Tests on an iOS simulator (Xcode 26.6)
+            ${{ needs.platforms.result }} ${{ inputs.skip-oldest || false }} Builds for every platform at the lowest versions
         run: |
-          if [[ "$SKIP_TESTS" == "true" ]]; then
-            echo "These checks run in the merge queue, or nothing they read changed since they last passed, so they were skipped."
-            exit 0
-          fi
           status=0
-          while read -r result name; do
-            if [[ "$result" == "success" ]]; then
+          while read -r result left_out name; do
+            if [[ "$left_out" == "true" ]]; then
+              echo "Not needed in this run: $name"
+            elif [[ "$result" == "success" ]]; then
               echo "Passed: $name"
             elif [[ "$result" == "skipped" ]] \
               && jq --exit-status --arg name "$name" 'index($name) != null' <<< "$PASSED_JOBS" > /dev/null; then
@@ -324,3 +335,22 @@ jobs:
             fi
           done <<< "${RESULTS%$'\n'}"
           exit "$status"
+
+  # Runs only when both macos-15 jobs passed, here or in an earlier queue run on exactly these
+  # files, so its pass is the proof release.yml looks for in the merge queue. Otherwise it is
+  # skipped, and the gate above is the one that fails.
+  oldest:
+    name: Oldest Xcode and platforms
+    needs: [macos-lowest, platforms]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'merge_group' && !inputs.skip-oldest
+      && (needs.macos-lowest.result == 'success'
+      || contains(fromJSON(inputs.passed-jobs || '[]'), 'Tests on macOS (Xcode 16.0)'))
+      && (needs.platforms.result == 'success'
+      || contains(fromJSON(inputs.passed-jobs || '[]'), 'Builds for every platform at the lowest versions')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Say that both passed
+        run: echo "The oldest Xcode's tests and the lowest platform versions' builds passed on these files."

@@ -16,7 +16,9 @@
 #   ("Linux build and tests", "Apple builds and tests") passed on this same SHA in a merge_group
 #   run of the checks workflow, and main runs no tests of its own (Yousef, 2026-11-29). The Apple
 #   gate also counts a job that passed in an earlier merge queue run on exactly the same files
-#   and the same main commit, within 3 days (scripts/merge-queue-passes.py). When the gates didn't
+#   and the same main commit, within 3 days (scripts/merge-queue-passes.py). The queue leaves out the
+#   two macos-15 Apple jobs unless the merge releases a version (apple.yml), so a release also needs
+#   "Oldest Xcode and platforms", which passes only when both of them did. When the gates didn't
 #   pass (a push that skipped the queue), this workflow runs both itself, in full, and publishes
 #   only when both pass.
 # Uses only actions/checkout (pinned to a commit SHA), the runner's gh and GITHUB_TOKEN, on free
@@ -71,8 +73,9 @@ jobs:
           echo "Publishes $version on main, after ${latest:-no earlier tag}."
 
   # On main, when there is a version to publish: did the gates of the Linux and Apple checks pass
-  # on this commit in a merge_group run of the checks workflow? Only a merge_group run counts: on
-  # a pull request the Apple gate passes without running the Apple checks.
+  # on this commit in a merge_group run of the checks workflow, and the two macos-15 jobs? Only a
+  # merge_group run counts: on a pull request the Apple gate passes without running the Apple
+  # checks.
   queue:
     name: Tested in the merge queue
     needs: check
@@ -98,7 +101,9 @@ jobs:
               --jq '.jobs[] | select(.conclusion == "success") | .name')$'\n'
           done
           missing=""
-          for gate in "Linux checks / Linux build and tests" "Apple platform checks / Apple builds and tests"; do
+          for gate in "Linux checks / Linux build and tests" \
+            "Apple platform checks / Apple builds and tests" \
+            "Apple platform checks / Oldest Xcode and platforms"; do
             if ! grep --quiet --fixed-strings --line-regexp "$gate" <<< "$passed"; then
               missing+=" \"$gate\""
             fi
