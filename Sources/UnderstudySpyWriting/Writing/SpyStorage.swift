@@ -30,23 +30,27 @@ extension GenerateSpiesMacro {
         isGlobalActor: Bool = false,
         parents: [ProtocolSpy.Parent] = [],
         nonisolatedSpy: String? = nil,
-        fake: FakeStorage? = nil
+        fake: FakeStorage? = nil,
+        fakeType: FakeTypeStorage? = nil
     ) throws -> [DeclSyntax] {
         let names = try spyNames(for: requirements)
         let prefix = access.isEmpty ? "" : access + " "
         let spyPrefix = prefix + (isActor ? "nonisolated " : "")
         let statics = zip(requirements, names).filter { requirement, _ in requirement.isStatic }
         // `var` because the parents' spies, the instance spies and the initializer are added below.
-        var declarations = try staticStorage(for: statics, in: typeName, prefix: prefix, isGlobalActor: isGlobalActor)
+        var declarations = try staticStorage(
+            for: statics,
+            in: typeName,
+            prefix: prefix,
+            isGlobalActor: isGlobalActor,
+            fakeType: fakeType
+        )
         for parent in parents {
             declarations.append("\(raw: spyPrefix)let \(raw: parent.property): \(raw: parent.spyType)")
         }
         let instances = zip(requirements, names).filter { requirement, _ in !requirement.isStatic }
-        let (spies, answers) = instanceSpies(
-            for: instances,
-            prefix: spyPrefix,
-            nonisolatedSpy: isActor ? nil : nonisolatedSpy
-        )
+        let identitySpy = isActor ? nil : nonisolatedSpy
+        let (spies, answers) = instanceSpies(for: instances, prefix: spyPrefix, nonisolatedSpy: identitySpy)
         declarations += spies
         declarations += fake?.members(taking: parents, and: answers, prefix: prefix) ?? []
         // Under a global actor, a `nonisolated` protocol `init` delegates to the spy's own
@@ -168,22 +172,25 @@ extension GenerateSpiesMacro {
     /// The box of static spies, held in a task local so each test can have its own, and a static
     /// property per spy that reads the current box. Under a global actor they are `nonisolated`,
     /// so the conformance to `StaticSpies` doesn't cross into the actor's code and a test reads the
-    /// spies without `await`.
+    /// spies without `await`. With a `fakeType`, the box also holds the working type a test sends
+    /// unscripted calls to, and the double gets `forwardStatics(to:)`.
     private static func staticStorage(
         for statics: [(any Requirement, String)],
         in typeName: String,
         prefix: String,
-        isGlobalActor: Bool
+        isGlobalActor: Bool,
+        fakeType: FakeTypeStorage?
     ) throws -> [DeclSyntax] {
         guard !statics.isEmpty else {
             return []
         }
-        let box = "__understudy_statics"
+        let box = GeneratedName.staticsBox
         let isolation = isGlobalActor ? "nonisolated " : ""
         let spies = try statics.map { requirement, name in
             try boxedSpy(of: requirement, named: name)
         }
-        let members = (spies + [boxInitializer(for: statics)].compactMap(\.self)).joined(separator: "\n")
+        let stored = fakeType.map { storage in [storage.stored] } ?? []
+        let members = (spies + stored + [boxInitializer(for: statics)].compactMap(\.self)).joined(separator: "\n")
         let readers = statics.flatMap { requirement, name in
             requirement.testMembers(spy: name).map { member -> DeclSyntax in
                 let what = member.name == name ? "spy" : "stream feeds"
@@ -213,7 +220,7 @@ extension GenerateSpiesMacro {
             }
             }
             """,
-        ] + readers
+        ] + readers + (fakeType?.members(prefix: prefix, isolation: isolation) ?? [])
     }
 
     /// What the box declares for a static requirement: its spy, or, for one that returns a stream a

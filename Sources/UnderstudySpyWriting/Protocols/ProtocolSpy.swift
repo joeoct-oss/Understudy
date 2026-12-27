@@ -89,6 +89,9 @@ struct ProtocolSpy {
     /// The names of the spies whose unscripted calls can go to a working fake; empty when the
     /// protocol's spy can't stand in front of one.
     let forwardedSpies: Set<String>
+    /// The names of the static spies whose unscripted calls can go to a working type. Apart from
+    /// ``forwardedSpies``, which decide whether the spy has an `init(forwardingTo:)`.
+    let forwardedStatics: Set<String>
 
     /// The protocol's name.
     var name: String {
@@ -189,7 +192,9 @@ struct ProtocolSpy {
             parents: parents
         )
         spyNames = names
-        forwardedSpies = Self.forwardedSpies(of: declaration, among: zip(requirements, names), generics: generics)
+        let named = zip(requirements, names)
+        forwardedSpies = Self.forwardedSpies(of: declaration, among: named, parents: parents, generics: generics)
+        forwardedStatics = Self.forwardedStatics(of: declaration, among: named, parents: parents, generics: generics)
         try Self.refuseStaticSpy(among: requirements, of: declaration, isGeneric: generics.hasAssociatedTypes)
     }
 
@@ -303,11 +308,11 @@ struct ProtocolSpy {
     }
 
     /// The requirement with a body that calls `spy`, for the spy class and the forwarding
-    /// extension: `nonisolated` when it is the `id` of `nonisolatedIdentity`. `holder` is the spy
-    /// that may hold a working fake: `self`, or a child's stored spy of this protocol.
+    /// extension: `nonisolated` when it is the `id` of `nonisolatedIdentity`. `holder` is what may
+    /// hold a working fake: `self`, or a child's stored spy of this protocol, whose class holds the
+    /// type a static requirement goes to.
     func implementation(of requirement: any Requirement, spy: String, holder: String = "self") -> DeclSyntax {
-        let reach = FakeReach(holder: "\(holder).\(storedFake)", actorProtocol: isActor ? fakeProtocol : nil)
-        let fake = forwardedSpies.contains(spy) ? reach : nil
+        let fake = requirement.isStatic ? typeReach(for: spy, holder: holder) : reach(for: spy, holder: holder)
         let written = requirement.implementation(spy: spy, access: access, fake: fake)
         guard spy == nonisolatedIdentity, var property = written.as(VariableDeclSyntax.self) else {
             return written

@@ -45,7 +45,7 @@ The spies `GenerateSpiesPlugin` writes have the same initializer. See <doc:Gener
 
 ### On a class or an actor of your own
 
-A class double gets the same initializer when it names the protocol its fake conforms to, so a protocol in shipped code stays untouched:
+A class double gets the same initializer for its instance members when it names the protocol its fake conforms to, so a protocol in shipped code stays untouched. Its static functions go to a type instead, as *Static members* below shows:
 
 ```swift
 @GenerateSpies(forwardingTo: (any Notebook).self)
@@ -136,7 +136,7 @@ try double.add("Buy milk")
 #expect(notebook.notes.count == 1)
 ```
 
-A property and a subscript go to the fake too: a get reads its value, and a set writes it. A property has one spy, so once the test scripts a value with `willReturn(_:)`, sets stay with the spy as well. A subscript has one spy for its gets and one for its sets, so a set still writes the fake until the test scripts the second: `double.subscriptPositionSetSpy.willReturn(())`.
+A property and a subscript go to the fake too, but for an actor double's `@SpiedProperty`, which stays with the double: a get reads its value, and a set writes it. A property has one spy, so once the test scripts a value with `willReturn(_:)`, sets stay with the spy as well. A subscript has one spy for its gets and one for its sets, so a set still writes the fake until the test scripts the second: `double.subscriptPositionSetSpy.willReturn(())`.
 
 ### Protocols that inherit others
 
@@ -162,18 +162,90 @@ double.dim(to: 4)
 #expect(double.isOn())
 ```
 
+### Static members
+
+`init(forwardingTo:)` leaves a protocol's static requirements alone, since an instance can't answer them. The spy of a protocol that has some takes a type for them, with `forwardStatics(to:)`:
+
+```swift
+@GenerateSpies
+protocol FeatureFlags {
+    static func isEnabled(_ flag: String) -> Bool
+}
+```
+
+```swift
+try await FeatureFlagsSpy.withFreshSpies {
+    // the shipped flags, in this test only
+    FeatureFlagsSpy.forwardStatics(to: LiveFeatureFlags.self)
+    FeatureFlagsSpy.isEnabledSpy.willReturn(true, for: "new-editor")
+
+    let screen = EditorScreen(flags: FeatureFlagsSpy.self)
+
+    #expect(screen.usesNewEditor)
+    #expect(!screen.showsRuler)
+    #expect(FeatureFlagsSpy.isEnabledSpy.callCount == 2)
+}
+```
+
+The rules are the ones above: an answer the test scripts comes first, and `willForward()` on a static spy goes back to the type. `forwardStatics(to:)` drops the answers scripted before it for each spy it passes on, so call it first. Calling it again changes the type.
+
+- **Call it inside `withFreshSpies`**, so it changes the current test's spies only. Outside, every test shares them. A task that leaves the test sees the shared ones too: <doc:GiveEachTestItsOwnStaticSpies> lists these limits.
+- **Forward to a type whose static members keep no state**, or run such tests one at a time. A `static var` of the type is one for every test, whatever the spies do.
+- **A protocol that inherits others:** each spy forwards the static requirements of its own protocol. Give the type to the child's spy and to the parent's, inside both `withFreshSpies`:
+
+```swift
+try await LampSwitchSpy.withFreshSpies {
+    try await DimmerSwitchSpy.withFreshSpies {
+        LampSwitchSpy.forwardStatics(to: WallSwitch.self)
+        DimmerSwitchSpy.forwardStatics(to: WallSwitch.self)
+
+        #expect(DimmerSwitchSpy.voltage() == 230)
+        #expect(DimmerSwitchSpy.steps() == 10)
+    }
+}
+```
+
+From Swift 6.2, the type's conformance must not belong to one actor, as in `extension LiveFeatureFlags: @MainActor FeatureFlags`, unless the protocol is on a global actor itself. In a test target that is on the main actor by default, a type gets such a conformance to a protocol of another module by itself: write `nonisolated struct LiveFeatureFlags: FeatureFlags`. In Swift 6 mode, the argument must also be a type written by name, not a value of type `any FeatureFlags.Type`.
+
+A protocol that declares an `init` has `forwardStatics(to:)` too, and its `init` still makes the double.
+
+A class or an actor of your own that names the protocol gets `forwardStatics(to:)` for its `@Spied` static functions, and `init(forwardingTo:)` for the others. With only static ones, it gets no such initializer. The test below uses `.freshSpies(_:)`, which needs Swift 6.1; on Swift 6.0, use `withFreshSpies` as above:
+
+```swift
+@GenerateSpies(forwardingTo: (any FeatureFlags).self)
+final class SpyFeatureFlags: FeatureFlags {
+    @Spied static func isEnabled(_ flag: String) -> Bool
+}
+```
+
+```swift
+@Test("The old editor opens by default", .freshSpies(SpyFeatureFlags.self))
+func keepsTheOldEditorByDefault() {
+    SpyFeatureFlags.forwardStatics(to: LiveFeatureFlags.self)
+
+    #expect(!EditorScreen(flags: SpyFeatureFlags.self).usesNewEditor)
+    // the shipped flags turn this one on
+    #expect(SpyFeatureFlags.isEnabled("autosave"))
+}
+```
+
+The macro doesn't see the protocol, so write each static function as the protocol does, `async` and `throws` included, and mark with `@Spied` only those the protocol declares: put any other static function in a double of its own. A static `@SpiedProperty` stays with the double.
+
+A function whose requirement names `Self`, static or not, can't go to a fake, whose `Self` is another type. In a double that names the protocol, write its body yourself, without `@Spied`.
+
 ### What the fake never gets
 
-Some requirements can't be passed on. Their spies answer as usual, and `init(forwardingTo:)` takes the first answer of each one that needs it, as in `CounterSpy(forwardingTo: counter, total: 7)`:
+Some requirements can't be passed on. Their spies answer as usual, and `init(forwardingTo:)` takes the first answer of each one that needs it, as in `CounterSpy(forwardingTo: counter, total: 7)`. The same shapes of a static requirement stay with the spy after `forwardStatics(to:)`:
 
-- A static requirement.
 - A function with a variadic parameter, `_ numbers: Int...`, which Swift hands the spy as an array it can't spread again.
 - A function with an `@autoclosure @Sendable` parameter.
 - A property whose `get` is `async` or throws, or that has an attribute, such as `@available`, and a property or a subscript with a `mutating` or `nonmutating` accessor.
+- A function that names the `ID` of `Identifiable`, the protocol's own or a parent's, unless the protocol itself says which type that is, as with `var id: String { get }`. The macro reads names, not types, so in a protocol with a parent it takes a type of your own called `ID` for that one.
+- In a class or an actor of your own, a static property.
 - In a class that names a protocol with associated types, such as `(any Repository<Item>).self`, a property. In an actor of your own, every property.
 - In a protocol on a global actor, a requirement marked `nonisolated` or on another actor, and the `id` of `Identifiable`. An attribute the macro doesn't know counts as an actor there, since it reads names, not types.
 
-An actor's spies also keep these, since Swift lets no other actor hand them over:
+An actor's spies also keep these when they aren't static, since Swift lets no other actor hand them over:
 
 - A `rethrows` function with a throwing closure.
 - A function with an `inout` parameter that isn't `async`.
@@ -185,7 +257,7 @@ A requirement marked `nonisolated` goes straight to the fake, whichever of the f
 
 Some protocols get no `init(forwardingTo:)`:
 
-- A protocol that declares an `init`, and an actor protocol that declares its own `unownedExecutor`.
+- A protocol that declares an `init`, and an actor protocol that declares its own `unownedExecutor`. Their static requirements still go to a type.
 - A protocol with an associated type that isn't among its primary ones and that no `where` clause fixes: write `protocol Repository<Item>` for `RepositorySpy<Product>(forwardingTo: fake)`.
 - A protocol with no requirement of its own that can be passed on.
 
@@ -196,5 +268,6 @@ For any other double, write the spies by hand: <doc:WriteASpyByHand> shows a dou
 ## See Also
 
 - <doc:GenerateADoubleNextToYourProtocol>
+- <doc:GiveEachTestItsOwnStaticSpies>
 - <doc:ScriptASpyAndReadItsCalls>
 - <doc:WriteASpyByHand>

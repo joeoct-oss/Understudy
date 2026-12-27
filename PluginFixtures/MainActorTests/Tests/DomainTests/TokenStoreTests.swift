@@ -29,4 +29,22 @@ import Understudy
 
         #expect(banner.showSpy.callCount == 1)
     }
+
+    @Test("A nonisolated type can stand behind a spy's static members")
+    nonisolated func staticsReachANonisolatedType() async throws {
+        try await FeatureFlagsSpy.withFreshSpies {
+            FeatureFlagsSpy.forwardStatics(to: LiveFeatureFlags.self)
+
+            #expect(FeatureFlagsSpy.isOn("search"))
+            #expect(FeatureFlagsSpy.isOnSpy.callCount == 1)
+        }
+    }
+}
+
+// Nonisolated, since the module would otherwise make its conformance the main actor's, which
+// `forwardStatics(to:)` refuses.
+nonisolated private enum LiveFeatureFlags: FeatureFlags {
+    static func isOn(_: String) -> Bool {
+        true
+    }
 }

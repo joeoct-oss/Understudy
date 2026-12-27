@@ -111,7 +111,7 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
         }
         let names = try spyNames(for: requirements)
         let forwarders = zip(requirements, names).map { requirement, name in
-            requirement.forwarder(spy: name, fake: fake?.gets(requirement) == true ? fake?.reach : nil)
+            requirement.forwarder(spy: name, fake: fake?.reach(for: requirement))
         }
         let typeName = declaration.asProtocol((any NamedDeclSyntax).self)?.name.text ?? ""
         let access = access(of: declaration.modifiers)
@@ -122,7 +122,8 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
             access: access,
             isActor: isActor,
             isGlobalActor: isGlobalActor,
-            fake: fake?.storage(for: requirements, named: names, in: declaration.memberBlock)
+            fake: fake?.storage(for: requirements, named: names, in: declaration.memberBlock),
+            fakeType: fake?.typeStorage(for: requirements, named: names)
         ) + forwarders
     }
 
@@ -175,7 +176,8 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
                 isGlobalActor: !spy.actors.isEmpty,
                 parents: spy.parents,
                 nonisolatedSpy: spy.nonisolatedIdentity,
-                fake: spy.fakeStorage
+                fake: spy.fakeStorage,
+                fakeType: spy.fakeTypeStorage
             )
             + zip(spy.requirements, spy.spyNames).map { requirement, name in
                 spy.implementation(of: requirement, spy: name)

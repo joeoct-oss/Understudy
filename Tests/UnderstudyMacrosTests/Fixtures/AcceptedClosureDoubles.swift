@@ -11,6 +11,17 @@
 extension ExpansionTests {
     static let closuresAccepted: [Accepted] = [
         Accepted(
+            name: "a handler over a generic parameter, taken as an autoclosure, beside an init",
+            source: """
+                @GenerateSpies
+                protocol Uploader {
+                    init(name: String)
+
+                    func later<Value>(_ handler: @autoclosure () -> (Value) -> Void)
+                }
+                """
+        ),
+        Accepted(
             name: "closures over a generic parameter, with every effect and in every container",
             source: """
                 @GenerateSpies

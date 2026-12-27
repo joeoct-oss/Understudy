@@ -100,6 +100,97 @@ struct SpyOnAWorkingFakeGuide {
         #expect(await store.notes() == kept)
         #expect(double.saveSpy.callCount == 1)
     }
+
+    @Test("The shipped flags answer every flag but the one the test scripts")
+    func staticForwardingGuideRuns() async throws {
+        try await FeatureFlagsSpy.withFreshSpies {
+            // the shipped flags, in this test only
+            FeatureFlagsSpy.forwardStatics(to: LiveFeatureFlags.self)
+            FeatureFlagsSpy.isEnabledSpy.willReturn(true, for: "new-editor")
+
+            let screen = EditorScreen(flags: FeatureFlagsSpy.self)
+
+            #expect(screen.usesNewEditor)
+            #expect(!screen.showsRuler)
+            #expect(FeatureFlagsSpy.isEnabledSpy.callCount == 2)
+        }
+    }
+
+    // A trait that gives a test its own spies needs Swift 6.1.
+    #if compiler(>=6.1)
+        @Test("The old editor opens by default", .freshSpies(SpyFeatureFlags.self))
+        func keepsTheOldEditorByDefault() {
+            SpyFeatureFlags.forwardStatics(to: LiveFeatureFlags.self)
+
+            #expect(!EditorScreen(flags: SpyFeatureFlags.self).usesNewEditor)
+            // the shipped flags turn this one on
+            #expect(SpyFeatureFlags.isEnabled("autosave"))
+        }
+    #endif
+
+    @Test("A child's static spies and its parent's each take the type")
+    func childAndParentStaticsShareAType() async throws {
+        try await LampSwitchSpy.withFreshSpies {
+            try await DimmerSwitchSpy.withFreshSpies {
+                LampSwitchSpy.forwardStatics(to: WallSwitch.self)
+                DimmerSwitchSpy.forwardStatics(to: WallSwitch.self)
+
+                #expect(DimmerSwitchSpy.voltage() == 230)
+                #expect(DimmerSwitchSpy.steps() == 10)
+            }
+        }
+    }
+}
+
+// Which features are on.
+@GenerateSpies
+private protocol FeatureFlags {
+    static func isEnabled(_ flag: String) -> Bool
+}
+
+@GenerateSpies(forwardingTo: (any FeatureFlags).self)
+
+private final class SpyFeatureFlags: FeatureFlags {
+    @Spied static func isEnabled(_ flag: String) -> Bool
+}
+
+// The flags the app ships with: the new editor is still off.
+private enum LiveFeatureFlags: FeatureFlags {
+    static func isEnabled(_ flag: String) -> Bool {
+        flag == "autosave"
+    }
+}
+
+// The screen under test, which reads its flags as it opens.
+private struct EditorScreen {
+    let usesNewEditor: Bool
+    let showsRuler: Bool
+
+    init(flags: any FeatureFlags.Type) {
+        usesNewEditor = flags.isEnabled("new-editor")
+        showsRuler = flags.isEnabled("ruler")
+    }
+}
+
+@GenerateSpies
+private protocol LampSwitch {
+    static func voltage() -> Int
+}
+
+@GenerateSpies
+private protocol DimmerSwitch: LampSwitch {
+    static func steps() -> Int
+}
+
+// A switch that works.
+private enum WallSwitch: DimmerSwitch {
+    static func voltage() -> Int {
+        230
+    }
+
+    static func steps() -> Int {
+        10
+    }
 }
 
 // Keeps notes.

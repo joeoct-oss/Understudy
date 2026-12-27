@@ -91,7 +91,7 @@ Add the package, then add `Understudy` to your **test target**. Your shipped cod
 ```swift
 platforms: [.iOS(.v16), .macOS(.v13)],
 dependencies: [
-    .package(url: "https://github.com/joeoct-oss/Understudy", from: "1.6.0"),
+    .package(url: "https://github.com/joeoct-oss/Understudy", from: "1.7.0"),
 ],
 targets: [
     .testTarget(

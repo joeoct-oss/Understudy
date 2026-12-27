@@ -21,9 +21,15 @@ enum GeneratedName {
     static let staticSpies = "Understudy.StaticSpies"
     static let workingFake = "Understudy.WorkingFake"
     static let workingActor = "Understudy.WorkingActor"
+    static let workingFakeType = "Understudy.WorkingFakeType"
+    static let fakeOnAnyActor = "Understudy.FakeOnAnyActor"
     static let unownedSerialExecutor = "_Concurrency.UnownedSerialExecutor"
     /// The spy's stored property that holds the working fake it stands in front of.
     static let storedFake = "__understudy_fake"
+    /// The task local that holds a double's box of static spies.
+    static let staticsBox = "__understudy_statics"
+    /// The static property that holds the working type a double's static members stand in front of.
+    static let storedFakeType = "__understudy_fakeType"
     /// The name a body gives the fake on the fake's own actor.
     static let workingFakeParameter = "__understudy_working"
     /// The function in a body that takes the fake as `some` of its protocol.

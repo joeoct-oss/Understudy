@@ -11,7 +11,7 @@ import PackageDescription
 
 // A small bookshop app's logic and its tests, written the way a project that uses Understudy
 // writes them. CI builds it against this checkout. A project of your own names the release:
-// `.package(url: "https://github.com/joeoct-oss/Understudy", from: "1.6.0")`.
+// `.package(url: "https://github.com/joeoct-oss/Understudy", from: "1.7.0")`.
 let package = Package(
     name: "Bookshop",
     platforms: [.iOS(.v16), .macOS(.v13)],

@@ -33,11 +33,6 @@ struct WorkingFakeArgument {
         return namesAssociatedTypes ? constraint : "\(constraint) & \(GeneratedName.sendable)"
     }
 
-    /// How the double's code reaches the fake.
-    var reach: FakeReach {
-        FakeReach(holder: "self." + GeneratedName.storedFake, actorProtocol: actorProtocol)
-    }
-
     /// Reads the argument of a double's `@GenerateSpies`; `nil` when it has none. Refuses anything
     /// but `any` of a protocol, since the fake's own type says nothing of what it conforms to.
     init?(of attribute: AttributeSyntax, on attributes: AttributeListSyntax, isActor: Bool) throws {
@@ -79,10 +74,26 @@ struct WorkingFakeArgument {
 
     /// Whether an unscripted call of `requirement` goes to the fake. A property of a protocol with
     /// associated types doesn't: Swift crashes on the key path its set would need. Neither does
-    /// one of an actor, which Swift gives no key path at all.
+    /// one of an actor, which Swift gives no key path at all, or a static one: Swift crashes on a
+    /// key path to it. A static function goes to the working type.
     func gets(_ requirement: any SpiedMember) -> Bool {
+        guard !requirement.isStatic else {
+            return !(requirement is PropertyRequirement) && requirement.isForwardable(from: isolation.ofStatics)
+        }
         let hasKeyPath = isolation != .ownActor && !namesAssociatedTypes
         return requirement.isForwardable(from: isolation) && (hasKeyPath || !(requirement is PropertyRequirement))
+    }
+
+    /// How the double's code for `requirement` reaches the fake, or the working type for a static
+    /// one; `nil` when neither gets it. A static member is on no actor instance, so nothing goes
+    /// around a call.
+    func reach(for requirement: any SpiedMember) -> FakeReach? {
+        guard gets(requirement) else {
+            return nil
+        }
+        return requirement.isStatic
+            ? FakeReach(holder: "self." + GeneratedName.storedFakeType, actorProtocol: nil)
+            : FakeReach(holder: "self." + GeneratedName.storedFake, actorProtocol: actorProtocol)
     }
 
     /// Refuses the argument on a protocol, whose spy takes a fake without being asked.
@@ -96,17 +107,20 @@ struct WorkingFakeArgument {
         )
     }
 
-    /// How the double keeps the fake, with its requirements and their spies' names. Refuses a
-    /// double with no requirement the fake could get, and an actor that writes in `block` the
-    /// executor its fake gives it.
+    /// How the double keeps the fake, with its requirements and their spies' names; `nil` when
+    /// only static ones can be passed on. Refuses a double with none that can, and an actor that
+    /// writes in `block` the executor its fake gives it.
     func storage(
         for requirements: [any SpiedMember],
         named names: [String],
         in block: MemberBlockSyntax
-    ) throws -> FakeStorage {
+    ) throws -> FakeStorage? {
         let instances = zip(requirements, names).filter { requirement, _ in !requirement.isStatic }
         let forwarded = instances.filter { requirement, _ in gets(requirement) }
         guard !forwarded.isEmpty else {
+            guard !requirements.contains(where: gets) else {
+                return nil
+            }
             throw UnderstudyError("none of the spied requirements can go to a working fake; remove 'forwardingTo'")
         }
         let isActor = isolation == .ownActor
@@ -131,6 +145,24 @@ struct WorkingFakeArgument {
             )
         }
         return storage
+    }
+
+    /// How the double keeps the working type its static functions stand in front of, with its
+    /// requirements and their spies' names; `nil` when it has none to pass on.
+    func typeStorage(for requirements: [any SpiedMember], named names: [String]) -> FakeTypeStorage? {
+        let statics = zip(requirements, names).filter { requirement, _ in requirement.isStatic }
+        let forwarded = statics.filter { requirement, _ in gets(requirement) }
+        guard !forwarded.isEmpty else {
+            return nil
+        }
+        return FakeTypeStorage(
+            name: GeneratedName.storedFakeType,
+            protocolType: constraint,
+            staysOnActor: isolation == .globalActor,
+            forwardedSpies: forwarded.map(\.1),
+            keptSpies: statics.filter { requirement, _ in !gets(requirement) }.map(\.1),
+            isPrivate: true
+        )
     }
 }
 

@@ -37,11 +37,12 @@
 ///
 /// A protocol's spy can stand in front of a working fake: `CatalogSpy(forwardingTo: fake)` records
 /// every call and passes each one the test scripts no answer for on to `fake`. A requirement it
-/// can't pass on, such as a static one or one with a variadic parameter, answers as usual, and that
-/// initializer takes its first answer when it needs one. The spy of an actor protocol runs on its
-/// fake's executor when it passes on a requirement that isn't `async`. A protocol with an `init`,
-/// one with an associated type that is neither primary nor fixed, and an actor protocol that
-/// declares its own `unownedExecutor` get no such initializer.
+/// can't pass on, such as one with a variadic parameter, answers as usual, and that initializer
+/// takes its first answer when it needs one. The spy of an actor protocol runs on its fake's
+/// executor when it passes on a requirement that isn't `async` or `nonisolated`. A protocol with an
+/// `init`, one with an associated type that is neither primary nor fixed, and an actor protocol
+/// that declares its own `unownedExecutor` get no such initializer. Static requirements go to a
+/// type instead, which the test gives with `ClockSpy.forwardStatics(to: SystemClock.self)`.
 ///
 /// Each spy is named after its requirement with `Spy` added, such as `productSpy`; overloads add
 /// their argument labels, such as `removeIdSpy` and `removeNamedSpy`. A requirement with several
@@ -76,9 +77,10 @@
 public macro GenerateSpies() = #externalMacro(module: "UnderstudyMacros", type: "GenerateSpiesMacro")
 
 /// Writes the spies of a class or an actor as ``GenerateSpies()`` does, and an
-/// `init(forwardingTo:)` that puts them in front of a working fake: a call the test scripts no
-/// answer for goes to the fake, and every call is recorded. A requirement it can't pass on, such as
-/// one with a variadic parameter, answers as usual. Name the protocol the fake conforms to:
+/// `init(forwardingTo:)` that puts those that aren't static in front of a working fake: a call the
+/// test scripts no answer for goes to the fake, and every call is recorded. A requirement it can't
+/// pass on, such as one with a variadic parameter, answers as usual. Name the protocol the fake
+/// conforms to:
 ///
 /// ```swift
 /// @GenerateSpies(forwardingTo: (any Store).self)
@@ -93,6 +95,11 @@ public macro GenerateSpies() = #externalMacro(module: "UnderstudyMacros", type: 
 /// A protocol's spy has `init(forwardingTo:)` without being asked. Write each requirement as the
 /// protocol does, which the macro can't see: `async` on an actor's function when the protocol's is,
 /// and a subscript's `@Spied set` only when the protocol's has a `set`. An actor's
+/// `@SpiedProperty` stays with the double.
+///
+/// `@Spied` static functions go to a type instead, which the test gives with
+/// `SpyStore.forwardStatics(to: InMemoryStore.self)`, for its own static spies only when they are
+/// fresh: see ``Testing/Trait/freshSpies(_:)``. Each must be one of the protocol's. A static
 /// `@SpiedProperty` stays with the double.
 @attached(member, names: arbitrary)
 @attached(extension, conformances: StaticSpies, names: arbitrary)

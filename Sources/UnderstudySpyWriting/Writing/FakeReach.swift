@@ -17,6 +17,11 @@ enum DoubleIsolation {
     /// On the double's own actor, which isn't the fake's.
     case ownActor
 
+    /// What the double's static members run on: an actor's are on no actor instance.
+    var ofStatics: Self {
+        self == .ownActor ? .none : self
+    }
+
     /// The isolation of a double with `attributes`, which is an actor or not.
     init(isActor: Bool, attributes: AttributeListSyntax) {
         guard !isActor else {
