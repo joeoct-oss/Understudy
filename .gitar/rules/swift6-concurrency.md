@@ -21,9 +21,11 @@ The check is met when the changed code keeps all of these:
 - A checked `Sendable` conformance holds only `Sendable` values, and its conformance comment
   says so. An `@unchecked Sendable` type may hold other values only under the lock above.
 - No `@preconcurrency` on a conformance or import, no mutable global or `static var`, and no
-  `MainActor.assumeIsolated` or `unsafeBitCast` to get around an isolation error. A user's own
-  `@preconcurrency import`, which `understudy-spies` copies from a marked protocol's file into
-  its spies' file, doesn't count: the spy must see that module the way the protocol does.
+  `MainActor.assumeIsolated` or `unsafeBitCast` to get around an isolation error. A `@TaskLocal
+  static var` is fine: the macro makes a `static let` and a getter that reads it, so nothing
+  shared can be changed. A user's own `@preconcurrency import`, which `understudy-spies` copies
+  from a marked protocol's file into its spies' file, doesn't count: the spy must see that
+  module the way the protocol does.
 - Spies and the code the macros generate carry no actor: no `@MainActor` or other global actor
   on a spy, so main-actor and `Sendable` doubles can both hold one. A generated member's
   isolation follows the requirement it implements. The one actor a spy carries is the global
