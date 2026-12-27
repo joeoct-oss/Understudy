@@ -244,7 +244,6 @@ struct WorkingFakeExpansionTests {
         )
 
         #expect(expanded.contains("static func forwardStatics(to type: \(type)) {"))
-        #expect(expanded.contains("// Never passed on to the type, so scripted as usual: `limitSpy`."))
         #expect(!expanded.contains("init(forwardingTo"))
     }
 

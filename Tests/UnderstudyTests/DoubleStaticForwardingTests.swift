@@ -44,6 +44,31 @@ struct DoubleStaticForwardingTests {
         }
     }
 
+    @Test("Static functions with a typed throw or an escaping closure reach the type until they are scripted")
+    func typedThrowsAndEscapingClosuresReachTheType() async throws {
+        try await SpyMint.withFreshSpies {
+            SpyMint.forwardStatics(to: WorkingMint.self)
+            let delivered = Spy<String, Void>()
+
+            #expect(throws: MintError.closed) {
+                try SpyMint.unlock("")
+            }
+            try SpyMint.unlock("vault")
+            SpyMint.deliver { coin in delivered(coin) }
+            let expected = ["dime"]
+            #expect(delivered.calls == expected)
+
+            SpyMint.unlockSpy.willThrow(MintError.jammed)
+            #expect(throws: MintError.jammed) {
+                try SpyMint.unlock("vault")
+            }
+            SpyMint.deliverSpy.willReturn(())
+            SpyMint.deliver { coin in delivered(coin) }
+            #expect(delivered.callCount == 1)
+            #expect(SpyMint.deliverSpy.callCount == 2)
+        }
+    }
+
     @Test("A subclass of the double passes a class func on too")
     func subclassReachesTheType() async throws {
         try await SpyMint.withFreshSpies {
@@ -116,7 +141,7 @@ struct DoubleStaticForwardingTests {
 
             #expect(name == "Main")
             #expect(seen == expected)
-            #expect(SpyBank.record(Int.self) == nil)
+            #expect(SpyBank.record(String.self) == "ledger")
             #expect(SpyBank.shortenSpy.callCount == 1)
         }
     }
@@ -182,6 +207,7 @@ struct DoubleStaticForwardingTests {
 
 private enum MintError: Error {
     case closed
+    case jammed
 }
 
 // One static function for each kind the type gets or can't.
@@ -195,6 +221,8 @@ private protocol Mint {
     static func first<Item: Sendable>(of items: [Item]) -> Item?
     static func each(_ body: (String) throws -> Void) rethrows
     static func check(_ isEmpty: @autoclosure () -> Bool) -> Bool
+    static func unlock(_ room: String) throws(MintError)
+    static func deliver(_ done: @escaping @Sendable (String) -> Void)
     static func total(_ numbers: Int...) -> Int
     static func log(_ message: @autoclosure @Sendable () -> String) -> Int
 }
@@ -211,6 +239,8 @@ private class SpyMint: Mint {
     @Spied static func first<Item: Sendable>(of items: [Item]) -> Item?
     @Spied static func each(_ body: (String) throws -> Void) rethrows
     @Spied static func check(_ isEmpty: @autoclosure () -> Bool) -> Bool
+    @Spied static func unlock(_ room: String) throws(MintError)
+    @Spied static func deliver(_ done: @escaping @Sendable (String) -> Void)
     @Spied static func total(_ numbers: Int...) -> Int
     @Spied static func log(_ message: @autoclosure @Sendable () -> String) -> Int
 }
@@ -256,6 +286,16 @@ private enum WorkingMint: Mint {
 
     static func check(_ isEmpty: @autoclosure () -> Bool) -> Bool {
         !isEmpty()
+    }
+
+    static func unlock(_ room: String) throws(MintError) {
+        guard !room.isEmpty else {
+            throw .closed
+        }
+    }
+
+    static func deliver(_ done: @escaping @Sendable (String) -> Void) {
+        done("dime")
     }
 
     static func total(_: Int...) -> Int {
@@ -363,7 +403,7 @@ private actor WorkingBank: Bank {
     }
 
     static func record<Item: Sendable>(_: Item.Type) -> Item? {
-        nil
+        "ledger" as? Item
     }
 }
 

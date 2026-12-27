@@ -207,6 +207,8 @@ extension ExpansionTests {
                     @Spied static func first<Item: Sendable>(of items: [Item]) -> Item?
                     @Spied static func each(_ body: (String) throws -> Void) rethrows
                     @Spied static func check(_ isEmpty: @autoclosure () -> Bool) -> Bool
+                    @Spied static func unlock(_ room: String) throws(MintError)
+                    @Spied static func deliver(_ done: @escaping @Sendable (String) -> Void)
                     @Spied static func total(_ numbers: Int...) -> Int
                     @Spied static func log(_ message: @autoclosure @Sendable () -> String) -> Int
                 }

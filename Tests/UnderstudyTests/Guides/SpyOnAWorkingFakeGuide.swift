@@ -123,6 +123,8 @@ struct SpyOnAWorkingFakeGuide {
             SpyFeatureFlags.forwardStatics(to: LiveFeatureFlags.self)
 
             #expect(!EditorScreen(flags: SpyFeatureFlags.self).usesNewEditor)
+            // The shipped flags answer this one with `true`, and a spy with no type `false`.
+            #expect(SpyFeatureFlags.isEnabled("autosave"))
         }
     #endif
 
