@@ -229,6 +229,8 @@ func keepsTheOldEditorByDefault() {
 
 The macro doesn't see the protocol, so write each static function as the protocol does, `async` and `throws` included, and mark with `@Spied` only those the protocol declares: put any other static function in a double of its own. A static `@SpiedProperty` stays with the double.
 
+A function whose requirement names `Self`, static or not, can't go to a fake, whose `Self` is another type. In a double that names the protocol, write its body yourself, without `@Spied`.
+
 ### What the fake never gets
 
 Some requirements can't be passed on. Their spies answer as usual, and `init(forwardingTo:)` takes the first answer of each one that needs it, as in `CounterSpy(forwardingTo: counter, total: 7)`. The same shapes of a static requirement stay with the spy after `forwardStatics(to:)`:
