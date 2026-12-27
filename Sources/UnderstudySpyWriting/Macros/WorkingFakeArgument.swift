@@ -79,10 +79,11 @@ struct WorkingFakeArgument {
 
     /// Whether an unscripted call of `requirement` goes to the fake. A property of a protocol with
     /// associated types doesn't: Swift crashes on the key path its set would need. Neither does
-    /// one of an actor, which Swift gives no key path at all.
+    /// one of an actor, which Swift gives no key path at all. A static one stays with the double.
     func gets(_ requirement: any SpiedMember) -> Bool {
         let hasKeyPath = isolation != .ownActor && !namesAssociatedTypes
-        return requirement.isForwardable(from: isolation) && (hasKeyPath || !(requirement is PropertyRequirement))
+        return !requirement.isStatic && requirement.isForwardable(from: isolation)
+            && (hasKeyPath || !(requirement is PropertyRequirement))
     }
 
     /// Refuses the argument on a protocol, whose spy takes a fake without being asked.

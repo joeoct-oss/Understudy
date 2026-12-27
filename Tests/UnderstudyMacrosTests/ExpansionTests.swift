@@ -149,7 +149,7 @@ struct ExpansionTests {
             accepted, identifiableAccepted, equatableAccepted, throwingAccepted, initializerAccepted,
             protocolNameAccepted, inoutAccepted, autoclosureAccepted, resultsAccepted,
             tuplesAccepted, closuresAccepted, streamsAccepted, constraintsAccepted, spacedErrorsAccepted,
-            forwardingAccepted,
+            forwardingAccepted, staticForwardingAccepted,
         ].flatMap(\.self)
     )
     func acceptsEveryRequirementItCanWrite(_ double: Accepted) {

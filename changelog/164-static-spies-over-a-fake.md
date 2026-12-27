@@ -1,0 +1,3 @@
+### Added
+
+- A protocol's static spies can stand in front of a working type, in one test: `FeatureFlagsSpy.forwardStatics(to: LiveFeatureFlags.self)`, inside `withFreshSpies`, records every static call and passes each one the test scripts no answer for on to that type, whether `@GenerateSpies` or `GenerateSpiesPlugin` writes the spy. Throwing, `async`, generic, `inout` and `rethrows` functions and static properties go there, on a global actor's protocol, an actor protocol and one with an `init` too. The guide *Spy on a working fake* lists the few that stay with the spy, such as a function with a variadic parameter. From Swift 6.2, a type that conforms to the protocol on one actor only is refused where the test names it, unless the protocol is on a global actor itself.

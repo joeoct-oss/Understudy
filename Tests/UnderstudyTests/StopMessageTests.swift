@@ -133,6 +133,18 @@ import Understudy
             #expect(printed(by: stopped).contains("its double has no working fake; create the double with 'init("))
         }
 
+        @Test("A static spy told to forward in a double with no working type stops, saying how to give it one")
+        func forwardingWithNoTypeStopsTheTest() async {
+            let stopped = await #expect(processExitsWith: .failure, observing: Self.errorOutput) {
+                DeskSpy.ownerSpy.willForward()
+
+                _ = DeskSpy.owner()
+            }
+
+            let message = printed(by: stopped)
+            #expect(message.contains("its double has no working type; give it one with 'forwardStatics(to:)'"))
+        }
+
         @Test("A forwarding property spy read for a value stops, saying what to ask for")
         func forwardingPropertySpyWithNoValueStops() async {
             let stopped = await #expect(processExitsWith: .failure, observing: Self.errorOutput) {
@@ -166,6 +178,12 @@ import Understudy
         func open(with badge: String) throws(GateError)
 
         subscript(lane: Int) -> String { get throws(GateError) }
+    }
+
+    /// A desk whose type says who owns it.
+    @GenerateSpies
+    private protocol Desk {
+        static func owner() -> String
     }
 
     /// A shelf that hands out an item as the type its caller asks for, and lends or takes one back
