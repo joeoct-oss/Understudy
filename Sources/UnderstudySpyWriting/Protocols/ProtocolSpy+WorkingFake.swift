@@ -173,9 +173,11 @@ extension ProtocolSpy {
 }
 
 extension Requirement {
-    /// Whether it names the `ID` of `Identifiable`.
+    /// Whether it names the `ID` of `Identifiable`, not a generic parameter of its own.
     fileprivate var namesIdentity: Bool {
-        nameToken.enclosingMember?.unqualifiedNames.contains("ID") == true
+        let member = nameToken.enclosingMember
+        let own = member?.as(FunctionDeclSyntax.self)?.genericParameterClause?.parameters.map(\.name.text) ?? []
+        return member?.unqualifiedNames.contains("ID") == true && !own.contains("ID")
     }
 }
 

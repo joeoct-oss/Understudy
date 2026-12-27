@@ -187,7 +187,7 @@ try await FeatureFlagsSpy.withFreshSpies {
 }
 ```
 
-The rules are the ones above: an answer the test scripts comes first, and `willForward()` on a static spy goes back to the type. `forwardStatics(to:)` drops what was scripted before it, so call it first. Calling it again changes the type.
+The rules are the ones above: an answer the test scripts comes first, and `willForward()` on a static spy goes back to the type. `forwardStatics(to:)` drops the answers scripted before it for each spy it passes on, so call it first. Calling it again changes the type.
 
 - **Call it inside `withFreshSpies`**, so it changes the current test's spies only. Outside, every test shares them. A task that leaves the test sees the shared ones too: <doc:GiveEachTestItsOwnStaticSpies> lists these limits.
 - **Forward to a type whose static members keep no state**, or run such tests one at a time. A `static var` of the type is one for every test, whatever the spies do.

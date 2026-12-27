@@ -62,7 +62,7 @@ struct FakeTypeStorage {
             """,
             """
             /// Puts this test's static spies in front of a working type, which answers every static
-            /// call the test scripts no answer for. What was scripted before is dropped.
+            /// call the test scripts no answer for. Answers scripted before for those are dropped.
             \(raw: prefix)static func forwardStatics(to type: (some \(raw: constraint)).Type) {
             \(raw: statements.joined(separator: "\n"))
             }

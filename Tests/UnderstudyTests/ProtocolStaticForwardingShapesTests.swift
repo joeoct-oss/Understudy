@@ -148,6 +148,18 @@ struct ProtocolStaticForwardingShapesTests {
         }
     }
 
+    @Test("A child's functions with a generic parameter of their own named ID are passed on")
+    func ownGenericNamedIdentityReachesTheType() async throws {
+        try await FancySpy.withFreshSpies {
+            FancySpy.forwardStatics(to: WorkingFancy.self)
+            let double = FancySpy(forwardingTo: WorkingFancy(), plain: PlainSpy())
+
+            #expect(FancySpy.knows("gold"))
+            #expect(double.holds("gold"))
+            #expect(FancySpy.knowsSpy.callCount == 1)
+        }
+    }
+
     @Test("The spy's fake for an instance and its type for the statics are apart")
     func instanceAndStaticForwardingAreSeparate() async throws {
         try await PlainSpy.withFreshSpies {
@@ -418,5 +430,30 @@ private struct WorkingPlain: Plain {
 
     func weight() -> Int {
         3
+    }
+}
+
+@GenerateSpies
+private protocol Fancy: Plain {
+    static func knows<ID: Sendable>(_ value: ID) -> Bool
+
+    func holds<ID: Sendable>(_ value: ID) -> Bool
+}
+
+private struct WorkingFancy: Fancy {
+    static func unit() -> String {
+        "carat"
+    }
+
+    static func knows<ID: Sendable>(_: ID) -> Bool {
+        true
+    }
+
+    func weight() -> Int {
+        3
+    }
+
+    func holds<ID: Sendable>(_: ID) -> Bool {
+        true
     }
 }

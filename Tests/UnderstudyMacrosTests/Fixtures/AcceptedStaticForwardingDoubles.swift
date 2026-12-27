@@ -67,6 +67,21 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
+            name: "functions of a child protocol with a generic parameter of their own named ID",
+            source: """
+                @GenerateSpies
+                protocol Plain {
+                    func weight() -> Int
+                }
+
+                @GenerateSpies
+                protocol Fancy: Plain {
+                    static func knows<ID: Sendable>(_ value: ID) -> Bool
+                    func holds<ID: Sendable>(_ value: ID) -> Bool
+                }
+                """
+        ),
+        Accepted(
             name: "static requirements of a main actor protocol, with some on no actor and on another",
             source: """
                 enum Workshop {
