@@ -102,6 +102,25 @@ struct DoubleStaticForwardingTests {
         }
     }
 
+    @Test("An actor's static functions with an inout, a rethrown closure or a metatype reach the type")
+    func actorDoubleStaticsOfAnyShapeReachTheType() async throws {
+        try await SpyBank.withFreshSpies {
+            SpyBank.forwardStatics(to: WorkingBank.self)
+            // `var` because the type changes it in place.
+            var name = "Main Street"
+            SpyBank.shorten(&name)
+            // `var` because the closure adds each name it is handed.
+            var seen: [String] = []
+            SpyBank.eachBranch { found in seen.append(found) }
+            let expected = ["harbour"]
+
+            #expect(name == "Main")
+            #expect(seen == expected)
+            #expect(SpyBank.record(Int.self) == nil)
+            #expect(SpyBank.shortenSpy.callCount == 1)
+        }
+    }
+
     @Test("A main actor class passes on its static functions, but for one on no actor")
     func mainActorStaticsReachTheType() async throws {
         try await SpyLobby.withFreshSpies {
@@ -303,6 +322,10 @@ private protocol Bank: Actor {
     static func branches() -> Int
     static func audit() async -> String
     @MainActor static func greeting() -> String
+
+    static func shorten(_ name: inout String)
+    static func eachBranch(_ body: (String) throws -> Void) rethrows
+    static func record<Item: Sendable>(_ type: Item.Type) -> Item?
 }
 
 @GenerateSpies(forwardingTo: (any Bank).self)
@@ -311,6 +334,9 @@ private actor SpyBank: Bank {
     @Spied static func branches() -> Int
     @Spied static func audit() async -> String
     @Spied @MainActor static func greeting() -> String
+    @Spied static func shorten(_ name: inout String)
+    @Spied static func eachBranch(_ body: (String) throws -> Void) rethrows
+    @Spied static func record<Item: Sendable>(_ type: Item.Type) -> Item?
 }
 
 private actor WorkingBank: Bank {
@@ -326,6 +352,18 @@ private actor WorkingBank: Bank {
     @MainActor
     static func greeting() -> String {
         "Welcome"
+    }
+
+    static func shorten(_ name: inout String) {
+        name = String(name.prefix(4))
+    }
+
+    static func eachBranch(_ body: (String) throws -> Void) rethrows {
+        try body("harbour")
+    }
+
+    static func record<Item: Sendable>(_: Item.Type) -> Item? {
+        nil
     }
 }
 

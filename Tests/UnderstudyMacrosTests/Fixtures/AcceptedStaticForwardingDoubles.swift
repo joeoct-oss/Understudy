@@ -131,6 +131,18 @@ extension ExpansionTests {
                 """
         ),
         Accepted(
+            name: "static requirements of an actor protocol that its spy would keep if they were the actor's own",
+            source: """
+                @GenerateSpies
+                protocol Etcher: Actor {
+                    static var depth: Int { get set }
+                    static func polish(_ name: inout String)
+                    static func each(_ body: (String) throws -> Void) rethrows
+                    static func make<Item: Sendable>(_ type: Item.Type) -> Item?
+                }
+                """
+        ),
+        Accepted(
             name: "static requirements of a child protocol and its parent",
             source: """
                 @GenerateSpies
@@ -224,6 +236,9 @@ extension ExpansionTests {
                     @Spied static func branches() -> Int
                     @Spied static func audit() async -> String
                     @Spied @MainActor static func greeting() -> String
+                    @Spied static func shorten(_ name: inout String)
+                    @Spied static func eachBranch(_ body: (String) throws -> Void) rethrows
+                    @Spied static func record<Item: Sendable>(_ type: Item.Type) -> Item?
                 }
 
                 @MainActor
