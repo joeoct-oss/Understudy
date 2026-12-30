@@ -70,7 +70,7 @@ extension ProtocolSpy {
             members.append(
                 """
                 \(raw: prefix)\(raw: isolation)static func == (\(raw: operands)) -> Swift.Bool {
-                left === right
+                    left === right
                 }
                 """
             )
@@ -79,7 +79,7 @@ extension ProtocolSpy {
             members.append(
                 """
                 \(raw: prefix)\(raw: isolation)func hash(into hasher: inout Swift.Hasher) {
-                hasher.combine(Swift.ObjectIdentifier(self))
+                    hasher.combine(Swift.ObjectIdentifier(self))
                 }
                 """
             )

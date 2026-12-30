@@ -194,7 +194,7 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
             """
             /// A spy for `\(raw: spy.name)`, written by `@GenerateSpies`.
             \(raw: spy.availability)\(raw: spy.actors)\(raw: header) {
-            \(raw: body)
+            \(raw: body.indented)
             }
             """,
             spy.forwardingProtocol(),

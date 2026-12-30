@@ -257,11 +257,11 @@ struct SubscriptRequirement: SpiedMember {
     func accessors(spy: String) -> String {
         let statements = FunctionRequirement.rethrowing("return " + getCall(on: spy), as: typedError, from: spy)
         let specifier = getEffects.isEmpty ? "get" : "get " + getEffects
-        let get = "\(specifier) {\n\(statements)\n}"
+        let get = "\(specifier) {\n\(statements.indented)\n}"
         guard isSettable else {
             return get
         }
-        return get + "\nset {\nself.\(setSpyName(for: spy))(\(setArgument))\n}"
+        return get + "\nset {\n    self.\(setSpyName(for: spy))(\(setArgument))\n}"
     }
 
     /// The private subscript a subscript's `@Spied` accessors go through on a class: it takes the
@@ -283,7 +283,7 @@ struct SubscriptRequirement: SpiedMember {
         }.joined(separator: ", ")
         return """
             \(raw: attributes)private \(raw: isolation)subscript(\(raw: indices)) -> \(raw: output) {
-            \(raw: fake.map { holder in accessors(spy: spy, fake: holder) } ?? accessors(spy: spy))
+            \(raw: (fake.map { holder in accessors(spy: spy, fake: holder) } ?? accessors(spy: spy)).indented)
             }
             """
     }
@@ -298,7 +298,7 @@ struct SubscriptRequirement: SpiedMember {
         }
         return """
             \(raw: written.trimmedDescription) {
-            \(raw: fake.map { holder in accessors(spy: spy, fake: holder) } ?? accessors(spy: spy))
+            \(raw: (fake.map { holder in accessors(spy: spy, fake: holder) } ?? accessors(spy: spy)).indented)
             }
             """
     }

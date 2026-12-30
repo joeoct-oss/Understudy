@@ -100,7 +100,7 @@ extension FunctionRequirement {
         let scripted = Self.rethrowing(scriptedAnswer(from: call, on: spy), as: typedError, from: spy)
         let writingBack = arguments.writingBack(from: spy)
         // What the spy changed goes back to the caller before the fake gets the argument.
-        let asked = writingBack.isEmpty ? scripted : "do {\n\(writingBack)\(scripted)\n}"
+        let asked = writingBack.isEmpty ? scripted : "do {\n\((writingBack + scripted).indented)\n}"
         let member = ".\(declaration.name.text)(\(fakeArguments))"
         return evaluations.joined() + asked + "\n"
             + fake.returning(member, isOnActor: isOnActor, effects: fakeEffects)
@@ -109,11 +109,12 @@ extension FunctionRequirement {
     /// The statements that return the scripted answer `call` gives, and do nothing for `nil`.
     private func scriptedAnswer(from call: String, on spy: String) -> String {
         guard !returnsNothing else {
-            return "if \(call) != nil {\nreturn\n}"
+            return "if \(call) != nil {\n    return\n}"
         }
         let answer = GeneratedName.answer
-        let unwrapped = returnsOptional && returnedErased != nil ? "guard let \(answer) else {\nreturn nil\n}\n" : ""
-        return "if let \(answer) = \(call) {\n\(unwrapped)\(returning(answer, from: spy))\n}"
+        let unwrapping = "guard let \(answer) else {\n    return nil\n}\n"
+        let unwrapped = returnsOptional && returnedErased != nil ? unwrapping : ""
+        return "if let \(answer) = \(call) {\n\((unwrapped + returning(answer, from: spy)).indented)\n}"
     }
 }
 
@@ -127,15 +128,15 @@ extension PropertyRequirement {
         return [
             """
             get {
-            if let \(GeneratedName.answer) = \(spy).scriptedValue() {
-            return \(GeneratedName.answer)
-            }
-            return \(holder).called.\(baseName)
+                if let \(GeneratedName.answer) = \(spy).scriptedValue() {
+                    return \(GeneratedName.answer)
+                }
+                return \(holder).called.\(baseName)
             }
             """,
             """
             set {
-            \(holder).set(newValue, at: \\.\(baseName), spy: \(spy))
+                \(holder).set(newValue, at: \\.\(baseName), spy: \(spy))
             }
             """,
         ]
@@ -166,17 +167,17 @@ extension PropertyRequirement {
         )
         let set =
             isSettable
-            ? "if self.\(spy).setIsForwarded(newValue) {\n\(fake.setting(member, isOnActor: isOnActor))\n}"
+            ? "if self.\(spy).setIsForwarded(newValue) {\n\(fake.setting(member, isOnActor: isOnActor).indented)\n}"
             : "self.\(spy).set(newValue)"
         return """
             get {
-            if let \(answer) = self.\(spy).scriptedValue() {
-            return \(answer)
-            }
-            \(fake.returning(member, isOnActor: isOnActor, effects: effects))
+                if let \(answer) = self.\(spy).scriptedValue() {
+                    return \(answer)
+                }
+            \(fake.returning(member, isOnActor: isOnActor, effects: effects).indented)
             }
             set {
-            \(set)
+            \(set.indented)
             }
             """
     }
@@ -225,7 +226,7 @@ extension SubscriptRequirement {
     /// set.
     func accessors(spy: String, fake: FakeReach) -> String {
         let answer = GeneratedName.answer
-        let asked = "if let \(answer) = \(getCall(on: spy, askingForScript: true)) {\nreturn \(answer)\n}"
+        let asked = "if let \(answer) = \(getCall(on: spy, askingForScript: true)) {\n    return \(answer)\n}"
         let scripted = FunctionRequirement.rethrowing(asked, as: typedError, from: spy)
         let effects = FakeReach.Effects(
             throwsError: throwsError,
@@ -236,16 +237,16 @@ extension SubscriptRequirement {
         let specifier = getEffects.isEmpty ? "get" : "get " + getEffects
         let element = "[\(fakeIndices)]"
         let answered = fake.returning(element, isOnActor: isOnActor, effects: effects)
-        let get = "\(specifier) {\n\(scripted)\n\(answered)\n}"
+        let get = "\(specifier) {\n\((scripted + "\n" + answered).indented)\n}"
         guard isSettable else {
             return get
         }
         return get + """
 
             set {
-            if self.\(setSpyName(for: spy)).scriptedAnswer(to: \(setArgument)) == nil {
-            \(fake.setting(element, isOnActor: isOnActor))
-            }
+                if self.\(setSpyName(for: spy)).scriptedAnswer(to: \(setArgument)) == nil {
+            \(fake.setting(element, isOnActor: isOnActor).indented.indented)
+                }
             }
             """
     }

@@ -59,7 +59,7 @@ struct FakeStorage {
         let executor: DeclSyntax = """
             /// The double runs where its fake runs, so it can call the fake without `await`.
             \(raw: prefix)nonisolated var unownedExecutor: \(raw: GeneratedName.unownedSerialExecutor) {
-            self.\(raw: name).unownedExecutor
+                self.\(raw: name).unownedExecutor
             }
             """
         return [stored] + (sharesExecutor ? [executor] : [])
@@ -89,7 +89,7 @@ struct FakeStorage {
             /// Creates the double in front of a working fake, which answers every call the test
             /// scripts no answer for.
             \(raw: prefix)init(\(raw: (taken + parameters).joined(separator: ", "))) {
-            \(raw: statements.joined(separator: "\n"))
+            \(raw: statements.joined(separator: "\n").indented)
             }
             """
     }

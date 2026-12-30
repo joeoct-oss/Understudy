@@ -17,6 +17,12 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
     /// The writer this macro hands each expansion to.
     private typealias Writer = UnderstudySpyWriting.GenerateSpiesMacro
 
+    /// Leaves the code as the writer laid it out. Laying it out again took swift-syntax more than
+    /// a third of the work of an expansion, which every build of a test target waits for.
+    public static var formatMode: FormatMode {
+        .disabled
+    }
+
     /// The spies, the forwarders and the initializer, for a class.
     public static func expansion(
         of node: AttributeSyntax,

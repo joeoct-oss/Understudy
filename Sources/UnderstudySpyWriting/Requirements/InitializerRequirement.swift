@@ -141,7 +141,7 @@ struct InitializerRequirement: Requirement {
             return """
                 /// The protocol's `init`: records the call on `\(raw: spy)`.
                 \(raw: prefix)init\(raw: signature) {
-                \(raw: body(on: spy))
+                \(raw: body(on: spy).indented)
                 }
                 """
         }
@@ -149,8 +149,8 @@ struct InitializerRequirement: Requirement {
             /// The protocol's `init`: builds the double with its first answers, then records the
             /// call on `\(raw: spy)`.
             \(raw: prefix)\(raw: keyword)init\(raw: signature) {
-            \(raw: call)
-            \(raw: body(on: spy))
+                \(raw: call)
+            \(raw: body(on: spy).indented)
             }
             """
     }
@@ -160,7 +160,7 @@ struct InitializerRequirement: Requirement {
     /// `init` gives `nil` when the spy answers `false`.
     private func body(on spy: String) -> String {
         let answer = parameters.call(on: "Self", spy: spy, attempt: throwsError ? "try " : "", isAsync: isAsync)
-        let call = isFailable ? "guard \(answer) else {\nreturn nil\n}" : answer
+        let call = isFailable ? "guard \(answer) else {\n    return nil\n}" : answer
         let writingBack = parameters.writingBack(from: spy)
         guard let typedError else {
             return writingBack + call
@@ -170,11 +170,11 @@ struct InitializerRequirement: Requirement {
             + "\\(Swift.type(of: \(GeneratedName.caughtError))), not \\((\(typedError)).self)\")"
         return """
             \(writingBack)do {
-            \(call)
+            \(call.indented)
             } catch let error as \(typedError) {
-            throw error
+                throw error
             } catch let \(GeneratedName.caughtError) {
-            \(wrongType)
+                \(wrongType)
             }
             """
     }

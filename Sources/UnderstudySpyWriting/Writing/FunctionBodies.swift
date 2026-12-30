@@ -28,7 +28,7 @@ extension FunctionRequirement {
         }
         let fetch =
             returnsOptional
-            ? "guard let \(answer) = \(call) else {\nreturn nil\n}"
+            ? "guard let \(answer) = \(call) else {\n    return nil\n}"
             : "let \(answer) = \(call)"
         return fetch + "\n" + returning(answer, from: spy)
     }
@@ -48,7 +48,7 @@ extension FunctionRequirement {
         }
         return """
             guard let typed = \(answer) as? \(erased.written) else {
-            \(stopping(answer, erased.written))
+                \(stopping(answer, erased.written))
             }
             return typed
             """

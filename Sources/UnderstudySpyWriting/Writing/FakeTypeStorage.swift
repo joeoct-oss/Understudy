@@ -66,14 +66,14 @@ struct FakeTypeStorage {
             """
             /// The working type that this test's unscripted static calls go to, if there is one.
             \(raw: access + isolation)static var \(raw: name): \(raw: holder) {
-            \(raw: GeneratedName.staticsBox).get().\(raw: name)
+                \(raw: GeneratedName.staticsBox).get().\(raw: name)
             }
             """,
             """
             /// Puts this test's static spies in front of a working type, which answers every static
             /// call the test scripts no answer for. Answers scripted before for those are dropped.
             \(raw: prefix + isolation)static func forwardStatics(to type: (some \(raw: constraint)).Type) {
-            \(raw: statements.joined(separator: "\n"))
+            \(raw: statements.joined(separator: "\n").indented)
             }
             """,
         ]

@@ -37,7 +37,7 @@ extension FunctionRequirement {
         let note = rethrowsNote.map { line in "/// \(line)\n" }.joined()
         return """
             \(raw: note)\(raw: actors)private \(raw: isolation)\(raw: kind) \(raw: signature) -> \(raw: returned) {
-            \(raw: body(on: spy, isForwarded: true))
+            \(raw: body(on: spy, isForwarded: true).indented)
             }
             """
     }
@@ -45,7 +45,7 @@ extension FunctionRequirement {
     /// The function under the forwarder's name, whose body asks `spy` first and calls `fake`. It
     /// keeps the function's `@available` and global actor, which the fake's function has too.
     private func copiedForwarder(spy: String, fake: FakeReach) -> DeclSyntax {
-        // `var` because its name, attributes, modifiers and body are set below.
+        // `var` because its name, attributes and modifiers are set below.
         var function = declaration
         let isolation = declaration.modifiers.filter { modifier in modifier.name.text == "nonisolated" }
         // The ones to keep go before the function, as text.
@@ -57,26 +57,38 @@ extension FunctionRequirement {
         function.funcKeyword = .keyword(.func, trailingTrivia: .space)
         function.name = .identifier(forwarderName)
         let note = (rethrowsNote + forwardedRethrowsNote).map { line in "// \(line)\n" }.joined()
-        function.body = CodeBlockSyntax(statements: "\(raw: note + body(on: spy, fake: fake))")
-        return "\(raw: declaration.attributes.forCallingAFake)\(function)"
+        let forwarder = function.running(note + body(on: spy, fake: fake))
+        return "\(raw: declaration.attributes.forCallingAFake)\(forwarder)"
     }
 
     /// The requirement with a body that calls `spy`, for the spy class written next to a protocol,
     /// and passes an unscripted call on to `fake` when there may be one.
     func implementation(spy: String, access: String, fake: FakeReach?) -> DeclSyntax {
-        // `var` because its body, trivia and access are set below.
+        // `var` because its trivia and access are set below.
         var function = declaration
         // A `rethrows` requirement's note goes inside the body, before its first statement: the
         // spy class is written from each member's trimmed text, which drops a doc comment.
         let lines = fake == nil ? rethrowsNote : rethrowsNote + forwardedRethrowsNote
         let note = lines.map { line in "// \(line)\n" }.joined()
         let statements = fake.map { holder in body(on: spy, fake: holder) } ?? body(on: spy)
-        function.body = CodeBlockSyntax(statements: "\(raw: note + statements)")
         function.leadingTrivia = []
         if !access.isEmpty {
             function.modifiers.append(DeclModifierSyntax(name: .identifier(access), trailingTrivia: .space))
         }
-        return DeclSyntax(function)
+        return DeclSyntax(function.running(note + statements))
+    }
+}
+
+extension FunctionDeclSyntax {
+    /// The function, declared with no body, with one that runs `statements`, laid out as a block.
+    fileprivate func running(_ statements: String) -> Self {
+        let noTrivia: Trivia = []
+        let block = CodeBlockSyntax(
+            leftBrace: .leftBraceToken(leadingTrivia: .space, trailingTrivia: .newline),
+            statements: "\(raw: statements.indented)",
+            rightBrace: .rightBraceToken(leadingTrivia: .newline)
+        )
+        return with(\.trailingTrivia, noTrivia).with(\.body, block)
     }
 }
 
@@ -96,7 +108,7 @@ extension PropertyRequirement {
             ?? SpiedPropertyMacro.accessors(spy: "self." + spy).map(\.description).joined(separator: "\n")
         return """
             \(raw: prefix)\(raw: isStatic ? "static " : "")var \(raw: baseName): \(raw: type) {
-            \(raw: accessors)
+            \(raw: accessors.indented)
             }
             """
     }

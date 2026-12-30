@@ -313,11 +313,11 @@ struct FunctionRequirement: SpiedMember {
             + "\\(Swift.type(of: \(GeneratedName.caughtError))), not \\((\(typedError)).self)\")"
         return """
             do {
-            \(statements)
+            \(statements.indented)
             } catch let error as \(typedError) {
-            throw error
+                throw error
             } catch let \(GeneratedName.caughtError) {
-            \(wrongType)
+                \(wrongType)
             }
             """
     }
