@@ -62,6 +62,11 @@ struct LayoutExpansionTests {
         """,
     ]
 
+    // How many spaces `line` starts with.
+    private static func depth(of line: String) -> Int {
+        line.prefix { character in character == " " }.count
+    }
+
     @Test("Each line is four spaces in for every block around it", arguments: sources)
     func linesAreIndentedByTheirNesting(source: String) {
         let lines = expand(source).split(separator: "\n").map(String.init)
@@ -78,6 +83,20 @@ struct LayoutExpansionTests {
             }
         }
         #expect(depth == 0)
+    }
+
+    @Test("A multiline string keeps its shape, whatever line endings its file has", arguments: ["\n", "\r\n", "\r"])
+    func multilineStringMovesAsOne(lineBreak: String) {
+        let opening = "@GenerateSpies\nprotocol Till {\n    @available(*, deprecated, message: \"\"\"" + lineBreak
+        let source = opening + "        Use close.\n        \"\"\") func shut()\n}"
+
+        let written = expand(source).split(whereSeparator: \.isNewline).map(String.init)
+        let texts = written.filter { line in line.hasSuffix("Use close.") }
+        let closings = written.filter { line in line.contains("\"\"\") func shut()") }
+
+        // The protocol's own, its spy's and the forwarding extension's.
+        #expect(texts.count == 3)
+        #expect(texts.map(Self.depth) == closings.map(Self.depth))
     }
 
     // Expands the macros in `source`, and gives the expanded file.

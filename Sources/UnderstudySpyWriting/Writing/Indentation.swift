@@ -11,9 +11,10 @@
 extension String {
     /// The text one level further in, as the inside of a block. Every line moves by the same four
     /// spaces, so what a person wrote over several lines keeps its shape. An empty line stays
-    /// empty.
+    /// empty. A break copied from a file saved with Windows line endings is one character, `\r\n`,
+    /// and counts too: a multiline string with one line left behind doesn't compile.
     var indented: String {
-        split(separator: "\n", omittingEmptySubsequences: false)
+        split(omittingEmptySubsequences: false) { character in ["\n", "\r\n", "\r"].contains(character) }
             .map { line in line.isEmpty ? "" : "    " + line }
             .joined(separator: "\n")
     }

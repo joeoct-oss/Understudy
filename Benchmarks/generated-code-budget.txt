@@ -25,7 +25,7 @@ Tests/UnderstudyMacrosTests/Fixtures/RefusedShapes.swift: sources 40, macro uses
 Tests/UnderstudyMacrosTests/Fixtures/RefusedThrows.swift: sources 5, macro uses 4, lines written 32, declarations written 10
 Tests/UnderstudyMacrosTests/ForwarderRefusalExpansionTests.swift: sources 5, macro uses 5, lines written 2, declarations written -3
 Tests/UnderstudyMacrosTests/InitRequirementExpansionTests.swift: sources 15, macro uses 16, lines written 408, declarations written 115
-Tests/UnderstudyMacrosTests/LayoutExpansionTests.swift: sources 5, macro uses 9, lines written 568, declarations written 121
+Tests/UnderstudyMacrosTests/LayoutExpansionTests.swift: sources 6, macro uses 10, lines written 568, declarations written 121
 Tests/UnderstudyMacrosTests/RecordedConstraintExpansionTests.swift: sources 1, macro uses 0, lines written 0, declarations written 0
 Tests/UnderstudyMacrosTests/RethrowsExpansionTests.swift: sources 3, macro uses 4, lines written 110, declarations written 29
 Tests/UnderstudyMacrosTests/SpacedErrorTypeExpansionTests.swift: sources 1, macro uses 0, lines written 0, declarations written 0
