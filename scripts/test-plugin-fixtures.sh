@@ -13,7 +13,9 @@
 #   RestaurantTutorial (the code of the site's tutorial on the plugin): their tests pass, with
 #   warnings as errors, and SameAndLocalPackages' remote package (swift-syntax) isn't read.
 #   EarlierPluginSpy's other plugin writes a spy the plugin must not write again.
-# - MainActorTests, on Swift 6.2 and later only, the first with default isolation.
+# - Swift5ModeTests: a test target in Swift 5 language mode builds its spies, and its tests pass.
+# - MainActorTests and ApproachableConcurrencyTests, on Swift 6.2 and later only: the first with
+#   default isolation and with the features of Xcode's Approachable Concurrency setting.
 # - MissingUnderstudy: the build fails with the plugin's own message.
 # - Regeneration: the spies follow edits to the tested module with no clean build, and a build
 #   with no change, or with an edit to a test only, writes no spy file again.
@@ -268,11 +270,12 @@ same_and_local_packages() {
     fi
 }
 
-main_actor_tests() {
+# Runs the fixture $1, which needs $2, new in Swift 6.2.
+passes_from_swift_6_2() {
     if [[ $(printf '%s\n' 6.2 "$swift_version" | sort -V | head -n 1) == "6.2" ]]; then
-        passes MainActorTests
+        passes "$1"
     else
-        echo "==> MainActorTests skipped: Swift $swift_version has no default isolation."
+        echo "==> $1 skipped: Swift $swift_version has no $2."
     fi
 }
 
@@ -327,7 +330,9 @@ run PlatformOnlyProtocol passes PlatformOnlyProtocol
 run SharedTestSupport passes SharedTestSupport
 run EarlierPluginSpy passes EarlierPluginSpy
 run RestaurantTutorial passes RestaurantTutorial
-run MainActorTests main_actor_tests
+run Swift5ModeTests passes Swift5ModeTests
+run MainActorTests passes_from_swift_6_2 MainActorTests "default isolation"
+run ApproachableConcurrencyTests passes_from_swift_6_2 ApproachableConcurrencyTests "Approachable Concurrency"
 run MissingUnderstudy missing_understudy
 run Regeneration regeneration
 run RemoteUnderstudy remote_understudy
