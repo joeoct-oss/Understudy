@@ -72,7 +72,9 @@ extension SwiftSourceModuleTarget {
         SpiesTarget(
             name: name,
             moduleName: moduleName,
-            swiftFiles: sourceFiles(withSuffix: "swift").map(\.url) + files
+            swiftFiles: sourceFiles(withSuffix: "swift").map(\.url) + files,
+            // SwiftPM hides a dependency from the plugin where its condition doesn't hold.
+            condition: nil
         )
     }
 }
