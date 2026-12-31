@@ -130,6 +130,26 @@ struct FixtureDataTests {
         #expect(failure?.description == expected)
     }
 
+    @Test("A FixtureNotFound made by hand says what a failed lookup says")
+    func fixtureNotFoundMadeByHand() throws {
+        let failure = try #require(
+            caughtError(FixtureNotFound.self) {
+                try Fixture.data(named: "profil", in: .module)
+            }
+        )
+
+        let made = FixtureNotFound(
+            name: "profil",
+            bundleURL: Bundle.module.bundleURL,
+            availableFiles: Self.bundledFiles,
+            sourceLocation: failure.sourceLocation
+        )
+
+        #expect(made.description == failure.description)
+        #expect(made.bundleURL == failure.bundleURL)
+        #expect(made.sourceLocation == failure.sourceLocation)
+    }
+
     @Test("A name two folders hold throws FixtureNameAmbiguous with both files and the line")
     func ambiguousNameThrowsWithTheMatches() {
         let lookupSite = #_sourceLocation
