@@ -234,8 +234,8 @@ jobs:
         if: ${{ !cancelled() && github.event_name != 'merge_group' }}
         run: scripts/lint.sh --shfmt-only
 
-      # Every example in the three DocC catalogs must be one a test compiles, so the docs can't
-      # drift from the API. The rules and each catalog's test folder live in the script; its own
+      # Every example in the README and the three DocC catalogs must be one a test compiles, so
+      # the docs can't drift from the API. The rules and each catalog's test folder live in the script; its own
       # cases run first.
       - name: Docs examples in the tests
         if: ${{ !cancelled() && github.event_name != 'merge_group' }}

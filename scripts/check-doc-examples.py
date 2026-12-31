@@ -7,13 +7,13 @@
 #  Copyright © 2026 Yousef Mohamed. MIT License.
 #
 
-"""Fails when an example in a DocC catalog isn't one the tests compile.
+"""Fails when an example in a DocC catalog or in the README isn't one the tests compile.
 
 The guides then can't drift from the API. The rules live here, their one home:
 
-- every ```swift block in an article (*.md) of a catalog in CATALOGS must appear, line by line and
-  in order with nothing between its lines, in a file under the test folder CATALOGS gives it,
-  which builds and runs with the other tests;
+- every ```swift block in the README or in an article (*.md) of a catalog in CATALOGS must
+  appear, line by line and in order with nothing between its lines, in a file under the test
+  folder CATALOGS gives it, which builds and runs with the other tests;
 - in a tutorial (*.tutorial), the last code file of each name in a section (the step a reader
   ends on) must appear the same way, and each earlier file of that name in the section must be
   part of it: its lines, in order, all in the last one;
@@ -30,7 +30,7 @@ The guides then can't drift from the API. The rules live here, their one home:
 
 Python 3.12, nothing else.
 
-Usage: scripts/check-doc-examples.py              checks the catalogs against the tests
+Usage: scripts/check-doc-examples.py              checks the docs against the tests
        scripts/check-doc-examples.py --self-check runs its own cases and exits
 """
 
@@ -41,8 +41,9 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
-# Each product's catalog, with the folders of the tests that hold its examples. The tutorial on
-# the spy plugin needs modules of its own, so its code is in one of the plugin's fixture packages.
+# Each product's catalog, and the README, with the folders of the tests that hold its examples. The
+# tutorial on the spy plugin needs modules of its own, so its code is in one of the plugin's fixture
+# packages.
 CATALOGS = {
     "Sources/Understudy/Understudy.docc": (
         "Tests/UnderstudyTests/Guides",
@@ -51,6 +52,7 @@ CATALOGS = {
     ),
     "Sources/UnderstudyHTTP/UnderstudyHTTP.docc": ("Tests/UnderstudyHTTPTests",),
     "Sources/UnderstudySamples/UnderstudySamples.docc": ("Tests/UnderstudySamplesTests",),
+    "README.md": ("Tests/UnderstudyTests/Guides",),
 }
 
 BLOCK = re.compile(r"^ {0,3}(`{3,})swift\s*$")
@@ -196,7 +198,10 @@ def section_problems(
 def read_tree(
     catalog: Path, tests: list[Path]
 ) -> tuple[dict[str, str], dict[str, str], dict[str, str], dict[str, str]]:
-    """A catalog's articles, tutorials and code files, and the tests that hold its examples."""
+    """A catalog's articles, tutorials and code files, and the tests that hold its examples.
+
+    A `catalog` that is one file, such as the README, is one article.
+    """
 
     def texts(folder: Path, pattern: str, key: Callable[[Path], str]) -> dict[str, str]:
         return {key(path): path.read_text(encoding="utf-8") for path in sorted(folder.rglob(pattern))}
@@ -204,7 +209,11 @@ def read_tree(
     def relative(path: Path) -> str:
         return str(path.relative_to(ROOT))
 
-    articles = texts(catalog, "*.md", relative)
+    articles = (
+        {relative(catalog): catalog.read_text(encoding="utf-8")}
+        if catalog.is_file()
+        else texts(catalog, "*.md", relative)
+    )
     tutorials = texts(catalog, "*.tutorial", relative)
     resources = texts(catalog, "*.swift", lambda path: path.name)
     guides = {name: text for folder in tests for name, text in texts(folder, "*.swift", relative).items()}
