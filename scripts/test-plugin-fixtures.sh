@@ -86,8 +86,8 @@
 #
 # Each fixture gets the package's own pins, or with --lowest-swift-syntax the lowest swift-syntax
 # Package.swift allows, as the lowest-versions job tests the package. Linux CI runs it
-# whole (.github/workflows/ci.yml), and the newest Xcode's job three of the fixtures
-# (.github/workflows/apple.yml).
+# whole (.github/workflows/ci.yml), and the newest and the oldest Xcode's jobs three
+# of the fixtures (.github/workflows/apple.yml).
 # The fixtures share one build folder, so swift-syntax, most of the work, is built once and not
 # once for each. Everything else in the folder is removed before the next fixture, so none finds a
 # module or a spy another one built.

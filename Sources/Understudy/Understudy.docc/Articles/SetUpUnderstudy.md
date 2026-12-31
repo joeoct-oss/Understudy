@@ -15,6 +15,14 @@ It also builds for two platforms where its own tests don't run yet:
 
 `UnderstudyHTTP` isn't available on Wasm, whose Foundation has no `URLSession`. A test target that also builds for Wasm leaves it out there with a condition on the dependency, such as `condition: .when(platforms: [.macOS, .linux])`, and puts the code that uses it under `#if canImport(UnderstudyHTTP)`.
 
+`GenerateSpiesPlugin` runs on the machine that builds the tests, not on the platform they are for. CI runs it in each of these:
+
+| Tests | Builds on | Lowest version CI runs |
+|---|---|---|
+| Of a package | macOS and Linux | Swift 6.0, which Xcode 16.0 has |
+| Of a macOS app, in an Xcode project | macOS | Xcode 16.0 |
+| Of an iOS app, in an Xcode project | macOS | Xcode 26.6 |
+
 ### Choose the products
 
 | You want to | Add | To |
