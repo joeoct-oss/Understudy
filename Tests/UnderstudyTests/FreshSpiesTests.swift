@@ -39,6 +39,33 @@
                 #expect(BeaconSpy.signalSpy.callCount == 1)
             }
         }
+
+        @Test("A double that spells out the type of its fresh spies conforms to StaticSpies")
+        func handWrittenDoubleGivesFreshSpiesToTheBlockItRuns() async throws {
+            let double: any StaticSpies.Type = SpyFoghorn.self
+
+            try await double.withFreshSpies {
+                SpyFoghorn.blastsSpy.willReturn(3)
+
+                #expect(SpyFoghorn.blastsSpy() == 3)
+            }
+
+            #expect(SpyFoghorn.blastsSpy.callCount == 0)
+        }
+    }
+
+    /// A double written by hand, with the closure type its author wrote before it had a name.
+    ///
+    /// Conformances:
+    /// - `StaticSpies`, so `.freshSpies(_:)` and `withFreshSpies` give each test its own spy.
+    enum SpyFoghorn: StaticSpies {
+        @TaskLocal static var blastsSpy = Spy<Void, Int>(returning: 0)
+
+        static let withFreshSpies: @Sendable (_ test: () async throws -> Void) async throws -> Void = { test in
+            try await $blastsSpy.withValue(Spy(returning: 0)) {
+                try await test()
+            }
+        }
     }
 
     /// Sends a signal for the whole app, through a static member.
