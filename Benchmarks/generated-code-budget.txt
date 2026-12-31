@@ -52,7 +52,7 @@ Tests/UnderstudyTests/ActorDoubleForwardingTests.swift: sources 1, macro uses 18
 Tests/UnderstudyTests/ActorDoubleRequirementsTests.swift: sources 1, macro uses 15, lines written 251, declarations written 50
 Tests/UnderstudyTests/ActorSpyArgumentTests.swift: sources 1, macro uses 1, lines written 116, declarations written 24
 Tests/UnderstudyTests/ActorSpyExecutorTests.swift: sources 1, macro uses 1, lines written 62, declarations written 14
-Tests/UnderstudyTests/ActorSpyForwardingTests.swift: sources 1, macro uses 6, lines written 506, declarations written 104
+Tests/UnderstudyTests/ActorSpyForwardingTests.swift: sources 1, macro uses 6, lines written 522, declarations written 108
 Tests/UnderstudyTests/ActorSpyKeptRequirementsTests.swift: sources 1, macro uses 1, lines written 151, declarations written 42
 Tests/UnderstudyTests/ActorStaticForwardingTests.swift: sources 1, macro uses 1, lines written 95, declarations written 23
 Tests/UnderstudyTests/AnswersByArgumentTests.swift: sources 1, macro uses 1, lines written 108, declarations written 30
@@ -98,7 +98,7 @@ Tests/UnderstudyTests/Guides/SpyOnAWorkingFakeGuide.swift: sources 1, macro uses
 Tests/UnderstudyTests/Guides/TestCodeThatWaitsGuide.swift: sources 1, macro uses 1, lines written 60, declarations written 16
 Tests/UnderstudyTests/InitRequirementTests.swift: sources 1, macro uses 10, lines written 405, declarations written 117
 Tests/UnderstudyTests/InoutParameterTests.swift: sources 1, macro uses 23, lines written 729, declarations written 180
-Tests/UnderstudyTests/IsolationDoubleTests.swift: sources 1, macro uses 17, lines written 226, declarations written 60
+Tests/UnderstudyTests/IsolationDoubleTests.swift: sources 1, macro uses 18, lines written 293, declarations written 76
 Tests/UnderstudyTests/KeywordNameSpyTests.swift: sources 1, macro uses 20, lines written 563, declarations written 155
 Tests/UnderstudyTests/LineEndingSpyTests.swift: sources 1, macro uses 2, lines written 108, declarations written 24
 Tests/UnderstudyTests/NeverByNameTests.swift: sources 1, macro uses 2, lines written 77, declarations written 16

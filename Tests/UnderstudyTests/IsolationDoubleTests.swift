@@ -40,6 +40,19 @@ struct IsolationDoubleTests {
         #expect(total == 5)
     }
 
+    @Test("An actor protocol's nonisolated properties are read and set on its spy without await")
+    func actorSpysNonisolatedPropertyIsReadWithoutAwait() {
+        let printer = PrinterSpy(name: "Office", note: "")
+
+        let name = printer.name
+        printer.note = "Out of paper"
+
+        let expectedNotes = ["Out of paper"]
+        #expect(name == "Office")
+        #expect(printer.nameSpy.getCount == 1)
+        #expect(printer.noteSpy.sets == expectedNotes)
+    }
+
     @Test("A main actor double records values that aren't Sendable")
     @MainActor
     func mainActorDoubleRecordsValuesThatAreNotSendable() async {
@@ -154,6 +167,18 @@ private protocol Ledger: Actor {
     var total: Int { get }
 
     func add(_ amount: Int)
+}
+
+/// Prints one page at a time, on its own actor, and says which printer it is without waiting.
+///
+/// Conformances:
+/// - `Actor`, so pages print one at a time and its spy is an actor.
+@GenerateSpies
+private protocol Printer: Actor {
+    nonisolated var name: String { get }
+    nonisolated var note: String { get set }
+
+    func printPage(_ text: String)
 }
 
 /// A gate any thread may ask whether it is open, owned by the main actor.
