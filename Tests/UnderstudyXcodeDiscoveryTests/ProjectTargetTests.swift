@@ -54,6 +54,27 @@ struct ProjectTargetTests {
         #expect(try project.moduleList().isEmpty)
     }
 
+    @Test("A local package's product only the app links isn't read until the test target links it too")
+    func productOnlyTheAppLinksIsLeftOut() throws {
+        let manifest =
+            "let package = Package(name: \"Domain\", "
+            + "products: [.library(name: \"Domain\", targets: [\"Domain\"])], targets: [.target(name: \"Domain\")])"
+        try project.writePackage(at: "Domain", manifest: manifest, sources: ["Sources/Domain"])
+        let package = project.addPackageReference("../Domain")
+        project.depend(on: "Shop", from: "AppTests")
+        project.link("Domain", to: "Shop", from: package)
+
+        let throughTheApp = try project.moduleList()
+        project.link("Domain", to: "AppTests", from: package)
+        let linked = try project.moduleList()
+
+        let shop = "Shop: App/Shop/Cart.swift"
+        let onlyShop = [shop]
+        #expect(throughTheApp == onlyShop)
+        let both = [shop, "Domain: Domain/Sources/Domain/Placeholder.swift"]
+        #expect(linked == both)
+    }
+
     @Test(
         "A module has the name its build settings give, made an identifier",
         arguments: [

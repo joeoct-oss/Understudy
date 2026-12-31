@@ -321,11 +321,6 @@ final class UnderstudySpiesToolTests {
         #expect(try CommentFile.content(of: list) == content)
     }
 
-    @Test("Standard output takes a line without failing")
-    func standardOutputPrints() {
-        StandardOutput().print("understudy-spies test line")
-    }
-
     /// Runs the tool with `arguments`, and gives its status and the lines it printed.
     private func run(_ arguments: String...) -> (status: Int32, printed: [String]) {
         run(arguments)

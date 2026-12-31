@@ -34,6 +34,19 @@ struct ListFileTests {
         #expect(modules == expected)
     }
 
+    @Test("Every Swift file in the folder a line gives, and in the folders inside it, is read, and no other file")
+    func nestedFilesAreRead() throws {
+        try project.write("public protocol Cache {}", to: "Packages/Domain/Sources/Caching/Disk/Cache.swift")
+        try project.write("# Domain", to: "Packages/Domain/Sources/Caching/README.md")
+        try project.write("Domain ../../Packages/Domain/Sources", to: "App/AppTests/understudy-spies.txt")
+
+        let modules = try project.moduleList()
+
+        let sources = "Packages/Domain/Sources"
+        let expected = ["Domain: \(sources)/Caching/Disk/Cache.swift, \(sources)/Store.swift"]
+        #expect(modules == expected)
+    }
+
     @Test(
         "It is found in the folder the test files share or any above it in the project, the nearest first",
         arguments: ["App/AppTests/Unit", "App/AppTests", "App"]

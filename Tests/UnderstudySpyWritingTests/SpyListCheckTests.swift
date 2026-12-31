@@ -46,6 +46,36 @@ struct SpyListCheckTests {
         #expect(problems.map(\.description) == expected)
     }
 
+    @Test("A child only some builds compile is still an error in every build when its parent has no spy")
+    func unmarkedParentOfAConditionalChildIsAnError() {
+        let source = "#if os(macOS)\n// understudy:spy\nprotocol Dock: Store {}\n#endif"
+        let domain = SpyScanner.spies(of: "Domain", in: [SpySource(path: "Domain/Dock.swift", text: source)])
+
+        let problems = check(domain.list)
+
+        let expected = [
+            "Domain/Dock.swift:3:16: error: 'Dock' inherits 'Store', which has no spy for its spy to forward to; "
+                + "mark 'Store' with `// understudy:spy` too, in a module the test target depends on and this "
+                + "file imports"
+        ]
+        #expect(problems.map(\.description) == expected)
+    }
+
+    @Test("A parent given @GenerateSpies under an #if is let through for a child every build compiles")
+    func parentWithTheMacroUnderAnIfIsLetThrough() {
+        let parent = "import Understudy\n\n#if FEATURE\n@GenerateSpies\n#endif\nprotocol Store {}"
+        let child = "// understudy:spy\nprotocol UserStorage: Store {}"
+        let sources = [
+            SpySource(path: "Domain/Store.swift", text: parent),
+            SpySource(path: "Domain/UserStorage.swift", text: child),
+        ]
+
+        let domain = SpyScanner.spies(of: "Domain", in: sources)
+
+        #expect(domain.problems.isEmpty)
+        #expect(check(domain.list).isEmpty)
+    }
+
     @Test("A parent written with a module's name and no spy is an error naming the protocol to mark")
     func unmarkedQualifiedParentNamesTheProtocol() {
         let domain = list("Domain", marking: ["UserStorage"], parents: [("Storage.Store", "UserStorage")])

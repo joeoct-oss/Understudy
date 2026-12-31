@@ -51,6 +51,17 @@ struct ConditionalAttributeTests {
         #expect(spies.internalSpies.contains(media))
     }
 
+    @Test("A global actor under #if isn't copied to the spy, which stays nonisolated in every build")
+    func globalActorUnderAnIfIsNotCopied() {
+        let spies = scan(
+            "// understudy:spy\n#if FEATURE\n@MainActor\n#endif\nprotocol Clock {\n    func now() -> Int\n}"
+        )
+
+        #expect(spies.problems.isEmpty)
+        #expect(spies.internalSpies.contains("nonisolated final class ClockSpy"))
+        #expect(!spies.internalSpies.contains("@MainActor"))
+    }
+
     @Test(
         "An import's attribute that is about its own module isn't copied",
         arguments: ["@_exported", "@_implementationOnly", "@_spiOnly"]
