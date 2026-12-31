@@ -42,7 +42,8 @@ struct WriteCommand {
         do {
             let lines = try CommentFile.content(of: testNames).split(whereSeparator: \.isNewline).map(String.init)
             let names = DeclaredTypeNames(lines: lines)
-            spies = SpyScanner.spies(of: module, in: try ResponseFile.sources(listedIn: sources), skipping: names)
+            let files = try ResponseFile.sources(listedIn: sources, toFind: "`// understudy:spy` in \(module)")
+            spies = SpyScanner.spies(of: module, in: files, skipping: names)
         } catch {
             let noSources = [SpySource]()
             // Best effort: the read error is the one to report, even if this write fails too.
