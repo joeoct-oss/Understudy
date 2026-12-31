@@ -10,12 +10,16 @@
 # Builds and tests the spy plugin's fixture packages under PluginFixtures/, each a small package
 # that depends on Understudy by path and runs GenerateSpiesPlugin:
 # - SameAndLocalPackages, PlatformOnlyProtocol, SharedTestSupport, EarlierPluginSpy and
-#   RestaurantTutorial (the code of the site's tutorial on the plugin): their tests pass, with warnings as errors, and SameAndLocalPackages' remote package (swift-syntax) isn't
-#   read. EarlierPluginSpy's other plugin writes a spy the plugin must not write again.
+#   RestaurantTutorial (the code of the site's tutorial on the plugin): their tests pass, with
+#   warnings as errors, and SameAndLocalPackages' remote package (swift-syntax) isn't read.
+#   EarlierPluginSpy's other plugin writes a spy the plugin must not write again.
 # - MainActorTests, on Swift 6.2 and later only, the first with default isolation.
 # - MissingUnderstudy: the build fails with the plugin's own message.
 # - Regeneration: the spies follow edits to the tested module with no clean build, and a build
 #   with no change, or with an edit to a test only, writes no spy file again.
+# - RemoteUnderstudy: its tests pass with Understudy taken from a git address, as a project takes
+#   it, so SwiftPM hands the plugin a repository package and not a local one. The address is a
+#   clone of this checkout, so this one tests the last commit, not a change not yet committed.
 # Each fixture gets the package's own pins, or with --lowest-swift-syntax the lowest swift-syntax
 # Package.swift allows, as the lowest-versions job tests the package. Linux CI runs it
 # (.github/workflows/ci.yml).
@@ -23,32 +27,40 @@
 # once for each. Everything else in the folder is removed before the next fixture, so none finds a
 # module or a spy another one built.
 #
-# Usage: scripts/test-plugin-fixtures.sh [--lowest-swift-syntax]
+# Name fixtures to run only those.
+#
+# Usage: scripts/test-plugin-fixtures.sh [--lowest-swift-syntax] [fixture ...]
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 lowest=false
-case "${1:-}" in
-    --lowest-swift-syntax) lowest=true ;;
-    "") ;;
-    *)
-        echo "usage: $0 [--lowest-swift-syntax]" >&2
+if [[ ${1:-} == --lowest-swift-syntax ]]; then
+    lowest=true
+    shift
+fi
+chosen=("$@")
+for name in ${chosen[@]+"${chosen[@]}"}; do
+    if [[ ! -d PluginFixtures/$name ]]; then
+        echo "error: no fixture '$name'. usage: $0 [--lowest-swift-syntax] [fixture ...]" >&2
         exit 2
-        ;;
-esac
+    fi
+done
 
 fixtures=PluginFixtures
 swift_version=$(swift --version 2>&1 | sed -n 's/.*Swift version \([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' | head -n 1)
+pinned=$(sed -n '/"identity" : "swift-syntax"/,/}/s/.*"version" : "\([^"]*\)".*/\1/p' Package.resolved)
 floor=$(sed -n 's|.*/swift-syntax", "\([0-9][0-9.]*\)"\.\.<.*|\1|p' Package.swift)
 log=$(mktemp)
 marker=$(mktemp)
 # Regeneration edits a copy of its fixture, so a checkout's own changes are never touched. The copy
 # sits beside the fixtures so that its path to Understudy, ../.., still holds.
 regeneration_copy=""
+# RemoteUnderstudy's copy and the clone it takes Understudy from.
+remote_folder=$(mktemp -d)
 shared_build=$PWD/.build/plugin-fixtures
 swift_syntax_files=$(mktemp)
-trap 'rm -f "$log" "$marker" "$swift_syntax_files"; [[ -z $regeneration_copy ]] || rm -rf "$regeneration_copy"' EXIT
+trap 'rm -f "$log" "$marker" "$swift_syntax_files"; rm -rf "$remote_folder"; [[ -z $regeneration_copy ]] || rm -rf "$regeneration_copy"' EXIT
 
 # Lists what is in the shared build folder, sorted.
 built_files() {
@@ -66,9 +78,14 @@ build_swift_syntax() {
     built_files > "$swift_syntax_files"
 }
 
-# Readies the fixture $1: takes out of the shared build folder what the last one built, and gives
-# $1 its pins.
+# Readies the fixture $1: clears what the last one built, and gives $1 its pins.
 prepare() {
+    clear_last_fixture
+    pin "$1"
+}
+
+# Takes out of the shared build folder what the last fixture built.
+clear_last_fixture() {
     local added path
     added=$(built_files | LC_ALL=C comm -13 "$swift_syntax_files" -) || fail "could not read the build folder."
     # A folder is listed before what it holds, so most of the paths are gone when their turn comes.
@@ -77,7 +94,6 @@ prepare() {
     done <<< "$added"
     # Swift 6.0 follows the last fixture's build plan when it finds one, and tests that fixture again.
     rm -f "$shared_build"/*.yaml "$shared_build"/*/*/description.json
-    pin "$1"
 }
 
 # Gives the fixture $1 its pins.
@@ -112,11 +128,31 @@ swift_in() {
     swift "$1" --package-path "$2" --scratch-path "$shared_build" ${pin_flags[@]+"${pin_flags[@]}"} -Xswiftc -warnings-as-errors "${@:3}" > "$log" 2>&1
 }
 
+# Whether the fixture $1 is one to run: every one is when the call named none.
+is_chosen() {
+    local name
+    ((${#chosen[@]})) || return 0
+    for name in "${chosen[@]}"; do
+        [[ $name != "$1" ]] || return 0
+    done
+    return 1
+}
+
+# Runs `$2...`, the check of the fixture $1, when that one is to run.
+run() {
+    ! is_chosen "$1" || "${@:2}"
+}
+
 passes() {
-    local check
     echo "==> $1"
     prepare "$fixtures/$1"
-    swift_in test "$fixtures/$1" || fail "$1's tests failed."
+    tests_pass "$1" "$fixtures/$1"
+}
+
+# Runs the tests of the fixture $1, whose package is in the folder $2.
+tests_pass() {
+    local check
+    swift_in test "$2" || fail "$1's tests failed."
     # `prepare` left no spy file, so this one, in a folder named after the fixture, shows that the
     # tests were this fixture's.
     check=$(find "$shared_build/plugins/outputs/$(tr '[:upper:]' '[:lower:]' <<< "$1")" \
@@ -222,22 +258,77 @@ regeneration() {
     swift_in test "$folder" || fail "Regeneration's tests failed after the edits."
 }
 
+same_and_local_packages() {
+    local remote_outputs
+    passes SameAndLocalPackages
+    remote_outputs=$(find "$shared_build/plugins/outputs" -path "*/GenerateSpiesPlugin/SwiftSyntax*") ||
+        fail "could not look through SameAndLocalPackages' plugin outputs."
+    if [[ -n $remote_outputs ]]; then
+        fail "the plugin read a remote package's module, SwiftSyntax."
+    fi
+}
+
+main_actor_tests() {
+    if [[ $(printf '%s\n' 6.2 "$swift_version" | sort -V | head -n 1) == "6.2" ]]; then
+        passes MainActorTests
+    else
+        echo "==> MainActorTests skipped: Swift $swift_version has no default isolation."
+    fi
+}
+
+# The fixture has no manifest of its own: the clone's address and the pins differ on every machine
+# and commit, so its copy gets one here.
+remote_understudy() {
+    local understudy=$remote_folder/Understudy folder=$remote_folder/RemoteUnderstudy
+    local release=99.0.0 swift_syntax=$pinned
+    local -a pin_flags=()
+    echo "==> RemoteUnderstudy"
+    # The folder's name gives the package its identity. A clone by file:// also works from CI's
+    # shallow, detached checkout.
+    git clone --quiet --bare "file://$PWD" "$understudy" > "$log" 2>&1 || fail "could not clone this checkout."
+    git -C "$understudy" update-ref "refs/tags/$release" "$(git rev-parse HEAD)" > "$log" 2>&1 ||
+        fail "could not tag the commit under test."
+    cp -RL "$fixtures/RemoteUnderstudy" "$folder"
+    cat > "$folder/Package.swift" << MANIFEST
+// swift-tools-version: 6.0
+import PackageDescription
+
+let package = Package(
+    name: "RemoteUnderstudy",
+    platforms: [.iOS(.v16), .macOS(.v13), .tvOS(.v16), .watchOS(.v9), .visionOS(.v1)],
+    dependencies: [.package(url: "file://$understudy", exact: "$release")],
+    targets: [
+        .target(name: "Domain"),
+        .testTarget(
+            name: "DomainTests",
+            dependencies: ["Domain", .product(name: "Understudy", package: "Understudy")],
+            plugins: [.plugin(name: "GenerateSpiesPlugin", package: "Understudy")]
+        ),
+    ]
+)
+MANIFEST
+    clear_last_fixture
+    # The package's own pins name no Understudy, so this resolves its own, then takes the
+    # swift-syntax the other fixtures use.
+    if $lowest; then
+        swift_syntax=$floor
+    fi
+    swift package resolve --package-path "$folder" --scratch-path "$shared_build" > "$log" 2>&1 ||
+        fail "RemoteUnderstudy didn't resolve."
+    swift package resolve --package-path "$folder" --scratch-path "$shared_build" \
+        swift-syntax --version "$swift_syntax" > "$log" 2>&1 ||
+        fail "RemoteUnderstudy didn't resolve swift-syntax $swift_syntax."
+    tests_pass RemoteUnderstudy "$folder"
+}
+
 build_swift_syntax
-passes SameAndLocalPackages
-remote_outputs=$(find "$shared_build/plugins/outputs" -path "*/GenerateSpiesPlugin/SwiftSyntax*") ||
-    fail "could not look through SameAndLocalPackages' plugin outputs."
-if [[ -n $remote_outputs ]]; then
-    fail "the plugin read a remote package's module, SwiftSyntax."
-fi
-passes PlatformOnlyProtocol
-passes SharedTestSupport
-passes EarlierPluginSpy
-passes RestaurantTutorial
-if [[ $(printf '%s\n' 6.2 "$swift_version" | sort -V | head -n 1) == "6.2" ]]; then
-    passes MainActorTests
-else
-    echo "==> MainActorTests skipped: Swift $swift_version has no default isolation."
-fi
-missing_understudy
-regeneration
-echo "Every spy plugin fixture passed on Swift $swift_version."
+run SameAndLocalPackages same_and_local_packages
+run PlatformOnlyProtocol passes PlatformOnlyProtocol
+run SharedTestSupport passes SharedTestSupport
+run EarlierPluginSpy passes EarlierPluginSpy
+run RestaurantTutorial passes RestaurantTutorial
+run MainActorTests main_actor_tests
+run MissingUnderstudy missing_understudy
+run Regeneration regeneration
+run RemoteUnderstudy remote_understudy
+echo "Every spy plugin fixture asked for passed on Swift $swift_version."
