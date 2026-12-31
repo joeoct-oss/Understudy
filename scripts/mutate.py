@@ -889,6 +889,13 @@ def save_rows(out: Path, rows: list[list[str]]) -> None:
     fresh.replace(out)
 
 
+def saved_again(out: Path, before: list[list[str]], after: list[list[str]]) -> list[list[str]]:
+    """The rows `after`, saved only when they differ from the ones `before`, which `out` holds."""
+    if after != before:
+        save_rows(out, after)
+    return after
+
+
 def options_parsed() -> argparse.Namespace:
     """The command line's options."""
     parser = argparse.ArgumentParser(description="Mutation testing for Understudy.")
@@ -948,8 +955,7 @@ def main() -> int:
         key = (relative, str(index + 1), f"{column}:{change}")
         entry = naming_entry(entries, relative, lines, index, change)
         if (*key, lines[index].strip()) in done:
-            rows = judged_again(rows, key, lines[index].strip(), entry)
-            save_rows(out, rows)
+            rows = saved_again(out, rows, judged_again(rows, key, lines[index].strip(), entry))
             continue
         if options.budget is not None and time.monotonic() - started >= options.budget * 60:
             result = "skipped"

@@ -169,6 +169,28 @@ struct TimeoutTests {
         #expect(endings.calls == answered)
     }
 
+    @Test("A delay counts from when the test resumes a held call, not from the request")
+    func delayCountsFromAResumedCall() async throws {
+        let held = profileRoute.holdNextCall()
+
+        let fetching = fetchProfile(through: server.session(), timeout: 1000)
+        // Cancelled at the end, so a request that never arrives never waits on the clock.
+        defer {
+            fetching.cancel()
+        }
+        try #require(await held.arrived(within: requestWindow) != nil)
+        await clock.advance(by: .seconds(200))
+        held.resume(returning: .status(200).delayed(by: .seconds(200)))
+        // The delay ends 400 seconds after the request. Counted from the request, it would be over
+        // as the call is resumed, and nothing would sleep.
+        try #require(await clock.waitForSleep(endingWithin: .seconds(200), within: requestWindow))
+        await clock.advance(by: .seconds(200))
+        await fetching.value
+
+        let answered: [URLError.Code?] = [nil]
+        #expect(endings.calls == answered)
+    }
+
     @Test("A request that names no timeout times out after 60 seconds, as URLSession's default")
     func defaultTimeoutIsSixtySeconds() async throws {
         profileRoute.willReturn(.status(200).delayed(by: .seconds(90)))
