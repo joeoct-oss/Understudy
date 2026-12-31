@@ -1,0 +1,3 @@
+### Changed
+
+- Docs: three notes of 1.7.0 say more than the release does. `forwardStatics(to:)` on a class or an actor of your own passes on its static functions only: a static `@SpiedProperty` stays with the double. The `unownedExecutor` you added to the spy of an actor protocol needs removing only where the compiler reports a redeclaration: the spy of a protocol that declares an `init` or an `unownedExecutor` of its own gets none from the macro. And for contributors, [`check-generated-code.sh`](https://github.com/joeoct-oss/Understudy/blob/main/scripts/check-generated-code.sh) is the one home of how the generated code budget counts.
