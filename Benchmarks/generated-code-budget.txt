@@ -45,6 +45,7 @@ Tests/UnderstudySamplesMacrosTests/SampleExpansionTests.swift: sources 13, macro
 Tests/UnderstudySamplesMacrosTests/SampleInitExpansionTests.swift: sources 10, macro uses 4, lines written 27, declarations written 3
 Tests/UnderstudySamplesTests/ClassSampleTests.swift: sources 2, macro uses 10, lines written 180, declarations written 26
 Tests/UnderstudySamplesTests/EnumSampleTests.swift: sources 2, macro uses 21, lines written 189, declarations written 47
+Tests/UnderstudySamplesTests/Guides/LandingPageGuide.swift: sources 1, macro uses 5, lines written 68, declarations written 11
 Tests/UnderstudySamplesTests/InitSampleTests.swift: sources 2, macro uses 26, lines written 309, declarations written 48
 Tests/UnderstudySamplesTests/SampleTests.swift: sources 1, macro uses 11, lines written 217, declarations written 27
 Tests/UnderstudySamplesTests/SampleValuesTests.swift: sources 1, macro uses 0, lines written 0, declarations written 0
