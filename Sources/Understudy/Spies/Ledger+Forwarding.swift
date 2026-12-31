@@ -28,11 +28,7 @@ extension Ledger {
 
     /// Keeps `input` like ``record(_:)``, and gives `nil` for a call the double passes on.
     func recordScripted(_ input: Input) -> Output? {
-        let call = recordMatching(input, holding: false)
-        for watch in call.watching {
-            watch(input)
-        }
-        return scripted(call.answer, for: input)
+        scripted(recordForAnswer(input), for: input)
     }
 
     /// Keeps `input` like ``recordHolding(_:isolation:)``, and gives `nil` for a call the double
