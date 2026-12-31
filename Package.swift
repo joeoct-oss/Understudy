@@ -142,6 +142,18 @@ let package = Package(
             ],
             swiftSettings: compilerChecks
         ),
+        // Uses every public macro with every label it has, so one that is renamed or removed stops
+        // the build: the comparison of the public API with the latest release sees no macro.
+        .testTarget(
+            name: "UnderstudyPublicMacrosTests",
+            dependencies: [
+                "Understudy",
+                "UnderstudySamples",
+                .product(name: "SwiftParser", package: "swift-syntax"),
+                .product(name: "SwiftSyntax", package: "swift-syntax"),
+            ],
+            swiftSettings: compilerChecks
+        ),
         // A stub server per test for code that talks to `URLSession`, whose routes are spies. No
         // macros; only this target imports networking.
         .target(name: "UnderstudyHTTP", dependencies: ["Understudy"], swiftSettings: compilerChecks),
