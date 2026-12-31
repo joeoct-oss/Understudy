@@ -14,6 +14,11 @@
 #   What came after 0.9 has areas of its own, which a comparison leaves out where an older commit
 #   can't build them: answers by argument, calls through written spies, calls passed on to a working
 #   fake, stream feeds, and a clock with many sleepers;
+# - requests, bodies, server-clock: the stub server's benchmarks, in the same package. A row whose
+#   name ends in "floor" is the same work through a bare protocol class that answers at once, so what
+#   the stub server costs is the row before it less the floor;
+# - servers: a server's whole life in a test, the first of a process and after many others. Each run
+#   is a process of its own, and none warms it up;
 # - macros: how long the macros take to expand the corpus, Benchmarks/Corpus/, in process
 #   (scripts/compare-expansions.sh --time);
 # - instructions: how many instructions the macros take for each file of the corpus, on Linux with
@@ -87,7 +92,7 @@ while [[ $# -gt 0 ]]; do
     shift
 done
 if [[ ${#areas[@]} -eq 0 ]]; then
-    areas=(spies arguments written fakes feeds waiting clock sleepers traits macros)
+    areas=(spies arguments written fakes feeds waiting clock sleepers traits requests bodies server-clock servers macros)
     if command -v valgrind > /dev/null; then
         areas+=(instructions)
     else
@@ -113,6 +118,24 @@ run_suite() {
         export BENCHMARK_SUITES="$suite"
     fi
     BENCHMARK_TABLE="$table" swift test --package-path Benchmarks --no-parallel --filter "^$suite\." >&2
+}
+
+# Adds a row for each kind of server `ServerBenchmarks` samples, from one process a run.
+server_rows() {
+    local whole_table="$table" kind run
+    for kind in 0 999 9999 floor; do
+        table="$scratch/server-$kind.md"
+        touch "$table"
+        for run in $(seq "$runs"); do
+            BENCHMARK_SERVER="$kind" run_suite ServerBenchmarks
+        done
+        local summary
+        summary=$(awk -F ' \\| ' '{ print $3 }' "$table" | summarize)
+        awk -F ' \\| ' -v median="${summary%%|*}" -v range="${summary#*|}" 'NR == 1 {
+            printf "%s | %s | %s | %s | %s\n", $1, $2, median, range, $5
+        }' "$table" >> "$whole_table"
+    done
+    table="$whole_table"
 }
 
 # Adds the macro rows: expansion time, from the tool's median, fastest and slowest lines.
@@ -259,6 +282,10 @@ for area in "${areas[@]}"; do
         waiting) run_suite WaitingBenchmarks ;;
         clock) run_suite ClockBenchmarks ;;
         traits) run_suite TraitBenchmarks ;;
+        requests) run_suite RequestBenchmarks ;;
+        bodies) run_suite BodyBenchmarks ;;
+        server-clock) run_suite ServerClockBenchmarks ;;
+        servers) server_rows ;;
         macros) macro_rows ;;
         instructions) instruction_rows ;;
         code) code_rows ;;

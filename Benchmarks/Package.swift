@@ -9,7 +9,8 @@
 
 import PackageDescription
 
-// Measures what Understudy costs at run time: spy calls, waits, the test clock and the traits.
+// Measures what Understudy costs at run time: spy calls, waits, the test clock, the traits and the
+// stub server.
 // A package of its own that depends on Understudy by path, so no project that depends on
 // Understudy resolves or builds it. Its benchmarks are tests, so the traits can run inside a real
 // test, and they are built in debug, as a project builds its tests. `scripts/benchmark.sh` runs
@@ -25,13 +26,14 @@ let package = Package(
         .package(name: "Understudy", path: "..")
     ],
     targets: [
-        .target(name: "BenchmarkTable", swiftSettings: compilerChecks)
+        .target(name: "BenchmarkTable", swiftSettings: compilerChecks),
+        .target(name: "BareSession", swiftSettings: compilerChecks),
     ]
         + corpus
         + suites.map { suite in
             .testTarget(
                 name: suite.name,
-                dependencies: ["BenchmarkTable"]
+                dependencies: ["BenchmarkTable"] + suite.helpers.map(Target.Dependency.init(stringLiteral:))
                     + suite.products.map { product in .product(name: product, package: "Understudy") },
                 swiftSettings: compilerChecks
             )
@@ -45,6 +47,15 @@ struct Suite {
     let name: String
     /// The products of Understudy the target imports.
     let products: [String]
+    /// The targets of this package the target imports besides `BenchmarkTable`.
+    let helpers: [String]
+
+    /// The suite in the target `name`, which measures `products` with the help of `helpers`.
+    init(name: String, products: [String], helpers: [String] = []) {
+        self.name = name
+        self.products = products
+        self.helpers = helpers
+    }
 }
 
 /// The sources the macros' work and written code are measured on. They are a target so that the
@@ -80,6 +91,10 @@ var suites: [Suite] {
         Suite(name: "WorkingFakeBenchmarks", products: ["Understudy"]),
         Suite(name: "StreamFeedBenchmarks", products: ["Understudy"]),
         Suite(name: "SleeperBenchmarks", products: ["Understudy"]),
+        Suite(name: "RequestBenchmarks", products: ["Understudy", "UnderstudyHTTP"], helpers: ["BareSession"]),
+        Suite(name: "BodyBenchmarks", products: ["Understudy", "UnderstudyHTTP"], helpers: ["BareSession"]),
+        Suite(name: "ServerClockBenchmarks", products: ["Understudy", "UnderstudyHTTP"]),
+        Suite(name: "ServerBenchmarks", products: ["Understudy", "UnderstudyHTTP"], helpers: ["BareSession"]),
     ]
     guard let named = Context.environment["BENCHMARK_SUITES"] else {
         return every
