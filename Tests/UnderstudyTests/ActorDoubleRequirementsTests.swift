@@ -22,17 +22,20 @@ struct ActorDoubleRequirementsTests {
         double = SpyHarbour(forwardingTo: harbour, inspect: 1, pilots: 2)
     }
 
-    @Test("An autoclosure is evaluated for the actor, and a stream the actor makes comes back")
-    func autoclosureAndStreamReachTheActor() async {
-        let sent = [1, 2, 3]
+    @Test("An autoclosure is evaluated for the actor")
+    func autoclosureIsEvaluatedForTheActor() async {
         #expect(await double.describe("Ship " + "Ahoy") == "Ship Ahoy!")
+    }
 
+    @Test("A stream the actor makes comes back through the double")
+    func streamOfTheActorComesBack() async {
         // `var` because adding each arrival changes it.
         var arrivals: [Int] = []
         for await arrival in await double.arrivals() {
             arrivals.append(arrival)
         }
 
+        let sent = [1, 2, 3]
         #expect(arrivals == sent)
         #expect(double.arrivalsSpy.callCount == 1)
     }

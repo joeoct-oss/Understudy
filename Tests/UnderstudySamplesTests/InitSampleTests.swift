@@ -96,19 +96,23 @@ struct InitSampleTests {
         #expect(tax.percent == 14)
     }
 
-    @Test("A SampleDefault on a property no init sets is left alone, and one without a written type is read")
-    func sampleDefaultOnAPropertyNoInitSetsIsLeftAlone() {
+    @Test("A SampleDefault on a property no init sets is left alone")
+    func markOnAPropertyNoInitSetsIsLeftAlone() {
         // `var` because reading a lazy property is a mutating access.
         var rack = Rack.sample()
 
         let expectedCache: [Int] = []
-        #expect(rack.rows == 3)
         #expect(rack.kind == "wall")
         #expect(Rack.limit == 1)
         #expect(rack.cache == expectedCache)
         #expect(rack.doubled == 6)
         #expect(rack.width == 1)
         #expect(rack.depth == 1)
+    }
+
+    @Test("A SampleDefault on a property with no written type sets the init's parameter of its name")
+    func markOnAPropertyWithNoWrittenTypeIsRead() {
+        #expect(Rack.sample().rows == 3)
     }
 
     @Test("A SampleDefault on a lazy property sets the init parameter that matches it")

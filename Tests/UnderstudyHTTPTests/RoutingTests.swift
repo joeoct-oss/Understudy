@@ -128,19 +128,25 @@ struct RoutingTests {
         #expect(error?.code == .notConnectedToInternet)
     }
 
-    @Test("Asking again for a route gives the same spy, and a host's route is matched first")
-    func routesAreFoundByMethodPathAndHost() async throws {
+    @Test("Asking again for a route gives the same spy, whatever the letter case of its method")
+    func askingAgainGivesTheSameRoute() {
         let anyHostRoute = server.route(.get, "/status")
         let apiHostRoute = server.route(.get, "/status", host: "api.example.com")
-        anyHostRoute.willReturn(.status(200))
-        apiHostRoute.willReturn(.status(204))
+
+        #expect(server.route(.get, "/status") === anyHostRoute)
+        #expect(server.route(HTTPMethod(rawValue: "get"), "/status", host: "api.example.com") === apiHostRoute)
+        #expect(anyHostRoute !== apiHostRoute)
+    }
+
+    @Test("A route for one host answers that host before the route for any host does")
+    func hostRouteIsMatchedFirst() async throws {
+        server.route(.get, "/status").willReturn(.status(200))
+        server.route(.get, "/status", host: "api.example.com").willReturn(.status(204))
         let session = server.session()
 
         let onAPIHost = try await fetch("https://api.example.com/status", through: session)
         let onOtherHost = try await fetch("https://cdn.example.com/status", through: session)
 
-        #expect(server.route(.get, "/status") === anyHostRoute)
-        #expect(server.route(HTTPMethod(rawValue: "get"), "/status", host: "api.example.com") === apiHostRoute)
         #expect(onAPIHost.status == 204)
         #expect(onOtherHost.status == 200)
     }
