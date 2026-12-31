@@ -59,6 +59,7 @@ Tests/UnderstudyTests/ActorStaticForwardingTests.swift: sources 1, macro uses 1,
 Tests/UnderstudyTests/AnswersByArgumentTests.swift: sources 1, macro uses 1, lines written 108, declarations written 30
 Tests/UnderstudyTests/AsyncAnswerTests.swift: sources 1, macro uses 1, lines written 81, declarations written 20
 Tests/UnderstudyTests/AsyncDoubleTests.swift: sources 1, macro uses 8, lines written 126, declarations written 28
+Tests/UnderstudyTests/AttributeLineSpyTests.swift: sources 1, macro uses 2, lines written 225, declarations written 56
 Tests/UnderstudyTests/AutoclosureParameterTests.swift: sources 1, macro uses 25, lines written 802, declarations written 209
 Tests/UnderstudyTests/AvailabilitySpyTests.swift: sources 1, macro uses 15, lines written 672, declarations written 187
 Tests/UnderstudyTests/CaughtErrorNameTests.swift: sources 1, macro uses 4, lines written 110, declarations written 20
