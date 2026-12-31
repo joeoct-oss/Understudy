@@ -31,9 +31,9 @@ public struct SpiedPropertyMacro: AccessorMacro {
             return []
         }
         if WorkingFakeArgument.enclosing(context)?.gets(property) == true {
-            return property.classAccessors.map { accessor in "\(raw: accessor)" }
+            return property.classAccessors.map { accessor in "\(raw: accessor.indented)" }
         }
-        return accessors(spy: "self." + property.forwarderName).map { accessor in "\(raw: accessor)" }
+        return accessors(spy: "self." + property.forwarderName).map { accessor in "\(raw: accessor.indented)" }
     }
 
     /// A property's getter and setter, which go through `spy`.

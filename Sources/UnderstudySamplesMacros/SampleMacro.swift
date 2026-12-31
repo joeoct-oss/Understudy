@@ -20,6 +20,12 @@ import SwiftSyntaxMacros
 /// returns the case marked `@SampleCase`, or else the first case it doesn't skip, with a default
 /// for each of its associated values.
 public struct SampleMacro: MemberMacro {
+    /// Leaves the code as it was written, already laid out. Laying it out again took swift-syntax a
+    /// share of each expansion's work, which every build of a test target waits for.
+    public static var formatMode: FormatMode {
+        .disabled
+    }
+
     /// The `sample(...)` and `samples(_:)` functions of a struct or a class, or the `sample()` of
     /// an enum, inside `#if DEBUG`.
     public static func expansion(
@@ -112,22 +118,20 @@ public struct SampleMacro: MemberMacro {
         let fields = parameters.map { parameter in
             "\(parameter.declaredName): \(parameter.type) = \(parameter.value)"
         }
-        let list = fields.joined(separator: ",\n")
+        let list = fields.isEmpty ? "" : "\n\(fields.joined(separator: ",\n").indented)\n"
         let arguments = parameters.map { parameter in parameter.argument }.joined(separator: ", ")
         return """
             #if DEBUG
             /// A complete value for tests, with a default for every property the test doesn't name.
-            \(raw: declarationPrefix)static func sample(
-            \(raw: list)
-            ) -> \(raw: resultType) {
-            \(raw: initializer)(\(raw: arguments))
+            \(raw: declarationPrefix)static func sample(\(raw: list)) -> \(raw: resultType) {
+            \(raw: "\(initializer)(\(arguments))".indented)
             }
 
             /// `count` complete values for tests, the same on every call, whose UUIDs, whole
             /// numbers and strings differ by their place in the list, from 1. Every other property
             /// has the default `sample(...)` gives it.
             \(raw: declarationPrefix)static func samples(_ count: Swift.Int) -> [\(raw: resultType)] {
-            \(raw: samplesBody(of: parameters))
+            \(raw: samplesBody(of: parameters).indented)
             }
             #endif
             """
@@ -150,7 +154,7 @@ public struct SampleMacro: MemberMacro {
             #if DEBUG
             /// A fixed case for tests, with a default for every associated value.
             \(raw: accessPrefix(of: type.modifiers))static func sample() -> Self {
-            \(raw: sampleCase.value)
+            \(raw: sampleCase.value.indented)
             }
             #endif
             """
@@ -183,9 +187,9 @@ public struct SampleMacro: MemberMacro {
         let list = numbered.joined(separator: ",\n")
         return """
             \(places).map { number in
-            Self.sample(
-            \(list)
-            )
+                Self.sample(
+            \(list.indented.indented)
+                )
             }
             """
     }

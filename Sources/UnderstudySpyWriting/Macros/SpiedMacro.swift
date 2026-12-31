@@ -34,15 +34,15 @@ public struct SpiedMacro: BodyMacro {
         guard let requirement = try? FunctionRequirement(function),
             (try? requirement.refuseForwardedConstraint()) != nil
         else {
-            return ["\(raw: GeneratedName.fatalError)(\"@GenerateSpies can't write this requirement\")"]
+            return [statement("\(GeneratedName.fatalError)(\"@GenerateSpies can't write this requirement\")")]
         }
         let attempt = requirement.throwsError ? "try " : ""
         let wait = requirement.isAsync ? "await " : ""
         if WorkingFakeArgument.enclosing(context)?.gets(requirement) == true {
-            return ["\(raw: requirement.returning(from: "self." + requirement.forwarderName))"]
+            return [statement(requirement.returning(from: "self." + requirement.forwarderName))]
         }
         let call = "\(requirement.forwarderName)(\(requirement.forwarderArguments))"
-        return ["return \(raw: attempt)\(raw: wait)self.\(raw: call)"]
+        return [statement("return \(attempt)\(wait)self.\(call)")]
     }
 
     /// The body of a subscript's `get` or `set` marked `@Spied`: it goes through the private
@@ -60,7 +60,7 @@ public struct SpiedMacro: BodyMacro {
         // `@GenerateSpies` explains a subscript it can't write, at the subscript. The context may
         // hold the subscript without its accessors, so only its indices are read here.
         guard let spied = try? SubscriptRequirement(declaration, checkingAccessors: false) else {
-            return ["\(raw: GeneratedName.fatalError)(\"@GenerateSpies can't write this requirement\")"]
+            return [statement("\(GeneratedName.fatalError)(\"@GenerateSpies can't write this requirement\")")]
         }
         let target = spied.forwarderTarget
         guard accessor.accessorSpecifier.tokenKind == .keyword(.set) else {
@@ -74,9 +74,9 @@ public struct SpiedMacro: BodyMacro {
             let throwing = effects?.throwsError ?? (accessor.effectSpecifiers?.throwsClause != nil)
             let attempt = throwing ? "try " : ""
             let wait = accessor.effectSpecifiers?.asyncSpecifier != nil ? "await " : ""
-            return ["return \(raw: attempt)\(raw: wait)\(raw: target)"]
+            return [statement("return \(attempt)\(wait)\(target)")]
         }
-        return ["\(raw: target) = newValue"]
+        return [statement("\(target) = newValue")]
     }
 
     /// Whether the declaration is a member of a class or an actor marked `@GenerateSpies`; for a
@@ -92,5 +92,10 @@ public struct SpiedMacro: BodyMacro {
             let name = element.as(AttributeSyntax.self)?.attributeName.trimmedDescription
             return name == "GenerateSpies" || name == "Understudy.GenerateSpies"
         }
+    }
+
+    /// `code`, inside the braces the compiler puts around a body.
+    private static func statement(_ code: String) -> CodeBlockItemSyntax {
+        "\(raw: code.indented)"
     }
 }
