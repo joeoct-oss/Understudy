@@ -13,6 +13,9 @@ struct ManifestCall {
     /// The labels of the arguments the call is inside, such as `targets` for a target a package
     /// declares.
     let enclosingLabels: Set<String>
+    /// Whether the call is the value of a variable written as a `Target` or a `[Target]`, or is
+    /// written `Target.target(...)`, so it can't be a dependency.
+    let isTypedAsTarget: Bool
     /// The tokens of each labelled argument, by its label.
     private let arguments: [String: [ManifestToken]]
 
@@ -21,17 +24,18 @@ struct ManifestCall {
         Set(arguments.keys)
     }
 
-    /// The call to `name` whose arguments start `tokens`, inside the arguments `enclosingLabels`.
-    private init(name: String, enclosingLabels: Set<String>, following tokens: ArraySlice<ManifestToken>) {
+    /// The call to `name` at `index` of `tokens`, inside the arguments `enclosingLabels`.
+    private init(name: String, enclosingLabels: Set<String>, at index: Int, of tokens: [ManifestToken]) {
         self.name = name
         self.enclosingLabels = enclosingLabels
+        isTypedAsTarget = Self.isTypedAsTarget(tokens[..<index])
         // `var` because each argument is added as it ends.
         var arguments: [String: [ManifestToken]] = [:]
         // `var` because each token is added until the argument ends.
         var argument: [ManifestToken] = []
         // `var` because each bracket goes one deeper or comes back.
         var depth = 0
-        for token in tokens {
+        for token in tokens[(index + 2)...] {
             if depth == 0, token == .symbol(",") || token == .symbol(")") {
                 Self.add(argument, to: &arguments)
                 argument = []
@@ -57,8 +61,20 @@ struct ManifestCall {
             else {
                 return nil
             }
-            return Self(name: name, enclosingLabels: labels[index], following: tokens[(index + 2)...])
+            return Self(name: name, enclosingLabels: labels[index], at: index, of: tokens)
         }
+    }
+
+    /// Whether a call after `tokens` is written on `Target`, or belongs to the last variable before
+    /// it and that one's type is `Target` or `[Target]`.
+    private static func isTypedAsTarget(_ tokens: ArraySlice<ManifestToken>) -> Bool {
+        let target = ManifestToken.word("Target")
+        let member = [target, .symbol(".")]
+        let single = [.symbol(":"), target, .symbol("=")]
+        let list = [.symbol(":"), .symbol("["), target, .symbol("]"), .symbol("=")]
+        let keyword = tokens.lastIndex { token in token == .word("let") || token == .word("var") }
+        let typed = keyword.map { start in tokens[start...].dropFirst(2) } ?? []
+        return tokens.suffix(2).elementsEqual(member) || typed.starts(with: single) || typed.starts(with: list)
     }
 
     /// The labels of the arguments each of `tokens` is inside. A word before a `:` is a label only
@@ -144,3 +160,6 @@ enum ManifestArgument<Value> {
         return value
     }
 }
+
+/// Two declarations of a target are the same when their arguments are.
+extension ManifestArgument: Equatable where Value: Equatable { }
