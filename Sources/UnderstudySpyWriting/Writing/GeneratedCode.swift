@@ -66,16 +66,20 @@ extension FunctionRequirement {
     /// The requirement with a body that calls `spy`, for the spy class written next to a protocol,
     /// and passes an unscripted call on to `fake` when there may be one.
     func implementation(spy: String, access: String, fake: FakeReach?) -> String {
-        // `var` because its trivia and access are set below.
-        var function = declaration
         // A `rethrows` requirement's note goes inside the body, before its first statement: the
         // spy class is written from each member's trimmed text, which drops a doc comment.
         let parts = fake == nil ? rethrowsNote : rethrowsNote + forwardedRethrowsNote
         let note = parts.map(GeneratedComment.inBody).joined()
         let statements = fake.map { holder in body(on: spy, fake: holder) } ?? body(on: spy)
+        return written(access: access, running: note + statements)
+    }
+
+    /// The requirement with `access` and a body that runs `statements`.
+    func written(access: String, running statements: String) -> String {
+        // `var` because its trivia is set below.
+        var function = declaration
         function.leadingTrivia = []
-        function = function.with(access: access, before: \.funcKeyword)
-        return function.running(note + statements)
+        return function.with(access: access, before: \.funcKeyword).running(statements)
     }
 }
 
@@ -112,10 +116,15 @@ extension PropertyRequirement {
     /// The property with accessors that go through `spy`, for the spy class written next to a
     /// protocol, and pass an unscripted get or set on to `fake` when there may be one.
     func implementation(spy: String, access: String, fake: FakeReach?) -> String {
-        let prefix = access.isEmpty ? "" : access + " "
         let accessors =
             fake.map { holder in self.accessors(spy: spy, fake: holder) }
             ?? SpiedPropertyMacro.accessors(spy: "self." + spy).joined(separator: "\n")
+        return written(access: access, accessors: accessors)
+    }
+
+    /// The property with `access` and `accessors`.
+    func written(access: String, accessors: String) -> String {
+        let prefix = access.isEmpty ? "" : access + " "
         return """
             \(prefix)\(isStatic ? "static " : "")var \(baseName): \(type) {
             \(accessors.indented)

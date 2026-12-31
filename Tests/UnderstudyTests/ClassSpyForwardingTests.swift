@@ -63,6 +63,7 @@ struct ClassSpyForwardingTests {
         #expect(seen == expected)
         #expect(double.echo(3) == 3)
         #expect(try double.check(label.isEmpty) == false)
+        #expect(double.confirm(label.isEmpty))
         #expect(double.eachSpy.callCount == 2)
         let checks = [false]
         #expect(double.checkSpy.calls == checks)
@@ -154,6 +155,7 @@ private protocol Larder {
     func tidy(_ label: inout String)
     func each(_ body: (String) throws -> Void) rethrows
     func check(_ condition: @autoclosure () throws -> Bool) throws -> Bool
+    func confirm(_ condition: @autoclosure () throws -> Bool) rethrows -> Bool
     func total(_ numbers: Int...) -> LarderTotal
     func log(_ message: @autoclosure @Sendable () -> String) -> LarderTotal
 }
@@ -174,6 +176,7 @@ private final class SpyLarder: Larder {
     @Spied func tidy(_ label: inout String)
     @Spied func each(_ body: (String) throws -> Void) rethrows
     @Spied func check(_ condition: @autoclosure () throws -> Bool) throws -> Bool
+    @Spied func confirm(_ condition: @autoclosure () throws -> Bool) rethrows -> Bool
     @Spied func total(_ numbers: Int...) -> LarderTotal
     @Spied func log(_ message: @autoclosure @Sendable () -> String) -> LarderTotal
 }
@@ -218,6 +221,10 @@ private final class WorkingLarder: Larder {
 
     func check(_ condition: @autoclosure () throws -> Bool) throws -> Bool {
         try condition()
+    }
+
+    func confirm(_ condition: @autoclosure () throws -> Bool) rethrows -> Bool {
+        try !condition()
     }
 
     func total(_ numbers: Int...) -> LarderTotal {

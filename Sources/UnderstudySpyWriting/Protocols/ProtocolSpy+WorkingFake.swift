@@ -32,8 +32,7 @@ extension ProtocolSpy {
             protocolType: name,
             staysOnActor: DoubleIsolation(isActor: isActor, attributes: declaration.attributes) == .globalActor,
             forwardedSpies: statics.filter { name in forwardedStatics.contains(name) },
-            keptSpies: statics.filter { name in !forwardedStatics.contains(name) },
-            isPrivate: false
+            keptSpies: statics.filter { name in !forwardedStatics.contains(name) }
         )
     }
 
@@ -62,7 +61,6 @@ extension ProtocolSpy {
             isObject: sets && !isActor,
             forwarded: instances.filter { _, name in forwardedSpies.contains(name) },
             keptSpies: instances.map(\.1).filter { name in !forwardedSpies.contains(name) },
-            isPrivate: false,
             isActor: isActor
         )
     }
@@ -152,24 +150,23 @@ extension ProtocolSpy {
         return name
     }
 
-    /// How the body of the requirement `spy` stands for reaches the fake that `holder` may have;
-    /// `nil` when the fake never gets it.
-    func reach(for spy: String, holder: String) -> FakeReach? {
+    /// How the body of the requirement `spy` stands for reaches the spy's fake; `nil` when the fake
+    /// never gets it.
+    func reach(for spy: String) -> FakeReach? {
         guard forwardedSpies.contains(spy) else {
             return nil
         }
-        return FakeReach(holder: "\(holder).\(storedFake)", actorProtocol: isActor ? fakeProtocol : nil)
+        return FakeReach(holder: "self.\(storedFake)", actorProtocol: isActor ? fakeProtocol : nil)
     }
 
     /// How the body of the static requirement `spy` stands for reaches the working type; `nil` when
-    /// the type never gets it. A child's spy, whose `holder` isn't `self`, reads the type through
-    /// this protocol's spy. A static member is on no actor instance, so nothing goes around a call.
-    func typeReach(for spy: String, holder: String) -> FakeReach? {
+    /// the type never gets it. A static member is on no actor instance, so nothing goes around a
+    /// call.
+    func typeReach(for spy: String) -> FakeReach? {
         guard forwardedStatics.contains(spy) else {
             return nil
         }
-        let type = holder == "self" ? holder : own.spyType
-        return FakeReach(holder: "\(type).\(storedFakeType)", actorProtocol: nil)
+        return FakeReach(holder: "self.\(storedFakeType)", actorProtocol: nil)
     }
 }
 
