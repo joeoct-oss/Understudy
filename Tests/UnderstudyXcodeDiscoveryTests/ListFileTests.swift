@@ -202,6 +202,33 @@ struct ListFileTests {
         )
     }
 
+    @Test(
+        "A name no import can use stops the build at its line, with the name Xcode gives the module",
+        arguments: [("Domain-Core", "Domain_Core"), ("Domain.Core", "Domain_Core"), ("3DModels", "_DModels")]
+    )
+    func listFileNameMustBeAnIdentifier(name: String, moduleName: String) throws {
+        try project.write("# Modules\n\(name) ../../Packages/Domain/Sources\n", to: "App/AppTests/understudy-spies.txt")
+
+        #expect(
+            project.failure()
+                == "/App/AppTests/understudy-spies.txt:2: GenerateSpiesPlugin: '\(name)' isn't a module name. Write "
+                + "the name an import uses, '\(moduleName)'."
+        )
+    }
+
+    @Test(
+        "A name an import can use reads, one with a `_` or letters beyond the English ones included",
+        arguments: ["Domain_Core", "Français"]
+    )
+    func listFileNameAnImportCanUseReads(name: String) throws {
+        try project.write("\(name) ../../Packages/Domain/Sources\n", to: "App/AppTests/understudy-spies.txt")
+
+        let modules = try project.moduleList()
+
+        let expected = ["\(name): Packages/Domain/Sources/Store.swift"]
+        #expect(modules == expected)
+    }
+
     @Test("A list file saved as UTF-16 stops the build with its path and how to save it")
     func listFileThatIsNotUTF8IsNamed() throws {
         let list = try project.write("", to: "App/AppTests/understudy-spies.txt")

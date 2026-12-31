@@ -36,6 +36,24 @@ enum ManifestToken: Equatable {
             0
         }
     }
+
+    /// Whether a statement can start with the token, such as a name or the `#` of an `#if`.
+    var startsStatement: Bool {
+        switch self {
+        case .word, .symbol("#"):
+            true
+        default:
+            false
+        }
+    }
+
+    /// Whether a value can end with the token: a name, a text or a closing bracket.
+    var endsValue: Bool {
+        guard case .symbol = self else {
+            return true
+        }
+        return depthChange < 0
+    }
 }
 
 /// Splits a manifest's text into tokens, comments and spaces left out.

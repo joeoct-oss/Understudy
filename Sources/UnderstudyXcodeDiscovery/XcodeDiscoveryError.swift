@@ -25,6 +25,8 @@ enum XcodeDiscoveryError: Error, CustomStringConvertible {
     case listFileNotUTF8(URL)
     /// A line of the list file isn't a module's name and a folder.
     case unreadableLine(place: String)
+    /// A line of the list file starts with a name no import can use.
+    case notAModuleName(place: String, name: String)
     /// A line of the list file names a folder with no Swift file.
     case noSwiftFiles(place: String, module: String, folder: URL)
 
@@ -47,6 +49,8 @@ enum XcodeDiscoveryError: Error, CustomStringConvertible {
             "\(file.path):1: GenerateSpiesPlugin: can't read this file as UTF-8. Save the file as UTF-8."
         case .unreadableLine(let place):
             Self.unreadableLineMessage(place: place)
+        case .notAModuleName(let place, let name):
+            Self.notAModuleNameMessage(place: place, name: name)
         case .noSwiftFiles(let place, let module, let folder):
             "\(place): GenerateSpiesPlugin: no Swift file for '\(module)' in \(folder.path)."
         }
@@ -62,6 +66,12 @@ enum XcodeDiscoveryError: Error, CustomStringConvertible {
     private static func unreadableLineMessage(place: String) -> String {
         "\(place): GenerateSpiesPlugin: expected a module and the folder of its Swift files, such as "
             + "'Domain ../Packages/Domain/Sources/Domain'."
+    }
+
+    /// The name to write at `place` in place of `name`, as Xcode names the module of such a target.
+    private static func notAModuleNameMessage(place: String, name: String) -> String {
+        "\(place): GenerateSpiesPlugin: '\(name)' isn't a module name. Write the name an import uses, "
+            + "'\(ModuleName.identifier(name))'."
     }
 
     /// What to add when `target` links no Understudy.

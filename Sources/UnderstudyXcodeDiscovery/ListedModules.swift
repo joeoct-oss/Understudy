@@ -36,6 +36,10 @@ struct ListedModules {
             guard parts.count == 2, let name = parts.first, let path = parts.last else {
                 throw XcodeDiscoveryError.unreadableLine(place: place)
             }
+            // A module's spies import it by this name, so another would fail in every spy file.
+            guard name == ModuleName.identifier(name) else {
+                throw XcodeDiscoveryError.notAModuleName(place: place, name: name)
+            }
             self.name = name
             self.path = path.trimmingCharacters(in: .whitespaces)
             self.place = place
