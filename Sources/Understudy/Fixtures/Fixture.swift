@@ -103,19 +103,25 @@
             sourceLocation: SourceLocation
         ) throws -> (url: URL, path: String) {
             let resourcesURL = bundle.resourceURL ?? bundle.bundleURL
-            let jsonFiles = jsonFilePaths(under: resourcesURL)
+            let paths = itemPaths(under: resourcesURL)
             let fileName = "\(name).json"
+            let folderedName = "/\(fileName)"
+            // Asking the disk whether each path is a file takes most of a lookup, so only the paths
+            // that match the name are asked about, not the hundreds a large bundle holds.
+            let matchingFiles = jsonFilePaths(
+                in: paths.filter { path in path == fileName || path.hasSuffix(folderedName) },
+                under: resourcesURL
+            )
             // A name that is a whole path, such as "profile" for a file at the top, is that file,
             // even when a folder holds another file of the same name.
-            if jsonFiles.contains(fileName) {
+            if matchingFiles.contains(fileName) {
                 return (resourcesURL.appendingPathComponent(fileName), fileName)
             }
-            let matchingFiles = jsonFiles.filter { path in path.hasSuffix("/\(fileName)") }
             guard let matchingFile = matchingFiles.first else {
                 throw FixtureNotFound(
                     name: name,
                     bundleURL: bundle.bundleURL,
-                    availableFiles: jsonFiles,
+                    availableFiles: jsonFilePaths(in: paths, under: resourcesURL),
                     sourceLocation: sourceLocation
                 )
             }
@@ -125,12 +131,17 @@
             return (resourcesURL.appendingPathComponent(matchingFile), matchingFile)
         }
 
-        /// Every `.json` file under `folderURL`, as a path from it such as `Fixtures/profile.json`,
-        /// sorted so a message lists them the same way on every platform. A folder whose name ends
-        /// in `.json` is left out: it isn't a file to read.
-        static func jsonFilePaths(under folderURL: URL) -> [String] {
-            let paths = FileManager.default.subpaths(atPath: folderURL.path) ?? []
-            return paths.filter { path in path.hasSuffix(".json") && isFile(folderURL.appendingPathComponent(path)) }
+        /// Every item under `folderURL`, folders included, as a path from it such as
+        /// `Fixtures/profile.json`.
+        private static func itemPaths(under folderURL: URL) -> [String] {
+            FileManager.default.subpaths(atPath: folderURL.path) ?? []
+        }
+
+        /// The `.json` files among `paths`, each a path from `folderURL`, sorted so a message lists
+        /// them the same way on every platform. A folder whose name ends in `.json` is left out: it
+        /// isn't a file to read.
+        private static func jsonFilePaths(in paths: [String], under folderURL: URL) -> [String] {
+            paths.filter { path in path.hasSuffix(".json") && isFile(folderURL.appendingPathComponent(path)) }
                 .sorted()
         }
 
