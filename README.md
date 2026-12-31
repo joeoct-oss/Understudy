@@ -84,7 +84,7 @@ A test target that runs the plugin then uses `UserStorageSpy()` like any other s
 
 ## Install
 
-Understudy needs Swift 6.0 or later and runs on iOS 16, macOS 13, tvOS 16, watchOS 9, visionOS 1 and Linux.
+Understudy needs Swift 6.0 or later and runs on iOS 16, macOS 13, tvOS 16, watchOS 9, visionOS 1 and Linux. Every library also builds for Android, and `Understudy` and `UnderstudySamples` build for Wasm.
 
 Add the package, then add `Understudy` to your **test target**. Your shipped code never depends on it.
 
