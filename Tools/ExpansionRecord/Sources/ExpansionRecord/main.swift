@@ -28,9 +28,11 @@ import SwiftSyntaxMacros
 //
 // Usage: ExpansionRecord [--count | --check | --time] [--] <file.swift>...
 
-/// Whether `source` writes one of the macros as an attribute.
+/// Whether `source` writes one of the macros as an attribute. It searches the bytes, with the
+/// standard library: Foundation's own search uses instructions valgrind can't run, and
+/// `scripts/compare-expansions.sh --instructions` runs this tool in it.
 func usesMacro(_ source: String) -> Bool {
-    declaredMacros.keys.contains { macro in source.contains("@" + macro) }
+    declaredMacros.keys.contains { macro in source.utf8.firstRange(of: ("@" + macro).utf8) != nil }
 }
 
 /// What the macros write for `source`, and every diagnostic they give, one per line.
