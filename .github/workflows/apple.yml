@@ -49,6 +49,11 @@
 # - Spy plugin sample: the newest and the oldest Xcode jobs also build and test the app in
 #   PluginSample/ (scripts/test-plugin-sample.sh), since only Xcode runs GenerateSpiesPlugin on an
 #   Xcode project. A step in each rather than a job, so a full run stays at 4 macOS jobs.
+# - Spy plugin fixtures: the newest Xcode's job also runs the three packages under PluginFixtures/
+#   whose outcome depends on the system the build runs on (scripts/test-plugin-fixtures.sh):
+#   PlatformOnlyProtocol, whose macOS half no Linux build compiles, MissingUnderstudy, whose message
+#   goes through Apple's own SwiftPM, and Regeneration, which reads file dates. The rest run on
+#   Linux only.
 # - CodeQL's Swift scan isn't here: codeql-swift.yml runs it when a pull request or push to main
 #   changes the Swift it reads (its header says which files count), another pull request reuses
 #   main's result, and its required CodeQL Swift gate judges it (Yousef, 2026-12-04).
@@ -117,6 +122,9 @@ jobs:
         run: |
           swift --version
           swift test -Xswiftc -warnings-as-errors
+
+      - name: Test the spy plugin's fixtures a Mac can tell apart
+        run: scripts/test-plugin-fixtures.sh PlatformOnlyProtocol MissingUnderstudy Regeneration
 
       - name: Test the spy plugin's sample app
         run: scripts/test-plugin-sample.sh
