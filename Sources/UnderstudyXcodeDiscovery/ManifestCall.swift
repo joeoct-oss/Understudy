@@ -87,12 +87,15 @@ struct ManifestCall {
         var depth = 0
         // `var` because a word after a whole value starts a statement, and one after `?` doesn't.
         var followsValue = false
+        // `var` because a word such as `if` names a member after a dot, and is a keyword elsewhere.
+        var followsDot = false
         for token in tokens {
             depth += token.depthChange
             if depth < 0 || (depth == 0 && followsValue && token.startsStatement) {
                 return false
             }
-            followsValue = token.endsValue
+            followsValue = followsDot || token.endsValue
+            followsDot = token == .symbol(".")
         }
         return true
     }

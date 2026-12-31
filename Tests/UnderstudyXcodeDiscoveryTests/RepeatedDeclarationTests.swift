@@ -150,6 +150,7 @@ struct RepeatedDeclarationTests {
         arguments: [
             "let domain: Target = .target(name: \"Domain\", path: \"Code\")\nshared.append(.target(name: \"Domain\"))",
             "let domain: [Target] = [.target(name: \"Domain\", path: \"Code\")]\nshared += [.target(name: \"Domain\")]",
+            "let domain: Target = options.if\nshared.append(.target(name: \"Domain\"))",
             "let domain: Target = makeDomain\nshared.append(.target(name: \"Domain\"))",
             "do { let domain: Target = .target(name: \"Domain\", path: \"Code\") }; [.target(name: \"Domain\")]",
         ]
