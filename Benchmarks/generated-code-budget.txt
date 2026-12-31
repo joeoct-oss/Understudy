@@ -46,6 +46,7 @@ Tests/UnderstudySamplesTests/InitSampleTests.swift: sources 2, macro uses 26, li
 Tests/UnderstudySamplesTests/SampleTests.swift: sources 1, macro uses 11, lines written 217, declarations written 27
 Tests/UnderstudySamplesTests/SampleValuesTests.swift: sources 1, macro uses 0, lines written 0, declarations written 0
 Tests/UnderstudySpyWritingTests/ConditionalAttributeTests.swift: sources 18, macro uses 16, lines written 0, declarations written -5
+Tests/UnderstudySpyWritingTests/HandWrittenSpyTests.swift: sources 4, macro uses 1, lines written 0, declarations written 0
 Tests/UnderstudySpyWritingTests/ParentLookupTests.swift: sources 6, macro uses 5, lines written 25, declarations written 3
 Tests/UnderstudySpyWritingTests/SpyListCheckTests.swift: sources 6, macro uses 2, lines written 0, declarations written 0
 Tests/UnderstudySpyWritingTests/SpyScannerTests.swift: sources 10, macro uses 8, lines written 55, declarations written 10
