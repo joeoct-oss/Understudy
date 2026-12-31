@@ -93,9 +93,9 @@ struct StandardParentExpansionTests {
         #expect(!description.contains("hash(into"))
     }
 
-    @Test("An actor and a main-actor Hashable protocol expand with no message")
+    @Test("An actor and a main-actor Hashable protocol expand with no message, and conform off the main actor")
     func isolatedSpiesExpandWithNoMessage() {
-        let (_, diagnostics) = expand(
+        let (expanded, diagnostics) = expand(
             """
             @GenerateSpies
             protocol Branch: Actor, Hashable {
@@ -111,6 +111,11 @@ struct StandardParentExpansionTests {
         )
 
         #expect(diagnostics.isEmpty)
+        #expect(expanded.description.contains("actor BranchSpy: Branch {"))
+        // Swift 6.0 and 6.1 can't say `nonisolated` there.
+        #if compiler(>=6.2)
+            #expect(expanded.description.contains("final class RibbonSpy: Ribbon, nonisolated Swift.Hashable {"))
+        #endif
     }
 
     // Expands the macros in `source`, and gives the expanded file and its diagnostics.

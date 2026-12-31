@@ -461,6 +461,54 @@ reason = "The default stands only for a target with no name, and Xcode names eve
 
 # UnderstudySpyWriting.
 [[equivalent]]
+files = ["Sources/UnderstudySpyWriting/Macros/SpiedMacro.swift"]
+line = "let throwing = effects?.throwsError ?? (accessor.effectSpecifiers?.throwsClause != nil)"
+change = "!= -> =="
+reason = "A subscript has no generic parameters of its own, so reading its effects never fails and the fallback is never used."
+
+[[equivalent]]
+files = ["Sources/UnderstudySpyWriting/Protocols/UnqualifiedNames.swift"]
+line = "let isOwn = index > 1 && tokens[index - 2].tokenKind == .keyword(.Self)"
+change = "> -> >="
+reason = "At index 1 the type would start with a period, and no type does."
+
+[[equivalent]]
+files = ["Sources/UnderstudySpyWriting/Requirements/FunctionSignature.swift"]
+line = "isOptional: Bool = false,"
+change = "false -> true"
+reason = "The default stands only for a function that returns nothing, which every use checks first."
+
+[[equivalent]]
+files = ["Sources/UnderstudySpyWriting/Requirements/InitializerRequirement.swift"]
+line = "false"
+change = "false -> true"
+reason = "Only instance requirements are asked, and the spy of an init is static."
+
+[[equivalent]]
+files = ["Sources/UnderstudySpyWriting/Requirements/InoutArguments.swift"]
+line = "FunctionRequirement.erased(stored, generics: generics, keepingClosures: false)"
+change = "false -> true"
+reason = "The type a spy records for the argument is read first, and that already refuses an inout closure with a generic parameter in it."
+
+[[equivalent]]
+files = ["Sources/UnderstudySpyWriting/Requirements/RecordedConstraints.swift"]
+line = "if constraint.tokens(viewMode: .sourceAccurate).contains(where: { token in token.tokenKind == .leftAngle })"
+change = "== -> !="
+reason = "Only Swift before 6.2 compiles it. The tests of the Swift 6.0 job run it."
+
+[[equivalent]]
+files = ["Sources/UnderstudySpyWriting/Requirements/RecordedConstraints.swift"]
+line = "return false"
+change = "false -> true"
+reason = "Only Swift before 6.2 compiles it. The tests of the Swift 6.0 job run it."
+
+[[equivalent]]
+files = ["Sources/UnderstudySpyWriting/Requirements/RecordedConstraints.swift"]
+line = "return name.map { name in !standardProtocols.contains(unescaped(name.text)) } ?? false"
+change = "false -> true"
+reason = "Of the constraints Swift takes, only one such as ~Copyable has no name, and no spy can record its values, so the spy doesn't compile either way."
+
+[[equivalent]]
 files = ["Sources/UnderstudySpyWriting/Scanning/CompilationConditions.swift"]
 line = "names.indices.filter { index in (build >> index) & 1 == 1 }.map { index in names[index] }"
 change = "== -> !="
@@ -501,3 +549,15 @@ files = ["Sources/UnderstudySpyWriting/Scanning/SpyScanner.swift"]
 line = "false"
 change = "false -> true"
 reason = "Only Swift before 6.2 compiles it. The tests of the Swift 6.0 job run it."
+
+[[equivalent]]
+files = ["Sources/UnderstudySpyWriting/Writing/FakeReach.swift"]
+line = "isAsync: false,"
+change = "false -> true"
+reason = "Only the function that Swift 6.0 needs for a fake with its associated types named reads it. A protocol's spy never has such a fake, and no other double passes a set on this way."
+
+[[equivalent]]
+files = ["Sources/UnderstudySpyWriting/Writing/SpyStorage.swift"]
+line = "isGlobalActor: Bool = false,"
+change = "false -> true"
+reason = "Every caller passes it."

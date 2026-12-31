@@ -93,7 +93,12 @@ struct FakeReach {
         guard let actorProtocol, isOnActor else {
             return "\(fake)\(member) = newValue"
         }
-        let effects = Effects(throwsError: false, typedError: nil, isAsync: false, returnType: GeneratedName.void)
+        let effects = Effects(
+            throwsError: false,
+            typedError: nil,
+            isAsync: false,
+            returnType: GeneratedName.void
+        )
         return onActor(actorProtocol, effects: effects, keyword: "") { working in
             "\(working)\(member) = newValue"
         }
