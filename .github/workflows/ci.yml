@@ -54,7 +54,9 @@
 #   fails here. The products are named, so one that is removed or renamed fails too; a new library
 #   product is added to the step. A deliberate break belongs in a new major version: list each one,
 #   as the step prints it, in .github/api-breakage-allowlist.txt, the one list for every product,
-#   and delete that file once the major version is released and becomes the new baseline.
+#   and delete that file once the major version is released and becomes the new baseline. The
+#   comparison sees no macro: UnderstudyPublicMacrosTests, one of the tests above, uses every
+#   public macro with every argument label, so a macro or a label that goes away stops its build.
 # - Docs build: each product's DocC catalog (Sources/<module>/<module>.docc) and its API docs,
 #   with warnings as errors (scripts/build-docs.sh). It is the docs leg in .github/ci-legs.toml,
 #   decided apart from the other jobs (skip-docs input), since a change to a catalog can fail only
@@ -177,7 +179,8 @@ jobs:
           swift test --package-path Examples/Bookshop --force-resolved-versions -Xswiftc -warnings-as-errors
 
       # Builds the latest released version and this one, and compares the public declarations of
-      # every library product. It sees no macro. Only plain X.Y.Z tags count as releases, so a
+      # every library product, except the macros, which the tool doesn't see: the target
+      # UnderstudyPublicMacrosTests holds those. Only plain X.Y.Z tags count as releases, so a
       # prerelease tag never becomes the baseline. The breaks a new major version makes on purpose
       # are listed in the allowlist, when there is one.
       # In a build folder of its own, so the cache above keeps only what the tests build.
