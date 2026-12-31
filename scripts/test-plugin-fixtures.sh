@@ -60,6 +60,30 @@
 # Two more only guard: a target can't depend on itself, and a warning about a module the list file
 # must name is shown as the unit tests in Tests/UnderstudyXcodeDiscoveryTests/ expect it.
 #
+# What every 1.x version keeps about the plugin is in WhatVersionOnePromises.md, in Understudy's DocC
+# catalog. Each part has a check that fails when it breaks, and only a major version may change what
+# that check expects:
+#
+#   What 1.x keeps                             What fails when it breaks
+#   the product's name, GenerateSpiesPlugin    every fixture: each manifest names it
+#   the marker, // understudy:spy              every fixture that passes: its tests use the spies
+#   a marked protocol's spy, by name           every fixture that passes
+#   the spy has the API @GenerateSpies gives   SpyScannerTests, "A marked protocol gets the spy
+#                                              @GenerateSpies writes for it"
+#   a module read today is still read
+#     the package's own target                 SameAndLocalPackages (Domain)
+#     a local package's product                SameAndLocalPackages (Profiles)
+#     for a test-support target                SharedTestSupport
+#     in an Xcode project                      SampleProjectTests, ProjectTargetTests,
+#                                              LocalPackageTests and the sample app
+#   understudy-spies.txt, in ListFileTests
+#     its name, and a line's module and folder "A module it names is read from the folder it gives,
+#                                              spaces in the path included"
+#     where it is looked for                   "It is found in the folder the test files share or
+#                                              any above it in the project, the nearest first"
+#     which one counts, of two                 "Of two list files above the tests, the nearest one
+#                                              counts, alone"
+#
 # Each fixture gets the package's own pins, or with --lowest-swift-syntax the lowest swift-syntax
 # Package.swift allows, as the lowest-versions job tests the package. Linux CI runs it
 # whole (.github/workflows/ci.yml), and the newest Xcode's job three of the fixtures
