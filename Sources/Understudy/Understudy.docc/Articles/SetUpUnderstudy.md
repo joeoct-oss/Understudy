@@ -6,6 +6,15 @@ Add the package to the right targets, let Xcode and CI build its macros, and che
 
 Understudy needs Swift 6.0 or later. It runs on iOS 16, macOS 13, tvOS 16, watchOS 9, visionOS 1 and Linux. Its one dependency is swift-syntax 602 or later, which SwiftPM picks for you.
 
+It also builds for two platforms where its own tests don't run yet:
+
+| Platform | Libraries | Swift SDK |
+|---|---|---|
+| Android, API level 28 or later | `Understudy`, `UnderstudySamples` and `UnderstudyHTTP` | 6.3 or later |
+| Wasm | `Understudy` and `UnderstudySamples` | 6.2 or later |
+
+`UnderstudyHTTP` isn't available on Wasm, whose Foundation has no `URLSession`. A test target that also builds for Wasm leaves it out there with a condition on the dependency, such as `condition: .when(platforms: [.macOS, .linux])`, and puts the code that uses it under `#if canImport(UnderstudyHTTP)`.
+
 ### Choose the products
 
 | You want to | Add | To |

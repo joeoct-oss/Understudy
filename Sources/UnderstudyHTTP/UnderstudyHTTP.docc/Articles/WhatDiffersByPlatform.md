@@ -4,7 +4,7 @@ What a stubbed request does differently on Linux and on Apple platforms, and wha
 
 ## Overview
 
-`UnderstudyHTTP` runs on every platform the package does. Most tests need nothing from this page. It lists the places where Foundation itself differs, for a package whose tests also run on Linux.
+`UnderstudyHTTP` runs on Apple platforms and on Linux. It also builds for Android, where its own tests don't run yet, so this page says nothing about it. Most tests need nothing from this page. It lists the places where Foundation itself differs, for a package whose tests also run on Linux.
 
 | What | Apple platforms | Linux |
 |---|---|---|

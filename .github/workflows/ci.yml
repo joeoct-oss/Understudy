@@ -16,8 +16,8 @@
 #   Swift 5 mode, Approachable Concurrency, the example app and the public API in one, and the
 #   generated code and the spy plugin's fixtures in the other. Every step runs even when one before
 #   it failed, so one run shows every failure. A job of its own has a reason: another Swift version,
-#   the thread sanitizer's container option and its build that shares nothing, or, for the docs
-#   build, a leg of its own. The lowest versions and the fixtures on Swift 6.0 share an image but
+#   the thread sanitizer's container option and its build that shares nothing, the length the
+#   builds for Android and Wasm would add to either, or, for the docs build, a leg of its own. The lowest versions and the fixtures on Swift 6.0 share an image but
 #   stay apart: joined they take about 15 minutes, and every later check would wait 5 minutes
 #   longer.
 # - Swift 6.4: warnings as errors and every line of Sources/ covered (scripts/check-coverage.sh),
@@ -57,6 +57,11 @@
 #   and delete that file once the major version is released and becomes the new baseline. The
 #   comparison sees no macro: UnderstudyPublicMacrosTests, one of the tests above, uses every
 #   public macro with every argument label, so a macro or a label that goes away stops its build.
+# - Builds for Android and Wasm: the platforms the README promises beside Apple's and Linux, each
+#   with the first Swift version that has an official SDK for it and with 6.4. Builds only, under two
+#   minutes each, so they run on pull requests too. Android builds the whole package. Wasm builds
+#   Understudy and UnderstudySamples by name: UnderstudyHTTP needs URLSession, which Wasm's
+#   Foundation doesn't have, and the spy plugin's tool never runs there.
 # - Docs build: each product's DocC catalog (Sources/<module>/<module>.docc) and its API docs,
 #   with warnings as errors (scripts/build-docs.sh). It is the docs leg in .github/ci-legs.toml,
 #   decided apart from the other jobs (skip-docs input), since a change to a catalog can fail only
@@ -393,6 +398,107 @@ jobs:
             scripts/test-plugin-fixtures.sh
           fi
 
+  # Builds only: no test runs on either platform. A job for each Swift version, since a Swift SDK
+  # works only with the Swift version it was made for, and apart from the tests above, whose job
+  # is already among the longest. Each checksum is the sha256 swift.org publishes for that
+  # version's SDK, so it changes with the image.
+  platforms:
+    name: Builds for ${{ matrix.platforms }} (Swift ${{ matrix.swift }})
+    if: ${{ !inputs.skip-tests }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - swift: "6.2"
+            platforms: Wasm
+            image: swift:6.2.4@sha256:576698469fd3cf95b2abdeb91a7571d3afcd91806c87283dd01d564803554c0f
+            wasm-checksum: 32fdb8772d73bb174f77b5c59bc88a0d55003d75712832129394d3465158fb43
+          - swift: "6.3"
+            platforms: Android
+            image: swift:6.3.3@sha256:4f42306306fe7e5a773a8d47d7e2a24dc3a975d1feb77996297ecfd7c329b1e9
+            android-checksum: d160cc3206dd1886dae3fef2337af5e25ec034692cd0ec225721c56cc69da7f5
+          - swift: "6.4"
+            platforms: Android and Wasm
+            image: swift:6.4.3@sha256:e0f67c4120502628d4ced5058df25d334332e21501ae1a0797fd0c0a96486e79
+            android-checksum: a78839edf4ec161e03b9f1e22a0ef94e565ece3f3ce5c03e3c79246c6b71f0a9
+            wasm-checksum: 5f24408dc9737ce4cb23b7e3ed4306cabfa02cc02f22ab260b14579b955d4b12
+    container:
+      image: ${{ matrix.image }}
+      # The Android NDKs GitHub's runner comes with, which the Swift SDK for Android builds on.
+      volumes:
+        - /usr/local/lib/android/sdk/ndk:/android-ndks:ro
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The Swift image has no curl, which the next step downloads with.
+      - name: Install curl
+        run: |
+          apt-get update -q
+          apt-get install -y -q --no-install-recommends curl
+
+      # Downloaded by curl over HTTPS and checked against its sha256, since `swift sdk install`
+      # given an address now and then aborts at the end of its own download (Swift 6.4.3).
+      - name: Install the Swift SDKs
+        id: sdks
+        shell: bash
+        env:
+          ANDROID_CHECKSUM: ${{ matrix.android-checksum }}
+          WASM_CHECKSUM: ${{ matrix.wasm-checksum }}
+        run: |
+          release=$(swift --version 2>&1 | sed -n 's/.*(\(swift-[0-9.]*-RELEASE\)).*/\1/p')
+          install_sdk() {
+            local platform=$1 checksum=$2
+            local archive="${release}_$platform.artifactbundle.tar.gz"
+            curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-all-errors -o "$RUNNER_TEMP/$archive" \
+              "https://download.swift.org/${release,,}/$platform-sdk/$release/$archive"
+            echo "$checksum  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+            swift sdk install --swift-sdks-path "$RUNNER_TEMP/swift-sdks" "$RUNNER_TEMP/$archive"
+            rm "$RUNNER_TEMP/$archive"
+          }
+          if [[ -n "$ANDROID_CHECKSUM" ]]; then install_sdk android "$ANDROID_CHECKSUM"; fi
+          if [[ -n "$WASM_CHECKSUM" ]]; then install_sdk wasm "$WASM_CHECKSUM"; fi
+          echo "wasm=${release}_wasm" >> "$GITHUB_OUTPUT"
+
+      # Every library product, and the rest of the package with them, for 64-bit ARM at API level
+      # 28, the lowest both Swift SDKs build for and the one the docs promise. The SDK's own script
+      # links it to an NDK, the newest the runner has, and Swift 6.4's build reads the NDK's folder
+      # from ANDROID_NDK_HOME as well.
+      - name: Build the package for Android, with warnings as errors
+        if: matrix.android-checksum
+        shell: bash
+        run: |
+          ANDROID_NDK_HOME=$(find /android-ndks -mindepth 1 -maxdepth 1 | sort -V | tail -n 1)
+          if [[ -z "$ANDROID_NDK_HOME" ]]; then
+            echo "::error::The runner has no Android NDK."
+            exit 1
+          fi
+          export ANDROID_NDK_HOME
+          setup=$(find "$RUNNER_TEMP/swift-sdks" -name setup-android-sdk.sh)
+          "$setup"
+          swift build --swift-sdks-path "$RUNNER_TEMP/swift-sdks" \
+            --swift-sdk aarch64-unknown-linux-android28 -Xswiftc -warnings-as-errors
+
+      # The two libraries that build there, by name: UnderstudyHTTP doesn't, since Wasm's Foundation
+      # has no URLSession, and the spy plugin's tool runs only on the machine that builds.
+      # `--target`, since Swift 6.2 builds the whole package for a library named with `--product`.
+      - name: Build Understudy and UnderstudySamples for Wasm, with warnings as errors
+        if: ${{ !cancelled() && steps.sdks.outcome == 'success' && matrix.wasm-checksum }}
+        shell: bash
+        env:
+          SDK: ${{ steps.sdks.outputs.wasm }}
+        run: |
+          for library in Understudy UnderstudySamples; do
+            swift build --swift-sdks-path "$RUNNER_TEMP/swift-sdks" --swift-sdk "$SDK" \
+              --target "$library" -Xswiftc -warnings-as-errors
+          done
+
   docs:
     name: Docs build (Swift 6.4)
     if: ${{ !inputs.skip-docs }}
@@ -415,7 +521,7 @@ jobs:
 
   gate:
     name: Linux build and tests
-    needs: [tests, macros, tsan, swift, lowest, plugin, docs]
+    needs: [tests, macros, tsan, swift, lowest, plugin, platforms, docs]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -435,7 +541,7 @@ jobs:
           OLDER_RESULT: ${{ needs.swift.result }}
           TEST_RESULTS: >-
             ${{ needs.tests.result }} ${{ needs.macros.result }} ${{ needs.tsan.result }}
-            ${{ needs.lowest.result }} ${{ needs.plugin.result }}
+            ${{ needs.lowest.result }} ${{ needs.plugin.result }} ${{ needs.platforms.result }}
           DOCS_RESULT: ${{ needs.docs.result }}
         run: |
           RESULTS=""
