@@ -10,6 +10,7 @@ What a stubbed request does differently on Linux and on Apple platforms, and wha
 |---|---|---|
 | Body of `upload(for:from:)` | Recorded | Records as empty: send it in `httpBody` with `data(for:)` |
 | Headers in `httpAdditionalHeaders` | Recorded | Not recorded |
+| Name of a header set with `setValue(_:forHTTPHeaderField:)`, such as `X-API-Key` | Recorded as written | Recorded as `X-Api-Key`: read it with ``RecordedRequest/header(_:)``, which takes any case |
 | `bytes(for:)` | Reads a body part by part | Doesn't exist: use a data delegate |
 | `didWriteData` on the delegate given to `download(for:delegate:)` | None | One for each part |
 | A downloaded file, once your handler returns | Removed by the session | Stays until you move or remove it |
