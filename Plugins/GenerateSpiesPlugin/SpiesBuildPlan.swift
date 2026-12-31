@@ -11,12 +11,19 @@ import PackagePlugin
 
 /// A target the plan reads: the test target, or a module it tests.
 struct SpiesTarget {
-    /// The target's name, which names the files written for it.
+    /// The target's name, as messages show it.
     let name: String
     /// The name an import uses: SwiftPM writes `Domain-Core` as `Domain_Core`.
     let moduleName: String
     /// The target's Swift files.
     let swiftFiles: [URL]
+
+    /// What the names of the files written for the target start with: its name as an identifier,
+    /// since a target's name in Xcode can hold a space or a `/`, which would put its files outside
+    /// the plugin's folder.
+    var fileName: String {
+        ModuleName.identifier(name)
+    }
 }
 
 /// The build commands that write a test target's spies, and the files they pass each other.
@@ -28,8 +35,8 @@ struct SpiesBuildPlan {
 
     /// The commands for `testTarget`, which tests `modules`.
     func commands(testTarget: SpiesTarget, modules: [SpiesTarget]) throws -> [Command] {
-        let testNames = file("\(testTarget.name)+UnderstudyTypeNames.generated.swift")
-        let lists = modules.map { module in file("\(module.name)+UnderstudySpyList.generated.swift") }
+        let testNames = file("\(testTarget.fileName)+UnderstudyTypeNames.generated.swift")
+        let lists = modules.map { module in file("\(module.fileName)+UnderstudySpyList.generated.swift") }
         let writes = try zip(modules, lists).map { module, list in
             try writeCommand(for: module, testNames: testNames, list: list)
         }
@@ -42,7 +49,7 @@ struct SpiesBuildPlan {
         let ownFolder = workDirectory.filePath
         let ownOutputs = ownFolder.hasSuffix("/") ? ownFolder : ownFolder + "/"
         let files = testTarget.swiftFiles.filter { file in !file.filePath.hasPrefix(ownOutputs) }
-        let sources = try ListFile.write(files, to: file("\(testTarget.name)+UnderstudyTypeNames.sources"))
+        let sources = try ListFile.write(files, to: file("\(testTarget.fileName)+UnderstudyTypeNames.sources"))
         return .buildCommand(
             displayName: "Listing the types \(testTarget.name) declares",
             executable: tool,
@@ -55,9 +62,9 @@ struct SpiesBuildPlan {
     /// Writes one module's spies and its list.
     private func writeCommand(for module: SpiesTarget, testNames: URL, list: URL) throws -> Command {
         let files = module.swiftFiles
-        let sources = try ListFile.write(files, to: file("\(module.name)+UnderstudySpies.sources"))
-        let publicSpies = file("\(module.name)+UnderstudySpies.generated.swift")
-        let internalSpies = file("\(module.name)+UnderstudyInternalSpies.generated.swift")
+        let sources = try ListFile.write(files, to: file("\(module.fileName)+UnderstudySpies.sources"))
+        let publicSpies = file("\(module.fileName)+UnderstudySpies.generated.swift")
+        let internalSpies = file("\(module.fileName)+UnderstudyInternalSpies.generated.swift")
         let options = [
             ("--module", module.moduleName),
             ("--sources", sources.filePath),
