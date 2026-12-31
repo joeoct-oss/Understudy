@@ -272,6 +272,94 @@ struct StreamResponseTests {
         }
     }
 
+    @Test("Cancelling a request whose route is held stops the stream the test then resumes it with")
+    func heldAnswerAfterACancelStopsTheStream() async {
+        let held = server.route(.get, "/prices").holdNextCall()
+        let session = server.session()
+
+        let fetching = Task {
+            await fetchError("https://api.example.com/prices", through: session)
+        }
+        _ = await held.arrived(within: requestWindow)
+        fetching.cancel()
+        let failure = await fetching.value
+        held.resume(returning: .stream(priceStream))
+
+        #expect(failure?.code == .cancelled)
+        await #expect(throws: CancellationError.self) {
+            try await priceStream.send(line: "10")
+        }
+    }
+
+    @Test("Cancelling another request answered with the same stream leaves the first one reading")
+    func cancellingAnotherRequestKeepsTheStream() async throws {
+        let pricesRoute = server.route(.get, "/prices")
+        pricesRoute.willReturn(.stream(priceStream))
+        let reader = LiveReader("https://api.example.com/prices", from: server)
+        try await priceStream.send(line: "10", within: requestWindow)
+        let firstStep = await reader.nextStep()
+        let held = pricesRoute.holdNextCall()
+        let session = server.session()
+
+        let fetching = Task {
+            await fetchError("https://api.example.com/prices", through: session)
+        }
+        _ = await held.arrived(within: requestWindow)
+        fetching.cancel()
+        let failure = await fetching.value
+        held.resume(returning: .stream(priceStream))
+        try await priceStream.send(line: "12", within: requestWindow)
+        let secondStep = await reader.nextStep()
+        try await priceStream.send(line: "15", within: requestWindow)
+        let laterSteps = [secondStep, await reader.nextStep()]
+
+        let expected: [ReadStep?] = [.piece(Data("12\n".utf8)), .piece(Data("15\n".utf8))]
+        #expect(firstStep == .piece(Data("10\n".utf8)))
+        #expect(failure?.code == .cancelled)
+        #expect(laterSteps == expected)
+    }
+
+    @Test("Parts sent at the same time before the request comes all reach it")
+    func partsSentAtTheSameTimeAllReachTheRequest() async throws {
+        server.route(.get, "/prices").willReturn(.stream(priceStream))
+
+        async let firstSend: Void = priceStream.send(line: "10", within: requestWindow)
+        async let secondSend: Void = priceStream.send(line: "12", within: requestWindow)
+        // Runs out of time, which lets the two sends above start before the request comes.
+        await #expect(throws: StubPartNotSent.self) {
+            try await priceStream.send(line: "late", within: 0.05)
+        }
+        let reader = LiveReader("https://api.example.com/prices", from: server)
+        _ = try await (firstSend, secondSend)
+        priceStream.finish()
+        // `var` because each step adds to it: a session may hand over two parts as one piece.
+        var body = Data()
+        while case .piece(let piece) = await reader.nextStep() {
+            body += piece
+        }
+
+        // The two sends race, so either part may come first.
+        let expected = ["10\n12\n", "12\n10\n"].map { text in Data(text.utf8) }
+        #expect(expected.contains(body))
+    }
+
+    @Test("A stream is let go once its body ended, while its session goes on", .timeLimit(.minutes(1)))
+    func endedStreamIsLetGo() async throws {
+        let session = server.session()
+        // `var` because the stream goes away: held weakly, it lives on only if the stub keeps it.
+        weak var endedStream: StubBodyStream?
+        endedStream = try await streamThatEnded(through: session)
+
+        // The stub lets go on queues of its own, a moment after the reader has the body. The time
+        // limit stops a stream that is never let go.
+        while endedStream != nil, !Task.isCancelled {
+            await Task.yield()
+        }
+
+        #expect(endedStream == nil)
+        session.invalidateAndCancel()
+    }
+
     @Test("A second request answered with the same stream fails with resourceUnavailable")
     func secondRequestFails() async throws {
         server.route(.get, "/prices").willReturn(.stream(priceStream))
@@ -313,5 +401,18 @@ struct StreamResponseTests {
 
         #expect(pricesRoute.callCount == 1)
         #expect(pricesRoute.lastCall?.url.query == "symbol=AAPL")
+    }
+
+    /// A stream that answered a request of `session`, ended, and is no longer in its route.
+    private func streamThatEnded(through session: URLSession) async throws -> StubBodyStream {
+        let stream = StubBodyStream()
+        let pricesRoute = server.route(.get, "/prices")
+        pricesRoute.willReturn(.stream(stream))
+        stream.finish()
+
+        _ = try await fetch("https://api.example.com/prices", through: session)
+
+        pricesRoute.willReturn(.status(200))
+        return stream
     }
 }
