@@ -22,7 +22,8 @@
 # - ExecutableTarget: its tests pass, and the plugin warns, once, about the executable target that
 #   holds a marked protocol.
 # - Regeneration: the spies follow edits to the tested module with no clean build, and a build
-#   with no change, or with an edit to a test only, writes no spy file again.
+#   with no change, or with an edit to a test only, writes no spy file again. An edit to one
+#   module writes only that module's spies.
 # - RemoteUnderstudy: its tests pass with Understudy taken from a git address, as a project takes
 #   it, so SwiftPM hands the plugin a repository package and not a local one. The address is a
 #   clone of this checkout, so this one tests the last commit, not a change not yet committed.
@@ -294,6 +295,7 @@ regeneration() {
         "$fixtures/Regeneration/Tests" "$regeneration_copy/"
     local folder=$regeneration_copy
     local spies=Domain+UnderstudySpies.generated.swift
+    local other_spies=Catalog+UnderstudySpies.generated.swift
     local spies_text
     local names=DomainTests+UnderstudyTypeNames.generated.swift
     local check=UnderstudySpies+Check.generated.swift
@@ -323,6 +325,9 @@ regeneration() {
     rebuild "after adding a requirement"
     spies_text=$(plugin_file "$spies")
     grep -q "markAllReadSpy" <<< "$spies_text" || fail "the new requirement got no spy."
+    if written "$other_spies"; then
+        fail "an edit to Domain wrote the spies of Catalog again."
+    fi
 
     # The copy holds only the fixture's tracked files, so anything already at this path, a link
     # included, is not the script's to overwrite.
