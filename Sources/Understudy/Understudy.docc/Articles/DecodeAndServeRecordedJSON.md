@@ -66,7 +66,6 @@ A file that doesn't decode throws ``FixtureDecodingFailed``, which names the fil
 
 In `UnderstudyHTTP`, `StubResponse.fixture(named:in:status:headers:)` answers with the file's bytes exactly as they are, never decoded and encoded again, with `Content-Type: application/json` unless the test gives another:
 
-<!-- not compiled: it needs UnderstudyHTTP and an app's API client; FixtureResponseTests serves a fixture the same way -->
 ```swift
 let server = StubServer()
 server.route(.get, "/me").willReturn(

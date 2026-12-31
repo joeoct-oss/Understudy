@@ -88,6 +88,7 @@ Tests/UnderstudyTests/GenericTypedThrowsTests.swift: sources 2, macro uses 20, l
 Tests/UnderstudyTests/Guides/AnswersAndCallsTutorial.swift: sources 1, macro uses 4, lines written 19, declarations written 5
 Tests/UnderstudyTests/Guides/CheckCallsAcrossDoublesGuide.swift: sources 1, macro uses 2, lines written 80, declarations written 24
 Tests/UnderstudyTests/Guides/CheckThatAMockWasUsedGuide.swift: sources 1, macro uses 1, lines written 40, declarations written 12
+Tests/UnderstudyTests/Guides/CheckThatAMockWasUsedXCTestGuide.swift: sources 1, macro uses 1, lines written 40, declarations written 12
 Tests/UnderstudyTests/Guides/DoubleAProtocolWithAnInitGuide.swift: sources 1, macro uses 5, lines written 110, declarations written 31
 Tests/UnderstudyTests/Guides/DoubleGenericFunctionsAndActorsGuide.swift: sources 1, macro uses 11, lines written 307, declarations written 68
 Tests/UnderstudyTests/Guides/DoublePropertiesAndSubscriptsGuide.swift: sources 1, macro uses 9, lines written 147, declarations written 47
