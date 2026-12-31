@@ -9,8 +9,11 @@
 
 # Measures what Understudy costs a project that uses it, and prints one Markdown table. Each row is
 # a median with its range over 10 runs, after warm-up runs. The areas:
-# - spies, waiting, clock, traits: the benchmarks in Benchmarks/, a package of its own, run one at
-#   a time in debug, as a project builds its tests;
+# - spies, arguments, written, fakes, feeds, waiting, clock, sleepers, traits: the benchmarks in
+#   Benchmarks/, a package of its own, run one at a time in debug, as a project builds its tests.
+#   What came after 0.9 has areas of its own, which a comparison leaves out where an older commit
+#   can't build them: answers by argument, calls through written spies, calls passed on to a working
+#   fake, stream feeds, and a clock with many sleepers;
 # - macros: how long the macros take to expand the corpus, Benchmarks/Corpus/, in process
 #   (scripts/compare-expansions.sh --time);
 # - instructions: how many instructions the macros take for each file of the corpus, on Linux with
@@ -20,8 +23,14 @@
 #   (scripts/compare-expansions.sh --count); it never varies from run to run;
 # - build: how long `swift build --build-tests` takes for a generated test target of 100 doubles,
 #   each with 10 requirements, and one of 10 protocols, each inheriting the one before: after a
-#   change to every double, and after a change to one. Minutes of builds, so it runs only when
-#   named, or with --all.
+#   change to every double, and after a change to one;
+# - build-shapes: the same for 100 doubles that use what the macros took from 1.1 on;
+# - build-fakes: the same for 100 class doubles with a working fake behind them, beside the same
+#   doubles without one;
+# - build-pasted, build-shapes-pasted: the doubles of build and build-shapes with the written code
+#   pasted in place of the macros. What a build takes less than its pair is the macros' work, and
+#   the rest is the compiler's on what they wrote.
+# The build areas are minutes of builds, so they run only when named, or with --all.
 # Timings vary from machine to machine and run to run: compare numbers from the same machine. The line
 # above the table names it: the Swift version, the system and how many cores it has.
 #
@@ -71,14 +80,14 @@ while [[ $# -gt 0 ]]; do
             areas+=("${1:?--only needs an area}")
             ;;
         *)
-            echo "usage: $0 [--all] [--only spies|waiting|clock|traits|macros|instructions|code|build]..." >&2
+            echo "usage: $0 [--all] [--only <area>]... (the header of this script lists the areas)" >&2
             exit 2
             ;;
     esac
     shift
 done
 if [[ ${#areas[@]} -eq 0 ]]; then
-    areas=(spies waiting clock traits macros)
+    areas=(spies arguments written fakes feeds waiting clock sleepers traits macros)
     if command -v valgrind > /dev/null; then
         areas+=(instructions)
     else
@@ -86,7 +95,7 @@ if [[ ${#areas[@]} -eq 0 ]]; then
     fi
     areas+=(code)
     if $all; then
-        areas+=(build)
+        areas+=(build build-shapes build-fakes build-pasted build-shapes-pasted)
     fi
 fi
 
@@ -103,7 +112,7 @@ run_suite() {
     if [[ -n "${BENCHMARK_COMPARING:-}" ]]; then
         export BENCHMARK_SUITES="$suite"
     fi
-    BENCHMARK_TABLE="$table" swift test --package-path Benchmarks --no-parallel --filter "$suite" >&2
+    BENCHMARK_TABLE="$table" swift test --package-path Benchmarks --no-parallel --filter "^$suite\." >&2
 }
 
 # Adds the macro rows: expansion time, from the tool's median, fastest and slowest lines.
@@ -204,22 +213,49 @@ build_row() {
     echo "| Build | $name | ${summary%%|*} | ${summary#*|} | s |" >> "$table"
 }
 
-# Adds the build rows, from a generated package.
-build_rows() {
-    local package="${BENCHMARK_PACKAGES:-$scratch}/build"
-    python3 -I "$root/Benchmarks/generate-build-package.py" "$root" "$package"
+# Writes the generated package `$1` with the files of the kind `$2`, builds it once, and sets
+# `package` to its folder. With a third argument, `pasted`, the code the macros write takes their
+# place in its files.
+make_package() {
+    package="${BENCHMARK_PACKAGES:-$scratch}/$1"
+    python3 -I "$root/Benchmarks/generate-build-package.py" "$root" "$package" "$2"
+    if [[ "${3:-}" == pasted ]]; then
+        scripts/compare-expansions.sh --expand "$package/Tests"
+    fi
     cp Package.resolved "$package/"
     swift build --package-path "$package" --build-tests --quiet >&2
-    local doubles=("$package"/Tests/ManyDoubles/*.swift)
+}
+
+# Adds the rows for the 100 files of the target `$1`, called `$2`: all changed, and one.
+target_rows() {
+    local files=("$package/Tests/$1"/*.swift)
+    build_row "$package" "$2, every double changed" "${files[@]}"
+    build_row "$package" "$2, one double changed" "${files[0]}"
+}
+
+# Adds the build rows of the doubles 0.9 measured.
+build_rows() {
+    make_package build doubles
+    target_rows ManyDoubles "100 doubles of 10 requirements"
     local chain=("$package"/Tests/InheritedProtocols/*.swift)
-    build_row "$package" "100 doubles of 10 requirements, every double changed" "${doubles[@]}"
-    build_row "$package" "100 doubles of 10 requirements, one double changed" "${doubles[0]}"
     build_row "$package" "10 inherited protocols, every protocol changed" "${chain[@]}"
+}
+
+# Adds the build rows of class doubles without a working fake and with one.
+fake_build_rows() {
+    make_package fakes fakes
+    target_rows PlainClasses "100 class doubles of 10 functions"
+    target_rows ForwardingClasses "100 class doubles of 10 functions, in front of a fake"
 }
 
 for area in "${areas[@]}"; do
     case "$area" in
         spies) run_suite SpyBenchmarks ;;
+        arguments) run_suite ArgumentBenchmarks ;;
+        written) run_suite WrittenSpyBenchmarks ;;
+        fakes) run_suite WorkingFakeBenchmarks ;;
+        feeds) run_suite StreamFeedBenchmarks ;;
+        sleepers) run_suite SleeperBenchmarks ;;
         waiting) run_suite WaitingBenchmarks ;;
         clock) run_suite ClockBenchmarks ;;
         traits) run_suite TraitBenchmarks ;;
@@ -227,6 +263,19 @@ for area in "${areas[@]}"; do
         instructions) instruction_rows ;;
         code) code_rows ;;
         build) build_rows ;;
+        build-shapes)
+            make_package shapes shapes
+            target_rows ManyShapes "100 doubles of newer shapes"
+            ;;
+        build-fakes) fake_build_rows ;;
+        build-pasted)
+            make_package pasted doubles pasted
+            target_rows ManyDoubles "100 doubles of 10 requirements, their code pasted in"
+            ;;
+        build-shapes-pasted)
+            make_package shapes-pasted shapes pasted
+            target_rows ManyShapes "100 doubles of newer shapes, their code pasted in"
+            ;;
         *)
             echo "error: unknown area '$area'" >&2
             exit 2

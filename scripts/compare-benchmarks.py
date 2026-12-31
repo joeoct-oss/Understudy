@@ -65,9 +65,11 @@ SHARED = (
 LEFT_BEHIND = (".mise.toml", "mise.lock")
 # The areas of scripts/benchmark.sh, each with whether it only counts. A slow one runs when it is
 # named, or with --all.
-AREAS = {"spies": False, "waiting": False, "clock": False, "traits": False, "macros": False}
+AREAS = dict.fromkeys(
+    ("spies", "arguments", "written", "fakes", "feeds", "waiting", "clock", "sleepers", "traits", "macros"), False
+)
 COUNTS = {"instructions": True, "code": True}
-SLOW_AREAS = {"build": False}
+SLOW_AREAS = dict.fromkeys(("build", "build-shapes", "build-fakes", "build-pasted", "build-shapes-pasted"), False)
 # The kept runs of one benchmark in a round, and the runs before them that warm it up.
 RUNS = 3
 WARM_UPS = 1
