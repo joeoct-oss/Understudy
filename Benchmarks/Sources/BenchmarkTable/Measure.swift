@@ -14,11 +14,12 @@ import Foundation
 /// Each row is printed, and also added to the file `BENCHMARK_TABLE` names, when it is set, so
 /// `scripts/benchmark.sh` can gather the rows of every benchmark into one table.
 package enum Measure {
-    /// The runs kept for each row.
-    static let runs = 10
+    /// The runs kept for each row. A comparison repeats each benchmark itself, so it asks for
+    /// fewer.
+    static let runs = setting("BENCHMARK_RUNS") ?? 10
 
     /// The runs before them that warm up caches and allocators, and aren't kept.
-    static let warmUps = 2
+    static let warmUps = setting("BENCHMARK_WARM_UPS") ?? 2
 
     /// The clock every benchmark is timed with.
     static let clock = ContinuousClock()
@@ -46,6 +47,11 @@ package enum Measure {
             }
         }
         report(area: area, name: name, unit: unit, times: times.sorted())
+    }
+
+    /// The number the environment variable `name` holds, when it holds one.
+    private static func setting(_ name: String) -> Int? {
+        ProcessInfo.processInfo.environment[name].flatMap { value in Int(value) }
     }
 
     /// `duration` in `unit`: "ns", "µs" or "ms".

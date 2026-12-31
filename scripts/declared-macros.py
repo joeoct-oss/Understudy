@@ -14,9 +14,12 @@
 - With `--missing-from`, it fails and names every form with no use in the folder of corpus files
   given. A form is a macro with its argument labels, such as `GenerateSpies(forwardingTo:)`: two
   declarations can share a name and write different code.
+- With `--unknown-to`, it prints the corpus files that use a form the older `Sources` don't declare,
+  so that a comparison with that version leaves them out.
 
 Usage: scripts/declared-macros.py <Sources folder>
        scripts/declared-macros.py --missing-from <corpus folder> <Sources folder>
+       scripts/declared-macros.py --unknown-to <older Sources> <corpus folder> <Sources folder>
 """
 
 import re
@@ -109,10 +112,20 @@ def main() -> None:
             for form in missing:
                 print(f"error: no file in {corpus} uses @{form}; add one, so its code is counted", file=sys.stderr)
             sys.exit(1 if missing else 0)
+        case ["--unknown-to", older, corpus, sources]:
+            known = {macro.form for macro in declared(Path(older))}
+            unknown = [macro for macro in declared(Path(sources)) if macro.form not in known]
+            for path in sorted(Path(corpus).glob("*.swift")):
+                text = path.read_text(encoding="utf-8")
+                if any(macro.use.search(text) for macro in unknown):
+                    print(path.as_posix())
         case [sources] if not sources.startswith("-"):
             print(table(declared(Path(sources))))
         case _:
-            sys.exit(f"usage: {sys.argv[0]} [--missing-from <corpus folder>] <Sources folder>")
+            sys.exit(
+                f"usage: {sys.argv[0]} [--missing-from <corpus folder> |"
+                " --unknown-to <older Sources> <corpus folder>] <Sources folder>"
+            )
 
 
 if __name__ == "__main__":
