@@ -59,9 +59,16 @@
     /// Conformances:
     /// - `StaticSpies`, so `.freshSpies(_:)` and `withFreshSpies` give each test its own spy.
     enum SpyFoghorn: StaticSpies {
+        #if hasFeature(NonisolatedNonsendingByDefault)
+            // The type below means another one with the feature on.
+            typealias Run = FreshSpiesRun
+        #else
+            typealias Run = @Sendable (_ test: () async throws -> Void) async throws -> Void
+        #endif
+
         @TaskLocal static var blastsSpy = Spy<Void, Int>(returning: 0)
 
-        static let withFreshSpies: @Sendable (_ test: () async throws -> Void) async throws -> Void = { test in
+        static let withFreshSpies: Run = { test in
             try await $blastsSpy.withValue(Spy(returning: 0)) {
                 try await test()
             }

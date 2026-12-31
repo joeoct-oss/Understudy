@@ -1,12 +1,14 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
-// Tests built as a project with Xcode's Approachable Concurrency setting would build them. Each
-// upcoming feature that setting turns on changes what the code the macros write means, so this
-// proves the doubles build and behave the same there. Understudy itself builds without the
-// features, as it does in any project. A package can't hold one test target in two language modes,
-// so the manifest reads the mode from an environment variable, and CI tests the package once in
-// each, with the package's Package.resolved (the "Approachable Concurrency" steps):
+// The package's own tests, and a few of doubles those settings broke, built as a project with
+// Xcode's Approachable Concurrency setting would build them. Each upcoming feature that setting
+// turns on changes what the code the macros write means, so this proves the doubles build and
+// behave the same there. Understudy itself builds without the features, as it does in any
+// project. The test folders are links to the package's own, except ApproachableConcurrencyTests,
+// which only builds here. A package can't hold one test target in two language modes, so the
+// manifest reads the mode from an environment variable, and CI tests the package once in each,
+// with the package's Package.resolved (the "Approachable Concurrency" steps):
 //
 //     UNDERSTUDY_LANGUAGE_MODE=5 swift test --package-path ApproachableConcurrency
 let package = Package(
@@ -25,7 +27,22 @@ let package = Package(
             name: "ApproachableConcurrencyTests",
             dependencies: [.product(name: "Understudy", package: "Understudy")],
             swiftSettings: compilerChecks + approachableConcurrency
-        )
+        ),
+        .testTarget(
+            name: "UnderstudyTests",
+            dependencies: [
+                .product(name: "Understudy", package: "Understudy"),
+                .product(name: "UnderstudyHTTP", package: "Understudy"),
+                .product(name: "UnderstudySamples", package: "Understudy"),
+            ],
+            resources: [.copy("JSONFixtures")],
+            swiftSettings: compilerChecks + approachableConcurrency
+        ),
+        .testTarget(
+            name: "UnderstudySamplesTests",
+            dependencies: [.product(name: "UnderstudySamples", package: "Understudy")],
+            swiftSettings: compilerChecks + approachableConcurrency
+        ),
     ],
     swiftLanguageModes: [isInSwift5Mode ? .v5 : .v6]
 )

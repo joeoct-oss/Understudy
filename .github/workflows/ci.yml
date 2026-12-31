@@ -40,9 +40,9 @@
 #   Package.swift allows (read from Package.swift, its one home).
 # - Swift 5 language mode: the package's tests built as a Swift 5 mode project builds them
 #   (Swift5Mode/Package.swift), since the code the macros write compiles in the user's mode.
-# - Approachable Concurrency: tests built with the upcoming features that Xcode setting turns on
-#   (ApproachableConcurrency/Package.swift), in Swift 6 mode and in Swift 5 mode, since those
-#   features change what the code the macros write means.
+# - Approachable Concurrency: the package's tests built with the upcoming features that Xcode
+#   setting turns on (ApproachableConcurrency/Package.swift), in Swift 6 mode and in Swift 5 mode,
+#   since those features change what the code the macros write means.
 # - Spy plugin fixtures: the packages under PluginFixtures/ run GenerateSpiesPlugin from this
 #   checkout (scripts/test-plugin-fixtures.sh) on Swift 6.0 with the lowest swift-syntax, 6.2,
 #   the first with default isolation, and 6.4.
