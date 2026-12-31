@@ -17,6 +17,9 @@ struct SpiesTarget {
     let moduleName: String
     /// The target's Swift files.
     let swiftFiles: [URL]
+    /// The `#if` condition code that imports the target needs, when the test target links it for
+    /// some platforms only.
+    let condition: String?
 
     /// What the names of the files written for the target start with: its name as an identifier,
     /// since a target's name in Xcode can hold a space or a `/`, which would put its files outside
@@ -65,14 +68,16 @@ struct SpiesBuildPlan {
         let sources = try ListFile.write(files, to: file("\(module.fileName)+UnderstudySpies.sources"))
         let publicSpies = file("\(module.fileName)+UnderstudySpies.generated.swift")
         let internalSpies = file("\(module.fileName)+UnderstudyInternalSpies.generated.swift")
-        let options = [
-            ("--module", module.moduleName),
-            ("--sources", sources.filePath),
-            ("--test-names", testNames.filePath),
-            ("--public-spies", publicSpies.filePath),
-            ("--internal-spies", internalSpies.filePath),
-            ("--list", list.filePath),
-        ]
+        let condition = module.condition.map { condition in [("--when", condition)] } ?? []
+        let options =
+            [
+                ("--module", module.moduleName),
+                ("--sources", sources.filePath),
+                ("--test-names", testNames.filePath),
+                ("--public-spies", publicSpies.filePath),
+                ("--internal-spies", internalSpies.filePath),
+                ("--list", list.filePath),
+            ] + condition
         return .buildCommand(
             displayName: "Writing the spies of \(module.name)",
             executable: tool,

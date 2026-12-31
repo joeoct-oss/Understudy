@@ -93,6 +93,10 @@ In an Xcode project, the plugin reads:
 
 It never reads a remote package. Xcode doesn't tell a plugin what a target depends on, so the plugin works this out from the project file. When it can't find the files of a local package's module, it says so in a warning. That happens when the package belongs to a workspace rather than the project, or when its manifest hides the files. A module whose files are only partly shown is left out whole.
 
+A module linked for some platforms only, with the Filters column of the link phase or of the target's dependencies, gets its spies on those platforms only: the files the plugin writes are under the matching `#if`, such as `#if os(macOS)`. Put the tests that use them under the same `#if`. When the tests of another platform need those spies too, remove the filter. A line in the list file keeps the filter of the module or product it names.
+
+In a package opened in Xcode, a dependency with `condition: .when(platforms:)` looks to the plugin like any other, so its spies stop the build at the link step on the other platforms. Put its marked protocols under an `#if` for its platforms, such as `#if os(macOS)`: their spies are written under the same one. `swift build` and `swift test` need nothing: there the plugin doesn't see the dependency.
+
 To name a module yourself, add a file called `understudy-spies.txt` to the test target's folder, or to any folder above it inside the project's folder. Each line is a module and the folder of its Swift files, from the list file's own folder:
 
 <!-- not compiled: the list file GenerateSpiesPlugin reads -->

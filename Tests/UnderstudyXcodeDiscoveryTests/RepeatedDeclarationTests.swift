@@ -19,8 +19,8 @@ struct RepeatedDeclarationTests {
     /// What the plugin says when it can't find `Domain`.
     private var domainWarning: String {
         "GenerateSpiesPlugin: can't find the Swift files of 'Domain', which 'AppTests' links, so its marked "
-            + "protocols get no spies. Add a line with its module and their folder to understudy-spies.txt in the "
-            + "test target's folder, such as 'Domain ../Packages/Domain/Sources/Domain'."
+            + "protocols get no spies. Add a line with its module and the folder of its Swift files to "
+            + "understudy-spies.txt in the test target's folder, such as 'Domain ../Packages/Domain/Sources/Domain'."
     }
 
     init() throws {

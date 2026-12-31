@@ -118,6 +118,6 @@ struct LocalPackage {
                 .map { path in Self.files(of: target, in: folder.folder(at: path)) }
                 .first { files in !files.isEmpty }
         }
-        return XcodeTestedModules.Module(name: ModuleName.identifier(name), swiftFiles: files ?? [])
+        return XcodeTestedModules.Module(name: ModuleName.identifier(name), swiftFiles: files ?? [], platforms: .every)
     }
 }

@@ -37,10 +37,16 @@
                 testTarget: SpiesTarget(
                     name: target.displayName,
                     moduleName: target.displayName,
-                    swiftFiles: target.swiftFiles
+                    swiftFiles: target.swiftFiles,
+                    condition: nil
                 ),
                 modules: tested.modules.map { module in
-                    SpiesTarget(name: module.name, moduleName: module.name, swiftFiles: module.swiftFiles)
+                    SpiesTarget(
+                        name: module.name,
+                        moduleName: module.name,
+                        swiftFiles: module.swiftFiles,
+                        condition: module.condition
+                    )
                 }
             )
         }
