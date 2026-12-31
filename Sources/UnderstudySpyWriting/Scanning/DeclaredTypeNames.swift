@@ -55,6 +55,12 @@ public struct DeclaredTypeNames: ExpressibleByArrayLiteral, Equatable, Sendable 
         self.init(everywhere: everywhere, conditional: conditional)
     }
 
+    /// The names in those of `sources` that may declare a spy. The others can't declare a name the
+    /// plugin would write, and parsing them would only slow the build.
+    public static func names(whereSpiesMayBeIn sources: [SpySource]) -> Self {
+        names(in: sources.filter { source in SpyDeclarationSearch.mayFindOne(in: source.text) })
+    }
+
     /// Every top-level class, struct, enum, actor, protocol and type alias name in `sources`.
     /// A `private` or `fileprivate` one counts too: it would clash with a spy of the same name.
     public static func names(in sources: [SpySource]) -> Self {

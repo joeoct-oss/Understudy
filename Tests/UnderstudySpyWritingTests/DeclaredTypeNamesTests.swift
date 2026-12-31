@@ -81,4 +81,30 @@ struct DeclaredTypeNamesTests {
         #expect(lines == expected)
         #expect(DeclaredTypeNames(lines: lines) == names)
     }
+
+    @Test("A file that starts with a spy's name, with no keyword before it, is no place a spy is declared")
+    func spyNameAtTheStartDeclaresNone() {
+        let sources = [
+            SpySource(path: "Tests/main.swift", text: "StoreSpy().open()\nstruct Unread {}"),
+            SpySource(path: "Tests/StoreSpy.swift", text: "struct StoreSpy {}"),
+        ]
+
+        let names = DeclaredTypeNames.names(whereSpiesMayBeIn: sources)
+
+        let expected: DeclaredTypeNames = ["StoreSpy"]
+        #expect(names == expected)
+    }
+
+    @Test(
+        "A spy is found whatever blank stands before its name",
+        arguments: [" ", "\t", "\n", "\r\n", "\u{0B}", "\u{0C}"]
+    )
+    func spyIsFoundAfterAnyBlank(blank: String) {
+        let sources = [SpySource(path: "Tests/StoreSpy.swift", text: "struct\(blank)StoreSpy {}")]
+
+        let names = DeclaredTypeNames.names(whereSpiesMayBeIn: sources)
+
+        let expected: DeclaredTypeNames = ["StoreSpy"]
+        #expect(names == expected)
+    }
 }

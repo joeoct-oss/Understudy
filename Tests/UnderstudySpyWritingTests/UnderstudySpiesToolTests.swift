@@ -192,6 +192,35 @@ final class UnderstudySpiesToolTests {
         #expect(date == past)
     }
 
+    @Test("test-names lists nothing of a test file that uses spies and declares none, which no spy can clash with")
+    func testNamesSkipsFilesThatDeclareNoSpy() throws {
+        let uses = try file(
+            "StoreTests.swift",
+            "import StoreKit\nstruct StoreTests {\n    let store = StoreSpy(load: 1)\n    let calls: StoreSpyCalls\n}\n"
+        )
+        let output = path("Names.swift").path
+
+        #expect(run("test-names", "--sources", try responseFile(listing: uses), "--output", output).status == 0)
+        #expect(try listed("Names.swift").isEmpty)
+    }
+
+    @Test(
+        "test-names finds a spy however its declaration is written",
+        arguments: [
+            "class StoreSpy {}", "enum\tStoreSpy {}", "struct `StoreSpy` {}", "actor StoreSpy<Value> {}",
+            "typealias StoreSpy = Int", "protocol StoreSpy{}", "class\n    StoreSpy {}", "class\r\nStoreSpy {}",
+            "class /* by hand */ StoreSpy {}", "class/**/StoreSpy {}", "class // by hand\nStoreSpy {}",
+            "struct StoreTests { let store = StoreSpy() }; final class StoreSpy {}",
+        ]
+    )
+    func testNamesFindsEverySpy(_ declaration: String) throws {
+        let tests = try file("StoreTests.swift", declaration)
+        let output = path("Names.swift").path
+
+        #expect(run("test-names", "--sources", try responseFile(listing: tests), "--output", output).status == 0)
+        #expect(try listed("Names.swift").split(separator: "\n").contains("StoreSpy"))
+    }
+
     @Test("test-names still writes its file, with no names, when it can't read the test target's files")
     func testNamesNamesItsOutputOnAReadError() throws {
         let missing = path("Missing.txt").path
