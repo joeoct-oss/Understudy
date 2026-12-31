@@ -297,9 +297,9 @@ struct DownloadTests {
         #expect(contentLength(of: response) == "99")
     }
 
-    @Test("A 304 Not Modified answer has no Content-Length, as it carries no body")
-    func notModifiedHasNoLength() async throws {
-        server.route(.get, "/reports/q3.pdf").willReturn(.status(304))
+    @Test("A 204 or a 304 answer has no Content-Length, as it carries no body", arguments: [204, 304])
+    func bodilessStatusHasNoLength(status: Int) async throws {
+        server.route(.get, "/reports/q3.pdf").willReturn(.status(status))
 
         let (_, response) = try await server.session().data(for: Self.reportRequest)
 

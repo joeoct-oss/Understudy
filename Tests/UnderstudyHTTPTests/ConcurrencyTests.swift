@@ -176,6 +176,32 @@ struct ConcurrencyTests {
         #expect(profileRoute.callCount == 1)
     }
 
+    #if canImport(FoundationNetworking)
+        @Test("On Linux, a task suspended while its request is held starts over once it is resumed")
+        func suspendedTaskStartsOver() async {
+            let profileRoute = server.route(.get, "/me")
+            profileRoute.willReturn(.status(201))
+            let held = profileRoute.holdNextCall()
+            let heldAgain = profileRoute.holdNextCall()
+            let finished = Spy<Int, Void>()
+            let task = server.session().dataTask(with: testURL("https://api.example.com/me")) { _, response, _ in
+                finished((response as? HTTPURLResponse)?.statusCode ?? 0)
+            }
+
+            task.resume()
+            _ = await held.arrived(within: requestWindow)
+            task.suspend()
+            task.resume()
+            let secondRequest = await heldAgain.arrived(within: requestWindow)
+            heldAgain.resumeWithScriptedAnswer()
+            let status = await finished.nextCall(within: requestWindow)
+            held.resume(returning: .status(200))
+
+            #expect(secondRequest?.url.path == "/me")
+            #expect(status == 201)
+        }
+    #endif
+
     @Test("Requests on one busy session, a third of them cancelled at once, each end answered or cancelled")
     func busySessionWithCancelledRequests() async {
         server.route(.get, "/me").willReturn(.status(204))

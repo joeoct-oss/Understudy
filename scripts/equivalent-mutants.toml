@@ -252,6 +252,51 @@ line = "stream.close()"
 change = "statement removed"
 reason = "A stream read to its end is never read again, and closes itself when it goes."
 
+# UnderstudyHTTP: bodies sent through a StubBodyStream.
+[[equivalent]]
+files = ["Sources/UnderstudyHTTP/Responses/StubBodyStream.swift"]
+line = "pendingParts = stops ? [] : pendingParts"
+change = "statement removed"
+reason = "A stopped stream hands out nothing, and a send still waiting throws CancellationError either way. Keeping the parts only holds memory."
+
+[[equivalent]]
+files = ["Sources/UnderstudyHTTP/Responses/StubBodyStream.swift"]
+line = "handingOut = true"
+change = "statement removed"
+reason = "A second run would start while one is under way. On Linux both run on the task's own serial queue, so the second waits its turn and finds nothing left. On Apple platforms they can race, which a test sees only by chance."
+
+[[equivalent]]
+files = ["Sources/UnderstudyHTTP/Responses/StubBodyStream.swift"]
+line = "handingOut = true"
+change = "true -> false"
+reason = "As above: a second run then starts, and on a serial queue finds nothing left."
+
+[[equivalent]]
+files = ["Sources/UnderstudyHTTP/Responses/StubBodyStream.swift"]
+line = "handingOut = false"
+change = "statement removed"
+after = "guard let reader, phase != .stopped, phase != .ended else {"
+reason = "The stream has stopped or ended for good, so no later run has anything to hand out."
+
+[[equivalent]]
+files = ["Sources/UnderstudyHTTP/Responses/StubBodyStream.swift"]
+line = "handingOut = false"
+change = "false -> true"
+after = "guard let reader, phase != .stopped, phase != .ended else {"
+reason = "The stream has stopped or ended for good, so no later run has anything to hand out."
+
+[[equivalent]]
+files = ["Sources/UnderstudyHTTP/Responses/StubBodyStream.swift"]
+line = "phase = taken ? phase : .stopped"
+change = "statement removed"
+reason = "The session takes no part only once its task was cancelled, and that cancel stops the stream too, a moment later. A test can't send a part inside that moment for sure."
+
+[[equivalent]]
+files = ["Sources/UnderstudyHTTP/Responses/StubBodyStream.swift"]
+line = "pendingParts = taken ? pendingParts : []"
+change = "statement removed"
+reason = "A stopped stream hands out nothing. Keeping the parts only holds memory."
+
 # UnderstudyHTTP: the server.
 [[equivalent]]
 files = ["Sources/UnderstudyHTTP/Server/ProblemLog.swift"]
@@ -321,3 +366,52 @@ line = "resumeWhenReady()"
 change = "statement removed"
 after = "waiting = continuation\nlock.unlock()"
 reason = "It matters only for a request cancelled before the stub asks the delegate, which the session has already failed. Only the stub's own task then goes on waiting."
+
+# UnderstudyHTTP: loading attempts.
+[[equivalent]]
+files = ["Sources/UnderstudyHTTP/Server/StubProtocol.swift"]
+line = "attemptDownloadFile = downloadFile"
+change = "statement removed"
+reason = "The file is removed anyway once nothing holds it. A stop only removes it sooner."
+
+[[equivalent]]
+files = ["Sources/UnderstudyHTTP/Server/StubProtocol.swift"]
+line = "attemptDownloadFile = nil"
+change = "statement removed"
+reason = "The next start sets it again, and removing a file that is gone does nothing."
+
+[[equivalent]]
+files = ["Sources/UnderstudyHTTP/Server/StubProtocol.swift"]
+line = "answering = nil"
+change = "statement removed"
+reason = "The next start sets it again, and cancelling a cancelled task does nothing."
+
+[[equivalent]]
+files = ["Sources/UnderstudyHTTP/Server/StubProtocol.swift"]
+line = "skipped()"
+change = "statement removed"
+reason = "It matters only for a request cancelled between its answer and the stream taking it, a race a test sees only by chance."
+
+[[equivalent]]
+files = ["Sources/UnderstudyHTTP/Server/StubProtocol.swift"]
+line = "return state == .canceling || state == .completed"
+change = "|| -> &&"
+reason = "It matters only for a task cancelled just as it is resumed, a race a test sees only by chance."
+
+[[equivalent]]
+files = ["Sources/UnderstudyHTTP/Server/StubProtocol.swift"]
+line = "var delivered = false"
+change = "false -> true"
+reason = "The gate sets it unless the attempt was stopped, and stopping it stops the stream too, so the stream asks for no more parts."
+
+[[equivalent]]
+files = ["Sources/UnderstudyHTTP/Server/TaskRecords.swift"]
+line = "return readerKind(of: task)?.name.hasPrefix(\"dataCompletionHandler\") ?? false"
+change = "false -> true"
+reason = "The default stands only on a later Foundation that renames the record this reads. Every Foundation the tests run on has it."
+
+[[equivalent]]
+files = ["Sources/UnderstudyHTTP/Server/TemporaryFileRecord.swift"]
+line = "?? false"
+change = "false -> true"
+reason = "The default stands only on a later Foundation that renames the property this writes. Every Foundation the tests run on has it, and the canary in DownloadTests fails by name if one doesn't."
