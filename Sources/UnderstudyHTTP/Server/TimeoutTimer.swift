@@ -130,18 +130,12 @@ private struct RaceWinner: Sendable {
 /// of zero or less, or one too long for a `Duration`, means none.
 ///
 /// The probe for plan 157 found that neither platform copies the configuration's value into the
-/// request a `URLProtocol` gets, so the session's own value is read from the task, by
-/// ``sessionTimeout(of:)``.
+/// request a `URLProtocol` gets, so the session's own value is read from the session ``TaskPlace``
+/// finds.
 func requestTimeout(of request: URLRequest, sessionTimeout: TimeInterval?) -> Duration? {
     let ownTimeout = request.timeoutInterval
     let seconds = ownTimeout == defaultTimeoutInterval ? sessionTimeout ?? ownTimeout : ownTimeout
     return seconds > 0 && seconds <= longestTimeout ? .seconds(seconds) : nil
-}
-
-/// The timeout `task`'s session gives its requests, in seconds, or `nil` where the session
-/// can't be found.
-func sessionTimeout(of task: URLSessionTask?) -> TimeInterval? {
-    task.flatMap(session(of:))?.configuration.timeoutIntervalForRequest
 }
 
 /// `URLRequest`'s and `URLSessionConfiguration`'s default timeout, in seconds.
@@ -150,19 +144,3 @@ private let defaultTimeoutInterval: TimeInterval = 60
 /// The longest timeout the server waits for, in seconds: a hundred years. A longer one, such as
 /// `.infinity`, means none, and fits no `Duration`.
 private let longestTimeout: TimeInterval = 100 * 365 * 24 * 60 * 60
-
-/// The session `task` runs in, or `nil` where it can't be found.
-///
-/// `URLSessionTask` doesn't make its session public. On Linux, Foundation keeps it in the task's
-/// `session` property, which this reads by reflection, as ``StubProtocol`` finds the task's
-/// queue. Apple's loading system answers the key-value name `session`, which this reads only once
-/// the task says it responds to it. Either gives `nil` if a later Foundation renames it: the
-/// request's own timeout is then used, and no delegate is asked about a redirect.
-func session(of task: URLSessionTask) -> URLSession? {
-    #if canImport(FoundationNetworking)
-        return storedValue(named: "session", in: task) as? URLSession
-    #else
-        let answersSession = task.responds(to: NSSelectorFromString("session"))
-        return answersSession ? task.value(forKey: "session") as? URLSession : nil
-    #endif
-}
