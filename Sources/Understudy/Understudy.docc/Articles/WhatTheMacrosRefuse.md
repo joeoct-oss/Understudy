@@ -4,7 +4,9 @@ The requirements ``GenerateSpies()`` can't write a spy for, and what to do inste
 
 ## Overview
 
-Each of these is a compile error at the line it's about, saying what to do instead. Where there is one clear fix, such as `let` to `var`, removing a ``Spied()`` function's body, naming a parameter, adding a property's type, or ``Recorded`` to ``SpiedProperty()`` in an actor or a `Sendable` class, your editor offers it as a fix-it. You can write any of them with a spy by hand. See <doc:WriteASpyByHand>.
+Each of these is a compile error, most of them at the line they are about, saying what to do instead. A few come from Swift, in the code the macro wrote, where a macro can't see enough to refuse the requirement itself: their rows say so. Where there is one clear fix, such as `let` to `var`, removing a ``Spied()`` function's body, naming a parameter, adding a property's type, or ``Recorded`` to ``SpiedProperty()`` in an actor or a `Sendable` class, your editor offers it as a fix-it. You can write any of them with a spy by hand. See <doc:WriteASpyByHand>.
+
+### Requirements with no spy
 
 | Requirement | Why |
 |---|---|
@@ -31,7 +33,7 @@ Each of these is a compile error at the line it's about, saying what to do inste
 | An `@autoclosure` parameter whose type is a name, `_ text: @autoclosure Message` with `typealias Message = () -> String`, or one that is a subscript's index | The macros read a type as written, so they can't see the type of the value; write the closure type out. A subscript would evaluate the closure on its get and on its set. An autoclosure whose value is a closure with a name for its type, `_ make: @autoclosure () -> Handler`, works on a protocol; on a `@Spied` function Swift reports it, since the macros can't tell that the value needs `@escaping`, so write that type out too, `_ make: @autoclosure () -> () -> Void`. |
 | `mutating` functions | The macro writes classes and actors. |
 | Operators, `static func <~ (_ lhs: Int, _ rhs: Int) -> Int` | A spy is named after its function, which an operator's name can't be. |
-| A parameter named `_` with no internal name | The body has no name to pass to the spy; name it. |
+| A parameter or a subscript's index named `_` with no internal name | The body has no name to pass to the spy; name it. |
 | Two requirements that would share a spy name | Rename one, or give the overloads different labels. |
 | A generic or `rethrows` protocol `init`, or one next to a requirement with no obvious first answer (a function or a subscript that returns a stream the test feeds needs none), a `nonisolated` one under a global actor next to a requirement that needs a first answer, or one whose labels and types the spy's own initializer also takes, in order (its defaults would let a call to it reach the `init`); a generic or `static` subscript | The macro can't write them; use the class form or write it by hand. |
 | A class's or actor's `@Spied` subscript with no index, `subscript() -> Int` | Its accessors go through a private subscript that needs an index of its own. Put the subscript in a protocol and spy that, or write it by hand. |
@@ -40,9 +42,33 @@ Each of these is a compile error at the line it's about, saying what to do inste
 | A protocol that inherits one on a global actor with a function or a subscript off that actor that isn't `async`, `@MainActor protocol Canvas` with `nonisolated func name() -> String` | The child's spy would answer that requirement through the parent's spy, which it can't read there without waiting for the actor; use the class form. The parent's own spy is fine, and so is a child when the requirement is `async`. A `nonisolated` property that isn't `async` has the same limit in Swift 6 mode, where the compiler reports it ("crosses into main actor-isolated code"). |
 | A protocol that inherits an `Identifiable` one that names its `ID`, `protocol Gauge: Identifiable` with `func matches(_ other: ID) -> Bool` | The child's `ID` may be another type than the one the parent's spy records; use the class form, or fix the parent's type, `protocol Gauge: Identifiable where ID == UUID`, and declare its `id`. The parent's own spy is fine. |
 | A protocol that inherits two parents of the same name from different modules, `protocol Shelf: Depot.Store, Store` | Each parent's forwarding protocol asks for its spy as `storeSpy`, each of a different type, so no spy can hold both; use the class form. |
+| A protocol that constrains or redeclares the `ID` of `Identifiable` and declares no `id`, `protocol Account: Identifiable where ID == UUID` | Its spy's `id` would be the `ObjectIdentifier` Swift gives every class, which the constraint rules out. Declare `var id: ID { get }`. See <doc:GenerateADoubleNextToYourProtocol>. |
+| A protocol that inherits one with ``GenerateSpies()`` that is an actor protocol, has associated types, is declared inside another type, or is on a global actor and declares the `id` of `Identifiable` | The parent's spy can't be forwarded to; use the class form for the child. The parent's own spy is fine. |
+| A `typealias` or an `#if` among a protocol's requirements | The macro writes a spy for a function, a property, a subscript or an `init`, and can't tell which clause of an `#if` a build compiles. Declare the `typealias` outside the protocol, put the `#if` around the whole protocol, or use the class form. |
 | An `init` in a protocol that inherits one with ``GenerateSpies()`` | The spy's own initializer takes the parent's spy, which the `init` can't pass; use the class form. A protocol with an `init` can't be a parent either. |
+
+### Doubles written another way
+
+These are about how the double is written, not about what it stands in for, and the message says how to write it:
+
+| Written | Write instead |
+|---|---|
+| ``GenerateSpies()`` on a struct or an enum | A class, an actor or a protocol. |
+| ``GenerateSpies()`` on a class or an actor with nothing marked | ``Spied()`` on each function, with no body, and on the `get` and `set` of each subscript, and ``SpiedProperty()`` on each property. |
+| ``Spied()`` or ``SpiedProperty()`` in a type without ``GenerateSpies()`` | ``GenerateSpies()`` on the class or the actor. |
+| A ``Spied()`` function with a body | The function alone: the macro writes the body. |
+| A subscript with only one of its accessors marked | `{ @Spied get { } @Spied set { } }`, or `{ @Spied get { } }` with no `set`. |
+| A ``SpiedProperty()`` that is a `let`, has no type or has accessors, or two in one declaration | One `var` for each, with its type and no accessors. A first value is fine. |
+| ``Recorded`` in an actor or a `Sendable` class | ``SpiedProperty()``. |
+| `forwardingTo:` with the fake's own type, `StoreFake.self` | The protocol the fake conforms to, `(any Store).self`. |
+| `forwardingTo:` on a protocol | ``GenerateSpies()`` with no argument: the spy it writes takes a fake already. |
+| `forwardingTo:` on a double with nothing a fake can answer, such as only a `static` property | No argument. |
+| An `unownedExecutor` in an actor double that runs on its fake's | Nothing: the macro writes it. |
+
+<doc:SpyOnAWorkingFake> says what a fake can answer. What `@Sample` refuses is under its limits, on its page in [UnderstudySamples](https://understudy.yousefmohamed.com/documentation/understudysamples/).
 
 ## See Also
 
 - <doc:DoubleGenericFunctionsAndActors>
 - <doc:DoubleAProtocolThatDeclaresAnInitializer>
+- <doc:SpyOnAWorkingFake>
