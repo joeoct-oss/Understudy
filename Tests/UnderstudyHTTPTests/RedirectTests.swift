@@ -135,6 +135,18 @@ struct RedirectTests {
         #expect(profileRoute.lastCall?.bearerToken == "secret")
     }
 
+    @Test("A redirect that names its scheme's usual port stays on the same host and keeps the credentials")
+    func usualPortIsTheSameOrigin() async throws {
+        server.route(.get, "/old").willReturn(.redirect(to: "https://api.example.com:443/new"))
+        let newRoute = server.route(.get, "/new")
+        newRoute.willReturn(.status(200))
+        let credentials = ["Authorization": "Bearer secret"]
+
+        _ = try await fetch("https://api.example.com/old", through: server.session(), headers: credentials)
+
+        #expect(newRoute.lastCall?.bearerToken == "secret")
+    }
+
     @Test("303 turns a PUT into a GET, and 301 keeps it")
     func otherMethodsFollowTheirStatus() async throws {
         server.route(.put, "/seeOther").willReturn(.redirect(to: "/result", status: 303))

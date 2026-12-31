@@ -228,6 +228,41 @@ struct TimeoutTests {
         #expect(endings.calls == answered)
     }
 
+    @Test("A timeout of exactly a hundred years still fails the request once the clock reaches it")
+    func longestTimeoutTimesOut() async throws {
+        let hundredYears: TimeInterval = 100 * 365 * 24 * 60 * 60
+        profileRoute.willReturn(.status(200).delayed(by: .seconds(2 * hundredYears)))
+
+        let fetching = fetchProfile(through: server.session(), timeout: hundredYears)
+        // Cancelled at the end, so a request that never arrives never waits on the clock.
+        defer {
+            fetching.cancel()
+        }
+        try #require(await profileRoute.nextCall(within: requestWindow) != nil)
+        await clock.advance(by: .seconds(hundredYears))
+        _ = await endings.nextCall(within: requestWindow)
+
+        let timedOut: [URLError.Code?] = [.timedOut]
+        #expect(endings.calls == timedOut)
+    }
+
+    @Test("A timeout of zero means none, so the answer comes however late")
+    func timeoutOfZeroMeansNone() async throws {
+        profileRoute.willReturn(.status(200).delayed(by: .seconds(90)))
+
+        let fetching = fetchProfile(through: server.session(), timeout: 0)
+        // Cancelled at the end, so a request that never arrives never waits on the clock.
+        defer {
+            fetching.cancel()
+        }
+        try #require(await profileRoute.nextCall(within: requestWindow) != nil)
+        await clock.advance(by: .seconds(90))
+        await fetching.value
+
+        let answered: [URLError.Code?] = [nil]
+        #expect(endings.calls == answered)
+    }
+
     /// Fetches the profile through `session`, with its own `timeout` if one is given, and records
     /// how the request ended in ``endings``.
     private func fetchProfile(through session: URLSession, timeout: TimeInterval? = nil) -> Task<Void, Never> {
