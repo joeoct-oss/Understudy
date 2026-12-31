@@ -133,6 +133,43 @@ struct LayoutExpansionTests {
         #expect(texts.map(Self.depth) == closings.map(Self.depth))
     }
 
+    @Test("An empty line in a multiline string stays, with nothing on it")
+    func emptyLineStays() {
+        let source = #"""
+            @GenerateSpies
+            protocol Till {
+                @available(*, deprecated, message: """
+                    Use close.
+
+                    It locks the drawer.
+                    """) func shut()
+            }
+            """#
+
+        let kept = expand(source).ranges(of: "Use close.\n\n").count
+
+        // The protocol's own, its spy's and the forwarding extension's.
+        #expect(kept == 3)
+    }
+
+    @Test("A comment that names requirements fills its lines up to column 84, and no further", arguments: [27, 28])
+    func commentFillsItsLines(length: Int) {
+        // The comment's own text, the backticks around the spy's name and the period take 57.
+        let spyName = String(repeating: "n", count: length - 3) + "Spy"
+        let source = """
+            @GenerateSpies
+            protocol Till {
+                func open()
+                func \(spyName.dropLast(3))(_ numbers: Int...)
+            }
+            """
+
+        let line = "// Never passed on to the fake, so scripted as usual: `\(spyName)`.\n"
+        let isOnOneLine = expand(source).contains(line)
+
+        #expect(isOnOneLine == (length == 27))
+    }
+
     @Test(
         "Every comment line ends by column 100, for names of 40 characters and in nested types",
         arguments: longNamedSources

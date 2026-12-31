@@ -46,6 +46,28 @@ struct RethrowsExpansionTests {
         #expect(code.contains("/// but never calls `body`, so it never throws."))
     }
 
+    @Test("A rethrows requirement's generated code says a working fake gets the closure, where the spy can have one")
+    func rethrowsCodeSaysAFakeGetsTheClosure() {
+        let mentions = ["", "init()"].map { member in
+            let (expanded, diagnostics) = expand(
+                """
+                @GenerateSpies
+                protocol Batch {
+                    \(member)
+                    func run(_ body: () throws -> Void) rethrows
+                }
+                """
+            )
+            #expect(diagnostics.isEmpty)
+            return expanded.description.ranges(of: "// A working fake behind it gets the closure").count
+        }
+
+        // In the spy and in the forwarding extension; a protocol with an init has neither a fake
+        // nor an extension.
+        let expected = [2, 0]
+        #expect(mentions == expected)
+    }
+
     @Test("A rethrows requirement's generated code names the autoclosure whose error it passes on")
     func rethrowsCodeNamesTheAutoclosureItEvaluates() {
         let (expanded, diagnostics) = expand(
