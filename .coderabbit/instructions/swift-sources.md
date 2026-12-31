@@ -51,8 +51,9 @@ Understudy's own rules, each an inline should-fix finding (major severity):
     point over `UnderstudySpiesTool` that only the system starts.
   - `Sources/UnderstudyXcodeDiscovery/`, with no folders (not a product): finding the modules a test
     target tests in an Xcode project, from the project file, the manifests of local packages and
-    `understudy-spies.txt`. `Plugins/GenerateSpiesPlugin/` compiles it through a link, since a build
-    plugin can't link a library.
+    `understudy-spies.txt`; and the rest of the plugin that calls no plugin API: the targets it
+    reads, the files it writes and its errors. `Plugins/GenerateSpiesPlugin/` compiles it through a
+    link, since a build plugin can't link a library.
   - `Sources/UnderstudySamples/` and `Sources/UnderstudySamplesMacros/`: `@Sample` and its macro,
     one file per type, with no folders while they stay this small.
   - `Sources/UnderstudyHTTP/`: `Server/` (`StubServer`, its protocol class, its slots, its
