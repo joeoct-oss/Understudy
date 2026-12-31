@@ -13,7 +13,7 @@ import Foundation
 ///
 /// Each row is printed, and also added to the file `BENCHMARK_TABLE` names, when it is set, so
 /// `scripts/benchmark.sh` can gather the rows of every benchmark into one table.
-enum Measure {
+package enum Measure {
     /// The runs kept for each row.
     static let runs = 10
 
@@ -28,7 +28,7 @@ enum Measure {
 
     /// Times `body`, which does `count` operations, ``warmUps`` plus ``runs`` times, and reports
     /// the time each operation took, in `unit`: "ns", "µs" or "ms".
-    static func time(
+    package static func time(
         _ area: String,
         _ name: String,
         count: Int,
