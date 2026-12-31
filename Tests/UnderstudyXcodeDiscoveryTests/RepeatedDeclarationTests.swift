@@ -167,9 +167,16 @@ struct RepeatedDeclarationTests {
         #expect(tested.warnings.isEmpty)
     }
 
-    @Test("Each side of a choice in a variable typed as a target is a declaration")
-    func bothSidesOfAChoiceAreDeclarations() throws {
-        let choice = "isMac ? .target(name: \"Domain\", path: \"Code\") : .target(name: \"Domain\")"
+    @Test(
+        "Each side of a choice in a variable typed as a target is a declaration",
+        arguments: [
+            "isMac ? .target(name: \"Domain\", path: \"Code\") : .target(name: \"Domain\")",
+            "if isMac { .target(name: \"Domain\", path: \"Code\") } else { .target(name: \"Domain\") }",
+            "switch kind { case .mac: .target(name: \"Domain\", path: \"Code\") default: .target(name: \"Domain\") }",
+            "try isMac ? .target(name: \"Domain\", path: \"Code\") : .target(name: \"Domain\")",
+        ]
+    )
+    func bothSidesOfAChoiceAreDeclarations(choice: String) throws {
         let manifest = "let domain: Target = \(choice)\n\(manifest(targets: "domain"))"
         try project.writePackage(at: "Domain", manifest: manifest, sources: ["Code", "Sources/Domain"])
         project.addPackageReference("../Domain")
