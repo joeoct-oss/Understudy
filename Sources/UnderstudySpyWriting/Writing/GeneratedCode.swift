@@ -34,7 +34,7 @@ extension FunctionRequirement {
         let returned = declaration.signature.returnClause?.type.trimmedDescription ?? GeneratedName.void
         let signature = "\(forwarderName)\(generics)(\(forwarderParameters))\(effects)"
         let kind = isStatic ? "static func" : "func"
-        let note = rethrowsNote.map { line in "/// \(line)\n" }.joined()
+        let note = rethrowsNote.map(GeneratedComment.documentation).joined()
         return """
             \(raw: note)\(raw: actors)private \(raw: isolation)\(raw: kind) \(raw: signature) -> \(raw: returned) {
             \(raw: body(on: spy, isForwarded: true).indented)
@@ -56,7 +56,7 @@ extension FunctionRequirement {
         function.modifiers = DeclModifierListSyntax(written + Array(isolation))
         function.funcKeyword = .keyword(.func, trailingTrivia: .space)
         function.name = .identifier(forwarderName)
-        let note = (rethrowsNote + forwardedRethrowsNote).map { line in "// \(line)\n" }.joined()
+        let note = (rethrowsNote + forwardedRethrowsNote).map(GeneratedComment.inBody).joined()
         let forwarder = function.running(note + body(on: spy, fake: fake))
         return "\(raw: declaration.attributes.forCallingAFake)\(forwarder)"
     }
@@ -68,8 +68,8 @@ extension FunctionRequirement {
         var function = declaration
         // A `rethrows` requirement's note goes inside the body, before its first statement: the
         // spy class is written from each member's trimmed text, which drops a doc comment.
-        let lines = fake == nil ? rethrowsNote : rethrowsNote + forwardedRethrowsNote
-        let note = lines.map { line in "// \(line)\n" }.joined()
+        let parts = fake == nil ? rethrowsNote : rethrowsNote + forwardedRethrowsNote
+        let note = parts.map(GeneratedComment.inBody).joined()
         let statements = fake.map { holder in body(on: spy, fake: holder) } ?? body(on: spy)
         function.leadingTrivia = []
         function = function.with(access: access, before: \.funcKeyword)

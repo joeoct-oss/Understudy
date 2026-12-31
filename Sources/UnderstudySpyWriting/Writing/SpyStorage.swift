@@ -71,7 +71,7 @@ extension GenerateSpiesMacro {
             // The implicit `init()` would be on the global actor, which the `init` can't call.
             declarations.append(
                 """
-                /// Creates the double off the global actor, for the protocol's `nonisolated` `init`.
+                /// Creates the double off the global actor, for the `nonisolated` `init`.
                 \(raw: initializerPrefix)init() { }
                 """
             )
@@ -133,12 +133,12 @@ extension GenerateSpiesMacro {
         let (parameters, assignments) = parametersAndAssignments(taking: parents, and: answers)
         let what =
             parents.isEmpty
-            ? "the answer each requirement gives"
-            : "the spies of the protocols it inherits, and the answer each requirement gives"
+            ? "each requirement's answer"
+            : "the spies of the protocols it inherits, and each requirement's answer"
+        let comment = GeneratedComment.documentation("Creates the double with \(what) until a test scripts another.")
         let noFake = fake.map { storage in ["self.\(storage.name) = \(storage.none)"] } ?? []
         return """
-            /// Creates the double with \(raw: what) until the test scripts another.
-            \(raw: prefix)init(\(raw: parameters.joined(separator: ", "))) {
+            \(raw: comment)\(raw: prefix)init(\(raw: parameters.joined(separator: ", "))) {
             \(raw: (assignments + noFake).joined(separator: "\n").indented)
             }
             """
@@ -195,8 +195,8 @@ extension GenerateSpiesMacro {
             requirement.testMembers(spy: name).map { member -> DeclSyntax in
                 let what = member.name == name ? "spy" : "stream feeds"
                 return """
-                    /// The \(raw: what) for `\(raw: requirement.baseName)` in this test's box: `.freshSpies(_:)`
-                    /// gives each test its own.
+                    /// The \(raw: what) for `\(raw: requirement.baseName)` in this test's box:
+                    /// `.freshSpies(_:)` gives each test its own.
                     \(raw: prefix)\(raw: isolation)static var \(raw: member.name): \(raw: member.type) {
                         \(raw: box).get().\(raw: member.name)
                     }
