@@ -137,6 +137,9 @@ jobs:
       - name: Test the spy plugin's sample app
         run: scripts/test-plugin-sample.sh
 
+      - name: Test the sample app with Understudy from GitHub
+        run: scripts/test-plugin-sample.sh remote
+
   gate:
     name: macOS check
     needs: [scope, tests]
