@@ -62,6 +62,7 @@ The macro writes the function's body and a spy named after it, `productSpy`. Bec
 
 When the protocol lives in a module your app ships, such as a framework or a local package, mark it with a comment and let `GenerateSpiesPlugin` write its spy into the test target. The module never imports Understudy:
 
+<!-- not compiled: the spy plugin reads it; PluginFixtures/SameAndLocalPackages builds this protocol -->
 ```swift
 // understudy:spy
 public protocol UserStorage: Sendable {
@@ -75,11 +76,11 @@ A test target that runs the plugin then uses `UserStorageSpy()` like any other s
 
 | Tool | What it does | Product |
 |---|---|---|
-| [Spies](https://understudy.yousefmohamed.com/documentation/understudy/scriptaspyandreaditscalls/) | A double for your protocol from one macro: functions, properties, subscripts, async and throwing calls, generics and actors | `Understudy` |
+| [Spies](https://understudy.yousefmohamed.com/documentation/understudy/scriptaspyandreaditscalls/) | A double for your protocol from one macro: functions, properties, subscripts, async and throwing calls, generics, actors, an `init`, and streams the test feeds. It answers by argument, and checks how often and in which order calls came | `Understudy` |
 | [Spies over a working fake](https://understudy.yousefmohamed.com/documentation/understudy/spyonaworkingfake/) | Records every call and passes it on to your in-memory fake, unless the test scripts an answer | `Understudy` |
-| [Test clock](https://understudy.yousefmohamed.com/documentation/understudy/testcodethatwaits/) | Time that moves only when your test moves it, so a delay or a retry takes no real time | `Understudy` |
-| [Network stubs](https://understudy.yousefmohamed.com/documentation/understudyhttp/stubyourfirstrequest/) | A real `URLSession` that talks to scripted routes, with no network | `UnderstudyHTTP` |
-| [Sample values](https://understudy.yousefmohamed.com/documentation/understudysamples/) | `@Sample` gives a struct, a class or an enum a complete value in one call | `UnderstudySamples` |
+| [Test clock](https://understudy.yousefmohamed.com/documentation/understudy/testcodethatwaits/) | Time that moves only when your test moves it, so a delay, a retry or a request's timeout takes no real time | `Understudy` |
+| [Network stubs](https://understudy.yousefmohamed.com/documentation/understudyhttp/stubyourfirstrequest/) | A real `URLSession` that talks to scripted routes, with no network: JSON, recorded files, bodies in parts, downloads, redirects and token refreshes | `UnderstudyHTTP` |
+| [Sample values](https://understudy.yousefmohamed.com/documentation/understudysamples/) | `@Sample` gives a struct, a class or an enum a complete value in one call, and a struct or a class a list of them | `UnderstudySamples` |
 | [Spies for your own modules](https://understudy.yousefmohamed.com/documentation/understudy/generatespiesforprotocolsinothermodules/) | A build plugin writes spies in the test target only, so your modules never depend on Understudy | `GenerateSpiesPlugin` |
 
 ## Install
@@ -90,6 +91,7 @@ Understudy needs Swift 6.0 or later and runs on iOS 16, macOS 13, tvOS 16, watch
 
 Add the package, then add `Understudy` to your **test target**. Your shipped code never depends on it.
 
+<!-- not compiled: a package manifest -->
 ```swift
 platforms: [.iOS(.v16), .macOS(.v13)],
 dependencies: [
@@ -108,7 +110,15 @@ targets: [
 
 The first time Xcode builds the tests, it asks you to trust the macros: choose **Trust & Enable**. For `xcodebuild` on a CI machine, Tuist and the other products, see [Set up Understudy](https://understudy.yousefmohamed.com/documentation/understudy/setupunderstudy/).
 
-## Find what you need
+## Documentation
+
+[The website](https://understudy.yousefmohamed.com) has the tutorials, the examples and the docs of each library:
+
+- [Understudy](https://understudy.yousefmohamed.com/documentation/understudy/): spies, mocks, working fakes, the test clock, JSON fixtures and the spy plugin
+- [UnderstudyHTTP](https://understudy.yousefmohamed.com/documentation/understudyhttp/): the stub server, its answers and the requests it records
+- [UnderstudySamples](https://understudy.yousefmohamed.com/documentation/understudysamples/): `@Sample` and its marks
+
+### Find what you need
 
 | I want to | Read |
 |---|---|
@@ -125,7 +135,7 @@ The first time Xcode builds the tests, it asks you to trust the macros: choose *
 | Read recorded JSON in tests | [Decode and serve recorded JSON](https://understudy.yousefmohamed.com/documentation/understudy/decodeandserverecordedjson/) |
 | Know why the macro refuses my protocol | [What the macros refuse](https://understudy.yousefmohamed.com/documentation/understudy/whatthemacrosrefuse/) |
 
-The website describes the `main` branch, which can be ahead of the latest release: what isn't released yet is in the entry files in [`changelog/`](changelog/README.md) and under Unreleased in the [CHANGELOG](CHANGELOG.md). The tests in this repository compile and run every example in the guides and the tutorials ([`check-doc-examples.py`](scripts/check-doc-examples.py) holds the rule), apart from package manifests and the code the build plugin writes.
+The website describes the `main` branch, which can be ahead of the latest release: what isn't released yet is in the entry files in [`changelog/`](changelog/README.md) and under Unreleased in the [CHANGELOG](CHANGELOG.md). The tests in this repository compile and run every example here, in the guides and in the tutorials ([`check-doc-examples.py`](scripts/check-doc-examples.py) holds the rule), apart from package manifests and the code the build plugin reads or writes.
 
 ## What 1.x promises
 

@@ -98,6 +98,7 @@ Tests/UnderstudyTests/Guides/FeedAStreamToTheCodeUnderTestGuide.swift: sources 1
 Tests/UnderstudyTests/Guides/FirstTestDoubleGuide.swift: sources 1, macro uses 2, lines written 7, declarations written 2
 Tests/UnderstudyTests/Guides/GenerateADoubleNextToYourProtocolGuide.swift: sources 1, macro uses 6, lines written 271, declarations written 80
 Tests/UnderstudyTests/Guides/GiveEachTestItsOwnStaticSpiesGuide.swift: sources 1, macro uses 3, lines written 80, declarations written 24
+Tests/UnderstudyTests/Guides/ReadmeGuide.swift: sources 1, macro uses 2, lines written 6, declarations written 2
 Tests/UnderstudyTests/Guides/SampleValuesTutorial.swift: sources 1, macro uses 3, lines written 30, declarations written 5
 Tests/UnderstudyTests/Guides/ScreenThatWaitsTutorial.swift: sources 1, macro uses 2, lines written 12, declarations written 3
 Tests/UnderstudyTests/Guides/ScriptASpyAndReadItsCallsGuide.swift: sources 1, macro uses 20, lines written 120, declarations written 29
