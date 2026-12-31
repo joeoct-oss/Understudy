@@ -80,6 +80,24 @@ struct PlatformTests {
         #expect(route.lastCall?.url.absoluteString == address)
     }
 
+    @Test("A recorded header keeps its name as written on Apple platforms, and with Foundation's case on Linux")
+    func headerNameIsRecordedAsSent() async throws {
+        let route = server.route(.get, "/me")
+        route.willReturn(.status(200))
+        // `var` because the header is set after it is made.
+        var request = URLRequest(url: testURL("https://api.example.com/me"))
+        request.setValue("secret", forHTTPHeaderField: "X-API-Key")
+
+        _ = try await server.session().data(for: request)
+
+        #if canImport(FoundationNetworking)
+            #expect(route.lastCall?.headers["X-Api-Key"] == "secret")
+        #else
+            #expect(route.lastCall?.headers["X-API-Key"] == "secret")
+        #endif
+        #expect(route.lastCall?.header("x-api-key") == "secret")
+    }
+
     @Test("Headers in the session's httpAdditionalHeaders are recorded on Apple platforms, and not on Linux")
     func sessionHeadersAreRecordedOnApple() async throws {
         let route = server.route(.get, "/me")

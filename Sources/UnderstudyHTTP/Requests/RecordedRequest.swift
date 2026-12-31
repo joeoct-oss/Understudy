@@ -31,8 +31,9 @@ public struct RecordedRequest: Sendable, CustomStringConvertible {
     /// The request's whole URL, with its query.
     public let url: URL
 
-    /// The request's headers, with their names as they were sent. ``header(_:)`` finds one in
-    /// any case.
+    /// The request's headers, with their names as they were sent. On Linux, `URLRequest` itself
+    /// changes the case of a name set with `setValue(_:forHTTPHeaderField:)`: `X-API-Key` is
+    /// sent as `X-Api-Key`. ``header(_:)`` finds a header in any case.
     public let headers: [String: String]
 
     /// The request's body: empty when it has none.
