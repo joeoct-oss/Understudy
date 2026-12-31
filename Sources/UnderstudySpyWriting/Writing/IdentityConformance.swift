@@ -75,15 +75,15 @@ extension ProtocolSpy {
     /// The forwarding extension doesn't write them: Swift 6.4 doesn't take an `==` that a macro
     /// writes in an extension as the conformance's `==`, so a child protocol names `Equatable` or
     /// `Hashable` itself, and its spy writes them.
-    func identityMembers() -> [DeclSyntax] {
+    func identityMembers() -> [String] {
         let isolation = isActor || !actors.isEmpty ? "nonisolated " : ""
         let operands = "left: \(spyName), right: \(spyName)"
         // `var` because hashing is added below for a `Hashable` protocol.
-        var members: [DeclSyntax] = []
+        var members: [String] = []
         if isEquatable {
             members.append(
                 """
-                \(raw: prefix)\(raw: isolation)static func == (\(raw: operands)) -> Swift.Bool {
+                \(prefix)\(isolation)static func == (\(operands)) -> Swift.Bool {
                     left === right
                 }
                 """
@@ -92,7 +92,7 @@ extension ProtocolSpy {
         if isHashable {
             members.append(
                 """
-                \(raw: prefix)\(raw: isolation)func hash(into hasher: inout Swift.Hasher) {
+                \(prefix)\(isolation)func hash(into hasher: inout Swift.Hasher) {
                     hasher.combine(Swift.ObjectIdentifier(self))
                 }
                 """

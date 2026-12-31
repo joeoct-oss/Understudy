@@ -49,19 +49,23 @@ struct FakeStorage {
 
     /// The stored property that holds the fake, or none, the executor of a double that runs on its
     /// fake's, and `init(forwardingTo:)`.
-    func members(taking parents: [ProtocolSpy.Parent], and answers: [InitialAnswer], prefix: String) -> [DeclSyntax] {
+    func members(taking parents: [ProtocolSpy.Parent], and answers: [InitialAnswer], prefix: String) -> [WrittenMember]
+    {
         let access = (isPrivate ? "private " : prefix) + (isActor ? "nonisolated " : "")
         let holder = sharesExecutor ? GeneratedName.workingActor : GeneratedName.workingFake
-        let stored: DeclSyntax = """
-            /// The working fake that unscripted calls go to, if there is one.
-            \(raw: access)let \(raw: name): \(raw: holder)<any \(raw: protocolType)>
-            """
-        let executor: DeclSyntax = """
-            /// The double runs where its fake runs, so it can call the fake without `await`.
-            \(raw: prefix)nonisolated var unownedExecutor: \(raw: GeneratedName.unownedSerialExecutor) {
-                self.\(raw: name).unownedExecutor
+        let stored = WrittenMember(
+            "\(access)let \(name): \(holder)<any \(protocolType)>",
+            comment: "/// The working fake that unscripted calls go to, if there is one."
+        )
+        let unownedExecutor = """
+            \(prefix)nonisolated var unownedExecutor: \(GeneratedName.unownedSerialExecutor) {
+                self.\(name).unownedExecutor
             }
             """
+        let executor = WrittenMember(
+            unownedExecutor,
+            comment: "/// The double runs where its fake runs, so it can call the fake without `await`."
+        )
         return [stored] + (sharesExecutor ? [executor] : [])
             + [initializer(taking: parents, and: answers, prefix: prefix)]
     }
@@ -72,7 +76,7 @@ struct FakeStorage {
         taking parents: [ProtocolSpy.Parent],
         and answers: [InitialAnswer],
         prefix: String
-    ) -> DeclSyntax {
+    ) -> WrittenMember {
         let kept = answers.filter { answer in keptSpies.contains(answer.name) }
         let (parameters, assignments) = GenerateSpiesMacro.parametersAndAssignments(taking: parents, and: kept)
         let created = forwarded.filter { requirement, _ in requirement.needsAnswer }
@@ -85,12 +89,15 @@ struct FakeStorage {
         let passed = (started + sets).map { name in "self.\(name).willForward()" }
         let holder = sharesExecutor ? ".init(\(name), on: \(name))" : ".init(\(name))"
         let statements: [String] = note + ["self.\(name) = \(holder)"] + assignments + created + passed
-        return """
+        let comment = """
             /// Creates the double in front of a working fake, which answers every call the test
             /// scripts no answer for.
-            \(raw: prefix)init(\(raw: (taken + parameters).joined(separator: ", "))) {
-            \(raw: statements.joined(separator: "\n").indented)
+            """
+        let written = """
+            \(prefix)init(\((taken + parameters).joined(separator: ", "))) {
+            \(statements.joined(separator: "\n").indented)
             }
             """
+        return WrittenMember(written, comment: comment)
     }
 }

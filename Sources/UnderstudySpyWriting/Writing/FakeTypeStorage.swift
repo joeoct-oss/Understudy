@@ -55,27 +55,33 @@ struct FakeTypeStorage {
     /// The static property that reads this test's working type, for the double's bodies and those
     /// of a child's spy, and `forwardStatics(to:)`. `isolation` is what goes before `static`, such
     /// as `nonisolated `.
-    func members(prefix: String, isolation: String) -> [DeclSyntax] {
+    func members(prefix: String, isolation: String) -> [WrittenMember] {
         let access = isPrivate ? "private " : prefix
         let passed = forwardedSpies.map { spy in "statics.\(spy).willForward()" }
         let constraint = staysOnActor ? protocolType : "\(protocolType) & \(GeneratedName.fakeOnAnyActor)"
         // The type first: a call from another task never finds a spy that forwards and no type.
         let statements =
             note + ["let statics = \(GeneratedName.staticsBox).get()", "statics.\(name).forward(to: type)"] + passed
-        return [
-            """
-            /// The working type that this test's unscripted static calls go to, if there is one.
-            \(raw: access + isolation)static var \(raw: name): \(raw: holder) {
-                \(raw: GeneratedName.staticsBox).get().\(raw: name)
+        let workingType = """
+            \(access + isolation)static var \(name): \(holder) {
+                \(GeneratedName.staticsBox).get().\(name)
             }
-            """,
             """
+        let forwardingComment = """
             /// Puts this test's static spies in front of a working type, which answers every static
             /// call the test scripts no answer for. Answers scripted before for those are dropped.
-            \(raw: prefix + isolation)static func forwardStatics(to type: (some \(raw: constraint)).Type) {
-            \(raw: statements.joined(separator: "\n").indented)
+            """
+        let forwardStatics = """
+            \(prefix + isolation)static func forwardStatics(to type: (some \(constraint)).Type) {
+            \(statements.joined(separator: "\n").indented)
             }
-            """,
+            """
+        return [
+            WrittenMember(
+                workingType,
+                comment: "/// The working type that this test's unscripted static calls go to, if there is one."
+            ),
+            WrittenMember(forwardStatics, comment: forwardingComment),
         ]
     }
 }

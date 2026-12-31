@@ -32,7 +32,7 @@ extension GenerateSpiesMacro {
         nonisolatedSpy: String? = nil,
         fake: FakeStorage? = nil,
         fakeType: FakeTypeStorage? = nil
-    ) throws -> [DeclSyntax] {
+    ) throws -> [WrittenMember] {
         let names = try spyNames(for: requirements)
         let prefix = access.isEmpty ? "" : access + " "
         let spyPrefix = prefix + (isActor ? "nonisolated " : "")
@@ -46,7 +46,7 @@ extension GenerateSpiesMacro {
             fakeType: fakeType
         )
         for parent in parents {
-            declarations.append("\(raw: spyPrefix)let \(raw: parent.property): \(raw: parent.spyType)")
+            declarations.append(WrittenMember("\(spyPrefix)let \(parent.property): \(parent.spyType)"))
         }
         let instances = zip(requirements, names).filter { requirement, _ in !requirement.isStatic }
         let identitySpy = isActor ? nil : nonisolatedSpy
@@ -69,12 +69,8 @@ extension GenerateSpiesMacro {
             declarations.append(initializer)
         } else if delegatesNonisolated, !replacesOwn {
             // The implicit `init()` would be on the global actor, which the `init` can't call.
-            declarations.append(
-                """
-                /// Creates the double off the global actor, for the `nonisolated` `init`.
-                \(raw: initializerPrefix)init() { }
-                """
-            )
+            let comment = "/// Creates the double off the global actor, for the `nonisolated` `init`."
+            declarations.append(WrittenMember("\(initializerPrefix)init() { }", comment: comment))
         }
         return declarations
     }
@@ -87,21 +83,21 @@ extension GenerateSpiesMacro {
         for requirements: [(any Requirement, String)],
         prefix: String,
         nonisolatedSpy: String?
-    ) -> (spies: [DeclSyntax], answers: [InitialAnswer]) {
+    ) -> (spies: [WrittenMember], answers: [InitialAnswer]) {
         // `var` because the loop adds each requirement's spies.
-        var spies: [DeclSyntax] = []
+        var spies: [WrittenMember] = []
         // `var` because the loop adds the answer of each requirement that needs one.
         var answers: [InitialAnswer] = []
         for (requirement, name) in requirements {
             let prefix = name == nonisolatedSpy ? prefix + "nonisolated " : prefix
             if let setSpyType = requirement.setSpyType {
-                spies.append("\(raw: prefix)let \(raw: setSpyName(for: name)) = \(raw: setSpyType)()")
+                spies.append(WrittenMember("\(prefix)let \(setSpyName(for: name)) = \(setSpyType)()"))
             }
             if let feedsType = requirement.streamFeedsType {
-                spies.append("\(raw: prefix)let \(raw: feedsName(for: name)) = \(raw: feedsType)()")
+                spies.append(WrittenMember("\(prefix)let \(feedsName(for: name)) = \(feedsType)()"))
             }
             if requirement.needsAnswer {
-                spies.append("\(raw: prefix)let \(raw: name): \(raw: requirement.spyType)")
+                spies.append(WrittenMember("\(prefix)let \(name): \(requirement.spyType)"))
                 let answer = InitialAnswer(
                     name: name,
                     output: requirement.answerType,
@@ -111,7 +107,7 @@ extension GenerateSpiesMacro {
                 answers.append(answer)
             } else {
                 let spy = "\(requirement.spyType)(returning: \(requirement.defaultAnswer))"
-                spies.append("\(raw: prefix)let \(raw: name) = \(raw: spy)")
+                spies.append(WrittenMember("\(prefix)let \(name) = \(spy)"))
             }
         }
         return (spies, answers)
@@ -126,7 +122,7 @@ extension GenerateSpiesMacro {
         and answers: [InitialAnswer],
         fake: FakeStorage?,
         prefix: String
-    ) -> DeclSyntax? {
+    ) -> WrittenMember? {
         guard !answers.isEmpty || !parents.isEmpty || fake != nil else {
             return nil
         }
@@ -135,13 +131,15 @@ extension GenerateSpiesMacro {
             parents.isEmpty
             ? "each requirement's answer"
             : "the spies of the protocols it inherits, and each requirement's answer"
-        let comment = GeneratedComment.documentation("Creates the double with \(what) until a test scripts another.")
+        let promise = "Creates the double with \(what) until a test scripts another."
+        let comment = GeneratedComment.lines(promise, marker: "///").joined(separator: "\n")
         let noFake = fake.map { storage in ["self.\(storage.name) = \(storage.none)"] } ?? []
-        return """
-            \(raw: comment)\(raw: prefix)init(\(raw: parameters.joined(separator: ", "))) {
-            \(raw: (assignments + noFake).joined(separator: "\n").indented)
+        let written = """
+            \(prefix)init(\(parameters.joined(separator: ", "))) {
+            \((assignments + noFake).joined(separator: "\n").indented)
             }
             """
+        return WrittenMember(written, comment: comment)
     }
 
     /// The parameters an initializer takes for the parents' spies and the first answers, and the
@@ -180,7 +178,7 @@ extension GenerateSpiesMacro {
         prefix: String,
         isGlobalActor: Bool,
         fakeType: FakeTypeStorage?
-    ) throws -> [DeclSyntax] {
+    ) throws -> [WrittenMember] {
         guard !statics.isEmpty else {
             return []
         }
@@ -192,34 +190,51 @@ extension GenerateSpiesMacro {
         let stored = fakeType.map { storage in [storage.stored] } ?? []
         let members = (spies + stored + [boxInitializer(for: statics)].compactMap(\.self)).joined(separator: "\n")
         let readers = statics.flatMap { requirement, name in
-            requirement.testMembers(spy: name).map { member -> DeclSyntax in
-                let what = member.name == name ? "spy" : "stream feeds"
-                return """
-                    /// The \(raw: what) for `\(raw: requirement.baseName)` in this test's box:
-                    /// `.freshSpies(_:)` gives each test its own.
-                    \(raw: prefix)\(raw: isolation)static var \(raw: member.name): \(raw: member.type) {
-                        \(raw: box).get().\(raw: member.name)
-                    }
-                    """
-            }
+            boxReaders(for: requirement, named: name, prefix: prefix + isolation)
         }
         let current = "_Concurrency.TaskLocal(wrappedValue: __UnderstudyStatics())"
-        return [
-            """
-            /// The static spies of one test, or of every test that runs without `.freshSpies(_:)`.
-            \(raw: prefix)final class __UnderstudyStatics: \(raw: GeneratedName.sendable) {
-            \(raw: members.indented)
+        let boxClass = """
+            \(prefix)final class __UnderstudyStatics: \(GeneratedName.sendable) {
+            \(members.indented)
             }
-            """,
-            "private \(raw: isolation)static let \(raw: box) = \(raw: current)",
             """
-            \(raw: prefix)\(raw: isolation)static let withFreshSpies: \(raw: GeneratedName.freshSpiesRun) = { test in
-                try await \(raw: typeName).\(raw: box).withValue(__UnderstudyStatics()) {
+        let withFreshSpies = """
+            \(prefix)\(isolation)static let withFreshSpies: \(GeneratedName.freshSpiesRun) = { test in
+                try await \(typeName).\(box).withValue(__UnderstudyStatics()) {
                     try await test()
                 }
             }
-            """,
+            """
+        return [
+            WrittenMember(
+                boxClass,
+                comment: "/// The static spies of one test, or of every test that runs without `.freshSpies(_:)`."
+            ),
+            WrittenMember("private \(isolation)static let \(box) = \(current)"),
+            WrittenMember(withFreshSpies),
         ] + readers + (fakeType?.members(prefix: prefix, isolation: isolation) ?? [])
+    }
+
+    /// The static properties a test reads `requirement`'s spy, and its stream feeds, through: each
+    /// reads this test's box. `prefix` is what goes before `static`.
+    private static func boxReaders(
+        for requirement: any Requirement,
+        named name: String,
+        prefix: String
+    ) -> [WrittenMember] {
+        requirement.testMembers(spy: name).map { member in
+            let what = member.name == name ? "spy" : "stream feeds"
+            let comment = """
+                /// The \(what) for `\(requirement.baseName)` in this test's box:
+                /// `.freshSpies(_:)` gives each test its own.
+                """
+            let reader = """
+                \(prefix)static var \(member.name): \(member.type) {
+                    \(GeneratedName.staticsBox).get().\(member.name)
+                }
+                """
+            return WrittenMember(reader, comment: comment)
+        }
     }
 
     /// What the box declares for a static requirement: its spy, or, for one that returns a stream a

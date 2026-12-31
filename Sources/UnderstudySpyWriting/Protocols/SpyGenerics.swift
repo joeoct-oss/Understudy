@@ -276,8 +276,8 @@ struct SpyGenerics {
 
     /// A `typealias` for each fixed associated type, written with `prefix`, the access level and
     /// a space, so it is as visible as the requirement it meets.
-    func aliasDeclarations(prefix: String) -> [DeclSyntax] {
-        aliases.map { alias in "\(raw: prefix)typealias \(raw: alias.name) = \(raw: alias.type)" }
+    func aliasDeclarations(prefix: String) -> [String] {
+        aliases.map { alias in "\(prefix)typealias \(alias.name) = \(alias.type)" }
     }
 
     /// Refuses a requirement in `clauses` that, with the others, fixes a generic parameter of the

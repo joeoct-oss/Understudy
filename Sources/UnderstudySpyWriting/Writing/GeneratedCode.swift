@@ -60,12 +60,12 @@ extension FunctionRequirement {
         function.name = .identifier(forwarderName)
         let note = (rethrowsNote + forwardedRethrowsNote).map(GeneratedComment.inBody).joined()
         let forwarder = function.running(note + body(on: spy, fake: fake))
-        return "\(raw: declaration.attributes.forCallingAFake)\(forwarder)"
+        return "\(raw: declaration.attributes.forCallingAFake + forwarder)"
     }
 
     /// The requirement with a body that calls `spy`, for the spy class written next to a protocol,
     /// and passes an unscripted call on to `fake` when there may be one.
-    func implementation(spy: String, access: String, fake: FakeReach?) -> DeclSyntax {
+    func implementation(spy: String, access: String, fake: FakeReach?) -> String {
         // `var` because its trivia and access are set below.
         var function = declaration
         // A `rethrows` requirement's note goes inside the body, before its first statement: the
@@ -75,7 +75,7 @@ extension FunctionRequirement {
         let statements = fake.map { holder in body(on: spy, fake: holder) } ?? body(on: spy)
         function.leadingTrivia = []
         function = function.with(access: access, before: \.funcKeyword)
-        return DeclSyntax(function.running(note + statements))
+        return function.running(note + statements)
     }
 }
 
@@ -97,14 +97,8 @@ extension WithModifiersSyntax {
 
 extension FunctionDeclSyntax {
     /// The function, declared with no body, with one that runs `statements`, laid out as a block.
-    fileprivate func running(_ statements: String) -> Self {
-        let noTrivia: Trivia = []
-        let block = CodeBlockSyntax(
-            leftBrace: .leftBraceToken(leadingTrivia: .space, trailingTrivia: .newline),
-            statements: "\(raw: statements.indented)",
-            rightBrace: .rightBraceToken(leadingTrivia: .newline)
-        )
-        return with(\.trailingTrivia, noTrivia).with(\.body, block)
+    fileprivate func running(_ statements: String) -> String {
+        "\(trimmedDescription) {\n\(statements.indented)\n}"
     }
 }
 
@@ -117,14 +111,14 @@ extension PropertyRequirement {
 
     /// The property with accessors that go through `spy`, for the spy class written next to a
     /// protocol, and pass an unscripted get or set on to `fake` when there may be one.
-    func implementation(spy: String, access: String, fake: FakeReach?) -> DeclSyntax {
+    func implementation(spy: String, access: String, fake: FakeReach?) -> String {
         let prefix = access.isEmpty ? "" : access + " "
         let accessors =
             fake.map { holder in self.accessors(spy: spy, fake: holder) }
-            ?? SpiedPropertyMacro.accessors(spy: "self." + spy).map(\.description).joined(separator: "\n")
+            ?? SpiedPropertyMacro.accessors(spy: "self." + spy).joined(separator: "\n")
         return """
-            \(raw: prefix)\(raw: isStatic ? "static " : "")var \(raw: baseName): \(raw: type) {
-            \(raw: accessors.indented)
+            \(prefix)\(isStatic ? "static " : "")var \(baseName): \(type) {
+            \(accessors.indented)
             }
             """
     }

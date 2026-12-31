@@ -289,14 +289,14 @@ struct SubscriptRequirement: SpiedMember {
     }
 
     /// The subscript with accessors that call the spies, for the spy class next to a protocol.
-    func implementation(spy: String, access: String, fake: FakeReach?) -> DeclSyntax {
+    func implementation(spy: String, access: String, fake: FakeReach?) -> String {
         // `var` because its trivia and access are set below.
         var written = declaration.with(\.accessorBlock, nil)
         written.leadingTrivia = []
         written = written.with(access: access, before: \.subscriptKeyword)
         return """
-            \(raw: written.trimmedDescription) {
-            \(raw: (fake.map { holder in accessors(spy: spy, fake: holder) } ?? accessors(spy: spy)).indented)
+            \(written.trimmedDescription) {
+            \((fake.map { holder in accessors(spy: spy, fake: holder) } ?? accessors(spy: spy)).indented)
             }
             """
     }
