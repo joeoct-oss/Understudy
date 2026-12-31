@@ -176,12 +176,18 @@ struct StreamFeedTests {
         var iterator = throwingFeed.stream.makeAsyncIterator()
 
         let value = try await iterator.next()
-        await #expect(throws: PriceError.offline) {
+        // Not `#expect(throws:)`, whose closure would keep the iterator from the call after it.
+        let thrown: PriceError?
+        do {
             _ = try await iterator.next()
+            thrown = nil
+        } catch {
+            thrown = error as? PriceError
         }
         let afterError = try await iterator.next()
 
         #expect(value == 10)
+        #expect(thrown == .offline)
         #expect(afterError == nil)
     }
 

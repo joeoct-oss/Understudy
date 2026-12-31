@@ -207,16 +207,6 @@ struct AutoclosureParameterTests {
         #expect(spyDiary.writeSpy.lastCall == "entry")
     }
 
-    @MainActor
-    @Test("A main-actor double's spy records the closure's value")
-    func mainActorDoubleRecordsTheValue() {
-        let headline = HeadlineSpy()
-
-        headline.show("hello")
-
-        #expect(headline.showSpy.lastCall == "hello")
-    }
-
     @Test("An init's spy records the closure's value, and passes its error on with nothing recorded")
     func initRecordsTheValue() async throws {
         try await ReportSpy.withFreshSpies {
@@ -232,6 +222,20 @@ struct AutoclosureParameterTests {
             #expect(ReportSpy.initLoadingPageSpy.lastCall?.title == "loaded")
             #expect(failed == nil)
         }
+    }
+}
+
+/// Apart from ``AutoclosureParameterTests``, whose doubles can't be sent to the main actor.
+@Suite("Main-actor doubles of functions with autoclosure parameters")
+struct MainActorAutoclosureParameterTests {
+    @MainActor
+    @Test("A main-actor double's spy records the closure's value")
+    func mainActorDoubleRecordsTheValue() {
+        let headline = HeadlineSpy()
+
+        headline.show("hello")
+
+        #expect(headline.showSpy.lastCall == "hello")
     }
 }
 
