@@ -361,6 +361,7 @@ extension ExpansionTests {
 
                 @GenerateSpies
                 protocol Ledger: Actor {
+                    nonisolated var name: String { get set }
                     var total: Int { get }
                     func add(_ amount: Int)
                 }
