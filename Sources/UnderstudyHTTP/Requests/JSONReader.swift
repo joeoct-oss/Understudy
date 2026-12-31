@@ -28,9 +28,6 @@ struct JSONReader {
     /// exhaust the stack: the same limit Foundation's own reader keeps.
     static let maximumDepth = 512
 
-    /// The bytes JSON allows between values: space, tab, line feed and carriage return.
-    static let whitespace: Set<UInt8> = [0x20, 0x09, 0x0A, 0x0D]
-
     /// What the character after a backslash stands for, except `u`, which four hex digits follow.
     static let escapes: [UInt8: [UInt8]] = [
         UInt8(ascii: "\""): Array("\"".utf8), UInt8(ascii: "\\"): Array("\\".utf8), UInt8(ascii: "/"): Array("/".utf8),
@@ -218,29 +215,31 @@ struct JSONReader {
     /// The string whose opening quote is at `start`, with its escapes undone; `nil` when it doesn't
     /// end, holds a control character or a bad escape, or isn't UTF-8.
     func readString(at start: Int) -> Read<String>? {
+        let first = plainRun(from: start + 1)
+        // Most strings are this one run, which needs no copy and no check.
+        guard !first.isASCII || byte(at: first.end) != UInt8(ascii: "\"") else {
+            return asciiText(from: start + 1, to: first.end).map { value in Read(value: value, end: first.end + 1) }
+        }
         // `var` because each character read moves it on.
         var position = start + 1
-        // `var` because each character read adds its bytes.
+        // `var` because each run of bytes and each escape read adds its bytes.
         var text: [UInt8] = []
         while byte(at: position) != UInt8(ascii: "\"") {
-            guard let character = readCharacter(at: position) else {
+            let end = plainRun(from: position).end
+            text += bytes[position..<end]
+            position = end
+            if byte(at: position) == UInt8(ascii: "\\") {
+                guard let escape = readEscape(at: position + 1) else {
+                    return nil
+                }
+                text += escape.value
+                position = escape.end
+            } else if byte(at: position) != UInt8(ascii: "\"") {
+                // The body ends inside the string, or the string holds a control character.
                 return nil
             }
-            text += character.value
-            position = character.end
         }
         return Self.decodedUTF8(text).map { value in Read(value: value, end: position + 1) }
-    }
-
-    /// The UTF-8 bytes of the one character of a string at `start`: a byte as it is, or what an
-    /// escape stands for; `nil` at the end of the body or at a control character.
-    func readCharacter(at start: Int) -> Read<[UInt8]>? {
-        let first = byte(at: start)
-        guard let first, first >= 0x20 else {
-            return nil
-        }
-        return first == UInt8(ascii: "\\")
-            ? readEscape(at: start + 1) : Read(value: Array(bytes[start...start]), end: start + 1)
     }
 
     /// The UTF-8 bytes of what the escape whose letter is at `start` stands for.
@@ -295,7 +294,7 @@ struct JSONReader {
         let isNumber =
             wholeEnd > afterSign && (!hasPoint || fractionEnd > wholeEnd + 1)
             && (!hasExponent || exponentEnd > exponentStart)
-        let text = isNumber ? String(bytes: bytes[start..<exponentEnd], encoding: .ascii) : nil
+        let text = isNumber ? asciiText(from: start, to: exponentEnd) : nil
         return text.map { value in Read(value: value, end: exponentEnd) }
     }
 
@@ -306,20 +305,5 @@ struct JSONReader {
         as value: RecordedRequest.JSONValue
     ) -> Read<RecordedRequest.JSONValue>? {
         bytes[start...].starts(with: word.utf8) ? Read(value: value, end: start + word.utf8.count) : nil
-    }
-
-    /// The position of the first byte at or after `start` that isn't whitespace.
-    func skipWhitespace(from start: Int) -> Int {
-        bytes[start...].firstIndex { byte in !Self.whitespace.contains(byte) } ?? bytes.count
-    }
-
-    /// The position of the first byte at or after `start` that isn't a decimal digit.
-    func skipDigits(from start: Int) -> Int {
-        bytes[start...].firstIndex { byte in !(UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte) } ?? bytes.count
-    }
-
-    /// The byte at `position`, or `nil` past the end.
-    func byte(at position: Int) -> UInt8? {
-        position < bytes.count ? bytes[position] : nil
     }
 }

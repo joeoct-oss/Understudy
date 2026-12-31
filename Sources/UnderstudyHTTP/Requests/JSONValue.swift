@@ -118,7 +118,7 @@ extension RecordedRequest {
     ///
     /// A key that holds a dot is read with ``jsonField(_:_:)``, one key per argument.
     public func jsonField(_ path: String) -> JSONValue? {
-        JSONValue.value(atKeys: JSONValue.keys(of: path), in: JSONReader.value(of: body))
+        JSONValue.value(atKeys: JSONValue.keys(of: path), in: jsonBody.value)
     }
 
     /// The value one key per level down in the body read as JSON, for a key that holds a dot,
@@ -129,7 +129,7 @@ extension RecordedRequest {
     /// with a dot at the top of the body is read with ``decodedBody(as:using:)`` instead.
     public func jsonField(_ firstKey: String, _ moreKeys: String...) -> JSONValue? {
         let keys = [firstKey] + moreKeys
-        return JSONValue.value(atKeys: keys, in: JSONReader.value(of: body))
+        return JSONValue.value(atKeys: keys, in: jsonBody.value)
     }
 }
 
