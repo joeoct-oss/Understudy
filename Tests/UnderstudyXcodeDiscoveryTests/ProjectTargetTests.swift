@@ -47,8 +47,10 @@ struct ProjectTargetTests {
         #expect(found == expected)
     }
 
-    @Test("A target the test target neither links nor depends on isn't tested")
+    @Test("A target the test target neither links nor depends on isn't tested, nor is one that builds no product")
     func unrelatedTargetIsLeftOut() throws {
+        project.addProductlessTarget("Lint")
+
         #expect(try project.moduleList().isEmpty)
     }
 
@@ -92,7 +94,7 @@ struct ProjectTargetTests {
 
     @Test(
         "A setting the project file doesn't explain leaves the module with the target's name",
-        arguments: ["$(BRAND)", "$(PRODUCT_NAME)", "$(BRAND", "${BRAND}", "$(TARGET_NAME:base)"]
+        arguments: ["$(BRAND)", "$(PRODUCT_NAME)", "$(BRAND", "${BRAND}", "$(TARGET_NAME:base)", "$(TARGET_NAME:)Kit"]
     )
     func unknownSettingGivesTheTargetsName(productName: String) throws {
         let settings = [["PRODUCT_NAME": productName]]

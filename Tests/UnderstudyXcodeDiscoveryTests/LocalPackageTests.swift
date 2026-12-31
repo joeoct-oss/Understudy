@@ -269,6 +269,28 @@ struct LocalPackageTests {
         #expect(try project.moduleList().isEmpty)
     }
 
+    @Test("An entry the project file doesn't call a folder isn't read as a package")
+    func entryOfNoKindIsPassedOver() throws {
+        let targets = ".target(name: \"Domain\")"
+        try project.writePackage(at: "Domain", manifest: manifest(targets: targets), sources: ["Sources/Domain"])
+        project.addFile("other", ["isa": "PBXFileReference", "path": "../Domain", "sourceTree": "<group>"])
+
+        #expect(try project.moduleList().isEmpty)
+    }
+
+    @Test("Understudy's own products are never read, whichever package they come from, and nothing is said")
+    func understudysProductsAreLeftOut() throws {
+        project.unlinkProducts(from: "AppTests")
+        for product in ["Understudy", "UnderstudyHTTP", "UnderstudySamples"] {
+            project.link(product, to: "AppTests")
+        }
+
+        let tested = try project.testedModules()
+
+        #expect(tested.modules.isEmpty)
+        #expect(tested.warnings.isEmpty)
+    }
+
     @Test("A remote package's product isn't read, and nothing is said about it")
     func remotePackageIsLeftOut() throws {
         project.unlinkProducts(from: "AppTests")

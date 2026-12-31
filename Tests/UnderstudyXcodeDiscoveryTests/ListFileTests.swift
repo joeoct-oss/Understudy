@@ -193,11 +193,11 @@ struct ListFileTests {
 
     @Test("A line that isn't a module and a folder stops the build at that line")
     func wrongLineStopsTheBuild() throws {
-        try project.write("# Modules\nDomain\n", to: "App/AppTests/understudy-spies.txt")
+        try project.write("# Modules\n\nDomain\n", to: "App/AppTests/understudy-spies.txt")
 
         #expect(
             project.failure()
-                == "/App/AppTests/understudy-spies.txt:2: GenerateSpiesPlugin: expected a module and the folder of its "
+                == "/App/AppTests/understudy-spies.txt:3: GenerateSpiesPlugin: expected a module and the folder of its "
                 + "Swift files, such as 'Domain ../Packages/Domain/Sources/Domain'."
         )
     }

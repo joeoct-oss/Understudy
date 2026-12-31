@@ -92,6 +92,17 @@ struct PlatformFilterTests {
         #expect(try conditions() == expected)
     }
 
+    @Test("A package product's filter says nothing about a framework linked beside it")
+    func productFilterLeavesAFrameworkAlone() throws {
+        let macOnly = ["platformFilters": ["macos"]]
+        let phoneOnly = ["platformFilters": ["ios"]]
+        project.linkTarget("Shop", to: "AppTests", filter: macOnly)
+        project.filterProduct("Understudy", of: "AppTests", by: phoneOnly)
+
+        let expected = ["Shop: os(macOS)"]
+        #expect(try conditions() == expected)
+    }
+
     @Test("A module two products bring is let in wherever either is")
     func moduleOfTwoProductsTakesBothFilters() throws {
         try linkKitForMac(and: "tvos")
