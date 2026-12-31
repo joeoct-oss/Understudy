@@ -135,6 +135,23 @@ struct RedirectTests {
         #expect(profileRoute.lastCall?.bearerToken == "secret")
     }
 
+    @Test(
+        "A redirect to another scheme or port of the same host drops the credentials",
+        arguments: ["http://api.example.com/new", "https://api.example.com:8443/new"]
+    )
+    func redirectToAnotherSchemeOrPortDropsCredentials(address: String) async throws {
+        server.route(.get, "/old").willReturn(.redirect(to: address))
+        let newRoute = server.route(.get, "/new")
+        newRoute.willReturn(.status(200))
+        let credentials = ["Authorization": "Bearer secret", "Cookie": "session=secret"]
+
+        _ = try await fetch("https://api.example.com/old", through: server.session(), headers: credentials)
+
+        #expect(newRoute.callCount == 1)
+        #expect(newRoute.lastCall?.header("Authorization") == nil)
+        #expect(newRoute.lastCall?.header("Cookie") == nil)
+    }
+
     @Test("A redirect that names its scheme's usual port stays on the same host and keeps the credentials")
     func usualPortIsTheSameOrigin() async throws {
         server.route(.get, "/old").willReturn(.redirect(to: "https://api.example.com:443/new"))
