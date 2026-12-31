@@ -458,3 +458,46 @@ files = ["Sources/UnderstudyXcodeDiscovery/ProjectTargets.swift"]
 line = "let isDependedOn = candidate.text(\"name\").map(dependedOnNames.contains) ?? false"
 change = "false -> true"
 reason = "The default stands only for a target with no name, and Xcode names every target."
+
+# UnderstudySpyWriting.
+[[equivalent]]
+files = ["Sources/UnderstudySpyWriting/Scanning/CompilationConditions.swift"]
+line = "names.indices.filter { index in (build >> index) & 1 == 1 }.map { index in names[index] }"
+change = "== -> !="
+reason = "It swaps true and false in each build it tries, and it tries every one."
+
+[[equivalent]]
+files = ["Sources/UnderstudySpyWriting/Scanning/CompilationConditions.swift"]
+line = "walk.depth += character == \"(\" ? 1 : character == \")\" ? -1 : 0"
+change = "statement removed"
+reason = "Both callers cut a condition at every && and || outside parentheses first, so parentheses at both ends of what is left always pair with each other."
+
+[[equivalent]]
+files = ["Sources/UnderstudySpyWriting/Scanning/CompilationConditions.swift"]
+line = "walk.lowest = min(walk.lowest, walk.depth)"
+change = "statement removed"
+reason = "Both callers cut a condition at every && and || outside parentheses first, so parentheses at both ends of what is left always pair with each other."
+
+[[equivalent]]
+files = ["Sources/UnderstudySpyWriting/Scanning/CompilationConditions.swift"]
+line = "return walk.lowest >= 0 && walk.depth == 0"
+change = "&& -> ||"
+reason = "Both callers cut a condition at every && and || outside parentheses first, so parentheses at both ends of what is left always pair with each other."
+
+[[equivalent]]
+files = ["Sources/UnderstudySpyWriting/Scanning/ModuleScan.swift"]
+line = "< (second.conditions.clauses.count, second.statement, second.conditions.clauses.joined())"
+change = "< -> <="
+reason = "The imports come from a set, so no two are the same."
+
+[[equivalent]]
+files = ["Sources/UnderstudySpyWriting/Scanning/ModuleSpyList.swift"]
+line = "isDeclaredInModule: Bool = false"
+change = "false -> true"
+reason = "The scan sets it for every parent before anything reads it."
+
+[[equivalent]]
+files = ["Sources/UnderstudySpyWriting/Scanning/SpyScanner.swift"]
+line = "false"
+change = "false -> true"
+reason = "Only Swift before 6.2 compiles it. The tests of the Swift 6.0 job run it."
