@@ -42,6 +42,8 @@ struct SpyScannerTests {
         "protocol Archive {\n    func put<Value: Record>(_ value: Value?) -> Value?\n}",
         "protocol Vault {\n    func lock() throws(Swift . Never)\n}",
         "protocol Loader {\n    func load<Value>(_ last: Result<Value, any Error>) -> Result<Value, any Error>\n}",
+        "@available(iOS 17, macOS 14, *)\npublic protocol Radar {\n    func scan() -> Int\n}",
+        "#if os(iOS)\n@available(iOS 17, *)\n#endif\nprotocol Beacon {\n    func ping()\n}",
     ]
 
     @Test("A marked protocol gets the spy @GenerateSpies writes for it", arguments: shapes)

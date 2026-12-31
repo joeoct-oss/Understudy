@@ -8,7 +8,8 @@
 //
 
 // The spies follow the tested module with no clean build: scripts/test-plugin-fixtures.sh adds a
-// requirement, adds a file and removes it between builds, and checks which commands ran.
+// requirement to Domain, adds a file and removes it between builds, and checks which commands ran.
+// Catalog never changes, so its spies must not be written again.
 import PackageDescription
 
 let package = Package(
@@ -17,9 +18,10 @@ let package = Package(
     dependencies: [.package(name: "Understudy", path: "../..")],
     targets: [
         .target(name: "Domain"),
+        .target(name: "Catalog"),
         .testTarget(
             name: "DomainTests",
-            dependencies: ["Domain", .product(name: "Understudy", package: "Understudy")],
+            dependencies: ["Catalog", "Domain", .product(name: "Understudy", package: "Understudy")],
             plugins: [.plugin(name: "GenerateSpiesPlugin", package: "Understudy")]
         ),
     ]
