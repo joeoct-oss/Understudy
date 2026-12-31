@@ -1,7 +1,7 @@
 Tests/UnderstudyHTTPTests/Fixtures/APIClient.swift: sources 1, macro uses 1, lines written 59, declarations written 16
 Tests/UnderstudyMacrosTests/AvailabilityExpansionTests.swift: sources 4, macro uses 3, lines written 0, declarations written 1
 Tests/UnderstudyMacrosTests/ConstrainedAssociatedTypeExpansionTests.swift: sources 4, macro uses 3, lines written 64, declarations written 18
-Tests/UnderstudyMacrosTests/ExpansionTests.swift: sources 31, macro uses 44, lines written 620, declarations written 160
+Tests/UnderstudyMacrosTests/ExpansionTests.swift: sources 30, macro uses 44, lines written 620, declarations written 160
 Tests/UnderstudyMacrosTests/Fixtures/AcceptedAutoclosureDoubles.swift: sources 4, macro uses 24, lines written 767, declarations written 195
 Tests/UnderstudyMacrosTests/Fixtures/AcceptedClosureDoubles.swift: sources 4, macro uses 25, lines written 1179, declarations written 157
 Tests/UnderstudyMacrosTests/Fixtures/AcceptedConstrainedDoubles.swift: sources 5, macro uses 25, lines written 832, declarations written 182
@@ -26,7 +26,7 @@ Tests/UnderstudyMacrosTests/Fixtures/RefusedThrows.swift: sources 5, macro uses 
 Tests/UnderstudyMacrosTests/Fixtures/UnforwardableProtocols.swift: sources 2, macro uses 1, lines written 9, declarations written 2
 Tests/UnderstudyMacrosTests/ForwarderRefusalExpansionTests.swift: sources 5, macro uses 5, lines written 2, declarations written -3
 Tests/UnderstudyMacrosTests/GenericParameterExpansionTests.swift: sources 4, macro uses 3, lines written 57, declarations written 22
-Tests/UnderstudyMacrosTests/InitRequirementExpansionTests.swift: sources 15, macro uses 16, lines written 408, declarations written 115
+Tests/UnderstudyMacrosTests/InitRequirementExpansionTests.swift: sources 8, macro uses 7, lines written 195, declarations written 57
 Tests/UnderstudyMacrosTests/LayoutExpansionTests.swift: sources 7, macro uses 11, lines written 617, declarations written 133
 Tests/UnderstudyMacrosTests/RecordedConstraintExpansionTests.swift: sources 1, macro uses 0, lines written 0, declarations written 0
 Tests/UnderstudyMacrosTests/RethrowsExpansionTests.swift: sources 4, macro uses 6, lines written 139, declarations written 34

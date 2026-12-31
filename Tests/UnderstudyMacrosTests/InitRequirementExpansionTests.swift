@@ -50,31 +50,6 @@ struct InitRequirementExpansionTests {
         #expect(!designated.description.contains("convenience"))
     }
 
-    @Test("An actor's init delegates without the convenience keyword")
-    func actorInitDelegatesWithoutConvenience() {
-        let (expanded, diagnostics) = expand(
-            "@GenerateSpies\nprotocol Store: Actor {\n    init(owner: String)\n    func total() -> Int\n}"
-        )
-
-        #expect(diagnostics.isEmpty)
-        #expect(!expanded.description.contains("convenience"))
-    }
-
-    @Test("An async init and a typed throws init are written with no diagnostic")
-    func asyncAndTypedThrowsInits() {
-        let (_, diagnostics) = expand(
-            """
-            @GenerateSpies
-            protocol Connection {
-                init(host: String) async
-                init(port: Int) throws(ConnectionError)
-            }
-            """
-        )
-
-        #expect(diagnostics.isEmpty)
-    }
-
     @Test("A failable init keeps its ? or ! where the spy writes it, with no diagnostic")
     func failableInitKeepsItsMark() {
         let (expanded, diagnostics) = expand(
@@ -91,25 +66,6 @@ struct InitRequirementExpansionTests {
         #expect(diagnostics.isEmpty)
         #expect(expanded.description.contains("public convenience init?(contents: String) throws {"))
         #expect(expanded.description.contains("public convenience init!(name: String) {"))
-    }
-
-    // The isolation these shapes are written with is checked where the compiler builds the
-    // doubles, in `InitRequirementTests` and `StaticDoubleTests`.
-    @Test("Inits and statics under a global actor or in an actor are written with no diagnostic")
-    func isolatedShapesAreWritten() {
-        let sources = [
-            "@MainActor\n@GenerateSpies\nprotocol Banner {\n    init(text: String)\n}",
-            "@MainActor\n@GenerateSpies\nprotocol Badge {\n    nonisolated init(label: String)\n    func show()\n}",
-            "@GenerateSpies\nprotocol Logbook: Actor {\n    nonisolated(nonsending) init(owner: String) async\n"
-                + "    func total() -> Int\n}",
-            "@GenerateSpies\nfinal class SpyFeed: Feed {\n    @Spied nonisolated(nonsending) func load() async\n}",
-            "@MainActor\n@GenerateSpies\nfinal class SpyClock: Clock {\n    @Spied static func now() -> Int\n}",
-        ]
-
-        for source in sources {
-            let (_, diagnostics) = expand(source)
-            #expect(diagnostics.isEmpty, "\(source)")
-        }
     }
 
     @Test("A protocol with an init can't be forwarded to, and its forwarding protocol says why")

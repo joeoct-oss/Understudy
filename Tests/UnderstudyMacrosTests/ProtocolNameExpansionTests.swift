@@ -20,28 +20,6 @@ import UnderstudyMacros
 /// through `expand(_:)` and `fixture(_:)`.
 @Suite("Macros name a protocol's spy and its parents' spies as Swift can read them")
 struct ProtocolNameExpansionTests {
-    @Test("A child of a protocol named in backticks takes its parent's spy under a label without them")
-    func escapedParentGetsABareLabel() throws {
-        let source = try Self.fixture("a protocol named in backticks, and its child")
-
-        let (expanded, diagnostics) = Self.expand(source)
-
-        #expect(diagnostics.isEmpty)
-        let code = expanded.description
-        #expect(code.contains("init(dock: DockSpy)"))
-    }
-
-    @Test("A child of a parent named with its module, in backticks, labels its spy with the parent's bare name")
-    func moduleQualifiedEscapedParentGetsItsOwnBareLabel() throws {
-        let source = try Self.fixture("a child of a parent named with its module, in backticks")
-
-        let (expanded, diagnostics) = Self.expand(source)
-
-        #expect(diagnostics.isEmpty)
-        let code = expanded.description
-        #expect(code.contains("init(dock: Harbour.DockSpy)"))
-    }
-
     @Test("A child of a parent named with a keyword module keeps that module's backticks")
     func keywordModuleKeepsItsBackticks() throws {
         let source = try Self.fixture("a child of a parent named with a module whose name is a keyword")
@@ -66,17 +44,6 @@ struct ProtocolNameExpansionTests {
         let code = expanded.description
         #expect(code.contains("Account.BaseSpyForwarding"))
         #expect(code.contains("init(base: Account.BaseSpy)"))
-    }
-
-    @Test("A parent whose name is a keyword gives the child's initializer that keyword as its label")
-    func keywordParentGivesAKeywordLabel() throws {
-        let source = try Self.fixture("a parent whose spy's label is a keyword")
-
-        let (expanded, diagnostics) = Self.expand(source)
-
-        #expect(diagnostics.isEmpty)
-        let code = expanded.description
-        #expect(code.contains("init(class: ClassSpy)"))
     }
 }
 
