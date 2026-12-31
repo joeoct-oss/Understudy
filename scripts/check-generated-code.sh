@@ -7,9 +7,12 @@
 #  Copyright © 2026 Yousef Mohamed. MIT License.
 #
 
-# Fails when the amount of code the macros write for the sources under Tests/ differs from the
-# budget in Benchmarks/generated-code-budget.txt, which has one line for each test source that uses a
-# macro. Two pull requests that add tests then change different lines, and neither makes the other's
+# Fails when the amount of code the macros write differs from the budget in
+# Benchmarks/generated-code-budget.txt, which has one line for each file that uses a macro: those of
+# Benchmarks/Corpus/, one small source for each shape the macros write code for, and the sources
+# under Tests/. A corpus file never changes with a test, so a new count beside one names the shape
+# that grew or shrank. The check fails too when a macro the package declares has no corpus file.
+# Two pull requests that add tests then change different lines, and neither makes the other's
 # count wrong once it merges, as one total for the package did. The counts come from
 # `scripts/compare-expansions.sh --check` and never vary from run to run, so CI enforces them. A pull
 # request that changes them, by changing what the macros write or by adding tests that use them,
@@ -18,9 +21,7 @@
 #
 # Fails too when a comment line in the expanded code ends past column 100, and names the line of the
 # macro sources that writes it: SwiftLint reads those comments as strings, so its own rule for
-# comments can't see them. The record holds what @GenerateSpies, @Spied, @SpiedProperty, @Sample and
-# @SampleDefault write. It doesn't expand @SampleCase and @SampleInit, so a comment those two wrote
-# would go unseen; today they only mark a declaration and write nothing.
+# comments can't see them. The record holds what every macro the package declares writes.
 #
 # Usage: scripts/check-generated-code.sh [--update]
 
@@ -28,6 +29,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 budget=Benchmarks/generated-code-budget.txt
+scripts/declared-macros.py --missing-from Benchmarks/Corpus Sources
 checked=$(scripts/compare-expansions.sh --check)
 counts=$(grep -v '^long comment: ' <<< "$checked")
 long_comments=$(sed -n 's/^long comment: *//p' <<< "$checked" | LC_ALL=C sort -u)
