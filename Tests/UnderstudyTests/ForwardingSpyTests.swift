@@ -217,6 +217,20 @@ struct ForwardingSpyTests {
         #expect(throwingSpy.callCount == 2)
     }
 
+    @Test("A forwarded call that isn't async leaves the hold for the next async call")
+    func callThatIsNotAsyncLeavesTheHold() async {
+        let spy = Spy<Int, String>.forwarding()
+        let held = spy.holdNextCall()
+        // Resumed before the calls, so the one that takes the hold returns this at once.
+        held.resume(returning: "held")
+        // `var` because the spy takes it `inout`.
+        var code = 1
+
+        #expect(spy.scriptedAnswer(to: code) == nil)
+        #expect(spy.scriptedAnswer(toChanging: &code) == nil)
+        #expect(await spy.scriptedResponse(to: code) == "held")
+    }
+
     @Test("A call order sees the calls a double passes on")
     func callOrderSeesForwardedCalls() throws {
         let order = CallOrder()

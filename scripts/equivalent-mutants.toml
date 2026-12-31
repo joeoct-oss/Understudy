@@ -82,3 +82,147 @@ files = ["Sources/UnderstudyHTTP/Server/TemporaryFileRecord.swift"]
 line = "false"
 change = "false -> true"
 reason = "Only Apple platforms compile this line, and nothing calls it there: the stub makes no download file of its own on them."
+
+# Understudy: the test clock.
+
+# How long an advance keeps yielding in real time after a wake.
+[[equivalent]]
+files = ["Sources/Understudy/Clock/TestClock.swift"]
+line = "while ContinuousClock.now - start < Self.quietTime, !isSleeping(woken?.task) {"
+change = "< -> <="
+reason = "It changes only how long an advance keeps yielding in real time, beyond the yields it always makes. The margin is for busy machines, and a test may not sleep, so the clock hop test, which stress.yml repeats, guards it."
+
+[[equivalent]]
+files = ["Sources/Understudy/Clock/TestClock.swift"]
+line = "while ContinuousClock.now - start < Self.quietTime, !isSleeping(woken?.task) {"
+change = "! -> nothing"
+reason = "As above: only the real-time margin after a wake."
+
+[[equivalent]]
+files = ["Sources/Understudy/Clock/TestClock.swift"]
+line = "guard woken == nil else {"
+change = "== -> !="
+reason = "As above: only whether an advance also waits for a first sleep that is slow to come in real time."
+
+[[equivalent]]
+files = ["Sources/Understudy/Clock/TestClock.swift"]
+line = "while ContinuousClock.now - start < Self.firstSleepTime, !hasSleepers() {"
+change = "< -> <="
+reason = "As above: only the real-time margin for a first sleep."
+
+[[equivalent]]
+files = ["Sources/Understudy/Clock/TestClock.swift"]
+line = "while ContinuousClock.now - start < Self.firstSleepTime, !hasSleepers() {"
+change = "! -> nothing"
+reason = "As above: only the real-time margin for a first sleep."
+
+[[equivalent]]
+files = ["Sources/Understudy/Clock/TestClock.swift"]
+line = "!sleepers.isEmpty"
+change = "! -> nothing"
+reason = "As above: only the loop that waits for a first sleep reads it."
+
+[[equivalent]]
+files = ["Sources/Understudy/Clock/TestClock.swift"]
+line = "task != nil && sleepers.contains { sleeper in sleeper.task == task }"
+change = "!= -> =="
+reason = "As above: only the loop that waits for the woken task's next sleep reads it."
+
+[[equivalent]]
+files = ["Sources/Understudy/Clock/TestClock.swift"]
+line = "task != nil && sleepers.contains { sleeper in sleeper.task == task }"
+change = "&& -> ||"
+reason = "As above: only the loop that waits for the woken task's next sleep reads it."
+
+[[equivalent]]
+files = ["Sources/Understudy/Clock/TestClock.swift"]
+line = "task != nil && sleepers.contains { sleeper in sleeper.task == task }"
+change = "== -> !="
+reason = "As above: only the loop that waits for the woken task's next sleep reads it."
+
+# How waitForSleep ends.
+[[equivalent]]
+files = ["Sources/Understudy/Clock/TestClock.swift"]
+line = "_ = delivery.deliver(false)"
+change = "false -> true"
+every = true
+reason = "A delivery only ends the wait. What waitForSleep returns comes from matchedWatchers and from whether its task was cancelled."
+
+[[equivalent]]
+files = ["Sources/Understudy/Clock/TestClock.swift"]
+line = "_ = delivery.deliver(false)"
+change = "statement removed"
+after = "} onCancel: {"
+reason = "A cancel also ends the real-time sleep of the time-out child, which then delivers the same end."
+
+[[equivalent]]
+files = ["Sources/Understudy/Clock/TestClock.swift"]
+line = "_ = delivery.deliver(true)"
+change = "true -> false"
+reason = "A delivery only ends the wait. What waitForSleep returns comes from matchedWatchers."
+
+# Understudy: spies.
+[[equivalent]]
+files = ["Sources/Understudy/Fixtures/Fixture.swift"]
+line = "var isFolder: ObjCBool = false"
+change = "false -> true"
+reason = "fileExists writes the answer over it for a path that exists, and any other path gives false without reading it."
+
+[[equivalent]]
+files = ["Sources/Understudy/Spies/CallCount.swift"]
+line = "upperBound <= max(lowest, 0) ? nil : words(lowest: lowest, highest: upperBound - 1)"
+change = "<= -> <"
+reason = "When the bound equals the lowest count, the next function's guard gives the same nil, and the bound is then never below 0, so nothing overflows."
+
+[[equivalent]]
+files = ["Sources/Understudy/Spies/Ledger.swift"]
+line = "hasRules = false"
+change = "false -> true"
+every = true
+reason = "A spy with no answers by argument then takes the path for them with an empty list, which records and answers the same. Only its speed changes, which the benchmarks watch."
+
+[[equivalent]]
+files = ["Sources/Understudy/Spies/Ledger.swift"]
+line = "hasRules = false"
+change = "statement removed"
+after = "rules.removeAll()"
+reason = "As above: the rules are gone either way, so only the speed changes."
+
+[[equivalent]]
+files = ["Sources/Understudy/Spies/WorkingFake.swift"]
+line = "_ = newValue"
+change = "statement removed"
+reason = "The line does nothing: it only says that the value is ignored on purpose."
+
+[[equivalent]]
+files = ["Sources/Understudy/Spies/WorkingFakeType.swift"]
+line = "type = nil"
+change = "statement removed"
+reason = "An optional var starts as nil without it."
+
+# Understudy: waiting.
+[[equivalent]]
+files = ["Sources/Understudy/Waiting/Delivery.swift"]
+line = "waiters.removeAll()"
+change = "statement removed"
+reason = "The waiters are resumed right after and never read again, as an outcome comes once. Keeping them only holds memory."
+
+[[equivalent]]
+files = ["Sources/Understudy/Waiting/HeldCall.swift"]
+line = "self.waiting = nil"
+change = "statement removed"
+reason = "The waiting call is resumed right after and never read again, as only the first decision counts. Keeping it only holds memory."
+
+[[equivalent]]
+files = ["Sources/Understudy/Waiting/StreamBuffer.swift"]
+line = "reads = []"
+change = "statement removed"
+after = "let waiting = reads"
+reason = "The reads are resumed right after, and a stream that has ended never reads the list again."
+
+[[equivalent]]
+files = ["Sources/Understudy/Waiting/StreamBuffer.swift"]
+line = "listenerWaits = []"
+change = "statement removed"
+after = "let waits = listenerWaits"
+reason = "Each wait is ended right after, and ending one again changes nothing. Keeping them only holds memory."

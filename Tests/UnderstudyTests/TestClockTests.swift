@@ -342,6 +342,23 @@ struct TestClockTests {
         #expect(wokeAt.calls == expected)
     }
 
+    @Test("Two waits for a sleep at the same time each see it", .timeLimit(.minutes(1)))
+    func waitsAtTheSameTimeEachSeeTheSleep() async throws {
+        async let sleepWithinFive = clock.waitForSleep(endingWithin: .seconds(5), within: 10)
+        async let sleepWithinNine = clock.waitForSleep(endingWithin: .seconds(9), within: 10)
+        // Runs out of time, which lets the two waits above start before anything sleeps.
+        let sleptBefore = await clock.waitForSleep(endingWithin: .seconds(9), within: 0.05)
+
+        async let napped: Void = nap(on: clock, for: .seconds(1), logging: "woke", to: log)
+        let seen = await [sleepWithinFive, sleepWithinNine]
+        await clock.advance(by: .seconds(1))
+        try await napped
+
+        let expected = [true, true]
+        #expect(!sleptBefore)
+        #expect(seen == expected)
+    }
+
     @Test("waitForSleep returns at once for a sleep that already waits", .timeLimit(.minutes(1)))
     func waitForSleepSeesAWaitingSleep() async throws {
         async let napped: Void = nap(on: clock, for: .seconds(1), logging: "woke", to: log)
