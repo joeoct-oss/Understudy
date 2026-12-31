@@ -72,10 +72,24 @@ extension FunctionRequirement {
         let note = lines.map { line in "// \(line)\n" }.joined()
         let statements = fake.map { holder in body(on: spy, fake: holder) } ?? body(on: spy)
         function.leadingTrivia = []
-        if !access.isEmpty {
-            function.modifiers.append(DeclModifierSyntax(name: .identifier(access), trailingTrivia: .space))
-        }
+        function = function.with(access: access, before: \.funcKeyword)
         return DeclSyntax(function.running(note + statements))
+    }
+}
+
+extension WithModifiersSyntax {
+    /// The requirement with the access level its copy in the spy is written with, unless that is
+    /// empty. What is before `keyword`, such as the line break after an attribute on its own line,
+    /// goes before the access level, so the attribute never runs into it.
+    func with(access: String, before keyword: WritableKeyPath<Self, TokenSyntax>) -> Self {
+        guard !access.isEmpty else {
+            return self
+        }
+        let word = self[keyPath: keyword]
+        let name = TokenSyntax.identifier(access, leadingTrivia: word.leadingTrivia, trailingTrivia: .space)
+        let noTrivia: Trivia = []
+        return with(\.modifiers, modifiers + [DeclModifierSyntax(name: name)])
+            .with(keyword, word.with(\.leadingTrivia, noTrivia))
     }
 }
 

@@ -293,9 +293,7 @@ struct SubscriptRequirement: SpiedMember {
         // `var` because its trivia and access are set below.
         var written = declaration.with(\.accessorBlock, nil)
         written.leadingTrivia = []
-        if !access.isEmpty {
-            written.modifiers.append(DeclModifierSyntax(name: .identifier(access), trailingTrivia: .space))
-        }
+        written = written.with(access: access, before: \.subscriptKeyword)
         return """
             \(raw: written.trimmedDescription) {
             \(raw: (fake.map { holder in accessors(spy: spy, fake: holder) } ?? accessors(spy: spy)).indented)
