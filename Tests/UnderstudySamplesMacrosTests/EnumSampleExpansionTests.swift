@@ -106,6 +106,25 @@ struct EnumSampleExpansionTests {
             column: 1
         ),
         SampleExpansionTests.Refused(
+            name: "an enum with no case, whose #if holds a switch",
+            source: """
+                @Sample
+                enum Mode {
+                    #if DEBUG
+                    static func name(of number: Int) -> String {
+                        switch number {
+                        case 0: "zero"
+                        default: "other"
+                        }
+                    }
+                    #endif
+                }
+                """,
+            message: "give the enum a case, because sample() returns one of its cases",
+            line: 1,
+            column: 1
+        ),
+        SampleExpansionTests.Refused(
             name: "an enum whose only case is marked @available",
             source: """
                 @Sample
