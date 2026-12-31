@@ -7,7 +7,8 @@
 #   run by hand still takes up to 200.
 # - Mutation testing of all of Sources/ (mutation.yml), on 12 Linux jobs. "Report the mutants no test
 #   noticed" keeps one issue here with them, its text replaced each night with no comment, and
-#   closes it when there are none. It leaves the issue alone on a night some mutants didn't run.
+#   closes it when there are none. A mutant recorded in scripts/equivalent-mutants.toml isn't in
+#   it. It leaves the issue alone on a night some mutants didn't run.
 # - "Report the night" keeps one issue open here while a night fails, and closes it when one
 #   passes (scripts/report-scheduled-run.py, the one home for that rule). A night whose only
 #   trouble was that GitHub had no Mac for a job changes no issue.
@@ -91,8 +92,10 @@ jobs:
           {
             echo "No test noticed these $survived changes to \`Sources/\` in [the nightly checks]($RUN_URL)."
             echo "Each is a break the tests would let through, or a change that makes no difference, which"
-            echo "only a person can tell. The nightly checks rewrite this list. The run's summary holds all"
-            echo "of them; this lists 300 at most."
+            echo "only a person can tell: kill the first with a test, and record the second, with its reason,"
+            echo "in \`scripts/equivalent-mutants.toml\`, which keeps it off this list. The"
+            echo "nightly checks rewrite this list. The run's summary holds all of them; this lists 300 at"
+            echo "most."
             echo
             echo "| File | Line | Change |"
             echo "| --- | --- | --- |"
