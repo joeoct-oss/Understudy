@@ -19,6 +19,8 @@
 #   the stub server costs is the row before it less the floor;
 # - servers: a server's whole life in a test, the first of a process and after many others. Each run
 #   is a process of its own, and none warms it up;
+# - samples, fixtures: making a sample beside a memberwise `init`, and loading a JSON fixture from a
+#   small bundle and a large one;
 # - macros: how long the macros take to expand the corpus, Benchmarks/Corpus/, in process
 #   (scripts/compare-expansions.sh --time);
 # - instructions: how many instructions the macros take for each file of the corpus, on Linux with
@@ -32,6 +34,8 @@
 # - build-shapes: the same for 100 doubles that use what the macros took from 1.1 on;
 # - build-fakes: the same for 100 class doubles with a working fake behind them, beside the same
 #   doubles without one;
+# - build-samples: the same for 100 structs of 10 properties and 100 enums of 5 cases with `@Sample`,
+#   beside the same types without it;
 # - build-pasted, build-shapes-pasted: the doubles of build and build-shapes with the written code
 #   pasted in place of the macros. What a build takes less than its pair is the macros' work, and
 #   the rest is the compiler's on what they wrote.
@@ -92,7 +96,7 @@ while [[ $# -gt 0 ]]; do
     shift
 done
 if [[ ${#areas[@]} -eq 0 ]]; then
-    areas=(spies arguments written fakes feeds waiting clock sleepers traits requests bodies server-clock servers macros)
+    areas=(spies arguments written fakes feeds waiting clock sleepers traits requests bodies server-clock servers samples fixtures macros)
     if command -v valgrind > /dev/null; then
         areas+=(instructions)
     else
@@ -100,7 +104,7 @@ if [[ ${#areas[@]} -eq 0 ]]; then
     fi
     areas+=(code)
     if $all; then
-        areas+=(build build-shapes build-fakes build-pasted build-shapes-pasted)
+        areas+=(build build-shapes build-fakes build-samples build-pasted build-shapes-pasted)
     fi
 fi
 
@@ -252,8 +256,8 @@ make_package() {
 # Adds the rows for the 100 files of the target `$1`, called `$2`: all changed, and one.
 target_rows() {
     local files=("$package/Tests/$1"/*.swift)
-    build_row "$package" "$2, every double changed" "${files[@]}"
-    build_row "$package" "$2, one double changed" "${files[0]}"
+    build_row "$package" "$2, every file changed" "${files[@]}"
+    build_row "$package" "$2, one file changed" "${files[0]}"
 }
 
 # Adds the build rows of the doubles 0.9 measured.
@@ -271,6 +275,13 @@ fake_build_rows() {
     target_rows ForwardingClasses "100 class doubles of 10 functions, in front of a fake"
 }
 
+# Adds the build rows of types with `@Sample` and of the same types without it.
+sample_build_rows() {
+    make_package samples samples
+    target_rows SampledTypes "100 structs and 100 enums with \`@Sample\`, and a test that makes each"
+    target_rows PlainTypes "The same types without \`@Sample\`"
+}
+
 for area in "${areas[@]}"; do
     case "$area" in
         spies) run_suite SpyBenchmarks ;;
@@ -286,6 +297,8 @@ for area in "${areas[@]}"; do
         bodies) run_suite BodyBenchmarks ;;
         server-clock) run_suite ServerClockBenchmarks ;;
         servers) server_rows ;;
+        samples) run_suite SampleBenchmarks ;;
+        fixtures) run_suite FixtureBenchmarks ;;
         macros) macro_rows ;;
         instructions) instruction_rows ;;
         code) code_rows ;;
@@ -295,6 +308,7 @@ for area in "${areas[@]}"; do
             target_rows ManyShapes "100 doubles of newer shapes"
             ;;
         build-fakes) fake_build_rows ;;
+        build-samples) sample_build_rows ;;
         build-pasted)
             make_package pasted doubles pasted
             target_rows ManyDoubles "100 doubles of 10 requirements, their code pasted in"

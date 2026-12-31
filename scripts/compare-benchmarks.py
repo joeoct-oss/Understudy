@@ -68,12 +68,14 @@ LEFT_BEHIND = (".mise.toml", "mise.lock")
 AREAS = dict.fromkeys(
     (
         *("spies", "arguments", "written", "fakes", "feeds", "waiting", "clock", "sleepers", "traits"),
-        *("requests", "bodies", "server-clock", "servers", "macros"),
+        *("requests", "bodies", "server-clock", "servers", "samples", "fixtures", "macros"),
     ),
     False,
 )
 COUNTS = {"instructions": True, "code": True}
-SLOW_AREAS = dict.fromkeys(("build", "build-shapes", "build-fakes", "build-pasted", "build-shapes-pasted"), False)
+SLOW_AREAS = dict.fromkeys(
+    ("build", "build-shapes", "build-fakes", "build-samples", "build-pasted", "build-shapes-pasted"), False
+)
 # The kept runs of one benchmark in a round, and the runs before them that warm it up.
 RUNS = 3
 WARM_UPS = 1

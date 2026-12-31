@@ -94,6 +94,8 @@ var suites: [Suite] {
         Suite(name: "RequestBenchmarks", products: ["Understudy", "UnderstudyHTTP"], helpers: ["BareSession"]),
         Suite(name: "BodyBenchmarks", products: ["Understudy", "UnderstudyHTTP"], helpers: ["BareSession"]),
         Suite(name: "ServerClockBenchmarks", products: ["Understudy", "UnderstudyHTTP"]),
+        Suite(name: "SampleBenchmarks", products: ["UnderstudySamples"]),
+        Suite(name: "FixtureBenchmarks", products: ["Understudy"]),
         Suite(name: "ServerBenchmarks", products: ["Understudy", "UnderstudyHTTP"], helpers: ["BareSession"]),
     ]
     guard let named = Context.environment["BENCHMARK_SUITES"] else {
