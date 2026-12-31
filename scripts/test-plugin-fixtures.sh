@@ -11,12 +11,14 @@
 # that depends on Understudy by path and runs GenerateSpiesPlugin:
 # - SameAndLocalPackages, PlatformOnlyProtocol, SharedTestSupport, EarlierPluginSpy and
 #   RestaurantTutorial (the code of the site's tutorial on the plugin): their tests pass, with
-#   warnings as errors, and SameAndLocalPackages' remote package (swift-syntax) isn't read.
-#   EarlierPluginSpy's other plugin writes a spy the plugin must not write again.
+#   warnings as errors, and in SameAndLocalPackages neither the remote package (swift-syntax) nor
+#   Understudy is read, and a test target that tests no module gets no file. EarlierPluginSpy's
+#   other plugin writes a spy the plugin must not write again.
 # - Swift5ModeTests: a test target in Swift 5 language mode builds its spies, and its tests pass.
 # - MainActorTests and ApproachableConcurrencyTests, on Swift 6.2 and later only: the first with
 #   default isolation and with the features of Xcode's Approachable Concurrency setting.
-# - MissingUnderstudy: the build fails with the plugin's own message.
+# - MissingUnderstudy and NotSwiftTarget, a target in C: the build fails with the plugin's own
+#   message.
 # - ExecutableTarget: its tests pass, and the plugin warns, once, about the executable target that
 #   holds a marked protocol.
 # - Regeneration: the spies follow edits to the tested module with no clean build, and a build
@@ -24,6 +26,40 @@
 # - RemoteUnderstudy: its tests pass with Understudy taken from a git address, as a project takes
 #   it, so SwiftPM hands the plugin a repository package and not a local one. The address is a
 #   clone of this checkout, so this one tests the last commit, not a change not yet committed.
+# Unit tests can't reach the plugin's code that calls SwiftPM or Xcode, so what each of its branches
+# does is proved here, or by the sample app (scripts/test-plugin-sample.sh). A change to one of them
+# keeps its row true, and a new branch gets a row:
+#
+#   In Plugins/GenerateSpiesPlugin             What fails when the branch breaks
+#   GenerateSpiesPlugin.swift
+#     a target that isn't Swift is refused     NotSwiftTarget
+#     a target without Understudy is refused   MissingUnderstudy
+#     an executable target's marker warns      ExecutableTarget
+#     no module to test, no command            SameAndLocalPackages (PlainTests)
+#     another plugin's files count as tests    EarlierPluginSpy
+#   TestedModules.swift
+#     a local product's modules are read       SameAndLocalPackages (Profiles)
+#     a remote product's aren't                SameAndLocalPackages (SwiftSyntax)
+#     Understudy's own aren't                  SameAndLocalPackages
+#     a module reached twice is read once      SameAndLocalPackages (ProfilesKit)
+#     an executable target isn't read          ExecutableTarget
+#   UnderstudyDependency.swift
+#     Understudy counts through a target       SharedTestSupport
+#     on Swift 6.0, through any product of it  every fixture, on 6.0
+#   SpiesBuildPlan.swift
+#     test-names, before the spies             EarlierPluginSpy
+#     write, for each module                   every fixture
+#     write only for what changed              Regeneration
+#     check, over every module's list          every fixture that passes (what it reports is the
+#                                              unit tests' job)
+#     --when, for a platform's module          the sample app, on an iPhone simulator
+#   GenerateSpiesPlugin+Xcode.swift
+#     the project's modules are found          the sample app
+#     a file only copied isn't read            the sample app (StorageTemplate.swift)
+#
+# Two more only guard: a target can't depend on itself, and a warning about a module the list file
+# must name is shown as the unit tests in Tests/UnderstudyXcodeDiscoveryTests/ expect it.
+#
 # Each fixture gets the package's own pins, or with --lowest-swift-syntax the lowest swift-syntax
 # Package.swift allows, as the lowest-versions job tests the package. Linux CI runs it
 # whole (.github/workflows/ci.yml), and the newest Xcode's job three of the fixtures
@@ -44,7 +80,9 @@ if [[ ${1:-} == --lowest-swift-syntax ]]; then
     lowest=true
     shift
 fi
-chosen=("$@")
+# A name typed with the shell's completion ends in a slash.
+chosen=("${@%/}")
+checked=()
 for name in ${chosen[@]+"${chosen[@]}"}; do
     if [[ ! -d PluginFixtures/$name ]]; then
         echo "error: no fixture '$name'. usage: $0 [--lowest-swift-syntax] [fixture ...]" >&2
@@ -145,7 +183,9 @@ is_chosen() {
 
 # Runs `$2...`, the check of the fixture $1, when that one is to run.
 run() {
-    ! is_chosen "$1" || "${@:2}"
+    is_chosen "$1" || return 0
+    "${@:2}"
+    checked+=("$1")
 }
 
 passes() {
@@ -191,14 +231,27 @@ missing_understudy() {
         fail "MissingUnderstudy failed without the plugin's message."
 }
 
+not_swift_target() {
+    echo "==> NotSwiftTarget"
+    prepare "$fixtures/NotSwiftTarget"
+    if swift_in build "$fixtures/NotSwiftTarget"; then
+        fail "NotSwiftTarget built, but a target in C can't hold spies."
+    fi
+    grep -q "GenerateSpiesPlugin: 'Bridge' isn't a Swift target" "$log" ||
+        fail "NotSwiftTarget failed without the plugin's message."
+}
+
 executable_target() {
-    local warnings
+    local warnings executable_outputs
     passes ExecutableTarget
     warnings=$(grep -c "GenerateSpiesPlugin: '.*' is an executable target" "$log") ||
         fail "ExecutableTarget's marked protocol gave no warning."
     if ((warnings != 1)) || ! grep -q "GenerateSpiesPlugin: 'Exporter' is an executable target" "$log"; then
         fail "ExecutableTarget should warn once, about Exporter."
     fi
+    executable_outputs=$(find "$shared_build/plugins/outputs" -path "*/GenerateSpiesPlugin/Exporter*") ||
+        fail "could not look through ExecutableTarget's plugin outputs."
+    [[ -z $executable_outputs ]] || fail "the plugin read an executable target, Exporter."
 }
 
 # Builds Regeneration after touching the marker, so `written` tells what this build wrote. The
@@ -274,12 +327,22 @@ regeneration() {
 }
 
 same_and_local_packages() {
-    local remote_outputs
+    local outputs profile_spies
     passes SameAndLocalPackages
-    remote_outputs=$(find "$shared_build/plugins/outputs" -path "*/GenerateSpiesPlugin/SwiftSyntax*") ||
+    outputs=$(find "$shared_build/plugins/outputs" -type f -path "*/GenerateSpiesPlugin/*") ||
         fail "could not look through SameAndLocalPackages' plugin outputs."
-    if [[ -n $remote_outputs ]]; then
+    if grep -q "/SwiftSyntax+" <<< "$outputs"; then
         fail "the plugin read a remote package's module, SwiftSyntax."
+    fi
+    if grep -q "/Understudy+" <<< "$outputs"; then
+        fail "the plugin read Understudy itself."
+    fi
+    profile_spies=$(plugin_file "Profiles+UnderstudySpies.generated.swift")
+    if ! grep -q "^import ProfileNames" <<< "$profile_spies"; then
+        fail "the spies of Profiles should import ProfileNames, without the attribute its own file gives it."
+    fi
+    if grep -q "/PlainTests/" <<< "$outputs"; then
+        fail "the plugin wrote files for PlainTests, which tests no module."
     fi
 }
 
@@ -347,7 +410,15 @@ run Swift5ModeTests passes Swift5ModeTests
 run MainActorTests passes_from_swift_6_2 MainActorTests "default isolation"
 run ApproachableConcurrencyTests passes_from_swift_6_2 ApproachableConcurrencyTests "Approachable Concurrency"
 run MissingUnderstudy missing_understudy
+run NotSwiftTarget not_swift_target
 run ExecutableTarget executable_target
 run Regeneration regeneration
 run RemoteUnderstudy remote_understudy
+for folder in "$fixtures"/*/; do
+    name=$(basename "$folder")
+    [[ $folder != "$regeneration_copy/" ]] || continue
+    if is_chosen "$name" && [[ " ${checked[*]-} " != *" $name "* ]]; then
+        fail "nothing checks the fixture $name."
+    fi
+done
 echo "Every spy plugin fixture asked for passed on Swift $swift_version."
