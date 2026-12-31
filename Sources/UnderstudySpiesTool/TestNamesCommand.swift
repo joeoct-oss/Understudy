@@ -29,7 +29,8 @@ struct TestNamesCommand {
     func run() throws -> [SpyProblem] {
         let names: DeclaredTypeNames
         do {
-            names = DeclaredTypeNames.names(in: try ResponseFile.sources(listedIn: sources))
+            let wanted = "the types the test target declares"
+            names = DeclaredTypeNames.names(in: try ResponseFile.sources(listedIn: sources, toFind: wanted))
         } catch {
             // Best effort: the read error is the one to report, even if this write fails too.
             try? OutputFile.write(CommentFile.data(holding: Data()), to: output)

@@ -30,6 +30,9 @@ public enum SpiesTool {
         } catch let error as SpiesUsageError {
             print("error: \(error.message)\n\(SpiesCommand.usage)")
             return 2
+        } catch let error as UnreadableSource {
+            print(error.problem.description)
+            return 1
         } catch {
             print("error: \(error)")
             return 1
