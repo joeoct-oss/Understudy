@@ -186,6 +186,7 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
         let conformances =
             [spy.name] + spy.parents.map(\.forwarding)
             + (spy.requirements.contains(where: \.isStatic) ? [GeneratedName.staticSpies] : [])
+            + spy.nonisolatedConformances
         let body = members.map(\.trimmedDescription).joined(separator: "\n\n")
         let header =
             "\(spy.prefix)\(kind) \(spy.spyName)\(spy.generics.parameterClause): "

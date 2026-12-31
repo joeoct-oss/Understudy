@@ -22,6 +22,20 @@ extension ProtocolSpy {
     /// How a restated `hash(into:)` spells its result, when it spells one.
     private static let voidNames: Set = ["", "Void", "Swift.Void", "()"]
 
+    /// `Hashable`, named in the spy's own list as belonging to no actor, for a `Hashable` protocol
+    /// under a global actor; empty for any other. Where `InferIsolatedConformances` is on, as in
+    /// Xcode's Approachable Concurrency, the conformance would go to that actor, because the
+    /// `hashValue` the compiler writes does. An `Equatable` one stays off it, since the spy writes
+    /// its whole conformance `nonisolated`. Swift 6.0 and 6.1 have neither the feature nor the
+    /// spelling.
+    var nonisolatedConformances: [String] {
+        #if compiler(>=6.2)
+            return isHashable && !actors.isEmpty ? ["nonisolated \(GeneratedName.hashable)"] : []
+        #else
+            return []
+        #endif
+    }
+
     /// Whether `member` restates `==` of an `Equatable` protocol or `hash(into:)` of a `Hashable`
     /// one, signature and all. The spy writes those by identity, so it doesn't spy them as
     /// requirements; any other overload of either name stays a requirement.
