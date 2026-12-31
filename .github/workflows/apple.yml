@@ -49,7 +49,8 @@
 # - Spy plugin sample: the newest and the oldest Xcode jobs also build and test the app in
 #   PluginSample/ (scripts/test-plugin-sample.sh), since only Xcode runs GenerateSpiesPlugin on an
 #   Xcode project, and the iOS simulator job does as an iPhone app. A step in each rather than a job,
-#   so a full run stays at 4 macOS jobs.
+#   so a full run stays at 4 macOS jobs. The newest Xcode's job then builds a copy that takes
+#   Understudy from GitHub at the commit under test, as a user's project does.
 # - Spy plugin fixtures: the newest Xcode's job also runs the three packages under PluginFixtures/
 #   whose outcome depends on the system the build runs on (scripts/test-plugin-fixtures.sh):
 #   PlatformOnlyProtocol, whose macOS half no Linux build compiles, MissingUnderstudy, whose message
@@ -129,6 +130,9 @@ jobs:
 
       - name: Test the spy plugin's sample app
         run: scripts/test-plugin-sample.sh
+
+      - name: Test the sample app with Understudy from GitHub
+        run: scripts/test-plugin-sample.sh remote
 
   macos-lowest:
     name: Tests on macOS (Xcode 16.0)
