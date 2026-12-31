@@ -19,7 +19,7 @@ import PackageDescription
 // on the macro sources, and a commit from before a check was turned on doesn't pass it.
 let package = Package(
     name: "ExpansionRecord",
-    platforms: [.macOS(.v10_15)],
+    platforms: [.macOS(.v13)],
     dependencies: [
         .package(url: "https://github.com/swiftlang/swift-syntax", "602.0.0"..<"700.0.0")
     ],
