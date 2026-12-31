@@ -50,6 +50,17 @@ struct ListFileTests {
         #expect(found == expected)
     }
 
+    @Test("Of two list files above the tests, the nearest one counts, alone")
+    func nearestListCounts() throws {
+        let path = "\(project.root.path)/Packages/Domain/Sources"
+        try project.write("Wrong \(path)", to: "App/understudy-spies.txt")
+        try project.write("Domain \(path)", to: "App/AppTests/understudy-spies.txt")
+
+        let found = try project.moduleList()
+        let expected = ["Domain: Packages/Domain/Sources/Store.swift"]
+        #expect(found == expected)
+    }
+
     @Test("Tests kept outside the project's folder have it beside them")
     func testsOutsideTheProjectHaveTheirOwnList() throws {
         try project.addTarget("AppTests", files: ["../Tests/CartTests.swift"])

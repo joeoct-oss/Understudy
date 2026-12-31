@@ -97,7 +97,7 @@ A module linked for some platforms only, with the Filters column of the link pha
 
 In a package opened in Xcode, a dependency with `condition: .when(platforms:)` looks to the plugin like any other, so its spies stop the build at the link step on the other platforms. Put its marked protocols under an `#if` for its platforms, such as `#if os(macOS)`: their spies are written under the same one. `swift build` and `swift test` need nothing: there the plugin doesn't see the dependency.
 
-To name a module yourself, add a file called `understudy-spies.txt` to the test target's folder, or to any folder above it inside the project's folder. Each line is a module and the folder of its Swift files, from the list file's own folder:
+To name a module yourself, add a file called `understudy-spies.txt` to the test target's folder, or to any folder above it inside the project's folder. When there are several, the nearest one to the tests counts, alone. Each line is a module and the folder of its Swift files, from the list file's own folder:
 
 <!-- not compiled: the list file GenerateSpiesPlugin reads -->
 ```text
