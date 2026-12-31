@@ -10,6 +10,7 @@ import Foundation
 import Testing
 import Understudy
 import UnderstudyHTTP
+import XCTest
 
 #if canImport(FoundationNetworking)
     import FoundationNetworking
@@ -117,5 +118,22 @@ struct StubYourFirstRequestGuide {
         #expect(forecastRoute.callCount == 1)
         let request = try #require(forecastRoute.lastCall)
         #expect(request.url.query == "city=Cairo")
+    }
+}
+
+/// The guide's XCTest example, as the guide shows it. It is an XCTest test, since that is what the
+/// example is about.
+final class ForecastTests: XCTestCase {
+    func testShowsTheForecast() async throws {
+        let server = StubServer()
+        let sunny = Forecast(city: "Cairo", degrees: 31)
+        server.route(.get, "/forecast")
+            .willReturn(try .json(sunny))
+        let client = WeatherClient(session: server.session())
+
+        let forecast = try await client.forecast(for: "Cairo")
+
+        XCTAssertEqual(forecast, sunny)
+        XCTAssertEqual(server.verify(), [])
     }
 }
