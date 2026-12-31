@@ -14,6 +14,9 @@ import PackageDescription
 // macro sources and the spy writer of the commit it records under `Sources/`, without the compiler
 // plugins' entry points, and builds them as plain libraries, because a macro target can't be linked
 // into a tool.
+//
+// Only the tool's own target turns the compiler checks on. The package's build already makes them
+// on the macro sources, and a commit from before a check was turned on doesn't pass it.
 let package = Package(
     name: "ExpansionRecord",
     platforms: [.macOS(.v10_15)],
@@ -21,13 +24,9 @@ let package = Package(
         .package(url: "https://github.com/swiftlang/swift-syntax", "602.0.0"..<"700.0.0")
     ],
     targets: [
-        .target(name: "UnderstudySpyWriting", dependencies: macroDependencies, swiftSettings: compilerChecks),
-        .target(
-            name: "UnderstudyMacros",
-            dependencies: ["UnderstudySpyWriting"] + macroDependencies,
-            swiftSettings: compilerChecks
-        ),
-        .target(name: "UnderstudySamplesMacros", dependencies: macroDependencies, swiftSettings: compilerChecks),
+        .target(name: "UnderstudySpyWriting", dependencies: macroDependencies),
+        .target(name: "UnderstudyMacros", dependencies: ["UnderstudySpyWriting"] + macroDependencies),
+        .target(name: "UnderstudySamplesMacros", dependencies: macroDependencies),
         .executableTarget(
             name: "ExpansionRecord",
             dependencies: [
@@ -52,7 +51,7 @@ var macroDependencies: [Target.Dependency] {
     ]
 }
 
-/// Checks the compiler makes on every target, as in the package's own Package.swift, so a file
+/// Checks the compiler makes on the tool, as in the package's own Package.swift, so a file
 /// that builds there builds here too.
 /// - `ExistentialAny`: an existential is written `any Protocol`.
 /// - `MemberImportVisibility`, from Swift 6.1: a file imports the module whose members it uses,
