@@ -51,7 +51,7 @@
 #   Xcode project, and the iOS simulator job does as an iPhone app. A step in each rather than a job,
 #   so a full run stays at 4 macOS jobs. The newest Xcode's job then builds a copy that takes
 #   Understudy from GitHub at the commit under test, as a user's project does.
-# - Spy plugin fixtures: the newest Xcode's job also runs the three packages under PluginFixtures/
+# - Spy plugin fixtures: the newest and the oldest Xcode jobs also run the three packages under PluginFixtures/
 #   whose outcome depends on the system the build runs on (scripts/test-plugin-fixtures.sh):
 #   PlatformOnlyProtocol, whose macOS half no Linux build compiles, MissingUnderstudy, whose message
 #   goes through Apple's own SwiftPM, and Regeneration, which reads file dates. The rest run on
@@ -168,6 +168,9 @@ jobs:
         run: |
           swift --version
           swift test -Xswiftc -warnings-as-errors
+
+      - name: Test the spy plugin's fixtures a Mac can tell apart
+        run: scripts/test-plugin-fixtures.sh --lowest-swift-syntax PlatformOnlyProtocol MissingUnderstudy Regeneration
 
       - name: Test the spy plugin's sample app
         run: scripts/test-plugin-sample.sh

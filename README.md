@@ -86,6 +86,8 @@ A test target that runs the plugin then uses `UserStorageSpy()` like any other s
 
 Understudy needs Swift 6.0 or later and runs on iOS 16, macOS 13, tvOS 16, watchOS 9, visionOS 1 and Linux. Every library also builds for Android, and `Understudy` and `UnderstudySamples` build for Wasm.
 
+`GenerateSpiesPlugin` runs on the machine that builds the tests, macOS or Linux. CI runs it from Swift 6.0 in a package, and in an Xcode project from Xcode 16.0 for a macOS app's tests and from Xcode 26.6 for an iOS app's.
+
 Add the package, then add `Understudy` to your **test target**. Your shipped code never depends on it.
 
 ```swift
