@@ -17,7 +17,8 @@
 # working tree's record instead of a difference; with `--count`, how much code the working tree's
 # macros write for each of those files; with `--check`, that and every comment line past column 100,
 # as scripts/check-generated-code.sh reads them; with `--time`, how long they take to expand the
-# corpus, which only a new shape changes, so that two times compare. With `--count-corpus`, how much
+# corpus, which only a new shape changes, so that two times compare. The counts cover what the spy
+# plugin writes for Benchmarks/Corpus/Plugin/ too, the same code by another way. With `--count-corpus`, how much
 # they write for the corpus alone, and with `--refused`, the corpus files the macros report an error
 # in or crash on, which a comparison with an older commit leaves out. With `--expand`, writes each
 # Swift file of a folder again with the written code pasted in place of its macros, for
@@ -52,11 +53,16 @@ case "$1" in
     --time | --instructions | --count-corpus | --refused) ;;
     *) folders+=("$root/Tests") ;;
 esac
+# The spy plugin's file of the corpus uses no macro, so there is no expansion of it to count.
+left_out=()
+if [[ "$1" == --instructions ]]; then
+    left_out=(-not -path '*/Corpus/Plugin/*')
+fi
 # A read loop, not mapfile, which the Bash 3.2 that macOS ships doesn't have.
 inputs=()
 while IFS= read -r file; do
     inputs+=("$file")
-done < <(find "${folders[@]}" -name '*.swift' | LC_ALL=C sort)
+done < <(find "${folders[@]}" -name '*.swift' "${left_out[@]+"${left_out[@]}"}" | LC_ALL=C sort)
 
 # The tool is built in .build, which git ignores, so swift-syntax is built once and reused.
 tool="$root/.build/expansion-record"
@@ -76,6 +82,23 @@ build_tool() {
     else
         mkdir -p "$tool/Sources/UnderstudySpyWriting"
         echo "// This commit keeps the spy writer in UnderstudyMacros." > "$tool/Sources/UnderstudySpyWriting/Empty.swift"
+    fi
+    # A commit from before the spy plugin refuses the corpus files it writes spies for.
+    if [[ ! -f "$sources/Sources/UnderstudySpyWriting/Scanning/SpyScanner.swift" ]]; then
+        cat > "$tool/Sources/ExpansionRecord/PluginSpies.swift" << 'EOF'
+/// Stands in for the spy plugin, which this commit doesn't have, and refuses each file marked for it.
+struct PluginSpies {
+    let marked = 0
+    let code = ""
+    let isRefused = true
+
+    init?(source: String) {
+        guard source.utf8.firstRange(of: "\n// understudy:spy\n".utf8) != nil else {
+            return nil
+        }
+    }
+}
+EOF
     fi
     "$root/scripts/declared-macros.py" "$sources/Sources" > "$tool/Sources/ExpansionRecord/DeclaredMacros.swift"
     # The plugins' entry points start a compiler plugin, which a tool can't link.
