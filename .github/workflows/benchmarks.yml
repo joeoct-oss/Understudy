@@ -3,11 +3,15 @@
 # enforced, and no required check waits on this workflow.
 # - Pull requests to main, called by the checks workflow (checks.yml) once SonarQube Cloud's quality
 #   gate passed, drafts too: every area but the build benchmark, which takes minutes of builds.
-# - A manual run: every area, and the build benchmark too when `build` is ticked. A pull request
-#   that changes the code the macros write runs it this way, and puts the numbers in its body.
-# Hardening as in ci.yml: free GitHub-hosted Linux runners only, the action pinned to a full commit
-# SHA and the image to a digest, read-only, no checkout keeps the token, and the build cache is
-# used on pull requests only.
+# - A manual run: every area, on Linux or on macOS, and the build benchmark too when `build` is
+#   ticked. A pull request that changes the code the macros or the spy plugin write runs it this
+#   way, and puts the numbers in its body.
+# macOS runs only by hand: most users build on a Mac, where Foundation's `URLSession` is another
+# implementation than Linux's, but free accounts share few Mac runners, so no pull request waits
+# for one here.
+# Hardening as in ci.yml: free GitHub-hosted standard runners only, the action pinned to a full
+# commit SHA and the image to a digest, read-only, no checkout keeps the token, and the build cache
+# is used on pull requests only.
 name: Benchmarks
 
 # No concurrency group: the caller's covers a called run, and one here would be named after the
@@ -22,6 +26,11 @@ on:
         default: false
   workflow_dispatch:
     inputs:
+      system:
+        description: The system to measure on
+        type: choice
+        options: [Linux, macOS]
+        default: Linux
       build:
         description: Also run the build benchmark, which takes about 15 minutes
         type: boolean
@@ -32,13 +41,14 @@ permissions: {}
 
 jobs:
   benchmarks:
-    name: Benchmarks (Swift 6.4)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    name: Benchmarks (${{ inputs.system == 'macOS' && 'macOS' || 'Swift 6.4' }})
+    runs-on: ${{ inputs.system == 'macOS' && 'macos-26' || 'ubuntu-24.04' }}
+    timeout-minutes: 90
     permissions:
       contents: read
+    # An empty image means no container, so a Mac runs the steps itself.
     container:
-      image: swift:6.4.3@sha256:e0f67c4120502628d4ced5058df25d334332e21501ae1a0797fd0c0a96486e79
+      image: ${{ inputs.system != 'macOS' && 'swift:6.4.3@sha256:e0f67c4120502628d4ced5058df25d334332e21501ae1a0797fd0c0a96486e79' || '' }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -58,6 +68,8 @@ jobs:
       - name: Run the benchmarks
         shell: bash
         env:
+          # Read on a Mac only: the same Xcode as the newest job of apple.yml.
+          DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
           BUILD: ${{ inputs.build }}
         run: |
           if [[ "$BUILD" == "true" ]]; then

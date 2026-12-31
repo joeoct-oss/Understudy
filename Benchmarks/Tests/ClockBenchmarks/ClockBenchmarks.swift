@@ -6,6 +6,7 @@
 //  Copyright © 2026 Yousef Mohamed. MIT License.
 //
 
+import BenchmarkTable
 import Testing
 import Understudy
 

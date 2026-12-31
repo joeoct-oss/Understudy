@@ -19,7 +19,8 @@
 #   each with 10 requirements, and one of 10 protocols, each inheriting the one before: after a
 #   change to every double, and after a change to one. Minutes of builds, so it runs only when
 #   named, or with --all.
-# Timings vary from machine to machine and run to run: compare numbers from the same machine.
+# Timings vary from machine to machine and run to run: compare numbers from the same machine. The line
+# above the table names it: the Swift version, the system and how many cores it has.
 #
 # Usage: scripts/benchmark.sh [--all] [--only <area>]...
 
@@ -106,12 +107,17 @@ summarize() {
     }'
 }
 
+# The time now in seconds, with its fraction, which the `date` of a Mac doesn't give.
+seconds_now() {
+    python3 -I -c 'import time; print(f"{time.time():.3f}")'
+}
+
 # The seconds `swift build --build-tests` takes in the package at `$1`; fails when the build does.
 build_seconds() {
     local package="$1" start end
-    start=$(date +%s.%N)
+    start=$(seconds_now)
     swift build --package-path "$package" --build-tests --quiet >&2 || return 1
-    end=$(date +%s.%N)
+    end=$(seconds_now)
     awk -v s="$start" -v e="$end" 'BEGIN { printf "%.2f\n", e - s }'
 }
 
@@ -163,6 +169,15 @@ for area in "${areas[@]}"; do
     esac
 done
 
+# The machine the numbers are from, as "Swift 6.4.3, Linux x86_64, 4 cores".
+machine() {
+    local version
+    version=$(swift --version 2> /dev/null | sed -n 's/.*Swift version \([0-9.]*\).*/\1/p')
+    echo "Swift ${version:-of unknown version}, $(uname -sm), $(getconf _NPROCESSORS_ONLN) cores"
+}
+
+echo "$(machine)."
+echo
 echo "| Area | Measure | Median | Range | Unit |"
 echo "| --- | --- | --- | --- | --- |"
 cat "$table"
