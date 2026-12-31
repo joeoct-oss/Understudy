@@ -145,6 +145,19 @@ struct RoutingTests {
         #expect(onOtherHost.status == 200)
     }
 
+    @Test("A URL written relative to a base reaches the route for its whole path")
+    func relativeURLReachesItsRoute() async throws {
+        let userRoute = server.route(.get, "/v1/users")
+        userRoute.willReturn(.status(204))
+        let baseURL = testURL("https://api.example.com/v1/")
+        let userURL = try #require(URL(string: "users?page=2", relativeTo: baseURL))
+
+        let (_, response) = try await server.session().data(from: userURL)
+
+        #expect((response as? HTTPURLResponse)?.statusCode == 204)
+        #expect(userRoute.lastCall?.url.absoluteString == "https://api.example.com/v1/users?page=2")
+    }
+
     @Test("A path with a trailing slash is a route of its own")
     func trailingSlashIsItsOwnRoute() async throws {
         server.route(.get, "/users").willReturn(.status(200))
@@ -217,6 +230,21 @@ struct RoutingTests {
             #expect(reportingServer.verify() == problems)
         } matching: { issue in
             issue.sourceLocation == serverSite
+        }
+    }
+
+    @Test("A server goes on answering after a request matched no route")
+    func serverGoesOnAfterAnUnmatchedRequest() async throws {
+        let session = server.session()
+        server.route(.get, "/me").willReturn(.status(204))
+
+        let error = await fetchError("https://api.example.com/missing", through: session)
+        let status = try await fetch("https://api.example.com/me", through: session).status
+
+        #expect(error?.code == .unsupportedURL)
+        #expect(status == 204)
+        withKnownIssue {
+            _ = server.verify()
         }
     }
 

@@ -121,6 +121,14 @@ struct JSONFieldTests {
         #expect(request.jsonField("key") == nil)
     }
 
+    @Test("Two dots in a row in a dot path name an empty key")
+    func emptyPartOfADotPathIsAKey() {
+        let request = recorded(#"{"user": {"": {"name": "ada"}, "name": "grace"}}"#)
+
+        #expect(request.jsonField("user..name") == "ada")
+        #expect(request.jsonField("user.name") == "grace")
+    }
+
     @Test("A dot path splits only at a dot, even one a combining mark follows")
     func dotPathSplitsBeforeACombiningMark() {
         let request = recorded(#"{"a": {"\u0301b": 1}}"#)

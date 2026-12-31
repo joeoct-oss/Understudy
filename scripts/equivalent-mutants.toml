@@ -226,3 +226,98 @@ line = "listenerWaits = []"
 change = "statement removed"
 after = "let waits = listenerWaits"
 reason = "Each wait is ended right after, and ending one again changes nothing. Keeping them only holds memory."
+
+# UnderstudyHTTP: requests.
+[[equivalent]]
+files = ["Sources/UnderstudyHTTP/Requests/JSONReader.swift"]
+line = "let hasColon = colon.map { position in byte(at: position) == UInt8(ascii: \":\") } ?? false"
+change = "false -> true"
+reason = "The default stands only when colon is nil, and the guard after it refuses that already."
+
+[[equivalent]]
+files = ["Sources/UnderstudyHTTP/Requests/JSONReader.swift"]
+line = "let isHex = text?.allSatisfy(\\.isHexDigit) ?? false"
+change = "false -> true"
+reason = "The default stands only when text is nil, and the unit read from a nil text is nil either way."
+
+[[equivalent]]
+files = ["Sources/UnderstudyHTTP/Requests/RecordedRequest.swift"]
+line = "let names = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.map(\\.name) ?? []"
+change = "false -> true"
+reason = "The loading system gives the stub whole URLs, with no base to resolve against."
+
+[[equivalent]]
+files = ["Sources/UnderstudyHTTP/Requests/RecordedRequest.swift"]
+line = "stream.close()"
+change = "statement removed"
+reason = "A stream read to its end is never read again, and closes itself when it goes."
+
+# UnderstudyHTTP: the server.
+[[equivalent]]
+files = ["Sources/UnderstudyHTTP/Server/ProblemLog.swift"]
+line = "reportUnreported(evenIfOpen: false)"
+change = "statement removed"
+reason = "It matters only for a problem found after the server is gone. The stub's own task then reports it, which Swift Testing ties to no test, so no test can expect it."
+
+[[equivalent]]
+files = ["Sources/UnderstudyHTTP/Server/ProblemLog.swift"]
+line = "reportUnreported(evenIfOpen: false, closing: true)"
+change = "false -> true"
+reason = "Closing the log makes it report whatever evenIfOpen says."
+
+[[equivalent]]
+files = ["Sources/UnderstudyHTTP/Server/ServerSlots.swift"]
+line = "return nextSlot - 1"
+change = "- 1 -> + 1"
+reason = "A slot only has to be one no other server has, and every slot moves by the same two."
+
+[[equivalent]]
+files = ["Sources/UnderstudyHTTP/Server/StubServer.swift"]
+line = "let path = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.path ?? request.url.path"
+change = "false -> true"
+reason = "The loading system gives the stub whole URLs, with no base to resolve against, for a request made with a relative one too."
+
+[[equivalent]]
+files = ["Sources/UnderstudyHTTP/Server/StubServer.swift"]
+line = "resumeWhenReady()"
+change = "statement removed"
+after = "waiting = continuation\nlock.unlock()"
+reason = "It matters only when the route's own task answers before the request's task starts to wait, a race between two tasks that a test sees only by chance."
+
+# UnderstudyHTTP: redirects.
+[[equivalent]]
+files = ["Sources/UnderstudyHTTP/Server/RedirectFollowing.swift"]
+line = "let becomesGet = response.status == 303 ? method != \"HEAD\" : response.status < 303 && method == \"POST\""
+change = "< -> <="
+reason = "303 takes the other branch, so it never reaches the comparison."
+
+[[equivalent]]
+files = ["Sources/UnderstudyHTTP/Server/RedirectFollowing.swift"]
+line = "next.httpBodyStream = nil"
+change = "statement removed"
+reason = "Setting httpBody on the next line drops the stream too, since a request holds one or the other."
+
+[[not-on-linux]]
+files = ["Sources/UnderstudyHTTP/Server/RedirectFollowing.swift"]
+line = "let missing = headers.filter { header in value(forHTTPHeaderField: header.key) == nil }"
+change = "== -> !="
+tested-by = "RedirectTests, \"On Apple platforms, the session's own headers go with a redirect to another host\". On Linux the stub adds no header."
+
+[[not-on-linux]]
+files = ["Sources/UnderstudyHTTP/Server/RedirectFollowing.swift"]
+line = "completed.allHTTPHeaderFields = (allHTTPHeaderFields ?? [:]).merging(missing) { given, _ in given }"
+change = "statement removed"
+tested-by = "RedirectTests, \"On Apple platforms, the session's own headers go with a redirect to another host\". On Linux the stub adds no header."
+
+[[equivalent]]
+files = ["Sources/UnderstudyHTTP/Server/RedirectFollowing.swift"]
+line = "decided.give(nil)"
+change = "statement removed"
+reason = "The session has already failed the cancelled request. Without this, only the stub's own task goes on waiting for the delegate, which nothing outside it sees."
+
+[[equivalent]]
+files = ["Sources/UnderstudyHTTP/Server/RedirectFollowing.swift"]
+line = "resumeWhenReady()"
+change = "statement removed"
+after = "waiting = continuation\nlock.unlock()"
+reason = "It matters only for a request cancelled before the stub asks the delegate, which the session has already failed. Only the stub's own task then goes on waiting."

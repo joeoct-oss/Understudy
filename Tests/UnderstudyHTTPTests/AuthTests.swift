@@ -74,6 +74,17 @@ struct AuthTests {
         #expect(request().formBody.isEmpty)
     }
 
+    @Test("A cookie or a form field with no name keeps its value, and an empty one is no crash")
+    func namelessPairsAreRead() {
+        let cookieHeader = ["Cookie": "=abc; ="]
+        let sent = request(headers: cookieHeader, body: "=Ana&=")
+
+        let cookies = [NameValuePair(name: "", value: "abc"), NameValuePair(name: "", value: "")]
+        let fields = [NameValuePair(name: "", value: "Ana"), NameValuePair(name: "", value: "")]
+        #expect(sent.cookies == cookies)
+        #expect(sent.formBody == fields)
+    }
+
     @Test("A token request reads each grant, and the client from a Basic header or the body")
     func oauthTokenRequestReadsEachGrant() {
         let refresh = request(body: "grant_type=refresh_token&refresh_token=first&scope=profile")
