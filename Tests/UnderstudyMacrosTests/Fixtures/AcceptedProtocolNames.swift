@@ -11,10 +11,11 @@
 /// protocol nested in a type, a parent whose spy's label is a keyword, protocols with each kind of
 /// `@available`, and a requirement whose `@available` message is a multiline string, with each kind
 /// of line ending. `ProtocolNameExpansionTests` checks the names the macro writes for them and
-/// `AvailabilityExpansionTests` where it puts `@available`; `KeywordNameSpyTests` and
-/// `AvailabilitySpyTests` build and call them, all but two: the child of a nested protocol, whose
-/// parent's forwarding protocol is an unavailable stand-in the compiler stops it with, and the
-/// child of a module named with a keyword, since no test target can import such a module.
+/// `AvailabilityExpansionTests` where it puts `@available`; `KeywordNameSpyTests`,
+/// `AvailabilitySpyTests` and `LineEndingSpyTests` build and call them, all but two: the child of a
+/// nested protocol, whose parent's forwarding protocol is an unavailable stand-in the compiler
+/// stops it with, and the child of a module named with a keyword, since no test target can import
+/// such a module.
 extension ExpansionTests {
     static let protocolNameAccepted: [Accepted] = [
         Accepted(
