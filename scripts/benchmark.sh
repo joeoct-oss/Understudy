@@ -13,6 +13,9 @@
 #   a time in debug, as a project builds its tests;
 # - macros: how long the macros take to expand the corpus, Benchmarks/Corpus/, in process
 #   (scripts/compare-expansions.sh --time);
+# - instructions: how many instructions the macros take for each file of the corpus, on Linux with
+#   valgrind (scripts/compare-expansions.sh --instructions). Two counts repeat almost exactly, so
+#   they show a small change that a time on a shared machine can't;
 # - code: how much code the macros write for the corpus and for the sources under Tests/
 #   (scripts/compare-expansions.sh --count); it never varies from run to run;
 # - build: how long `swift build --build-tests` takes for a generated test target of 100 doubles,
@@ -38,14 +41,20 @@ while [[ $# -gt 0 ]]; do
             areas+=("${1:?--only needs an area}")
             ;;
         *)
-            echo "usage: $0 [--all] [--only spies|waiting|clock|traits|macros|code|build]..." >&2
+            echo "usage: $0 [--all] [--only spies|waiting|clock|traits|macros|instructions|code|build]..." >&2
             exit 2
             ;;
     esac
     shift
 done
 if [[ ${#areas[@]} -eq 0 ]]; then
-    areas=(spies waiting clock traits macros code)
+    areas=(spies waiting clock traits macros)
+    if command -v valgrind > /dev/null; then
+        areas+=(instructions)
+    else
+        echo "No valgrind here, so no instructions are counted." >&2
+    fi
+    areas+=(code)
     if $all; then
         areas+=(build)
     fi
@@ -74,6 +83,18 @@ macro_rows() {
     fastest=$(awk '/^fastest/ {print $3}' <<< "$out")
     slowest=$(awk '/^slowest/ {print $3}' <<< "$out")
     echo "| Macros | Expanding the $sources files of the corpus | $median | $fastest–$slowest | ms |" >> "$table"
+}
+
+# Adds a row for each corpus file with the instructions its expansion takes, in millions.
+instruction_rows() {
+    local counts
+    counts=$(scripts/compare-expansions.sh --instructions)
+    awk -F ': instructions ' '{
+        name = $1
+        sub(/.*\//, "", name)
+        sub(/\.swift$/, "", name)
+        printf "| Macro work | Expanding `%s` of the corpus | %.2f | – | million instructions |\n", name, $2 / 1e6
+    }' <<< "$counts" >> "$table"
 }
 
 # Adds the generated code rows for the corpus and for the sources under Tests/. They never vary, so they have no range. A file whose macros are refused can lose code, so a count can be
@@ -166,6 +187,7 @@ for area in "${areas[@]}"; do
         clock) run_suite ClockBenchmarks ;;
         traits) run_suite TraitBenchmarks ;;
         macros) macro_rows ;;
+        instructions) instruction_rows ;;
         code) code_rows ;;
         build) build_rows ;;
         *)

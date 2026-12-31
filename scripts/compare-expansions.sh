@@ -17,16 +17,21 @@
 # working tree's record instead of a difference; with `--count`, how much code the working tree's
 # macros write for each of those files; with `--check`, that and every comment line past column 100,
 # as scripts/check-generated-code.sh reads them; with `--time`, how long they take to expand the
-# corpus, which only a new shape changes, so that two times compare. The tool is Tools/ExpansionRecord.
+# corpus, which only a new shape changes, so that two times compare. With `--instructions`, on Linux
+# with valgrind, prints how many instructions the macros take to expand each corpus file, which two
+# counts of one tool repeat almost exactly where two times can differ by 40%. It counts the work
+# inside swift-syntax's own call for one attached macro, the one the compiler makes, so the tool's
+# reading and joining are left out. Compare two counts only when one compiler and one swift-syntax
+# built both tools. The tool is Tools/ExpansionRecord.
 #
 # Usage: scripts/compare-expansions.sh <git ref>
-#        scripts/compare-expansions.sh --record | --count | --check | --time
+#        scripts/compare-expansions.sh --record | --count | --check | --time | --instructions
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 if [[ $# -ne 1 ]]; then
-    echo "usage: $0 <git ref> | --record | --count | --check | --time" >&2
+    echo "usage: $0 <git ref> | --record | --count | --check | --time | --instructions" >&2
     exit 2
 fi
 
@@ -34,7 +39,7 @@ root="$PWD"
 scratch=$(mktemp -d)
 trap 'rm -rf -- "${scratch:?}"' EXIT
 folders=("$root/Benchmarks/Corpus")
-if [[ "$1" != --time ]]; then
+if [[ "$1" != --time && "$1" != --instructions ]]; then
     folders+=("$root/Tests")
 fi
 # A read loop, not mapfile, which the Bash 3.2 that macOS ships doesn't have.
@@ -46,11 +51,10 @@ done < <(find "${folders[@]}" -name '*.swift' | LC_ALL=C sort)
 # The tool is built in .build, which git ignores, so swift-syntax is built once and reused.
 tool="$root/.build/expansion-record"
 
-# Prints the record of the macro sources in `$1`, a folder that holds Sources/ of some commit, or
-# with a second argument, `--count`, `--check` or `--time`, what that mode of the tool prints.
-record() {
+# Builds the tool with the macro sources in `$1`, a folder that holds Sources/ of some commit, and
+# sets `binary` to its path.
+build_tool() {
     local sources="$1"
-    local mode=("${@:2}")
     mkdir -p "$tool"
     rm -rf -- "${tool:?}/Sources"
     cp -R "$root/Tools/ExpansionRecord/." "$tool/"
@@ -70,11 +74,68 @@ record() {
     # so the record always uses the swift-syntax the package is built with.
     cp "$root/Package.resolved" "$tool/"
     swift build --package-path "$tool" --product ExpansionRecord --quiet >&2
-    "$(swift build --package-path "$tool" --show-bin-path)/ExpansionRecord" ${mode[@]+"${mode[@]}"} -- "${inputs[@]}" |
+    binary="$(swift build --package-path "$tool" --show-bin-path)/ExpansionRecord"
+}
+
+# Prints the record of the macro sources in `$1`, or with a second argument, `--count`, `--check` or
+# `--time`, what that mode of the tool prints.
+record() {
+    local mode=("${@:2}")
+    build_tool "$1"
+    "$binary" ${mode[@]+"${mode[@]}"} -- "${inputs[@]}" |
         sed "s|$root/||"
 }
 
+# Prints the instructions the tool takes inside the function `$1` to expand the file `$2`, as
+# "<file>: instructions <count>". Swift seeds its hashing anew in each process, which would move the
+# count, so the seed is fixed.
+count_instructions() {
+    local function="$1" file="$2" log count
+    if ! log=$(SWIFT_DETERMINISTIC_HASHING=1 valgrind --tool=callgrind --demangle=no --collect-atstart=no \
+        "--toggle-collect=$function" --callgrind-out-file=/dev/null "$binary" -- "$file" 2>&1 > /dev/null); then
+        printf '%s\n' "$log" >&2
+        echo "error: valgrind couldn't run the expansion of $file" >&2
+        return 1
+    fi
+    count=$(sed -n 's/^==[0-9]*== Collected : \([0-9]*\).*/\1/p' <<< "$log")
+    if [[ -z "$count" || "$count" == 0 ]]; then
+        echo "error: no macro was expanded in $file, so there was nothing to count" >&2
+        return 1
+    fi
+    echo "${file#"$root"/}: instructions $count"
+}
+
+# Prints the instructions the working tree's macros take for each corpus file, four files at a time.
+instructions() {
+    if ! command -v valgrind > /dev/null; then
+        echo "error: --instructions needs valgrind, which runs on Linux" >&2
+        exit 2
+    fi
+    build_tool "$root"
+    # The function's name as the linker knows it, which holds the types of its parameters and so
+    # can differ between two versions of swift-syntax. The one with a `node:` label does the work;
+    # a deprecated one with `declarationNode:` calls it.
+    local symbols function
+    symbols=$(nm "$binary" | awk '$2 == "T" { print $3 }')
+    function=$(paste <(swift demangle --compact <<< "$symbols") <(printf '%s\n' "$symbols") |
+        awk -F '\t' '$1 ~ /^SwiftSyntaxMacroExpansion\.expandAttachedMacroWithoutCollapsing</ && $1 ~ / node: / { print $2 }')
+    if [[ -z "$function" || "$function" == *$'\n'* ]]; then
+        echo "error: can't find swift-syntax's call that expands one attached macro" >&2
+        exit 1
+    fi
+    export binary root
+    export -f count_instructions
+    # shellcheck disable=SC2016 # the inner Bash expands its own arguments
+    printf '%s\0' "${inputs[@]}" |
+        xargs -0 -P 4 -I '{}' bash -c 'count_instructions "$1" "$2"' count "$function" '{}' > "$scratch/instructions.txt"
+    LC_ALL=C sort "$scratch/instructions.txt"
+}
+
 case "$1" in
+    --instructions)
+        instructions
+        exit 0
+        ;;
     --record)
         record "$root"
         exit 0
