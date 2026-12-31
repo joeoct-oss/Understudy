@@ -89,4 +89,60 @@ struct PlatformTests {
 
         #expect(route.lastCall?.url.absoluteString == address)
     }
+
+    @Test("Headers in the session's httpAdditionalHeaders are recorded on Apple platforms, and not on Linux")
+    func sessionHeadersAreRecordedOnApple() async throws {
+        let route = server.route(.get, "/me")
+        route.willReturn(.status(204))
+        let configuration = server.configuration()
+        configuration.httpAdditionalHeaders = ["X-Client": "shop"]
+
+        _ = try await fetch("https://api.example.com/me", through: URLSession(configuration: configuration))
+
+        #if canImport(FoundationNetworking)
+            #expect(route.lastCall?.header("X-Client") == nil)
+        #else
+            #expect(route.lastCall?.header("X-Client") == "shop")
+        #endif
+    }
+
+    @Test("A redirect a delegate is asked about leaves the task's currentRequest at the first request")
+    func followedRedirectKeepsTheCurrentRequest() async throws {
+        server.route(.get, "/old").willReturn(.redirect(to: "/new"))
+        server.route(.get, "/new").willReturn(.status(200))
+        let chooser = RedirectChooser(.follow)
+        let session = URLSession(configuration: server.configuration(), delegate: chooser, delegateQueue: nil)
+        let finished = Spy<Int, Void>()
+        let task = session.dataTask(with: testURL("https://api.example.com/old")) { _, response, _ in
+            finished((response as? HTTPURLResponse)?.statusCode ?? 0)
+        }
+
+        task.resume()
+        let status = await finished.nextCall(within: requestWindow)
+
+        #expect(status == 200)
+        #expect(chooser.asked.count == 1)
+        #expect(task.currentRequest?.url?.path == "/old")
+        session.invalidateAndCancel()
+    }
+
+    #if canImport(FoundationNetworking)
+        @Test("On Linux, suspending a task stops its stream, and the resumed task fails with resourceUnavailable")
+        func suspendedTaskStopsItsStream() async throws {
+            let priceStream = StubBodyStream()
+            server.route(.get, "/prices").willReturn(.stream(priceStream))
+            let reader = LiveReader("https://api.example.com/prices", from: server)
+            try await priceStream.send(line: "10", within: requestWindow)
+            _ = await reader.nextStep()
+
+            reader.task.suspend()
+            reader.task.resume()
+            let lastStep = await reader.nextStep()
+
+            #expect(lastStep == .end(.resourceUnavailable))
+            await #expect(throws: CancellationError.self) {
+                try await priceStream.send(line: "12")
+            }
+        }
+    #endif
 }
