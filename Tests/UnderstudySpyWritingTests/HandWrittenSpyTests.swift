@@ -184,6 +184,47 @@ struct HandWrittenSpyTests {
         #expect(uncovered.internalSpies.contains("CounterSpy"))
     }
 
+    @Test("Hand-written spies under 16 conditions are still tried every way")
+    func handWrittenSpiesUnderSixteenConditionsReplaceAProtocol() {
+        let anyFlag = (1...16).map { number in "FLAG\(number)" }.joined(separator: " || ")
+        let branches = [anyFlag, "!(\(anyFlag))"]
+        let spies = scan(
+            "// understudy:spy\nprotocol Counter {\n    func increment()\n}",
+            declaring: DeclaredTypeNames(everywhere: Set(), conditional: ["CounterSpy": branches])
+        )
+
+        let expectedNames = ["Counter"]
+        #expect(spies.list.replaced.map(\.name) == expectedNames)
+    }
+
+    @Test("A spy declared for either of two platforms replaces a protocol compiled for one of them")
+    func handWrittenSpyForMorePlatformsReplacesIt() {
+        let handWritten = ["DockSpy": ["os(Linux) || os(macOS)"]]
+        let spies = scan(
+            "#if os(macOS)\n// understudy:spy\nprotocol Dock {\n    func open()\n}\n#endif",
+            declaring: DeclaredTypeNames(everywhere: Set(), conditional: handWritten)
+        )
+
+        let expectedNames = ["Dock"]
+        #expect(spies.list.replaced.map(\.name) == expectedNames)
+    }
+
+    @Test("A spy that steps aside for a hand-written one and for @GenerateSpies says both, in that order")
+    func bothReasonsToStepAsideAreNamed() {
+        let spies = scan(
+            "// understudy:spy\n#if FEATURE\n@GenerateSpies\n#endif\nprotocol Dock {\n    func open()\n}",
+            declaring: DeclaredTypeNames(everywhere: Set(), conditional: ["DockSpy": ["os(macOS)"]])
+        )
+
+        let expected = [
+            "Domain/Storage.swift:5:10: remark: the test target declares 'DockSpy' under `#if os(macOS)`, so the spy "
+                + "for 'Dock' is written only where that one isn't",
+            "Domain/Storage.swift:5:10: remark: 'Dock' has @GenerateSpies under `#if FEATURE`, so "
+                + "`// understudy:spy` writes its spy only where that condition doesn't hold",
+        ]
+        #expect(spies.problems.map(\.description) == expected)
+    }
+
     @Test("Hand-written spies under more than 16 conditions aren't tried every way: the spy steps aside where they are")
     func handWrittenSpiesUnderTooManyConditionsStepAside() {
         let flags = (1...17).map { number in "FLAG\(number)" }
