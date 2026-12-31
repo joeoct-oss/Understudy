@@ -99,10 +99,10 @@ struct ModuleScan {
             return .problem(SpyProblem(.remark, at: place, message), replaced: marked)
         }
         let spy: ProtocolSpy
-        let declarations: [DeclSyntax]
+        let spyType: String
         do {
             spy = try ProtocolSpy(declaration, isNested: false)
-            declarations = try GenerateSpiesMacro.peers(of: declaration, isNested: false)
+            spyType = try GenerateSpiesMacro.spyType(for: spy, isNonisolated: nonisolated)
         } catch {
             return .problem(Self.refusal(error, of: declaration, converter: converter), marked: marked)
         }
@@ -117,7 +117,7 @@ struct ModuleScan {
         let (conditions, remarks) = stepsAside(spy, compiledUnder: found.conditions, at: place)
         let written = WrittenSpy(
             isPublic: ["public", "open"].contains(Self.accessWord(of: declaration)),
-            code: conditions.wrapping(code(of: spy, declarations: declarations)),
+            code: conditions.wrapping(Self.code(of: spy, writtenAs: spyType)),
             imports: imports,
             parents: Self.parents(of: spy, in: declaration, importing: imports, converter: converter),
             conditions: conditions
@@ -142,18 +142,6 @@ struct ModuleScan {
             return CompilationConditions.conjuncts(of: clause)
         }
         return CompilationConditions.alternatives(handWritten, cover: protocolConditions)
-    }
-
-    /// The spy's code: what `@GenerateSpies` writes next to the protocol, with the spy class
-    /// `nonisolated` when asked and the protocol has no global actor, then the forwarding
-    /// extension.
-    private func code(of spy: ProtocolSpy, declarations: [DeclSyntax]) -> String {
-        let peers = declarations.enumerated().map { index, declaration in
-            index == 0 && nonisolated && spy.actors.isEmpty
-                ? Self.nonisolated(declaration) : declaration.trimmedDescription
-        }
-        let extensions = [spy.forwardingExtension()?.trimmedDescription].compactMap(\.self)
-        return (peers + extensions).joined(separator: "\n\n")
     }
 
     /// The text of one generated file: a note on where it comes from, then, when it holds any spy,
@@ -287,17 +275,12 @@ extension ModuleScan {
             + "@GenerateSpies class or actor that conforms to '\(name)' in the test target"
     }
 
-    /// The spy class `declaration`, written `nonisolated`, so a test target's default isolation
-    /// doesn't make it `MainActor`. An actor's spy stays as it is.
-    private static func nonisolated(_ declaration: DeclSyntax) -> String {
-        // A spy class is always `final`, so it has a first modifier to write `nonisolated` before.
-        guard var spyClass = declaration.as(ClassDeclSyntax.self), let first = spyClass.modifiers.first else {
-            return declaration.trimmedDescription
-        }
-        let modifier = DeclModifierSyntax(name: .keyword(.nonisolated), trailingTrivia: .space)
-        spyClass.modifiers =
-            [modifier.with(\.leadingTrivia, first.leadingTrivia)] + spyClass.modifiers.with(\.leadingTrivia, Trivia())
-        return spyClass.trimmedDescription
+    /// The code of `spy`, whose class or actor is `spyType`: what `@GenerateSpies` writes next to
+    /// the protocol, without the comments, then the forwarding extension. It is put together as
+    /// text and never parsed, which would take most of the tool's time.
+    private static func code(of spy: ProtocolSpy, writtenAs spyType: String) -> String {
+        ([spyType, spy.forwardingProtocol()] + [spy.forwardingExtension()].compactMap(\.self))
+            .joined(separator: "\n\n")
     }
 
     /// Where `node` starts.

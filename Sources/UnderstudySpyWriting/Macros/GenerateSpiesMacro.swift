@@ -56,7 +56,8 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
         if let proto = declaration.as(ProtocolDeclSyntax.self) {
             // `peers(of:)` reports a protocol the macro can't write.
             let spy = try? ProtocolSpy(proto, isNested: !context.lexicalContext.isEmpty)
-            return spy?.forwardingExtension().map { forwarding in [forwarding] } ?? []
+            let forwarding = try? spy?.forwardingExtension().map { code in try ExtensionDeclSyntax("\(raw: code)") }
+            return forwarding.map { written in [written] } ?? []
         }
         guard declaration.is(ClassDeclSyntax.self) || declaration.is(ActorDeclSyntax.self),
             let requirements = try? spiedRequirements(of: declaration.memberBlock),
@@ -165,6 +166,19 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
             return []
         }
         let spy = try ProtocolSpy(proto, isNested: isNested)
+        return [
+            """
+            /// A spy for `\(raw: spy.name)`, written by `@GenerateSpies`.
+            \(raw: try spyType(for: spy))
+            """,
+            "\(raw: spy.forwardingProtocolComment)\(raw: spy.forwardingProtocol())",
+        ]
+    }
+
+    /// The code of the class or the actor that is `spy`. With `isNonisolated`, a class is written
+    /// `nonisolated`, unless the protocol has a global actor.
+    static func spyType(for spy: ProtocolSpy, isNonisolated: Bool = false) throws -> String {
+        let isolation = isNonisolated && !spy.isActor && spy.actors.isEmpty ? "nonisolated " : ""
         let kind = spy.isActor ? "actor" : "final class"
         let members =
             try spy.generics.aliasDeclarations(prefix: spy.prefix)
@@ -189,17 +203,13 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
             + spy.nonisolatedConformances
         let body = members.joined(separator: "\n\n")
         let header =
-            "\(spy.prefix)\(kind) \(spy.spyName)\(spy.generics.parameterClause): "
+            "\(isolation)\(spy.prefix)\(kind) \(spy.spyName)\(spy.generics.parameterClause): "
             + conformances.joined(separator: ", ") + spy.generics.whereClause
-        return [
-            """
-            /// A spy for `\(raw: spy.name)`, written by `@GenerateSpies`.
-            \(raw: spy.availability)\(raw: spy.actors)\(raw: header) {
-            \(raw: body.indented)
+        return """
+            \(spy.availability)\(spy.actors)\(header) {
+            \(body.indented)
             }
-            """,
-            spy.forwardingProtocol(),
-        ]
+            """
     }
 
     /// The `@Spied` functions, properties and subscripts of a class, in order.

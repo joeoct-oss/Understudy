@@ -15,8 +15,17 @@ extension String {
     /// empty. A break copied from a file saved with Windows line endings is one character, `\r\n`,
     /// and counts too: a multiline string with one line left behind doesn't compile.
     var indented: String {
-        split(omittingEmptySubsequences: false) { character in ["\n", "\r\n", "\r"].contains(character) }
-            .map { line in line.isEmpty ? "" : "    " + line }
+        lines.map { line in line.isEmpty ? "" : "    " + line }
             .joined(separator: "\n")
+    }
+
+    /// The lines of the text, without their breaks. They are found by bytes, because macros run in
+    /// debug, where finding them by characters is slow. Only a text with a Windows break needs its
+    /// characters.
+    private var lines: [Substring] {
+        guard utf8.contains(UInt8(ascii: "\r")) else {
+            return utf8.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false).map(Substring.init)
+        }
+        return split(omittingEmptySubsequences: false) { character in ["\n", "\r\n", "\r"].contains(character) }
     }
 }
