@@ -12,8 +12,6 @@ import SwiftParser
 import SwiftSyntax
 import SwiftSyntaxMacroExpansion
 import SwiftSyntaxMacros
-import UnderstudyMacros
-import UnderstudySamplesMacros
 
 // Prints, for each Swift file given, what Understudy's macros write in it, in a stable order:
 // - the whole file expanded, when it uses a macro, as the compiler would build it;
@@ -25,20 +23,14 @@ import UnderstudySamplesMacros
 // "long comment: ", each comment line in the expansions that ends past column 100; with `--time`,
 // how long expanding them all takes, as the median and range of 10 rounds after 3 warm-up rounds.
 //
+// The macros are those the recorded commit declares: `declaredMacros` is in DeclaredMacros.swift,
+// which scripts/compare-expansions.sh writes with scripts/declared-macros.py as it builds the tool.
+//
 // Usage: ExpansionRecord [--count | --check | --time] [--] <file.swift>...
-
-/// Every macro the package declares, by the name a source writes it with.
-let macros: [String: MacroSpec] = [
-    "GenerateSpies": MacroSpec(type: GenerateSpiesMacro.self),
-    "Spied": MacroSpec(type: SpiedMacro.self),
-    "SpiedProperty": MacroSpec(type: SpiedPropertyMacro.self),
-    "Sample": MacroSpec(type: SampleMacro.self),
-    "SampleDefault": MacroSpec(type: SampleDefaultMacro.self),
-]
 
 /// Whether `source` writes one of the macros as an attribute.
 func usesMacro(_ source: String) -> Bool {
-    macros.keys.contains { macro in source.contains("@" + macro) }
+    declaredMacros.keys.contains { macro in source.contains("@" + macro) }
 }
 
 /// What the macros write for `source`, and every diagnostic they give, one per line.
@@ -48,7 +40,7 @@ func expansion(of source: String) -> (code: String, diagnostics: [String]) {
     let sourceFiles = [file: known]
     let context = BasicMacroExpansionContext(sourceFiles: sourceFiles)
     let expanded = file.expand(
-        macroSpecs: macros,
+        macroSpecs: declaredMacros,
         contextGenerator: { syntax in
             BasicMacroExpansionContext(sharingWith: context, lexicalContext: syntax.allMacroLexicalContexts())
         },
@@ -167,7 +159,7 @@ func isDeclaration(_ node: Syntax) -> Bool {
 
 /// Whether `node` is an attribute that names one of the package's macros.
 func isMacroUse(_ node: Syntax) -> Bool {
-    node.as(AttributeSyntax.self).map { attribute in macros[attribute.attributeName.trimmedDescription] != nil }
+    node.as(AttributeSyntax.self).map { attribute in declaredMacros[attribute.attributeName.trimmedDescription] != nil }
         ?? false
 }
 

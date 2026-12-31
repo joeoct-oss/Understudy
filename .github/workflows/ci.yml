@@ -234,6 +234,13 @@ jobs:
           path: .build/expansion-record
           key: swift-6.4.3-expansion-${{ hashFiles('Package.resolved', 'Tools/ExpansionRecord/Package.swift') }}
 
+      # The scripts below read the macros' names with Python (scripts/declared-macros.py), which the
+      # Swift image doesn't have.
+      - name: Install Python
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends python3
+
       # The code the macros write never varies from run to run, so its size is enforced: a change
       # updates Benchmarks/generated-code-budget.txt in the same pull request.
       - name: Generated code within its budget

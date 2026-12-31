@@ -11,10 +11,10 @@
 # a median with its range over 10 runs, after warm-up runs. The areas:
 # - spies, waiting, clock, traits: the benchmarks in Benchmarks/, a package of its own, run one at
 #   a time in debug, as a project builds its tests;
-# - macros: how long the macros take to expand every source under Tests/, in process
+# - macros: how long the macros take to expand the corpus, Benchmarks/Corpus/, in process
 #   (scripts/compare-expansions.sh --time);
-# - code: how much code the macros write for those sources (scripts/compare-expansions.sh --count);
-#   it never varies from run to run;
+# - code: how much code the macros write for the corpus and for the sources under Tests/
+#   (scripts/compare-expansions.sh --count); it never varies from run to run;
 # - build: how long `swift build --build-tests` takes for a generated test target of 100 doubles,
 #   each with 10 requirements, and one of 10 protocols, each inheriting the one before: after a
 #   change to every double, and after a change to one. Minutes of builds, so it runs only when
@@ -73,15 +73,21 @@ macro_rows() {
     median=$(awk '/^median/ {print $3}' <<< "$out")
     fastest=$(awk '/^fastest/ {print $3}' <<< "$out")
     slowest=$(awk '/^slowest/ {print $3}' <<< "$out")
-    echo "| Macros | Expanding the $sources sources under \`Tests/\` | $median | $fastest–$slowest | ms |" >> "$table"
+    echo "| Macros | Expanding the $sources files of the corpus | $median | $fastest–$slowest | ms |" >> "$table"
 }
 
-# Adds the generated code rows, summed over the one line `--count` prints for each file. They never
-# vary, so they have no range. A file whose macros are refused can lose code, so a count can be
+# Adds the generated code rows for the corpus and for the sources under Tests/. They never vary, so they have no range. A file whose macros are refused can lose code, so a count can be
 # negative.
 code_rows() {
-    local out totals uses lines declarations
+    local out
     out=$(scripts/compare-expansions.sh --count)
+    code_total "of the corpus" "$(grep '^Benchmarks/Corpus/' <<< "$out")"
+    code_total "under \`Tests/\`" "$(grep '^Tests/' <<< "$out")"
+}
+
+# Adds the two rows for the macro uses `$1` names, summed over their files' lines, `$2`.
+code_total() {
+    local where="$1" out="$2" totals uses lines declarations
     totals=$(awk -F ', ' '
         /: sources [0-9]+, macro uses [0-9]+, lines written -?[0-9]+, declarations written -?[0-9]+$/ {
             sub(/.* /, "", $(NF - 2)); sub(/.* /, "", $(NF - 1)); sub(/.* /, "", $NF)
@@ -94,8 +100,8 @@ code_rows() {
     }
     read -r uses lines declarations <<< "$totals"
     {
-        echo "| Generated code | Lines written for the $uses macro uses under \`Tests/\` | $lines | – | lines |"
-        echo "| Generated code | Declarations written for them | $declarations | – | declarations |"
+        echo "| Generated code | Lines written for the $uses macro uses $where | $lines | – | lines |"
+        echo "| Generated code | Declarations written for the $uses macro uses $where | $declarations | – | declarations |"
     } >> "$table"
 }
 

@@ -100,7 +100,12 @@ jobs:
           case "$NAME" in
             coverage) scripts/check-coverage.sh -Xswiftc -warnings-as-errors ;;
             "thread sanitizer") swift test --sanitize=thread ;;
-            "generated code budget") scripts/check-generated-code.sh ;;
+            "generated code budget")
+              # Its scripts need Python, which the Swift image doesn't have.
+              apt-get update -qq
+              apt-get install -y -qq --no-install-recommends python3
+              scripts/check-generated-code.sh
+              ;;
           esac
 
       - name: Save the cache

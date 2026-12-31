@@ -27,6 +27,7 @@ let package = Package(
     targets: [
         .target(name: "BenchmarkTable", swiftSettings: compilerChecks)
     ]
+        + corpus
         + suites.map { suite in
             .testTarget(
                 name: suite.name,
@@ -44,6 +45,26 @@ struct Suite {
     let name: String
     /// The products of Understudy the target imports.
     let products: [String]
+}
+
+/// The sources the macros' work and written code are measured on. They are a target so that the
+/// compiler shows each is code a user could write. Left out when `BENCHMARK_SUITES` is set: an
+/// older Understudy can't build the shapes it lacks.
+var corpus: [Target] {
+    guard Context.environment["BENCHMARK_SUITES"] == nil else {
+        return []
+    }
+    return [
+        .target(
+            name: "Corpus",
+            dependencies: [
+                .product(name: "Understudy", package: "Understudy"),
+                .product(name: "UnderstudySamples", package: "Understudy"),
+            ],
+            path: "Corpus",
+            swiftSettings: compilerChecks
+        )
+    ]
 }
 
 /// Every suite, or only those `BENCHMARK_SUITES` names, with a comma between two. A comparison with
