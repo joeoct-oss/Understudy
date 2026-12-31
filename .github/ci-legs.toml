@@ -131,6 +131,12 @@ legs = ["apple"]
 pattern = '\.github/workflows/benchmarks\.yml|scripts/benchmark\.sh'
 legs = ["benchmarks"]
 
+# The record of the mutants no test can kill: the fast checks compare it with the sources on every
+# pull request, and no leg's result depends on an entry.
+[[rules]]
+pattern = 'scripts/equivalent-mutants\.toml'
+legs = []
+
 [[rules]]
 pattern = '\.github/workflows/mutation\.yml|scripts/mutate\.py'
 legs = ["mutation"]
@@ -325,6 +331,10 @@ legs = []
 [[cases]]
 paths = ["scripts/mutate.py"]
 legs = ["mutation"]
+
+[[cases]]
+paths = ["scripts/equivalent-mutants.toml"]
+legs = []
 
 [[cases]]
 paths = ["Benchmarks/generated-code-budget.txt"]
