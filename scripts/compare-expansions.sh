@@ -17,7 +17,9 @@
 # working tree's record instead of a difference; with `--count`, how much code the working tree's
 # macros write for each of those files; with `--check`, that and every comment line past column 100,
 # as scripts/check-generated-code.sh reads them; with `--time`, how long they take to expand the
-# corpus, which only a new shape changes, so that two times compare. With `--instructions`, on Linux
+# corpus, which only a new shape changes, so that two times compare. With `--count-corpus`, how much
+# they write for the corpus alone, and with `--refused`, the corpus files the macros report an error
+# in or crash on, which a comparison with an older commit leaves out. With `--instructions`, on Linux
 # with valgrind, prints how many instructions the macros take to expand each corpus file, which two
 # counts of one tool repeat almost exactly where two times can differ by 40%. It counts the work
 # inside swift-syntax's own call for one attached macro, the one the compiler makes, so the tool's
@@ -25,13 +27,14 @@
 # built both tools. The tool is Tools/ExpansionRecord.
 #
 # Usage: scripts/compare-expansions.sh <git ref>
-#        scripts/compare-expansions.sh --record | --count | --check | --time | --instructions
+#        scripts/compare-expansions.sh --record | --count | --check | --time | --instructions |
+#            --count-corpus | --refused
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 if [[ $# -ne 1 ]]; then
-    echo "usage: $0 <git ref> | --record | --count | --check | --time | --instructions" >&2
+    echo "usage: $0 <git ref> | --record | --count | --check | --time | --instructions | --count-corpus | --refused" >&2
     exit 2
 fi
 
@@ -39,9 +42,10 @@ root="$PWD"
 scratch=$(mktemp -d)
 trap 'rm -rf -- "${scratch:?}"' EXIT
 folders=("$root/Benchmarks/Corpus")
-if [[ "$1" != --time && "$1" != --instructions ]]; then
-    folders+=("$root/Tests")
-fi
+case "$1" in
+    --time | --instructions | --count-corpus | --refused) ;;
+    *) folders+=("$root/Tests") ;;
+esac
 # A read loop, not mapfile, which the Bash 3.2 that macOS ships doesn't have.
 inputs=()
 while IFS= read -r file; do
@@ -131,7 +135,27 @@ instructions() {
     LC_ALL=C sort "$scratch/instructions.txt"
 }
 
+# Prints the corpus files the working tree's macros refuse. Each is expanded in a process of its own,
+# since an old macro can crash on a shape newer than it.
+refused() {
+    build_tool "$root"
+    local file
+    for file in "${inputs[@]}"; do
+        if ! "$binary" --refused -- "$file" > /dev/null 2>&1; then
+            echo "${file#"$root"/}"
+        fi
+    done
+}
+
 case "$1" in
+    --refused)
+        refused
+        exit 0
+        ;;
+    --count-corpus)
+        record "$root" --count
+        exit 0
+        ;;
     --instructions)
         instructions
         exit 0

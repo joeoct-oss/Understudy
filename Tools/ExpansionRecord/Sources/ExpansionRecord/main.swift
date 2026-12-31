@@ -21,12 +21,14 @@ import SwiftSyntaxMacros
 // With `--count`, prints how much code the macros write for the sources of each file instead, one
 // line for each file that uses a macro; with `--check`, those lines and then, after
 // "long comment: ", each comment line in the expansions that ends past column 100; with `--time`,
-// how long expanding them all takes, as the median and range of 10 rounds after 3 warm-up rounds.
+// how long expanding them all takes, as the median and range of 10 rounds after 3 warm-up rounds,
+// or of as many rounds as BENCHMARK_RUNS and BENCHMARK_WARM_UPS say; with `--refused`, nothing, and
+// exits with 1 when a macro reports an error.
 //
 // The macros are those the recorded commit declares: `declaredMacros` is in DeclaredMacros.swift,
 // which scripts/compare-expansions.sh writes with scripts/declared-macros.py as it builds the tool.
 //
-// Usage: ExpansionRecord [--count | --check | --time] [--] <file.swift>...
+// Usage: ExpansionRecord [--count | --check | --time | --refused] [--] <file.swift>...
 
 /// Whether `source` writes one of the macros as an attribute. It searches the bytes, with the
 /// standard library: Foundation's own search uses instructions valgrind can't run, and
@@ -224,22 +226,35 @@ func printCount(of paths: [String], checksComments: Bool = false) throws {
     }
 }
 
-/// Prints the median, fastest and slowest of 10 rounds that expand every source, after 3 rounds
-/// to warm up, in milliseconds.
+/// Whether a macro reports an error in one of the sources.
+func isRefused(_ all: [ExpandedSource]) -> Bool {
+    all.contains { source in
+        expansion(of: source.text).diagnostics.contains { diagnostic in diagnostic.contains(": error: ") }
+    }
+}
+
+/// The number the environment variable `name` holds, or `usual` when it holds none.
+func setting(_ name: String, usual: Int) -> Int {
+    ProcessInfo.processInfo.environment[name].flatMap { value in Int(value) } ?? usual
+}
+
+/// Prints the median, fastest and slowest of the rounds kept, each expanding every source, in
+/// milliseconds.
 func printTime(of all: [ExpandedSource]) {
     let clock = ContinuousClock()
-    let rounds = (0..<13).map { _ in
+    let warmUps = setting("BENCHMARK_WARM_UPS", usual: 3)
+    let rounds = (0..<(warmUps + max(1, setting("BENCHMARK_RUNS", usual: 10)))).map { _ in
         clock.measure {
             for source in all {
                 _ = expansion(of: source.text)
             }
         }
     }
-    let kept = rounds.dropFirst(3).sorted()
+    let kept = rounds.dropFirst(warmUps).sorted()
     print("sources \(all.count)")
-    print("median ms \(milliseconds((kept[4] + kept[5]) / 2))")
+    print("median ms \(milliseconds((kept[(kept.count - 1) / 2] + kept[kept.count / 2]) / 2))")
     print("fastest ms \(milliseconds(kept[0]))")
-    print("slowest ms \(milliseconds(kept[9]))")
+    print("slowest ms \(milliseconds(kept[kept.count - 1]))")
 }
 
 /// `duration` in milliseconds, to one decimal place.
@@ -254,6 +269,8 @@ if arguments.contains("--count") {
     try printCount(of: paths)
 } else if arguments.contains("--check") {
     try printCount(of: paths, checksComments: true)
+} else if arguments.contains("--refused") {
+    exit(try isRefused(paths.flatMap(sources(in:))) ? 1 : 0)
 } else if arguments.contains("--time") {
     try printTime(of: paths.flatMap(sources(in:)))
 } else {
