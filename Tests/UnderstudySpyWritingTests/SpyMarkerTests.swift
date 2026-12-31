@@ -24,4 +24,17 @@ struct SpyMarkerTests {
         ]
         #expect(spies.problems.map(\.description) == expected)
     }
+    @Test(
+        "A comment that spells the marker any other way is a plain comment: no warning and no spy",
+        arguments: ["// understudy:spyy", "// understudy:spies", "// understudy-spy", "// understudy"]
+    )
+    func anotherSpellingIsAPlainComment(comment: String) {
+        let source = SpySource(path: "Domain/Storage.swift", text: "\(comment)\nprotocol First {}")
+
+        let spies = SpyScanner.spies(of: "Domain", in: [source])
+
+        #expect(spies.problems.isEmpty)
+        #expect(spies.list.marked.isEmpty)
+        #expect(!spies.internalSpies.contains("FirstSpy"))
+    }
 }
