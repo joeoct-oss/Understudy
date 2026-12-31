@@ -38,10 +38,26 @@ final class UnderstudySpiesToolTests {
 
         #expect(status == 0)
         #expect(printed.isEmpty)
-        #expect(try text("Public.swift").hasPrefix("// The spies of Domain's public protocols"))
-        #expect(try text("Internal.swift").hasPrefix("// The spies of Domain's internal protocols"))
+        #expect(try text("Public.swift").contains("\n// Domain's public protocols.\n"))
+        #expect(try text("Internal.swift").contains("\n// Domain's internal protocols.\n"))
         let list = try JSONDecoder().decode(ModuleSpyList.self, from: Data(try listed("List.swift").utf8))
         #expect(list == ModuleSpyList(module: "Domain", marked: [], parents: [], macroSpied: []))
+    }
+
+    @Test("The notes at the top of the tool's files end by column 100, whatever the module's name is")
+    func writtenNotesFitInAHundredColumns() throws {
+        let module = String(repeating: "Warehouse", count: 4) + "Desk"
+        let sources = try responseFile(listing: file("Plain.swift", "public protocol Plain {}"))
+        let lists = try responseFile(listing: spyList("Domain.swift", module: "Domain", marking: "Cache"))
+
+        let (written, _) = run(write(sources: sources, module: module))
+        let (checked, _) = run("check", "--lists", lists, "--output", path("Check.swift").path)
+
+        #expect(written == 0)
+        #expect(checked == 0)
+        // With no marked protocol, each file holds its note and nothing else.
+        let notes = try text("Public.swift") + text("Internal.swift") + text("Check.swift") + CommentFile.note
+        #expect(notes.split(separator: "\n").allSatisfy { line in line.hasPrefix("// ") && line.count <= 100 })
     }
 
     @Test("write writes the spies, skips a name the test target declares, and prints each problem")
@@ -87,8 +103,8 @@ final class UnderstudySpiesToolTests {
         #expect(status == 1)
         #expect(printed.count == 1)
         #expect(printed.first?.hasPrefix("error: ") == true)
-        #expect(try text("Public.swift").hasPrefix("// The spies of Domain's public protocols"))
-        #expect(try text("Internal.swift").hasPrefix("// The spies of Domain's internal protocols"))
+        #expect(try text("Public.swift").contains("\n// Domain's public protocols.\n"))
+        #expect(try text("Internal.swift").contains("\n// Domain's internal protocols.\n"))
         #expect(try listed("List.swift").contains("\"module\" : \"Domain\""))
     }
 
@@ -128,8 +144,8 @@ final class UnderstudySpiesToolTests {
 
         #expect(run(write(sources: sources)).status == 1)
 
-        #expect(try text("Public.swift").hasPrefix("// The spies of Domain's public protocols"))
-        #expect(try text("Internal.swift").hasPrefix("// The spies of Domain's internal protocols"))
+        #expect(try text("Public.swift").contains("\n// Domain's public protocols.\n"))
+        #expect(try text("Internal.swift").contains("\n// Domain's internal protocols.\n"))
         #expect(try listed("List.swift").contains("\"module\" : \"Domain\""))
     }
 
@@ -323,10 +339,10 @@ final class UnderstudySpiesToolTests {
         return (status, printed)
     }
 
-    /// The `write` call for module `Domain`, with its outputs in the test's folder.
-    private func write(sources: String, testNames: String? = nil) -> [String] {
+    /// The `write` call for `module`, with its outputs in the test's folder.
+    private func write(sources: String, module: String = "Domain", testNames: String? = nil) -> [String] {
         [
-            "write", "--module", "Domain", "--sources", sources,
+            "write", "--module", module, "--sources", sources,
             "--test-names", testNames ?? (try? listFile("NoNames.swift", holding: "")) ?? "",
             "--public-spies", path("Public.swift").path, "--internal-spies", path("Internal.swift").path,
             "--list", path("List.swift").path,
