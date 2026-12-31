@@ -22,8 +22,6 @@ struct FakeStorage {
     let forwarded: [(requirement: any Requirement, spy: String)]
     /// The names of the spies of the other requirements that aren't static.
     let keptSpies: [String]
-    /// Whether nothing but the double reads the stored fake: a child's spy reads a protocol's.
-    let isPrivate: Bool
     /// Whether the double is an actor, whose fake is one too.
     let isActor: Bool
 
@@ -51,7 +49,7 @@ struct FakeStorage {
     /// fake's, and `init(forwardingTo:)`.
     func members(taking parents: [ProtocolSpy.Parent], and answers: [InitialAnswer], prefix: String) -> [WrittenMember]
     {
-        let access = (isPrivate ? "private " : prefix) + (isActor ? "nonisolated " : "")
+        let access = "private " + (isActor ? "nonisolated " : "")
         let holder = sharesExecutor ? GeneratedName.workingActor : GeneratedName.workingFake
         let stored = WrittenMember(
             "\(access)let \(name): \(holder)<any \(protocolType)>",

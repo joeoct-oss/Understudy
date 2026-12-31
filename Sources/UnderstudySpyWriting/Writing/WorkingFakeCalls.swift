@@ -46,10 +46,19 @@ extension FunctionRequirement {
             && !declaration.signature.namesUnsendableMetatype(generics: declaration.genericParameterClause)
     }
 
-    /// The call a `@Spied` body makes to a class's forwarder that is a copy of the function: with
-    /// the caller's own arguments, each autoclosure in one of its own.
-    var copiedForwarderCall: String {
-        "\(forwarderName)(\(arguments(evaluatingAutoclosures: true)))"
+    /// The statement that returns what `callee`, a member with this function's parameters and
+    /// effects, gives for the caller's own arguments, each autoclosure in one of its own.
+    func returning(from callee: String) -> String {
+        // The error of an autoclosure leaves through the call to a `rethrows` function, too.
+        let passesErrors = parameters.contains { parameter in parameter.autoclosure?.throwsError == true }
+        let attempt = fakeEffects.throwsError || passesErrors ? "try " : ""
+        let call = "\(callee)(\(arguments(evaluatingAutoclosures: true)))"
+        return "return " + attempt + (isAsync ? "await " : "") + call
+    }
+
+    /// The function with a body that calls `holder`'s own.
+    func passedOn(to holder: String, access: String) -> String {
+        written(access: access, running: returning(from: "\(holder).\(declaration.name.text)"))
     }
 
     /// The caller's own arguments, with the requirement's labels.
@@ -147,6 +156,12 @@ extension PropertyRequirement {
         !isNonisolated
     }
 
+    /// The property with accessors that read and set `holder`'s own.
+    func passedOn(to holder: String, access: String) -> String {
+        let member = "\(holder).\(baseName)"
+        return written(access: access, accessors: "get { \(member) }\nset { \(member) = newValue }")
+    }
+
     /// Whether the fake's property can be read, and written when it has a `set`, from the spy's.
     func isForwardable(from isolation: DoubleIsolation) -> Bool {
         isPlain && !(isolation == .globalActor && isNonisolated)
@@ -220,6 +235,15 @@ extension SubscriptRequirement {
         case .ownActor:
             return !declaration.attributes.mayHoldGlobalActor && (declaration.isNonisolated || reachesFakesActor)
         }
+    }
+
+    /// The subscript with accessors that read and set `holder`'s own.
+    func passedOn(to holder: String, access: String) -> String {
+        let element = "\(holder)[\(fakeIndices)]"
+        let attempt = (throwsError ? "try " : "") + (isAsync ? "await " : "")
+        let specifier = getEffects.isEmpty ? "get" : "get " + getEffects
+        let set = isSettable ? "\nset { \(element) = newValue }" : ""
+        return written(access: access, accessors: "\(specifier) { \(attempt)\(element) }" + set)
     }
 
     /// The getter and setter that ask the spies first, and go to `fake` for an unscripted get or

@@ -62,9 +62,9 @@ struct RethrowsExpansionTests {
             return expanded.description.ranges(of: "// A working fake behind it gets the closure").count
         }
 
-        // In the spy and in the forwarding extension; a protocol with an init has neither a fake
-        // nor an extension.
-        let expected = [2, 0]
+        // Once, in the spy, whose own member its children's spies call; a protocol with an init has
+        // no fake.
+        let expected = [1, 0]
         #expect(mentions == expected)
     }
 

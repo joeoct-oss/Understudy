@@ -60,7 +60,7 @@ extension ProtocolSpy {
             "\(prefix)var \(parent.property): \(parent.spyType) { self.\(own.property).\(parent.property) }"
         }
         let implementations = zip(requirements, spyNames).map { requirement, spy in
-            implementation(of: requirement, spy: spy, holder: "self." + own.property)
+            inheritedImplementation(of: requirement, spy: spy)
         }
         let body = (spies + grandparents + implementations).joined(separator: "\n\n")
         let sendable = forwardsFromOffTheActor ? ", Self: \(GeneratedName.sendable)" : ""
@@ -70,6 +70,18 @@ extension ProtocolSpy {
             }
             """
         return try? ExtensionDeclSyntax("\(raw: source)")
+    }
+
+    /// The requirement as the forwarding extension answers it: through the parent spy's own member,
+    /// which asks for a scripted answer and then its fake. One the spy never passes on to a fake,
+    /// such as one whose arguments a body can't hand to another call, calls `spy` itself.
+    private func inheritedImplementation(of requirement: any Requirement, spy: String) -> String {
+        guard let member = requirement as? any SpiedMember,
+            forwardedSpies.contains(spy) || forwardedStatics.contains(spy)
+        else {
+            return implementation(of: requirement, spy: spy)
+        }
+        return member.passedOn(to: requirement.isStatic ? own.spyType : "self." + own.property, access: access)
     }
 
     /// The computed properties that reach `requirement`'s spies, and its stream feeds, in the
