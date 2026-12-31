@@ -6,11 +6,20 @@
 //  Copyright © 2026 Yousef Mohamed. MIT License.
 //
 
-import AppKit
+#if os(macOS)
+    import AppKit
+#else
+    import UIKit
+#endif
 
 /// Opens links in the user's default browser. A `LinkOpener`, so the app can use it.
 struct BrowserLinkOpener: LinkOpener {
-    func open(_ link: URL) -> Bool {
-        NSWorkspace.shared.open(link)
+    @MainActor
+    func open(_ link: URL) async -> Bool {
+        #if os(macOS)
+            NSWorkspace.shared.open(link)
+        #else
+            await UIApplication.shared.open(link)
+        #endif
     }
 }

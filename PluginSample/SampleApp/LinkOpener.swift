@@ -17,5 +17,5 @@ import Foundation
 /// `Sendable` so an opener can be shared between tasks.
 protocol LinkOpener: Sendable {
     /// Opens `link`, and tells whether an app could.
-    func open(_ link: URL) -> Bool
+    func open(_ link: URL) async -> Bool
 }
