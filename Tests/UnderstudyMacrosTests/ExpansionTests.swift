@@ -374,8 +374,8 @@ struct ExpansionTests {
         )
 
         let start =
-            " for `ticks` in this test's box: `.freshSpies(_:)`\n"
-            + "    /// gives each test its own.\n    static var "
+            " for `ticks` in this test's box:\n"
+            + "    /// `.freshSpies(_:)` gives each test its own.\n    static var "
         #expect(expanded.description.contains("/// The spy" + start + "ticksSpy:"))
         #expect(expanded.description.contains("/// The stream feeds" + start + "ticksFeeds:"))
     }

@@ -49,7 +49,7 @@ struct FakeTypeStorage {
             return []
         }
         let names = keptSpies.map { name in "`\(name)`" }.joined(separator: ", ")
-        return ["// Never passed on to the type, so scripted as usual: \(names)."]
+        return GeneratedComment.lines("Never passed on to the type, so scripted as usual: \(names).", marker: "//")
     }
 
     /// The static property that reads this test's working type, for the double's bodies and those

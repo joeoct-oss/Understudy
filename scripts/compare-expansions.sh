@@ -14,17 +14,18 @@
 # macro tests expand from a plain string literal. A source the macro tests build with interpolation,
 # such as most refusals, isn't in it; their tests check those messages. With `--record`, prints the
 # working tree's record instead of a difference; with `--count`, how much code the working tree's
-# macros write for each of those files; with `--time`, how long they take to expand them. The tool is
-# Tools/ExpansionRecord.
+# macros write for each of those files; with `--check`, that and every comment line past column 100,
+# as scripts/check-generated-code.sh reads them; with `--time`, how long they take to expand them.
+# The tool is Tools/ExpansionRecord.
 #
 # Usage: scripts/compare-expansions.sh <git ref>
-#        scripts/compare-expansions.sh --record | --count | --time
+#        scripts/compare-expansions.sh --record | --count | --check | --time
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 if [[ $# -ne 1 ]]; then
-    echo "usage: $0 <git ref> | --record | --count | --time" >&2
+    echo "usage: $0 <git ref> | --record | --count | --check | --time" >&2
     exit 2
 fi
 
@@ -41,7 +42,7 @@ done < <(find "$root/Tests" -name '*.swift' | LC_ALL=C sort)
 tool="$root/.build/expansion-record"
 
 # Prints the record of the macro sources in `$1`, a folder that holds Sources/ of some commit, or
-# with a second argument, `--count` or `--time`, what that mode of the tool prints.
+# with a second argument, `--count`, `--check` or `--time`, what that mode of the tool prints.
 record() {
     local sources="$1"
     local mode=("${@:2}")
@@ -72,7 +73,7 @@ case "$1" in
         record "$root"
         exit 0
         ;;
-    --count | --time)
+    --count | --check | --time)
         record "$root" "$1"
         exit 0
         ;;
