@@ -86,6 +86,23 @@ struct RethrowsExpansionTests {
         )
     }
 
+    @Test("A rethrows function's forwarder keeps nonisolated apart from func, whatever stands between them")
+    func nonisolatedStaysApartFromFunc() {
+        let (expanded, diagnostics) = expand(
+            """
+            @GenerateSpies(forwardingTo: (any Batch).self)
+            final class SpyBatch: Batch {
+                @Spied nonisolated
+                // Reads the disk.
+                func each(_ work: () throws -> Void) rethrows
+            }
+            """
+        )
+
+        #expect(diagnostics.isEmpty)
+        #expect(expanded.description.contains("private nonisolated func __understudy_4each1_("))
+    }
+
     // Expands the macros in `source`, and gives the expanded file and the messages of its
     // diagnostics.
     private func expand(_ source: String) -> (Syntax, [String]) {
