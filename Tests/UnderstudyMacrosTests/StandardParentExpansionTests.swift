@@ -111,9 +111,9 @@ struct StandardParentExpansionTests {
         )
 
         #expect(diagnostics.isEmpty)
+        #expect(expanded.description.contains("actor BranchSpy: Branch {"))
         // Swift 6.0 and 6.1 can't say `nonisolated` there.
         #if compiler(>=6.2)
-            #expect(expanded.description.contains("actor BranchSpy: Branch {"))
             #expect(expanded.description.contains("final class RibbonSpy: Ribbon, nonisolated Swift.Hashable {"))
         #endif
     }
