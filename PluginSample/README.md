@@ -13,6 +13,6 @@ Four modules each mark a protocol with `// understudy:spy`, and none of them dep
 
 The test target, [`SampleAppTests`](SampleAppTests), is the only one set up for Understudy: it links the `Understudy` product and has `GenerateSpiesPlugin` under Build Phases, Run Build Tool Plug-ins. It also links `Domain` itself, since the plugin reads only the local packages the test target links.
 
-The project adds Understudy as the package in the folder above, so it always tests this checkout. In your own project, add it by its URL instead; [the plugin's article](../Sources/Understudy/Understudy.docc/Articles/GenerateSpiesForProtocolsInOtherModules.md) has the steps and what Xcode asks you to trust.
+The project adds Understudy as the package in the folder above, so it always tests this checkout; CI also builds a copy that takes Understudy from GitHub. In your own project, add it by its URL instead; [the plugin's article](../Sources/Understudy/Understudy.docc/Articles/GenerateSpiesForProtocolsInOtherModules.md) has the steps and what Xcode asks you to trust.
 
 [`scripts/test-plugin-sample.sh`](../scripts/test-plugin-sample.sh) builds and tests it from the command line, as CI does, on a Mac or on an iPhone simulator.
