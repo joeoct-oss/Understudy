@@ -49,10 +49,12 @@
 #   the first with default isolation, and 6.4.
 # - Example app: the tests of Examples/Bookshop, the sample app readers copy from, against this
 #   checkout.
-# - Public API kept: the Understudy library's public API against the latest released version, so
-#   a change that would break a user's code fails here. A deliberate break belongs in a new major
-#   version: list each one, as the step prints it, in .github/api-breakage-allowlist.txt, and
-#   delete that file once the major version is released and becomes the new baseline.
+# - Public API kept: the public API of every library product (Understudy, UnderstudySamples and
+#   UnderstudyHTTP) against the latest released version, so a change that would break a user's code
+#   fails here. The products are named, so one that is removed or renamed fails too; a new library
+#   product is added to the step. A deliberate break belongs in a new major version: list each one,
+#   as the step prints it, in .github/api-breakage-allowlist.txt, the one list for every product,
+#   and delete that file once the major version is released and becomes the new baseline.
 # - Docs build: each product's DocC catalog (Sources/<module>/<module>.docc) and its API docs,
 #   with warnings as errors (scripts/build-docs.sh). It is the docs leg in .github/ci-legs.toml,
 #   decided apart from the other jobs (skip-docs input), since a change to a catalog can fail only
@@ -175,29 +177,29 @@ jobs:
           swift test --package-path Examples/Bookshop --force-resolved-versions -Xswiftc -warnings-as-errors
 
       # Builds the latest released version and this one, and compares the public declarations of
-      # the Understudy library, the product the 1.x promise has covered since 1.0. Only plain
-      # X.Y.Z tags count as releases, so a prerelease tag never becomes the baseline. The breaks a
-      # new major version makes on purpose are listed in the allowlist, when there is one.
+      # every library product. It sees no macro. Only plain X.Y.Z tags count as releases, so a
+      # prerelease tag never becomes the baseline. The breaks a new major version makes on purpose
+      # are listed in the allowlist, when there is one.
       # In a build folder of its own, so the cache above keeps only what the tests build.
       - name: Compare the public API with the latest release
         if: ${{ !cancelled() }}
+        # The step uses `[[`, so it names bash rather than relying on the container's default.
+        shell: bash
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          latest=$(git tag --list | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          latest=$(git tag --list | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)
           if [[ -z "$latest" ]]; then
             echo "::error::No release tag to compare with."
             exit 1
           fi
           echo "Comparing with $latest"
+          arguments=("$latest" --products Understudy UnderstudySamples UnderstudyHTTP)
           allowlist=.github/api-breakage-allowlist.txt
           if [[ -f "$allowlist" ]]; then
-            swift package --scratch-path "$RUNNER_TEMP/public-api" \
-              diagnose-api-breaking-changes "$latest" --products Understudy \
-              --breakage-allowlist-path "$allowlist"
-          else
-            swift package --scratch-path "$RUNNER_TEMP/public-api" \
-              diagnose-api-breaking-changes "$latest" --products Understudy
+            arguments+=(--breakage-allowlist-path "$allowlist")
           fi
+          swift package --scratch-path "$RUNNER_TEMP/public-api" \
+            diagnose-api-breaking-changes "${arguments[@]}"
 
   # Joined for the same reasons as the tests above, and run the same way.
   macros:
@@ -331,6 +333,8 @@ jobs:
 
       # No cache: this job changes Package.resolved, so a cache would be keyed on the wrong file.
       - name: Resolve the lowest swift-syntax Package.swift allows
+        # The step uses `[[`, so it names bash rather than relying on the container's default.
+        shell: bash
         run: |
           floor=$(sed -n 's|.*/swift-syntax", "\([0-9][0-9.]*\)"\.\.<.*|\1|p' Package.swift)
           if [[ -z "$floor" ]]; then
