@@ -204,7 +204,6 @@ extension GenerateSpiesMacro {
             }
         }
         let current = "_Concurrency.TaskLocal(wrappedValue: __UnderstudyStatics())"
-        let fresh = "@Sendable (_ test: () async throws -> \(GeneratedName.void)) async throws -> \(GeneratedName.void)"
         return [
             """
             /// The static spies of one test, or of every test that runs without `.freshSpies(_:)`.
@@ -214,7 +213,7 @@ extension GenerateSpiesMacro {
             """,
             "private \(raw: isolation)static let \(raw: box) = \(raw: current)",
             """
-            \(raw: prefix)\(raw: isolation)static let withFreshSpies: \(raw: fresh) = { test in
+            \(raw: prefix)\(raw: isolation)static let withFreshSpies: \(raw: GeneratedName.freshSpiesRun) = { test in
                 try await \(raw: typeName).\(raw: box).withValue(__UnderstudyStatics()) {
                     try await test()
                 }

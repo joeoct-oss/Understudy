@@ -85,7 +85,7 @@ legs = ["linux", "docs"]
 
 # One leg each.
 [[rules]]
-pattern = '\.github/api-breakage-allowlist\.txt|Swift5Mode/.*'
+pattern = '\.github/api-breakage-allowlist\.txt|Swift5Mode/.*|ApproachableConcurrency/.*'
 legs = ["linux"]
 
 # The spy plugin's fixture packages and their script: only the Linux checks build them. The

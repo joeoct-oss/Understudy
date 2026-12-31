@@ -1,0 +1,3 @@
+### Fixed
+
+- Doubles with static spies now build in a project with the upcoming feature `NonisolatedNonsendingByDefault` on, which Xcode's *Approachable Concurrency* setting includes. That covers a class, an actor or a protocol with a static requirement, and a protocol that declares an `init`: each failed with "does not conform to protocol 'StaticSpies'". `StaticSpies.withFreshSpies` has a name for its type now, `FreshSpiesRun`, which the macro writes. It is the same type as before, so a double written by hand keeps compiling. In Swift 6 mode with the feature on, a body handed to `withFreshSpies` can't use a value that isn't `Sendable` and that the test was given, such as a property of its suite: create that value in the test.
