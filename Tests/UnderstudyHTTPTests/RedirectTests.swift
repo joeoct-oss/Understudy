@@ -399,6 +399,7 @@ struct RedirectTests {
         let notModified = try await fetch("https://api.example.com/notModified", through: server.session())
 
         #expect(plain.status == 302)
+        #expect(plain.headers["Location"] == "/new")
         #expect(notModified.status == 304)
         #expect(newRoute.callCount == 0)
     }

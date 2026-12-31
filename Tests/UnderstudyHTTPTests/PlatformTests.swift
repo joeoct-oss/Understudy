@@ -15,9 +15,10 @@ import UnderstudyHTTP
     import FoundationNetworking
 #endif
 
-/// Where Apple's loading system and Linux's differ: request bodies sent as streams, upload
-/// bodies, and redirects. Each test pins what a test sees on both.
-@Suite("Bodies and redirects on every platform")
+/// Where Apple's loading system and Linux's differ: request bodies sent as streams, upload bodies,
+/// a session's own headers, and what a followed redirect or a suspended task leaves behind. Each
+/// test pins what a test sees on both.
+@Suite("Bodies, headers and redirects on every platform")
 struct PlatformTests {
     // Swift Testing makes a new suite instance for each test, so no test shares this with another.
     let server: StubServer
@@ -56,17 +57,6 @@ struct PlatformTests {
         #else
             #expect(route.lastCall?.body == Data("picture".utf8))
         #endif
-    }
-
-    @Test("A 302 reaches the client as a plain response, on every platform")
-    func aThreeHundredIsAPlainResponse() async throws {
-        let headers = ["Location": "https://api.example.com/new"]
-        server.route(.get, "/old").willReturn(.data(Data(), status: 302, headers: headers))
-
-        let reply = try await fetch("https://api.example.com/old", through: server.session())
-
-        #expect(reply.status == 302)
-        #expect(reply.headers["Location"] == "https://api.example.com/new")
     }
 
     @Test("A configuration's sessions reach the server, for code that builds its own session")

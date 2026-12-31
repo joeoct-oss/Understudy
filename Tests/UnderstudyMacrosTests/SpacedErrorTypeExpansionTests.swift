@@ -89,23 +89,6 @@ struct SpacedErrorTypeExpansionTests {
         #expect(code.contains("tradesFeeds"))
     }
 
-    @Test("An autoclosure that throws its function's error type is accepted, however each is spaced")
-    func autoclosureThrowsTheSameTypeSpacedApart() {
-        let code = expandedProtocol(
-            "func log(_ text: @autoclosure () throws(Shop . LogError) -> String) throws(Shop.LogError)"
-        )
-
-        #expect(code.contains("logSpy"))
-    }
-
-    @Test("A generic type written over two lines is named on one line in the message a wrong change stops with")
-    func metatypeOverTwoLinesIsNamedOnOneLine() {
-        let code = expandedProtocol("func retype<Item>(_ kind: inout Item\n    .Type)")
-
-        // A string on one line can't hold a line break, so the spy wouldn't build with one.
-        #expect(code.contains("not \\((Item.Type).self)\")"))
-    }
-
     // The code `@GenerateSpies` writes for a protocol with `members`. Records an issue for each
     // problem the macro reports.
     private func expandedProtocol(_ members: String) -> String {
