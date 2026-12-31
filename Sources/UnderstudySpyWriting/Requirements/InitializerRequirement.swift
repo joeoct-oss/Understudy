@@ -131,26 +131,25 @@ struct InitializerRequirement: Requirement {
         "'init(" + labels.map { label in label + ":" }.joined() + ")'"
     }
 
-    /// The initializer with the protocol's signature, for the spy class written next to it.
-    func implementation(spy: String, access: String, fake _: FakeReach?) -> DeclSyntax {
+    /// The initializer with the protocol's signature, for the spy class written next to it: it
+    /// records the call on `spy`, after it builds the double with its first answers if it
+    /// delegates.
+    func implementation(spy: String, access: String, fake _: FakeReach?) -> String {
         let prefix =
             (access.isEmpty ? "" : access + " ") + (nonisolatedModifier.map { modifier in modifier + " " } ?? "")
         // `init?` or `init!` as written, which the signature leaves out.
         let signature = (declaration.optionalMark?.text ?? "") + declaration.signature.trimmedDescription
         guard case .delegating(let call, let keyword) = delegation else {
             return """
-                /// The protocol's `init`: records the call on `\(raw: spy)`.
-                \(raw: prefix)init\(raw: signature) {
-                \(raw: body(on: spy).indented)
+                \(prefix)init\(signature) {
+                \(body(on: spy).indented)
                 }
                 """
         }
         return """
-            /// The protocol's `init`: builds the double with its first answers, then records the
-            /// call on `\(raw: spy)`.
-            \(raw: prefix)\(raw: keyword)init\(raw: signature) {
-                \(raw: call)
-            \(raw: body(on: spy).indented)
+            \(prefix)\(keyword)init\(signature) {
+                \(call)
+            \(body(on: spy).indented)
             }
             """
     }

@@ -33,14 +33,14 @@ public struct SpiedPropertyMacro: AccessorMacro {
         if WorkingFakeArgument.enclosing(context)?.gets(property) == true {
             return property.classAccessors.map { accessor in "\(raw: accessor)" }
         }
-        return accessors(spy: "self." + property.forwarderName)
+        return accessors(spy: "self." + property.forwarderName).map { accessor in "\(raw: accessor)" }
     }
 
     /// A property's getter and setter, which go through `spy`.
-    static func accessors(spy: String) -> [AccessorDeclSyntax] {
+    static func accessors(spy: String) -> [String] {
         [
-            "get { \(raw: spy).get() }",
-            "set { \(raw: spy).set(newValue) }",
+            "get { \(spy).get() }",
+            "set { \(spy).set(newValue) }",
         ]
     }
 }

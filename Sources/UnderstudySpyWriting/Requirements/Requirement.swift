@@ -35,8 +35,8 @@ protocol Requirement {
     var isStatic: Bool { get }
 
     /// The requirement written out to call `spy`, for the spy class next to a protocol. With a
-    /// `fake`, an unscripted call goes on to it.
-    func implementation(spy: String, access: String, fake: FakeReach?) -> DeclSyntax
+    /// `fake`, an unscripted call goes on to it. It is text, since the class is parsed whole.
+    func implementation(spy: String, access: String, fake: FakeReach?) -> String
 }
 
 extension Requirement {
