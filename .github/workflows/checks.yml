@@ -252,10 +252,13 @@ jobs:
           python3 -I scripts/check-plugin-messages.py
 
       # scripts/compare-benchmarks.py's own cases, for the rule that calls a benchmark faster or
-      # slower. No benchmark runs here.
+      # slower, and scripts/check-macro-work.py's, for what counts as a reason. No benchmark runs
+      # here.
       - name: Benchmark comparison cases
         if: ${{ !cancelled() && github.event_name != 'merge_group' }}
-        run: python3 -I scripts/compare-benchmarks.py --self-check
+        run: |
+          python3 -I scripts/compare-benchmarks.py --self-check
+          python3 -I scripts/check-macro-work.py --self-check
 
       # scripts/mutate.py's own cases, for how it reads a diff's changed lines and the record of
       # equivalent mutants, and sets the time limit of a test run. They need no Swift, so they run here and not in the mutation job,

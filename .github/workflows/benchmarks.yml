@@ -2,12 +2,16 @@
 # in the job summary. Timings on shared runners vary by 10% or more, so they are reported, never
 # enforced, and no required check waits on this workflow.
 # - Pull requests to main, called by the checks workflow (checks.yml) once SonarQube Cloud's quality
-#   gate passed, drafts too: every area but the build benchmark, which takes minutes of builds.
+#   gate passed, drafts too: beside the base branch, the two taking turns, the areas that fit in
+#   about ten minutes together. The table says what moved (scripts/compare-benchmarks.py). A pull
+#   request that changes the code the macros or the spy plugin write, which
+#   Benchmarks/generated-code-budget.txt shows, compares the builds of 100 doubles too. One that
+#   makes a build over 10% slower says in its body why that is worth it.
+# - The nightly checks (nightly.yml): the builds beside the last release, so a slow growth over
+#   several pull requests shows too.
 # - A manual run: every area, on Linux or on macOS, and the build benchmark too when `build` is
-#   ticked, or only the areas named. With `compare`, the branch is measured beside another commit,
-#   the two taking turns, and the table says what moved (scripts/compare-benchmarks.py). A pull
-#   request that changes the code the macros or the spy plugin write runs it this way with `build`
-#   beside main, and puts the table in its body. On Linux it also runs on Swift 6.0 with the lowest
+#   ticked, or only the areas named, beside another commit with `compare`. On Linux it also runs on
+#   Swift 6.0 with the lowest
 #   swift-syntax the package takes, for what the oldest compiler makes of the written code; a
 #   comparison doesn't, since the other commit may not build there.
 # macOS runs only by hand: most users build on a Mac, where Foundation's `URLSession` is another
@@ -24,10 +28,18 @@ on:
   # zizmor: ignore[concurrency-limits] the caller's group covers it, as said above
   workflow_call:
     inputs:
-      build:
-        description: Also run the build benchmark
-        type: boolean
-        default: false
+      areas:
+        description: Only these areas of scripts/benchmark.sh, with a space between two
+        type: string
+        default: ""
+      compare:
+        description: A branch, tag or commit to compare with, or last-release
+        type: string
+        default: ""
+      rounds:
+        description: How many rounds a comparison takes (2 to 100)
+        type: number
+        default: 5
   workflow_dispatch:
     inputs:
       system:
@@ -49,7 +61,7 @@ on:
         type: string
         default: ""
       compare:
-        description: A branch, tag or commit to compare with, such as main or 1.7.0
+        description: A branch, tag or commit to compare with, such as main or 1.7.0, or last-release
         type: string
         default: ""
       rounds:
@@ -75,8 +87,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # A comparison reads another commit, which may be any branch or tag.
-          fetch-depth: ${{ inputs.compare && '0' || '1' }}
+          # A comparison reads another commit, which may be any branch or tag. A pull request's is its
+          # base, the first parent of the merge commit checked out here.
+          fetch-depth: ${{ inputs.compare && '0' || github.event_name == 'pull_request' && '2' || '1' }}
 
       - name: Restore the build cache
         if: github.event_name == 'pull_request'
@@ -124,6 +137,16 @@ jobs:
             export DEVELOPER_DIR="$XCODE"
           fi
           options=()
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            COMPARE='HEAD^1'
+            ROUNDS=5
+            AREAS="spies requests macros instructions code"
+            if ! git diff --quiet HEAD^1 HEAD -- Benchmarks/generated-code-budget.txt; then
+              AREAS="build $AREAS"
+            fi
+          elif [[ "$COMPARE" == last-release ]]; then
+            COMPARE=$(git describe --tags --abbrev=0 --match '[0-9]*')
+          fi
           if [[ -n "$COMPARE" ]]; then
             # A branch is known by its remote name in a fresh checkout.
             if git rev-parse --verify --quiet --end-of-options "refs/remotes/origin/$COMPARE" >/dev/null; then
@@ -148,4 +171,4 @@ jobs:
             echo "$kind"
             echo
             cat "$RUNNER_TEMP/table.md"
-          } >>"$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY"

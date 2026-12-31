@@ -61,6 +61,7 @@
 #
 # Usage: scripts/benchmark.sh [--all] [--only <area>]...
 #        scripts/benchmark.sh --compare <git ref> [--all] [--only <area>]... [--rounds <n>]
+#            [--most-more <percent>]
 #        scripts/benchmark.sh --machine   prints the line that names the machine
 
 set -euo pipefail

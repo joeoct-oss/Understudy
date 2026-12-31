@@ -27,10 +27,13 @@
 #   the spy tool's commands by the spy writer's tests. The measured lines
 #   are kept as the "coverage" artifact, which the checks workflow uploads to Codecov, so coverage
 #   is measured once per run.
-# - Generated code budget: the size of the code the macros write for each test source, and the
+# - Generated code budget: the size of the code the macros write for each shape they take, and the
 #   width of the comments in it (scripts/check-generated-code.sh), kept
 #   out of the tests' job so that neither job is the longest of the run. The step
-#   after it checks that two runs of the macros write the same code.
+#   after it checks that two runs of the macros write the same code. On a pull request that changes
+#   the macros, the steps after that count the instructions they take beside the base branch, and
+#   fail when one shape takes over 2% more and the pull request's body doesn't say why
+#   (scripts/check-macro-work.py).
 # - Swift 6.1, 6.2 and 6.3: every test, warnings as errors, with the committed Package.resolved.
 #   Only on a manual run, or from the release workflow for a push to main that skipped the merge
 #   queue (older-swift input), never on a pull request or in the merge queue: the lowest and the
@@ -224,6 +227,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # A pull request's base too, to compare the macros' work with.
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
 
       # Only the tool the check builds (scripts/compare-expansions.sh), which shares nothing with
       # the package's own build.
@@ -262,6 +267,28 @@ jobs:
             echo "::error::Two runs of the macros wrote different code for the same files."
             exit 1
           fi
+
+      # The checkout is the pull request merged into its base, so the first parent is the base. The
+      # tool that counts is built with one set of pins for both sides (Tools/ExpansionRecord), so
+      # only the macros' own sources can move the count.
+      - name: See whether the macros changed
+        id: macro-sources
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          changed=$(git diff --name-only HEAD^1 HEAD -- \
+            Sources/UnderstudyMacros Sources/UnderstudySamplesMacros Sources/UnderstudySpyWriting)
+          echo "changed=$([[ -n "$changed" ]] && echo true || echo false)" >>"$GITHUB_OUTPUT"
+
+      - name: Macros take no more work
+        if: ${{ !cancelled() && steps.macro-sources.outputs.changed == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+        run: |
+          apt-get install -y -qq --no-install-recommends valgrind
+          python3 -I scripts/check-macro-work.py HEAD^1
 
       # The plugin job below says what they prove, and runs them on Swift 6.0 and 6.2.
       - name: Build and test the spy plugin's fixture packages

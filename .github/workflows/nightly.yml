@@ -5,6 +5,9 @@
 # - The full Apple platform checks (apple.yml), every job from its sources.
 # - The whole suite 20 times under the thread sanitizer (stress.yml), on 5 Linux jobs. A stress
 #   run by hand still takes up to 200.
+# - How long a build of 100 spies takes beside the last release (benchmarks.yml), so that growth too
+#   small to notice in one pull request shows. The table is in the run's summary. A slower build
+#   fails nothing.
 # - Mutation testing of all of Sources/ (mutation.yml), on 12 Linux jobs. "Report the mutants no test
 #   noticed" keeps one issue here with them, its text replaced each night with no comment, and
 #   closes it when there are none. A mutant recorded in scripts/equivalent-mutants.toml isn't in
@@ -46,6 +49,16 @@ jobs:
     with:
       runs: 20
       jobs: 5
+
+  benchmarks:
+    name: Benchmarks
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/benchmarks.yml # zizmor: ignore[self-repository] actionlint refuses $/
+    with:
+      areas: build build-shapes
+      compare: last-release
 
   mutation:
     name: Mutation testing
@@ -113,7 +126,7 @@ jobs:
 
   report:
     name: Report the night
-    needs: [apple, stress, mutation, survivors]
+    needs: [apple, stress, benchmarks, mutation, survivors]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

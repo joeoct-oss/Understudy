@@ -101,7 +101,7 @@ pattern = 'Examples/.*'
 legs = ["linux"]
 
 [[rules]]
-pattern = 'scripts/(check-coverage|check-generated-code)\.sh'
+pattern = 'scripts/(check-coverage|check-generated-code)\.sh|scripts/check-macro-work\.py'
 legs = ["linux"]
 
 # The DocC catalogs: only the docs build reads them, and the fast checks compare each catalog's
@@ -128,8 +128,13 @@ pattern = '\.github/workflows/apple\.yml|ApplePlatforms/.*|scripts/install-tuist
 legs = ["apple"]
 
 [[rules]]
-pattern = '\.github/workflows/benchmarks\.yml|scripts/benchmark\.sh|scripts/compare-benchmarks\.py'
+pattern = '\.github/workflows/benchmarks\.yml'
 legs = ["benchmarks"]
+
+# The benchmarks, and the count of the macros' work in the Linux checks.
+[[rules]]
+pattern = 'scripts/benchmark\.sh|scripts/compare-benchmarks\.py'
+legs = ["linux", "benchmarks"]
 
 # The record of the mutants no test can kill: the fast checks compare it with the sources on every
 # pull request, and no leg's result depends on an entry.
@@ -335,6 +340,14 @@ legs = ["mutation"]
 [[cases]]
 paths = ["scripts/equivalent-mutants.toml"]
 legs = []
+
+[[cases]]
+paths = ["scripts/check-macro-work.py"]
+legs = ["linux"]
+
+[[cases]]
+paths = ["scripts/compare-benchmarks.py"]
+legs = ["linux", "benchmarks"]
 
 [[cases]]
 paths = ["Benchmarks/generated-code-budget.txt"]
