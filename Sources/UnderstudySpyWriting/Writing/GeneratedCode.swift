@@ -47,13 +47,15 @@ extension FunctionRequirement {
     private func copiedForwarder(spy: String, fake: FakeReach) -> DeclSyntax {
         // `var` because its name, attributes and modifiers are set below.
         var function = declaration
+        // Without a comment or a line break after it, and with the space it needs before `func`.
         let isolation = declaration.modifiers.filter { modifier in modifier.name.text == "nonisolated" }
+            .map { modifier in modifier.trimmed.with(\.trailingTrivia, .space) }
         // The ones to keep go before the function, as text.
         function.attributes = []
         // A `class func` too: nothing overrides the forwarder.
         let keywords: [Keyword] = isStatic ? [.private, .static] : [.private]
         let written = keywords.map { keyword in DeclModifierSyntax(name: .keyword(keyword), trailingTrivia: .space) }
-        function.modifiers = DeclModifierListSyntax(written + Array(isolation))
+        function.modifiers = DeclModifierListSyntax(written + isolation)
         function.funcKeyword = .keyword(.func, trailingTrivia: .space)
         function.name = .identifier(forwarderName)
         let note = (rethrowsNote + forwardedRethrowsNote).map(GeneratedComment.inBody).joined()
