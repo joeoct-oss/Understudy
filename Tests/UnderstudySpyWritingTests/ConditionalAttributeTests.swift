@@ -53,7 +53,7 @@ struct ConditionalAttributeTests {
 
     @Test(
         "An import's attribute that is about its own module isn't copied",
-        arguments: ["@_exported", "@_implementationOnly", "@_spiOnly"]
+        arguments: ["@_exported", "@_implementationOnly", "@_spiOnly", "@`_exported`"]
     )
     func attributeAboutItsOwnModuleIsLeftOut(attribute: String) {
         let spies = scan(
