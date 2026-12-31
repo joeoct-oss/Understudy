@@ -124,7 +124,7 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
             isGlobalActor: isGlobalActor,
             fake: fake?.storage(for: requirements, named: names, in: declaration.memberBlock),
             fakeType: fake?.typeStorage(for: requirements, named: names)
-        ) + forwarders
+        ).map(\.declaration) + forwarders
     }
 
     /// Refuses `@Recorded` on an actor, whose spy a test can't read without `await`, and on a
@@ -178,7 +178,7 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
                 nonisolatedSpy: spy.nonisolatedIdentity,
                 fake: spy.fakeStorage,
                 fakeType: spy.fakeTypeStorage
-            )
+            ).map(\.code)
             + zip(spy.requirements, spy.spyNames).map { requirement, name in
                 spy.implementation(of: requirement, spy: name)
             }
@@ -187,7 +187,7 @@ public struct GenerateSpiesMacro: MemberMacro, PeerMacro, ExtensionMacro {
             [spy.name] + spy.parents.map(\.forwarding)
             + (spy.requirements.contains(where: \.isStatic) ? [GeneratedName.staticSpies] : [])
             + spy.nonisolatedConformances
-        let body = members.map(\.trimmedDescription).joined(separator: "\n\n")
+        let body = members.joined(separator: "\n\n")
         let header =
             "\(spy.prefix)\(kind) \(spy.spyName)\(spy.generics.parameterClause): "
             + conformances.joined(separator: ", ") + spy.generics.whereClause

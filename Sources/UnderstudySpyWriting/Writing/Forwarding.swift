@@ -60,7 +60,7 @@ extension ProtocolSpy {
             "\(prefix)var \(parent.property): \(parent.spyType) { self.\(own.property).\(parent.property) }"
         }
         let implementations = zip(requirements, spyNames).map { requirement, spy in
-            implementation(of: requirement, spy: spy, holder: "self." + own.property).trimmedDescription
+            implementation(of: requirement, spy: spy, holder: "self." + own.property)
         }
         let body = (spies + grandparents + implementations).joined(separator: "\n\n")
         let sendable = forwardsFromOffTheActor ? ", Self: \(GeneratedName.sendable)" : ""

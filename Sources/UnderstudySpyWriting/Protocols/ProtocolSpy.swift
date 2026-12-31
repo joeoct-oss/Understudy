@@ -320,15 +320,12 @@ struct ProtocolSpy {
     /// an actor protocol declares it so, for callers that don't wait. `holder` is what may
     /// hold a working fake: `self`, or a child's stored spy of this protocol, whose class holds the
     /// type a static requirement goes to.
-    func implementation(of requirement: any Requirement, spy: String, holder: String = "self") -> DeclSyntax {
+    func implementation(of requirement: any Requirement, spy: String, holder: String = "self") -> String {
         let fake = requirement.isStatic ? typeReach(for: spy, holder: holder) : reach(for: spy, holder: holder)
-        let written = requirement.implementation(spy: spy, access: access, fake: fake)
         let staysOffActor = isActor && (requirement as? PropertyRequirement)?.isNonisolated == true
-        guard spy == nonisolatedIdentity || staysOffActor, var property = written.as(VariableDeclSyntax.self) else {
-            return written
-        }
-        property.modifiers.append(DeclModifierSyntax(name: .keyword(.nonisolated), trailingTrivia: .space))
-        return DeclSyntax(property)
+        let isolation = spy == nonisolatedIdentity || staysOffActor ? "nonisolated" : ""
+        let written = [access, isolation].filter { word in !word.isEmpty }.joined(separator: " ")
+        return requirement.implementation(spy: spy, access: written, fake: fake)
     }
 }
 
