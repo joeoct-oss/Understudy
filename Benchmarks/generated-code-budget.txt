@@ -33,8 +33,8 @@ Tests/UnderstudyMacrosTests/SpacedErrorTypeExpansionTests.swift: sources 1, macr
 Tests/UnderstudyMacrosTests/StandardParentExpansionTests.swift: sources 5, macro uses 5, lines written 231, declarations written 63
 Tests/UnderstudyMacrosTests/WorkingFakeExpansionTests.swift: sources 52, macro uses 56, lines written 678, declarations written 188
 Tests/UnderstudySamplesMacrosTests/ClassSampleExpansionTests.swift: sources 18, macro uses 20, lines written 154, declarations written 24
-Tests/UnderstudySamplesMacrosTests/EnumSampleExpansionTests.swift: sources 9, macro uses 8, lines written 21, declarations written 6
-Tests/UnderstudySamplesMacrosTests/InitParameterExpansionTests.swift: sources 4, macro uses 1, lines written 0, declarations written 0
+Tests/UnderstudySamplesMacrosTests/EnumSampleExpansionTests.swift: sources 10, macro uses 9, lines written 21, declarations written 6
+Tests/UnderstudySamplesMacrosTests/InitParameterExpansionTests.swift: sources 5, macro uses 3, lines written 31, declarations written 3
 Tests/UnderstudySamplesMacrosTests/InitSampleExpansionTests.swift: sources 27, macro uses 34, lines written 303, declarations written 45
 Tests/UnderstudySamplesMacrosTests/SampleCaseExpansionTests.swift: sources 27, macro uses 20, lines written 27, declarations written -1
 Tests/UnderstudySamplesMacrosTests/SampleExpansion.swift: sources 1, macro uses 0, lines written 0, declarations written 0
@@ -46,6 +46,7 @@ Tests/UnderstudySamplesTests/InitSampleTests.swift: sources 2, macro uses 26, li
 Tests/UnderstudySamplesTests/SampleTests.swift: sources 1, macro uses 11, lines written 217, declarations written 27
 Tests/UnderstudySamplesTests/SampleValuesTests.swift: sources 1, macro uses 0, lines written 0, declarations written 0
 Tests/UnderstudySpyWritingTests/ConditionalAttributeTests.swift: sources 18, macro uses 16, lines written 0, declarations written -5
+Tests/UnderstudySpyWritingTests/HandWrittenSpyTests.swift: sources 4, macro uses 1, lines written 0, declarations written 0
 Tests/UnderstudySpyWritingTests/ParentLookupTests.swift: sources 6, macro uses 5, lines written 25, declarations written 3
 Tests/UnderstudySpyWritingTests/SpyListCheckTests.swift: sources 6, macro uses 2, lines written 0, declarations written 0
 Tests/UnderstudySpyWritingTests/SpyScannerTests.swift: sources 10, macro uses 8, lines written 55, declarations written 10

@@ -308,10 +308,10 @@ struct StreamResponseTests {
         fetching.cancel()
         let failure = await fetching.value
         held.resume(returning: .stream(priceStream))
-        for price in ["12", "15"] {
-            try await priceStream.send(line: price, within: requestWindow)
-        }
-        let laterSteps = [await reader.nextStep(), await reader.nextStep()]
+        try await priceStream.send(line: "12", within: requestWindow)
+        let secondStep = await reader.nextStep()
+        try await priceStream.send(line: "15", within: requestWindow)
+        let laterSteps = [secondStep, await reader.nextStep()]
 
         let expected: [ReadStep?] = [.piece(Data("12\n".utf8)), .piece(Data("15\n".utf8))]
         #expect(firstStep == .piece(Data("10\n".utf8)))
@@ -331,11 +331,16 @@ struct StreamResponseTests {
         }
         let reader = LiveReader("https://api.example.com/prices", from: server)
         _ = try await (firstSend, secondSend)
-        let steps = [await reader.nextStep(), await reader.nextStep()]
+        priceStream.finish()
+        // `var` because each step adds to it: a session may hand over two parts as one piece.
+        var body = Data()
+        while case .piece(let piece) = await reader.nextStep() {
+            body += piece
+        }
 
         // The two sends race, so either part may come first.
-        #expect(steps.contains(.piece(Data("10\n".utf8))))
-        #expect(steps.contains(.piece(Data("12\n".utf8))))
+        let expected = ["10\n12\n", "12\n10\n"].map { text in Data(text.utf8) }
+        #expect(expected.contains(body))
     }
 
     @Test("A stream is let go once its body ended, while its session goes on", .timeLimit(.minutes(1)))
