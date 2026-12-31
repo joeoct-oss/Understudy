@@ -138,6 +138,21 @@ struct RoutingTests {
         #expect(anyHostRoute !== apiHostRoute)
     }
 
+    @Test("A response made by hand answers with its status, headers and body")
+    func responseMadeByHandAnswers() async throws {
+        let headers = ["X-Shelf": "fiction"]
+        let response = StubResponse(status: 203, headers: headers, body: Data("Dune".utf8))
+        server.route(.get, "/book").willReturn(response)
+
+        let reply = try await fetch("https://api.example.com/book", through: server.session())
+
+        #expect(reply.status == 203)
+        #expect(reply.headers["X-Shelf"] == "fiction")
+        #expect(reply.body == Data("Dune".utf8))
+        #expect(StubResponse() == .status(200))
+        #expect(StubResponse(status: 204, delay: .seconds(2)) == .status(204).delayed(by: .seconds(2)))
+    }
+
     @Test("A route for one host answers that host before the route for any host does")
     func hostRouteIsMatchedFirst() async throws {
         server.route(.get, "/status").willReturn(.status(200))
