@@ -54,7 +54,30 @@ Its limits:
 - **It checks after the test returns**, off the test's actor, so an input that other work still changes then is matched as it is then.
 - **It is opt-in.** A strict spy without the trait still needs `verify()`.
 
-`verify()` and the expectations need Swift Testing; everything else in Understudy works with any test framework.
+### In an XCTest test
+
+Spies, held calls and the test clock work in an XCTest test as they are. `verify()` needs one thing more: it reports what it finds to Swift Testing, and before Swift 6.4 XCTest doesn't hear it, so a test that only calls `verify()` passes when it should fail. Assert on what `verify()` gives back, the list of problems it found, which works on every Swift version:
+
+```swift
+import Testing
+import Understudy
+import XCTest
+
+final class CheckoutTests: XCTestCase {
+    func testPaysOnce() {
+        let payments = PaymentsSpy()
+        payments.chargeSpy.expect(times: 1)
+
+        Order(payments: payments).pay()
+
+        XCTAssertEqual(payments.chargeSpy.verify(), [])
+    }
+}
+```
+
+- The file imports `Testing` too: `expect` and `verify()` take the test's line from it, and without the import Swift says "no macro named '_sourceLocation'".
+- From Swift 6.4 on, a problem shows twice, once from each of the two.
+- `.verifiesMocks` and `.freshSpies(_:)` are Swift Testing traits, so an XCTest test verifies each spy itself, and gets fresh static spies with `withFreshSpies`.
 
 ### When to use a mock
 

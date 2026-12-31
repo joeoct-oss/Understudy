@@ -9,6 +9,11 @@
 import Foundation
 import Testing
 import Understudy
+import UnderstudyHTTP
+
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
 
 /// A profile as the guide's server sends it.
 ///
@@ -36,8 +41,18 @@ private struct Address: Decodable {
     let city: String
 }
 
-/// The examples of the "Decode and serve recorded JSON" guide, as the guide shows them. The
-/// serving example needs `UnderstudyHTTP`; `FixtureResponseTests` serves a fixture the same way.
+/// The guide's API client: it asks the server for the signed-in user's profile.
+private struct APIClient {
+    let session: URLSession
+
+    func currentUser() async throws -> Profile {
+        let address = try #require(URL(string: "https://api.example.com/me"))
+        let (body, _) = try await session.data(from: address)
+        return try JSONDecoder().decode(Profile.self, from: body)
+    }
+}
+
+/// The examples of the "Decode and serve recorded JSON" guide, as the guide shows them.
 @Suite("Guide: decode and serve recorded JSON")
 struct DecodeAndServeRecordedJSONGuide {
     @Test("A fixture decodes into the type the test names")
@@ -65,5 +80,16 @@ struct DecodeAndServeRecordedJSONGuide {
         )
 
         #expect(subscriber.address.city == "Cairo")
+    }
+
+    @Test("A route answers with the file the model test decodes")
+    func servesTheProfile() async throws {
+        let server = StubServer()
+        server.route(.get, "/me").willReturn(
+            try .fixture(named: "profile", in: .module)
+        )
+        let apiClient = APIClient(session: server.session())
+
+        #expect(try await apiClient.currentUser().name == "Ana")
     }
 }
