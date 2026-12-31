@@ -144,3 +144,6 @@ enum ManifestArgument<Value> {
         return value
     }
 }
+
+/// Two declarations of a target are the same when their arguments are.
+extension ManifestArgument: Equatable where Value: Equatable { }
