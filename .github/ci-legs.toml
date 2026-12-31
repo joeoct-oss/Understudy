@@ -128,7 +128,7 @@ pattern = '\.github/workflows/apple\.yml|ApplePlatforms/.*|scripts/install-tuist
 legs = ["apple"]
 
 [[rules]]
-pattern = '\.github/workflows/benchmarks\.yml|scripts/benchmark\.sh'
+pattern = '\.github/workflows/benchmarks\.yml|scripts/benchmark\.sh|scripts/compare-benchmarks\.py'
 legs = ["benchmarks"]
 
 # The record of the mutants no test can kill: the fast checks compare it with the sources on every

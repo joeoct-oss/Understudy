@@ -4,8 +4,10 @@
 # - Pull requests to main, called by the checks workflow (checks.yml) once SonarQube Cloud's quality
 #   gate passed, drafts too: every area but the build benchmark, which takes minutes of builds.
 # - A manual run: every area, on Linux or on macOS, and the build benchmark too when `build` is
-#   ticked. A pull request that changes the code the macros or the spy plugin write runs it this
-#   way, and puts the numbers in its body.
+#   ticked, or only the areas named. With `compare`, the branch is measured beside another commit,
+#   the two taking turns, and the table says what moved (scripts/compare-benchmarks.py). A pull
+#   request that changes the code the macros or the spy plugin write runs it this way with `build`
+#   beside main, and puts the table in its body.
 # macOS runs only by hand: most users build on a Mac, where Foundation's `URLSession` is another
 # implementation than Linux's, but free accounts share few Mac runners, so no pull request waits
 # for one here.
@@ -35,6 +37,18 @@ on:
         description: Also run the build benchmark, which takes about 15 minutes
         type: boolean
         default: false
+      areas:
+        description: Only these areas of scripts/benchmark.sh, with a space between two
+        type: string
+        default: ""
+      compare:
+        description: A branch, tag or commit to compare with, such as main or 1.7.0
+        type: string
+        default: ""
+      rounds:
+        description: How many rounds a comparison takes (2 to 100)
+        type: number
+        default: 10
 
 permissions: {}
 
@@ -43,7 +57,7 @@ jobs:
   benchmarks:
     name: Benchmarks (${{ inputs.system == 'macOS' && 'macOS' || 'Swift 6.4' }})
     runs-on: ${{ inputs.system == 'macOS' && 'macos-26' || 'ubuntu-24.04' }}
-    timeout-minutes: 90
+    timeout-minutes: ${{ inputs.compare && 350 || 60 }}
     permissions:
       contents: read
     # An empty image means no container, so a Mac runs the steps itself.
@@ -54,6 +68,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # A comparison reads another commit, which may be any branch or tag.
+          fetch-depth: ${{ inputs.compare && '0' || '1' }}
 
       - name: Restore the build cache
         if: github.event_name == 'pull_request'
@@ -78,16 +94,37 @@ jobs:
           # Read on a Mac only: the same Xcode as the newest job of apple.yml.
           DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
           BUILD: ${{ inputs.build }}
+          AREAS: ${{ inputs.areas }}
+          COMPARE: ${{ inputs.compare }}
+          ROUNDS: ${{ inputs.rounds }}
+          # The checkout belongs to another user than the container's, which git refuses to read.
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: safe.directory
+          GIT_CONFIG_VALUE_0: "*"
         run: |
-          if [[ "$BUILD" == "true" ]]; then
-            scripts/benchmark.sh --all >"$RUNNER_TEMP/table.md"
+          options=()
+          if [[ -n "$COMPARE" ]]; then
+            # A branch is known by its remote name in a fresh checkout.
+            if git rev-parse --verify --quiet --end-of-options "refs/remotes/origin/$COMPARE" >/dev/null; then
+              COMPARE="origin/$COMPARE"
+            fi
+            options+=(--compare "$COMPARE" --rounds "$ROUNDS")
+            kind="Medians of $ROUNDS rounds a side on a shared runner, in debug."
           else
-            scripts/benchmark.sh >"$RUNNER_TEMP/table.md"
+            kind="Medians and ranges of 10 runs on a shared runner, in debug. Compare with a run on the same kind of machine."
           fi
+          if [[ "$BUILD" == "true" ]]; then
+            options+=(--all)
+          fi
+          read -ra areas <<<"$AREAS"
+          for area in ${areas[@]+"${areas[@]}"}; do
+            options+=(--only "$area")
+          done
+          scripts/benchmark.sh ${options[@]+"${options[@]}"} >"$RUNNER_TEMP/table.md"
           {
             echo "## Benchmarks"
             echo
-            echo "Medians and ranges of 10 runs on a shared runner, in debug. Compare with a run on the same kind of machine."
+            echo "$kind"
             echo
             cat "$RUNNER_TEMP/table.md"
           } >>"$GITHUB_STEP_SUMMARY"

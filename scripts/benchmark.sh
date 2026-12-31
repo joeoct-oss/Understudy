@@ -25,12 +25,42 @@
 # Timings vary from machine to machine and run to run: compare numbers from the same machine. The line
 # above the table names it: the Swift version, the system and how many cores it has.
 #
+# With `--compare`, it measures the working tree and another commit in turns and says which rows
+# moved: scripts/compare-benchmarks.py, whose header holds the rules. Call a number faster or slower
+# only from there. That script runs this one for each side and sets:
+# - BENCHMARK_RUNS and BENCHMARK_WARM_UPS: the runs of each benchmark that are kept, and those before
+#   them that aren't;
+# - BENCHMARK_COMPARING: builds only the suite being run, since an older side may not build them all,
+#   and leaves out what isn't the same on both sides, such as the sources under Tests/;
+# - BENCHMARK_PACKAGES: the folder the generated packages stay in from one run to the next.
+#
 # Usage: scripts/benchmark.sh [--all] [--only <area>]...
+#        scripts/benchmark.sh --compare <git ref> [--all] [--only <area>]... [--rounds <n>]
+#        scripts/benchmark.sh --machine   prints the line that names the machine
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 root="$PWD"
+runs="${BENCHMARK_RUNS:-10}"
+warm_ups="${BENCHMARK_WARM_UPS:-2}"
+if [[ "${1:-}" == --compare ]]; then
+    shift
+    exec python3 -I scripts/compare-benchmarks.py "$@"
+fi
+
+# The machine the numbers are from, as "Swift 6.4.3, Linux x86_64, 4 cores".
+machine() {
+    local version
+    version=$(swift --version 2> /dev/null | sed -n 's/.*Swift version \([0-9.]*\).*/\1/p')
+    echo "Swift ${version:-of unknown version}, $(uname -sm), $(getconf _NPROCESSORS_ONLN) cores"
+}
+
+if [[ "${1:-}" == --machine ]]; then
+    echo "$(machine)."
+    exit 0
+fi
+
 areas=()
 all=false
 while [[ $# -gt 0 ]]; do
@@ -70,6 +100,9 @@ touch "$table"
 run_suite() {
     local suite="$1"
     cp Package.resolved Benchmarks/
+    if [[ -n "${BENCHMARK_COMPARING:-}" ]]; then
+        export BENCHMARK_SUITES="$suite"
+    fi
     BENCHMARK_TABLE="$table" swift test --package-path Benchmarks --no-parallel --filter "$suite" >&2
 }
 
@@ -101,6 +134,10 @@ instruction_rows() {
 # negative.
 code_rows() {
     local out
+    if [[ -n "${BENCHMARK_COMPARING:-}" ]]; then
+        code_total "of the corpus" "$(scripts/compare-expansions.sh --count-corpus)"
+        return
+    fi
     out=$(scripts/compare-expansions.sh --count)
     code_total "of the corpus" "$(grep '^Benchmarks/Corpus/' <<< "$out")"
     code_total "under \`Tests/\`" "$(grep '^Tests/' <<< "$out")"
@@ -148,17 +185,17 @@ build_seconds() {
     awk -v s="$start" -v e="$end" 'BEGIN { printf "%.2f\n", e - s }'
 }
 
-# Times 2 warm-up and 10 kept builds of the package at `$1` after touching the files `$3`...,
-# and adds the row named `$2`.
+# Times the warm-up and the kept builds of the package at `$1` after touching the files `$3`..., and
+# adds the row named `$2`.
 build_row() {
     local package="$1" name="$2"
     shift 2
     local times=() run
-    for run in $(seq 12); do
+    for run in $(seq "$((warm_ups + runs))"); do
         touch "$@"
         local seconds
         seconds=$(build_seconds "$package") || exit 1
-        if [[ $run -gt 2 ]]; then
+        if [[ $run -gt $warm_ups ]]; then
             times+=("$seconds")
         fi
     done
@@ -167,9 +204,9 @@ build_row() {
     echo "| Build | $name | ${summary%%|*} | ${summary#*|} | s |" >> "$table"
 }
 
-# Adds the build rows, from a package generated in the scratch folder.
+# Adds the build rows, from a generated package.
 build_rows() {
-    local package="$scratch/build"
+    local package="${BENCHMARK_PACKAGES:-$scratch}/build"
     python3 -I "$root/Benchmarks/generate-build-package.py" "$root" "$package"
     cp Package.resolved "$package/"
     swift build --package-path "$package" --build-tests --quiet >&2
@@ -196,13 +233,6 @@ for area in "${areas[@]}"; do
             ;;
     esac
 done
-
-# The machine the numbers are from, as "Swift 6.4.3, Linux x86_64, 4 cores".
-machine() {
-    local version
-    version=$(swift --version 2> /dev/null | sed -n 's/.*Swift version \([0-9.]*\).*/\1/p')
-    echo "Swift ${version:-of unknown version}, $(uname -sm), $(getconf _NPROCESSORS_ONLN) cores"
-}
 
 echo "$(machine)."
 echo

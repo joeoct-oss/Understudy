@@ -17,8 +17,9 @@ The package holds:
   before it, each with `@GenerateSpies`.
 
 The package depends on Understudy at the path given, so it builds the working tree's macros. It
-is written only to a new folder under the system's temporary folder, so a mistyped path can't
-overwrite anything.
+is written only to a new folder, or over a package this script wrote, under the system's temporary
+folder or the Understudy folder's .build, so a mistyped path can't overwrite anything. Written
+again, a file that didn't change keeps its date, so what is already built stays built.
 
 Usage: Benchmarks/generate-build-package.py <Understudy folder> <package folder>
 """
@@ -30,7 +31,11 @@ from pathlib import Path
 DOUBLES = 100
 CHAIN = 10
 
+# The second line of the manifest, which tells a package this script wrote from any other.
+MARK = "// Written by Benchmarks/generate-build-package.py."
+
 PACKAGE = """// swift-tools-version: 6.0
+{mark}
 import PackageDescription
 
 let package = Package(
@@ -74,19 +79,28 @@ protocol Link{n}{parent} {{
 
 
 def write(folder: Path, name: str, text: str) -> None:
-    """Writes `text` to `name` in `folder`, making the folder first."""
+    """Writes `text` to `name` in `folder`, making the folder first, unless it is there already."""
+    path = folder / name
+    if path.is_file() and path.read_text() == text:
+        return
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / name).write_text(text)
+    path.write_text(text)
+
+
+def check_folder(root: Path, package: Path) -> None:
+    """Exits unless `package` is in a place, and in a state, this script may write to."""
+    if not any(package.is_relative_to(folder) for folder in (Path(tempfile.gettempdir()).resolve(), root / ".build")):
+        sys.exit(f"error: {package} isn't under the temporary folder or {root / '.build'}")
+    manifest = package / "Package.swift"
+    if package.exists() and not (manifest.is_file() and MARK in manifest.read_text()):
+        sys.exit(f"error: {package} already exists")
 
 
 def main() -> None:
     """Writes the package into the folder given, for the Understudy folder given."""
     root, package = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
-    if not package.is_relative_to(Path(tempfile.gettempdir()).resolve()):
-        sys.exit(f"error: {package} isn't under the temporary folder")
-    if package.exists():
-        sys.exit(f"error: {package} already exists")
-    write(package, "Package.swift", PACKAGE.format(root=root))
+    check_folder(root, package)
+    write(package, "Package.swift", PACKAGE.format(root=root, mark=MARK))
     for n in range(DOUBLES):
         write(package / "Tests" / "ManyDoubles", f"Service{n:03}.swift", DOUBLE.format(n=n))
     for n in range(CHAIN):
