@@ -67,6 +67,8 @@ The build writes the spies again whenever a module they come from changes, so a 
 
 The plugin reads the modules the test target depends on directly, from the same package or from a local package (one added with `.package(path:)`). It never reads a remote package, whatever its name, so a dependency's protocols get no spies from your test target. In each module it reads the Swift files in the module's own folder, not the ones another build plugin writes into that module, so a protocol another plugin generates gets no spy: write that spy by hand in the test target.
 
+It doesn't read an executable target either. When one the test target depends on holds the marker, the build goes on with a warning that names the target: move the protocol to a library target, or remove the marker and write its spy by hand (see <doc:WriteASpyByHand>).
+
 Each module's spies belong in one target. When several test targets need them, run the plugin on a test-support target and import that target from each test target: a public protocol's spy is public.
 
 <!-- not compiled: a package manifest -->
