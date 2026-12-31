@@ -118,19 +118,26 @@ struct AsyncAnswerTests {
         #expect(titles == expected)
     }
 
-    @Test("Reset keeps an async answer, and a later answer replaces it")
+    @Test("Reset keeps an async answer")
     func resetKeepsAnAsyncAnswer() async {
         catalog.titleSpy.willAnswer { [library] shelf in
             await library.title(at: shelf)
         }
+
         catalog.titleSpy.reset()
 
-        let kept = await catalog.title(at: 1)
-        catalog.titleSpy.willReturn("scripted")
-        let replaced = await catalog.title(at: 1)
+        #expect(await catalog.title(at: 1) == "Dune")
+    }
 
-        #expect(kept == "Dune")
-        #expect(replaced == "scripted")
+    @Test("A later answer replaces an async one")
+    func laterAnswerReplacesAnAsyncOne() async {
+        catalog.titleSpy.willAnswer { [library] shelf in
+            await library.title(at: shelf)
+        }
+
+        catalog.titleSpy.willReturn("scripted")
+
+        #expect(await catalog.title(at: 1) == "scripted")
     }
 
     @Test("A held call starts its async answer once the test resumes it with that answer")

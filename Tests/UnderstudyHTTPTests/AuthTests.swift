@@ -55,22 +55,25 @@ struct AuthTests {
         #expect(request(authorization: "Bearer").bearerToken == "")
     }
 
-    @Test("Cookies and form fields read as names and decoded values")
-    func cookiesAndFormFieldsRead() {
+    @Test("Cookies read by name, in the order sent")
+    func cookiesReadByName() {
         let cookieHeader = ["Cookie": "session=abc; theme = dark; flag"]
-        let sent = request(
-            headers: cookieHeader,
-            body: "name=Ana+Lee&city=S%C3%A3o&empty"
-        )
-
+        let sent = request(headers: cookieHeader)
         let cookieNames = ["session", "theme", "flag"]
+
         #expect(sent.cookies.map(\.name) == cookieNames)
         #expect(sent.cookie("theme") == "dark")
         #expect(sent.cookie("missing") == nil)
+        #expect(request().cookies.isEmpty)
+    }
+
+    @Test("Form fields read by name, their values decoded")
+    func formFieldsReadDecoded() {
+        let sent = request(body: "name=Ana+Lee&city=S%C3%A3o&empty")
+
         #expect(sent.formValue("name") == "Ana Lee")
         #expect(sent.formValue("city") == "São")
         #expect(sent.formBody.last == NameValuePair(name: "empty", value: ""))
-        #expect(request().cookies.isEmpty)
         #expect(request().formBody.isEmpty)
     }
 
@@ -85,18 +88,14 @@ struct AuthTests {
         #expect(sent.formBody == fields)
     }
 
-    @Test("A token request reads each grant, and the client from a Basic header or the body")
-    func oauthTokenRequestReadsEachGrant() {
+    @Test("A token request reads each grant with its fields and scope")
+    func tokenRequestReadsEachGrant() {
         let refresh = request(body: "grant_type=refresh_token&refresh_token=first&scope=profile")
-        let basicHeader = ["Authorization": "Basic \(base64("app%20one:shh"))"]
         let code = request(
-            headers: basicHeader,
             body: "grant_type=authorization_code&code=xyz&redirect_uri=app%3A%2F%2Fdone&code_verifier=verifier"
         )
-        let client = request(body: "grant_type=client_credentials&client_id=app&client_secret=shh")
         let password = request(body: "grant_type=password&username=ana&password=pass")
         let other = request(body: "grant_type=urn:example:device")
-        let bare = request(body: "grant_type=refresh_token&grant_type=authorization_code")
 
         #expect(refresh.oauthTokenRequest == OAuthTokenRequest(grant: .refreshToken("first"), scope: "profile"))
         let codeGrant = OAuthTokenRequest.Grant.authorizationCode(
@@ -104,20 +103,39 @@ struct AuthTests {
             redirectURI: "app://done",
             codeVerifier: "verifier"
         )
-        #expect(code.oauthTokenRequest == OAuthTokenRequest(grant: codeGrant, clientID: "app one", clientSecret: "shh"))
-        #expect(
-            client.oauthTokenRequest
-                == OAuthTokenRequest(grant: .clientCredentials, clientID: "app", clientSecret: "shh")
-        )
+        #expect(code.oauthTokenRequest == OAuthTokenRequest(grant: codeGrant))
         #expect(password.oauthTokenRequest?.grant == .password(username: "ana", password: "pass"))
         #expect(other.oauthTokenRequest?.grant == .other("urn:example:device"))
+        #expect(request(body: "name=Ana").oauthTokenRequest == nil)
+    }
+
+    @Test("A token request reads the client from a Basic header or the body")
+    func tokenRequestReadsTheClient() {
+        let basicHeader = ["Authorization": "Basic \(base64("app%20one:shh"))"]
+        let inTheHeader = request(headers: basicHeader, body: "grant_type=client_credentials")
+        let inTheBody = request(body: "grant_type=client_credentials&client_id=app&client_secret=shh")
+
+        #expect(
+            inTheHeader.oauthTokenRequest
+                == OAuthTokenRequest(grant: .clientCredentials, clientID: "app one", clientSecret: "shh")
+        )
+        #expect(
+            inTheBody.oauthTokenRequest
+                == OAuthTokenRequest(grant: .clientCredentials, clientID: "app", clientSecret: "shh")
+        )
+    }
+
+    @Test("A token request with a grant's fields missing reads them empty, and the first grant when it names two")
+    func incompleteTokenRequestStillReads() {
+        let bare = request(body: "grant_type=refresh_token&grant_type=authorization_code")
+        let bareCode = request(body: "grant_type=authorization_code")
+        let barePassword = request(body: "grant_type=password")
+
         #expect(bare.oauthTokenRequest?.grant == .refreshToken(""))
         #expect(
-            request(body: "grant_type=authorization_code").oauthTokenRequest?.grant
-                == .authorizationCode(code: "", redirectURI: nil, codeVerifier: nil)
+            bareCode.oauthTokenRequest?.grant == .authorizationCode(code: "", redirectURI: nil, codeVerifier: nil)
         )
-        #expect(request(body: "grant_type=password").oauthTokenRequest?.grant == .password(username: "", password: ""))
-        #expect(request(body: "name=Ana").oauthTokenRequest == nil)
+        #expect(barePassword.oauthTokenRequest?.grant == .password(username: "", password: ""))
     }
 
     @Test("Token and error answers carry the standard's fields, status and caching headers")
