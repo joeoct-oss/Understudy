@@ -81,17 +81,6 @@ struct ExpansionTests {
         ),
     ]
 
-    /// How a protocol whose spy can't be forwarded to opens, and why it can't.
-    static let unforwardable = [
-        ("protocol Repository {\n    associatedtype Item", "'Repository' has associated types"),
-        ("protocol Store: Actor {", "'Store' is an actor protocol"),
-        ("enum Shop {\n@GenerateSpies\nprotocol Repository {", "'Repository' is declared inside another type"),
-        (
-            "@MainActor\nprotocol Account: Identifiable {\n    var id: Int { get }",
-            "'Account' declares the 'id' of 'Identifiable' under a global actor"
-        ),
-    ]
-
     static let fixed: [Fixed] = [
         fixedMember(
             "a let",
@@ -149,7 +138,7 @@ struct ExpansionTests {
             accepted, identifiableAccepted, equatableAccepted, throwingAccepted, initializerAccepted,
             protocolNameAccepted, inoutAccepted, autoclosureAccepted, resultsAccepted,
             tuplesAccepted, closuresAccepted, streamsAccepted, constraintsAccepted, spacedErrorsAccepted,
-            forwardingAccepted, staticForwardingAccepted,
+            forwardingAccepted, staticForwardingAccepted, offActorAccepted,
         ].flatMap(\.self)
     )
     func acceptsEveryRequirementItCanWrite(_ double: Accepted) {
@@ -282,6 +271,17 @@ struct ExpansionTests {
         #expect(diagnostics.isEmpty)
         #expect(expanded.description.contains("@available(*, unavailable, message: \"\(message)\")"))
         #expect(!expanded.description.contains("where Self:"))
+    }
+
+    @Test(
+        "A label, a name or another type's member spelled ID isn't the ID of Identifiable",
+        arguments: otherUsesOfTheNameID
+    )
+    func protocolThatOnlySpellsTheNameIDIsStillAParent(_ requirement: String) {
+        let (expanded, diagnostics) = expand("@GenerateSpies\nprotocol Drawer: Identifiable {\n\(requirement)\n}")
+
+        #expect(diagnostics.isEmpty)
+        #expect(expanded.description.contains("extension Drawer where Self: DrawerSpyForwarding {"))
     }
 
     /// A type with no obvious value stays a required argument of the initializer, so the compiler

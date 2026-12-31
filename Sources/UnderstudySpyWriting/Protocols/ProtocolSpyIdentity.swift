@@ -14,6 +14,21 @@ extension ProtocolSpy {
     /// The associated type `Identifiable` declares for its `id`.
     private static let identityName = "ID"
 
+    /// The first requirement that names the `ID` of an `Identifiable` protocol whose `where` clause
+    /// doesn't say which type that is; `nil` for none. The extension that forwards to the spy can't
+    /// tell that such an `ID` is the spy's.
+    var requirementNamingIdentity: (any Requirement)? {
+        let clauses = declaration.genericWhereClause?.requirements ?? []
+        let isFixed = clauses.contains { clause in
+            guard let sameType = clause.requirement.as(SameTypeRequirementSyntax.self) else {
+                return false
+            }
+            let sides = [sameType.leftType.trimmedDescription, sameType.rightType.trimmedDescription]
+            return sides.contains(Self.identityName) || sides.contains("Self." + Self.identityName)
+        }
+        return isIdentifiable && !isFixed ? requirements.first(where: \.namesIdentity) : nil
+    }
+
     /// The spy's generics. An actor is `Sendable`, so its spy's nonisolated spies need `Sendable`
     /// values too; under a global actor, the nonisolated spy of an `Identifiable` protocol's `id`
     /// does as well. `Identifiable` asks its `ID` to be `Hashable`, which the spy keeps on the

@@ -33,4 +33,18 @@ extension SyntaxProtocol {
         }
         return token.id == element.firstName?.id || token.id == element.secondName?.id
     }
+
+    /// Whether this syntax names the type `typeName` on its own or after `Self.`. A label, a
+    /// parameter's name or a member's own name spelled the same isn't a type.
+    func namesType(_ typeName: String) -> Bool {
+        tokens(viewMode: .sourceAccurate).contains { token in
+            guard token.text == typeName else {
+                return false
+            }
+            if let member = token.parent?.as(MemberTypeSyntax.self) {
+                return member.baseType.trimmedDescription == "Self"
+            }
+            return token.parent?.is(IdentifierTypeSyntax.self) == true
+        }
+    }
 }
