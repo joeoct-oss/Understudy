@@ -174,6 +174,8 @@ struct RepeatedDeclarationTests {
             "isMac ? .target(name: \"Domain\", path: \"Code\") : .target(name: \"Domain\")",
             "if isMac { .target(name: \"Domain\", path: \"Code\") } else { .target(name: \"Domain\") }",
             "switch kind { case .mac: .target(name: \"Domain\", path: \"Code\") default: .target(name: \"Domain\") }",
+            "0...9 ~= kind ? .target(name: \"Domain\", path: \"Code\") : .target(name: \"Domain\")",
+            "0..<9 ~= kind ? .target(name: \"Domain\", path: \"Code\") : .target(name: \"Domain\")",
             "try isMac ? .target(name: \"Domain\", path: \"Code\") : .target(name: \"Domain\")",
         ]
     )
