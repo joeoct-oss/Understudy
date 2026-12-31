@@ -59,6 +59,12 @@ final class ProjectOnDisk {
         swiftFiles[name] = try files.map { file in try write("public protocol Placeholder {}", to: "App/\(file)") }
     }
 
+    /// Adds a target that builds no product, such as one that only runs a script.
+    func addProductlessTarget(_ name: String) {
+        objects[name] = ["isa": "PBXAggregateTarget", "name": name]
+        append(name, to: "targets", of: "project")
+    }
+
     /// Gives the settings list `list` one configuration for each of `settings`, Debug last.
     func addSettings(_ settings: [[String: Any]], to list: String) {
         let names = settings.indices.map { index in index == settings.count - 1 ? "Debug" : "Release\(index)" }

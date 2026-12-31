@@ -67,6 +67,16 @@ struct ProjectProblemTests {
         #expect(project.failure() == nil)
     }
 
+    @Test("Targets that link each other and no Understudy stop the build like any other")
+    func understudyIsMissingFromALoop() throws {
+        project.unlinkProducts(from: "AppTests")
+        try project.addTarget("Alpha", files: [])
+        project.linkTarget("Alpha", to: "AppTests")
+        project.linkTarget("AppTests", to: "Alpha")
+
+        #expect(project.failure()?.contains("'AppTests' runs the spy plugin but doesn't link Understudy") == true)
+    }
+
     @Test("Understudy brought by a local package of test helpers is enough")
     func understudyThroughAPackageIsEnough() throws {
         let manifest = """

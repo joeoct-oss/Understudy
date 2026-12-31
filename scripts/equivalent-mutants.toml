@@ -415,3 +415,46 @@ files = ["Sources/UnderstudyHTTP/Server/TemporaryFileRecord.swift"]
 line = "?? false"
 change = "false -> true"
 reason = "The default stands only on a later Foundation that renames the property this writes. Every Foundation the tests run on has it, and the canary in DownloadTests fails by name if one doesn't."
+
+# UnderstudyXcodeDiscovery.
+[[equivalent]]
+files = ["Sources/UnderstudyXcodeDiscovery/FileListPaths.swift"]
+line = ".sorted { left, right in left.key < right.key }"
+change = "< -> <="
+reason = "The keys are the entries' ids, no two of which are the same."
+
+[[equivalent]]
+files = ["Sources/UnderstudyXcodeDiscovery/FileListPaths.swift"]
+line = ".sorted { left, right in left.path < right.path }"
+change = "< -> <="
+reason = "A folder never lists one path twice."
+
+[[equivalent]]
+files = ["Sources/UnderstudyXcodeDiscovery/FileListPaths.swift"]
+line = "return URL(fileURLWithPath: folder.standardizedFileURL.path, isDirectory: true)"
+change = "true -> false"
+reason = "It only says whether the address ends with a slash. Every use reads the path or adds to it, and both read the same with and without the slash."
+
+[[equivalent]]
+files = ["Sources/UnderstudyXcodeDiscovery/ListedModules.swift"]
+line = "return URL(fileURLWithPath: NSString.path(withComponents: shared), isDirectory: true)"
+change = "true -> false"
+reason = "It only says whether the address ends with a slash. Every use reads the path or adds to it, and both read the same with and without the slash."
+
+[[equivalent]]
+files = ["Sources/UnderstudyXcodeDiscovery/ListedModules.swift"]
+line = "guard depth > 0, folder.pathComponents.starts(with: top.standardizedFileURL.pathComponents) else {"
+change = "> -> >="
+reason = "At depth 0 the folder is the top one or is outside it, and the list is the folder alone either way."
+
+[[equivalent]]
+files = ["Sources/UnderstudyXcodeDiscovery/ManifestCall.swift"]
+line = "let isList = tokens.first == .symbol(\"[\") && tokens.last == .symbol(\"]\")"
+change = "&& -> ||"
+reason = "With only one of the two at an end, the other is among the items, which then aren't all texts, so the argument is unreadable already."
+
+[[equivalent]]
+files = ["Sources/UnderstudyXcodeDiscovery/ProjectTargets.swift"]
+line = "let isDependedOn = candidate.text(\"name\").map(dependedOnNames.contains) ?? false"
+change = "false -> true"
+reason = "The default stands only for a target with no name, and Xcode names every target."
