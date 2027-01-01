@@ -15,8 +15,8 @@ of them, for Understudy:
 
 - Look hardest at changes to the code the macros generate or to their diagnostics, and at locking
   and waiting code: every merge reaches package users at once.
-- A failed check in a spy reports through `Issue.record` with the call and the source location,
-  never a silent `return`.
+- A failed check in a spy reports through `reportProblem`, which XCTest hears too, with the call
+  and the source location, never a silent `return`.
 - No existential or quadratic work in a path that runs per recorded call.
 - The checks in `.gitar/rules/` are reported under Verification. Verification alone doesn't block
   a merge, so a diff line that breaks one of those rules is also a should-fix finding.

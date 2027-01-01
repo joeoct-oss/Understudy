@@ -34,11 +34,12 @@ import Understudy
 ///
 /// A request no route matches, and a request a route has no answer for, fail the request with a
 /// `URLError` and fail the test: at ``verify()``, or when the server goes away at the end of the
-/// test. Keep the server for as long as the test sends requests to it. A route's answer that
-/// throws ``StubEncodingFailed``, because a stub it builds doesn't encode, or `FixtureNotFound`
-/// or `FixtureNameAmbiguous`, because a fixture response it builds names no file or several,
-/// fails the request with `URLError(.badServerResponse)` and the test at the line that wrote the
-/// stub.
+/// test. XCTest keeps every test case until the run ends, so a server in a property of one needs
+/// ``verify()``. Keep the server for as long as the test sends requests to it. A route's answer
+/// that throws ``StubEncodingFailed``, because a stub it builds doesn't encode, or
+/// `FixtureNotFound` or `FixtureNameAmbiguous`, because a fixture response it builds names no file
+/// or several, fails the request with `URLError(.badServerResponse)` and the test at the line that
+/// wrote the stub.
 ///
 /// A report names a request by its method, scheme, host and port, with each part of its path
 /// shown as `…` and only the names of its query items, so a credential in a path or a query never

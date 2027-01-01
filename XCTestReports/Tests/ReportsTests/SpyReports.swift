@@ -47,7 +47,7 @@ final class SpyReports: XCTestCase {
     }
 
     /// On a Mac, XCTest stops the test at its first failure, whoever reports it. On Linux it goes
-    /// on.
+    /// on. The test isn't `async`: after one that is, XCTest on a Mac runs no other test.
     func testTwoProblemsWhenTheTestStopsAtAFailure() {
         let chargeSpy = Spy<Int, Void>()
         continueAfterFailure = false

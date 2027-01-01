@@ -16,8 +16,8 @@
 # - a report no comment stands for, a comment with no report or with two, and a test that didn't run
 #   are errors. So a test with no such comment must pass.
 # What a report looks like depends on the Swift version (reportProblem in Verification.swift), so
-# CI runs this on the lowest and the newest Swift on Linux (.github/workflows/ci.yml) and on every
-# Xcode on macOS (.github/workflows/apple.yml). Bash and awk only, since the Swift images have no
+# CI runs this on every Swift version on Linux (.github/workflows/ci.yml) and on every Xcode on macOS
+# (.github/workflows/apple.yml, mac-check.yml). Bash and awk only, since the Swift images have no
 # Python. The tests get the package's own pins, Package.resolved.
 #
 # Usage: scripts/test-xctest-reports.sh
@@ -46,10 +46,10 @@ if ! LC_ALL=C awk '
         print "error: " text
         failed = 1
     }
-    # Counts the report with these words of this test, or of any test when it is empty.
+    # Counts the report with these words of this test, or of any Swift Testing one when it is empty.
     function count(test, words,    index_of_report) {
         for (index_of_report = 1; index_of_report <= expected; index_of_report++) {
-            if ((test == "" || test == tests[index_of_report]) && index(words, places[index_of_report]) \
+            if ((test == tests[index_of_report] || (test == "" && tests[index_of_report] ~ /^SwiftTestingReports\./)) && index(words, places[index_of_report]) \
                 && index(words, messages[index_of_report])) {
                 counts[index_of_report]++
                 return
@@ -95,7 +95,11 @@ if ! LC_ALL=C awk '
         issue = ""
         next
     }
-    /recorded an? (issue|warning)/ {
+    /recorded a warning/ {
+        problem("a problem must fail the test, not warn: " $0)
+        next
+    }
+    /recorded an issue/ {
         issue = $0
         next
     }
