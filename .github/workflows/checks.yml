@@ -34,9 +34,9 @@
 #    gate passes without an analysis (it passed on the pull request, and main's push analyses the
 #    merged code); the release check; and
 #    the Apple platform checks beside the Linux checks, not after them, since the pull
-#    request already proved Linux. Their two macos-15 jobs run there only when the merge releases a
-#    version, and otherwise at night (apple.yml says why). The Linux checks reuse the pull request
-#    head's pass when the files they read are the same. An Apple job that already passed in the queue on exactly the
+#    request already proved Linux. Their four jobs on older Xcodes run there only when the
+#    merge releases a version, and otherwise at night (apple.yml says why). The Linux checks reuse
+#    the pull request head's pass when the files they read are the same. An Apple job that already passed in the queue on exactly the
 #    same files and the same main commit is skipped too (scripts/merge-queue-passes.py), and a pull
 #    request whose run failed only because GitHub had no Mac for a job goes back into the queue by
 #    itself (auto-merge.yml).
@@ -349,7 +349,7 @@ jobs:
         run: python3 -I scripts/ci-legs.py
 
       # Whether the merge releases a version, one CHANGELOG.md names and no tag has, as release.yml
-      # decides it. The Apple checks then run their two macos-15 jobs too, whatever changed.
+      # decides it. The Apple checks then run their four jobs on older Xcodes too, whatever changed.
       - name: Does the merge release a version
         id: releases
         if: github.event_name == 'merge_group'
@@ -561,11 +561,11 @@ jobs:
           # this job on any upload error. The job's continue-on-error keeps the run passing.
           fail_ci_if_error: true
 
-  # The full Apple checks take 4 of the 5 macOS jobs a free plan runs at once, so they run in the
-  # merge queue, which builds one group at a time, beside the Linux checks (Yousef, 2026-11-29). A pull
-  # request skips every job and its gate passes. The two macos-15 jobs run in the queue only when the
-  # merge releases a version: apple.yml says why, and how to put them back. On main, the release
-  # workflow runs all four, only for a push that skipped the queue.
+  # The full Apple checks ask for 6 Macs and a free plan runs 5 macOS jobs at once, so they run in
+  # the merge queue, which builds one group at a time, beside the Linux checks (Yousef, 2026-11-29).
+  # A pull request skips every job and its gate passes. The four jobs on older Xcodes run in the
+  # queue only when the merge releases a version: apple.yml says why, and how to put them back. On
+  # main, the release workflow runs all six, only for a push that skipped the queue.
   apple:
     name: Apple platform checks
     needs: fast

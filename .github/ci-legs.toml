@@ -124,7 +124,7 @@ legs = ["mac-check"]
 # The Apple leg installs Tuist at the version .mise.toml pins, and skips the jobs
 # scripts/merge-queue-passes.py says already passed.
 [[rules]]
-pattern = '\.github/workflows/apple\.yml|ApplePlatforms/.*|scripts/install-tuist\.sh|scripts/merge-queue-passes\.py|\.mise\.toml'
+pattern = '\.github/workflows/apple\.yml|ApplePlatforms/.*|scripts/(install-tuist|start-ios-simulator)\.sh|scripts/merge-queue-passes\.py|\.mise\.toml'
 legs = ["apple"]
 
 [[rules]]
@@ -363,7 +363,7 @@ legs = ["linux"]
 
 
 [[cases]]
-paths = [".mise.toml", "scripts/install-tuist.sh", "scripts/merge-queue-passes.py"]
+paths = [".mise.toml", "scripts/install-tuist.sh", "scripts/start-ios-simulator.sh", "scripts/merge-queue-passes.py"]
 legs = ["apple"]
 
 [[cases]]

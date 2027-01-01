@@ -116,14 +116,14 @@ jobs:
           key: ${{ steps.key.outputs.key }}
 
   tuist:
-    name: Warm Tuist's caches for the iOS simulator tests (Xcode 26.6)
-    runs-on: macos-26
+    name: Warm Tuist's caches for the iOS simulator tests (Xcode 27.2)
+    runs-on: xcode-27
     timeout-minutes: 40
     permissions:
       contents: read
       id-token: write # signs in to Tuist with GitHub's OIDC token
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       # Read by ApplePlatforms/Tuist.swift: only this job uploads to Xcode's compilation cache.
       TUIST_CACHE_UPLOAD: "1"
     steps:

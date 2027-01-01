@@ -113,13 +113,13 @@ jobs:
     name: Tests on macOS before review
     needs: scope
     if: needs.scope.outputs.needed == 'true'
-    # The same runner, Xcode and commands as apple.yml's "Tests on macOS (Xcode 26.6)": change both.
-    runs-on: macos-26
+    # The same runner, Xcode and commands as apple.yml's "Tests on macOS (Xcode 27.2)": change both.
+    runs-on: xcode-27
     timeout-minutes: 30
     permissions:
       contents: read
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
