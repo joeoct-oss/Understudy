@@ -153,7 +153,15 @@ struct ProtocolSpy {
         if requirements.contains(where: { requirement in requirement is InitializerRequirement }) {
             return "declares an init"
         }
-        return generics.hasAssociatedTypes ? "has associated types" : nil
+        if generics.hasAssociatedTypes {
+            return "has associated types"
+        }
+        if let offActor = synchronousRequirementOffTheActor {
+            return "declares '\(offActor.baseName)' off its own global actor"
+        }
+        return requirementNamingIdentity.map { requirement in
+            "names the 'ID' of 'Identifiable' in '\(requirement.baseName)'"
+        }
     }
 
     /// Reads a protocol, or explains why its spy can't be written.

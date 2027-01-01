@@ -164,5 +164,25 @@ extension ExpansionTests {
                 }
                 """
         ),
+        Accepted(
+            name: "Identifiable protocols whose requirements name the ID they inherit, or the one a where clause fixes",
+            source: """
+                @GenerateSpies
+                protocol Odometer: Identifiable {
+                    func matches(_ other: ID) -> Bool
+                }
+
+                @GenerateSpies
+                protocol Tachometer: Identifiable {
+                    static func owns(_ other: ID) -> Bool
+                }
+
+                @GenerateSpies
+                protocol Keycard: Identifiable where ID == UUID {
+                    var id: UUID { get }
+                    func opens(_ door: ID) -> Bool
+                }
+                """
+        ),
     ]
 }
