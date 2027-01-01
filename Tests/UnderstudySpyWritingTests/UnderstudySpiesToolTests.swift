@@ -152,12 +152,7 @@ final class UnderstudySpiesToolTests {
     @Test("A source file that isn't there gives its path and the system's reason, with no advice about its encoding")
     func missingSourceGivesItsPathAndTheReason() throws {
         let missing = path("Gone.swift")
-        let reading = Result { try Data(contentsOf: missing) }
-        // `#expect(throws:)` gives the error back only from Swift 6.1.
-        guard case .failure(let reason) = reading else {
-            Issue.record("The file is there.")
-            return
-        }
+        let reason = try #require(throws: (any Error).self) { try Data(contentsOf: missing) }
 
         let (status, printed) = run(write(sources: try responseFile(listing: missing.path)))
 

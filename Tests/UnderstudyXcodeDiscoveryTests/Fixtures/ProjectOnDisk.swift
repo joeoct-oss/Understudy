@@ -139,7 +139,7 @@ final class ProjectOnDisk {
     /// Writes a package at `path`, from the root, with `manifest` and one file in each of
     /// `folders`.
     func writePackage(at path: String, manifest: String, sources folders: [String]) throws {
-        try write("// swift-tools-version: 6.0\nimport PackageDescription\n\(manifest)", to: "\(path)/Package.swift")
+        try write("// swift-tools-version: 6.2\nimport PackageDescription\n\(manifest)", to: "\(path)/Package.swift")
         for folder in folders {
             try write("public protocol Placeholder {}", to: "\(path)/\(folder)/Placeholder.swift")
         }

@@ -11,9 +11,9 @@ import Testing
 import Understudy
 import UnderstudyHTTP
 
-// On Linux the stub writes a download's file itself, in the temporary folder. Exit tests came with
-// Swift 6.2.
-#if canImport(FoundationNetworking) && swift(>=6.2)
+// On Linux the stub writes a download's file itself, in the temporary folder. Exit tests need
+// the Swift 6 language mode.
+#if canImport(FoundationNetworking) && swift(>=6)
     import FoundationNetworking
 
     /// The file the stub writes for a download on Linux goes when the download doesn't take it, and

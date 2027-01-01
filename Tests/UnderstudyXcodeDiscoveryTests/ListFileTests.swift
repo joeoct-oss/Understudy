@@ -266,12 +266,7 @@ struct ListFileTests {
     func unreadableListFileGivesItsPathAndTheReason() throws {
         let folder = try project.write("", to: "App/AppTests/understudy-spies.txt/Notes.txt")
             .deletingLastPathComponent()
-        let reading = Result { try Data(contentsOf: folder) }
-        // `#expect(throws:)` gives the error back only from Swift 6.1.
-        guard case .failure(let reason) = reading else {
-            Issue.record("A folder can be read as a file here.")
-            return
-        }
+        let reason = try #require(throws: (any Error).self) { try Data(contentsOf: folder) }
 
         #expect(
             project.failure()

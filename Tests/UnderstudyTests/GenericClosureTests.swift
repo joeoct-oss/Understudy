@@ -14,9 +14,9 @@ import Understudy
 /// handler: the spy records one a test can call, which reaches the caller's with its own type.
 @Suite("Doubles of functions with a closure over a generic parameter")
 struct GenericClosureTests {
-    // Exit tests exist from Swift 6.2, on the platforms that can start a process. The Swift 5
-    // language mode, which `swift(>=)` reads as 5, can't pass the key path below as `Sendable`.
-    #if swift(>=6.2) && (os(macOS) || os(Linux))
+    // Exit tests run on the platforms that can start a process. The Swift 5 language mode, which
+    // `swift(>=)` reads as 5, can't pass the key path below as `Sendable`.
+    #if swift(>=6) && (os(macOS) || os(Linux))
         /// What the exit tests read of the process they start.
         private static let standardError: [any PartialKeyPath<ExitTest.Result> & Sendable] = [\.standardErrorContent]
     #endif
@@ -254,7 +254,7 @@ struct GenericClosureTests {
         #expect(received.values == expected)
     }
 
-    #if swift(>=6.2) && (os(macOS) || os(Linux))
+    #if swift(>=6) && (os(macOS) || os(Linux))
         @Test("A recorded handler called with another type stops the test, naming the spy and both types")
         func completionHandlerWithWrongTypeStopsTheTest() async throws {
             let result = await #expect(processExitsWith: .failure, observing: Self.standardError) {

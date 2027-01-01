@@ -116,17 +116,14 @@ struct SpyOnAWorkingFakeGuide {
         }
     }
 
-    // A trait that gives a test its own spies needs Swift 6.1.
-    #if compiler(>=6.1)
-        @Test("The old editor opens by default", .freshSpies(SpyFeatureFlags.self))
-        func keepsTheOldEditorByDefault() {
-            SpyFeatureFlags.forwardStatics(to: LiveFeatureFlags.self)
+    @Test("The old editor opens by default", .freshSpies(SpyFeatureFlags.self))
+    func keepsTheOldEditorByDefault() {
+        SpyFeatureFlags.forwardStatics(to: LiveFeatureFlags.self)
 
-            #expect(!EditorScreen(flags: SpyFeatureFlags.self).usesNewEditor)
-            // the shipped flags turn this one on
-            #expect(SpyFeatureFlags.isEnabled("autosave"))
-        }
-    #endif
+        #expect(!EditorScreen(flags: SpyFeatureFlags.self).usesNewEditor)
+        // the shipped flags turn this one on
+        #expect(SpyFeatureFlags.isEnabled("autosave"))
+    }
 
     @Test("A child's static spies and its parent's each take the type")
     func childAndParentStaticsShareAType() async throws {

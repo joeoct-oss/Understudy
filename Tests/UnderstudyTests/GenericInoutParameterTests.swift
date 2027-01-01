@@ -14,9 +14,9 @@ import Understudy
 /// constraint, so an answer changes it as that, and the body writes it back as the caller's type.
 @Suite("Doubles of functions with generic inout parameters")
 struct GenericInoutParameterTests {
-    // Exit tests exist from Swift 6.2, on the platforms that can start a process. The Swift 5
-    // language mode, which `swift(>=)` reads as 5, can't pass the key path below as `Sendable`.
-    #if swift(>=6.2) && (os(macOS) || os(Linux))
+    // Exit tests run on the platforms that can start a process. The Swift 5 language mode, which
+    // `swift(>=)` reads as 5, can't pass the key path below as `Sendable`.
+    #if swift(>=6) && (os(macOS) || os(Linux))
         /// What the exit test reads of the process it starts.
         private static let standardError: [any PartialKeyPath<ExitTest.Result> & Sendable] = [\.standardErrorContent]
     #endif
@@ -115,7 +115,7 @@ struct GenericInoutParameterTests {
         #expect(parcels == expectedParcels)
     }
 
-    #if swift(>=6.2) && (os(macOS) || os(Linux))
+    #if swift(>=6) && (os(macOS) || os(Linux))
         @Test("A changed value of another type stops the test, naming the spy, the argument and both types")
         func wrongTypeStopsTheTest() async throws {
             let result = await #expect(processExitsWith: .failure, observing: Self.standardError) {

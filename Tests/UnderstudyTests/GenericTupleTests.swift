@@ -14,9 +14,9 @@ import Understudy
 /// records each part on its own, and the caller gets back a tuple of its own types.
 @Suite("Doubles of functions with a tuple that holds a generic parameter")
 struct GenericTupleTests {
-    // Exit tests exist from Swift 6.2, on the platforms that can start a process. The Swift 5
-    // language mode, which `swift(>=)` reads as 5, can't pass the key path below as `Sendable`.
-    #if swift(>=6.2) && (os(macOS) || os(Linux))
+    // Exit tests run on the platforms that can start a process. The Swift 5 language mode, which
+    // `swift(>=)` reads as 5, can't pass the key path below as `Sendable`.
+    #if swift(>=6) && (os(macOS) || os(Linux))
         /// What the exit tests read of the process they start.
         private static let standardError: [any PartialKeyPath<ExitTest.Result> & Sendable] = [\.standardErrorContent]
     #endif
@@ -222,7 +222,7 @@ struct GenericTupleTests {
         #expect(vault.openSpy.lastCall?.0 as? String == "key")
     }
 
-    #if swift(>=6.2) && (os(macOS) || os(Linux))
+    #if swift(>=6) && (os(macOS) || os(Linux))
         @Test("A scripted tuple with a part of another type stops the test, naming the spy and both types")
         func wrongTypeInTupleStopsTheTest() async throws {
             let result = await #expect(processExitsWith: .failure, observing: Self.standardError) {

@@ -135,25 +135,21 @@ struct ClassConstrainedGenericTests {
         }
     }
 
-    // Before Swift 6.2, a protocol with its associated types named can't be in a composition, so a
-    // generic class can't be recorded there.
-    #if compiler(>=6.2)
-        @Test("An object of a generic class is recorded, and answered as the caller's type")
-        func genericClassIsRecorded() {
-            let cellar = CellarSpy()
-            let spyCellar = SpyCellar()
-            for (swapSpy, double) in [(cellar.swapSpy, cellar as any Cellar), (spyCellar.swapSpy, spyCellar)] {
-                let old = LabelledCask(content: 1)
-                let new = LabelledCask(content: 2)
-                swapSpy.willReturn(new)
+    @Test("An object of a generic class is recorded, and answered as the caller's type")
+    func genericClassIsRecorded() {
+        let cellar = CellarSpy()
+        let spyCellar = SpyCellar()
+        for (swapSpy, double) in [(cellar.swapSpy, cellar as any Cellar), (spyCellar.swapSpy, spyCellar)] {
+            let old = LabelledCask(content: 1)
+            let new = LabelledCask(content: 2)
+            swapSpy.willReturn(new)
 
-                let given = double.swap(old)
+            let given = double.swap(old)
 
-                #expect(given === new)
-                #expect(swapSpy.lastCall === old)
-            }
+            #expect(given === new)
+            #expect(swapSpy.lastCall === old)
         }
-    #endif
+    }
 
     @Test("An object of a class that has the name of one of Swift's protocols is recorded")
     func classesNamedLikeSwiftProtocolsAreRecorded() {
@@ -230,18 +226,15 @@ struct ClassConstrainedGenericTests {
         }
     }
 
-    // Before Swift 6.2, a protocol with its associated types named can't be in a composition.
-    #if compiler(>=6.2)
-        @Test("A value constrained to a protocol with its associated type named is recorded as any of it")
-        func protocolWithItsAssociatedTypeNamedKeepsItsType() {
-            let desk = TrayDeskSpy()
+    @Test("A value constrained to a protocol with its associated type named is recorded as any of it")
+    func protocolWithItsAssociatedTypeNamedKeepsItsType() {
+        let desk = TrayDeskSpy()
 
-            desk.empty(PaperTray(top: 3))
+        desk.empty(PaperTray(top: 3))
 
-            let emptySpy: Spy<any Tray<Int>, Void> = desk.emptySpy
-            #expect(emptySpy.lastCall?.top == 3)
-        }
-    #endif
+        let emptySpy: Spy<any Tray<Int>, Void> = desk.emptySpy
+        #expect(emptySpy.lastCall?.top == 3)
+    }
 
     private func makeChoirSpy() -> ChoirSpy {
         ChoirSpy(chair: Singer(name: "Chair"))
@@ -332,36 +325,34 @@ private final class SpyStage: Stage {
     @Spied func print<Program: Iterable>(_ program: Program)
 }
 
-#if compiler(>=6.2)
-    /// A cask of one thing.
-    private class Cask<Content> {
-        let content: Content
+/// A cask of one thing.
+private class Cask<Content> {
+    let content: Content
 
-        init(content: Content) {
-            self.content = content
-        }
+    init(content: Content) {
+        self.content = content
     }
+}
 
-    /// A cask of a number, with a label.
-    ///
-    /// Inherits `Cask<Int>`, so it can stand for a generic parameter constrained to it.
-    private final class LabelledCask: Cask<Int> { }
+/// A cask of a number, with a label.
+///
+/// Inherits `Cask<Int>`, so it can stand for a generic parameter constrained to it.
+private final class LabelledCask: Cask<Int> { }
 
-    /// Keeps casks of numbers.
-    @GenerateSpies
-    private protocol Cellar {
-        func swap<Box: Cask<Int>>(_ box: Box) -> Box?
-    }
+/// Keeps casks of numbers.
+@GenerateSpies
+private protocol Cellar {
+    func swap<Box: Cask<Int>>(_ box: Box) -> Box?
+}
 
-    /// A cellar whose answers the test scripts.
-    ///
-    /// Conformances:
-    /// - `Cellar`, so a test can pass it where a cellar is expected.
-    @GenerateSpies
-    private final class SpyCellar: Cellar {
-        @Spied func swap<Box: Cask<Int>>(_ box: Box) -> Box?
-    }
-#endif
+/// A cellar whose answers the test scripts.
+///
+/// Conformances:
+/// - `Cellar`, so a test can pass it where a cellar is expected.
+@GenerateSpies
+private final class SpyCellar: Cellar {
+    @Spied func swap<Box: Cask<Int>>(_ box: Box) -> Box?
+}
 
 /// Something with a title.
 private protocol Headed {
@@ -436,25 +427,23 @@ private final class SpyLoadingDock: LoadingDock {
     @Spied func load<Item: Freight>(_ item: Item)
 }
 
-#if compiler(>=6.2)
-    /// Holds things in a pile.
-    private protocol Tray<Content> {
-        associatedtype Content
+/// Holds things in a pile.
+private protocol Tray<Content> {
+    associatedtype Content
 
-        var top: Content { get }
-    }
+    var top: Content { get }
+}
 
-    /// A tray of numbered papers.
-    ///
-    /// Conformances:
-    /// - `Tray`, so a desk can empty it.
-    private struct PaperTray: Tray {
-        let top: Int
-    }
+/// A tray of numbered papers.
+///
+/// Conformances:
+/// - `Tray`, so a desk can empty it.
+private struct PaperTray: Tray {
+    let top: Int
+}
 
-    /// Empties trays of numbered papers.
-    @GenerateSpies
-    private protocol TrayDesk {
-        func empty<Pile: Tray<Int>>(_ pile: Pile)
-    }
-#endif
+/// Empties trays of numbered papers.
+@GenerateSpies
+private protocol TrayDesk {
+    func empty<Pile: Tray<Int>>(_ pile: Pile)
+}

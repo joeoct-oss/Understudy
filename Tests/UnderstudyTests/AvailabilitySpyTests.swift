@@ -277,22 +277,16 @@ private protocol Sextant {
     func sight(angle: Int)
 }
 
-// Swift 6.0 and 6.1 don't let the members of an unavailable extension use each other, so the
-// forwarding extension of a protocol unavailable where it is built only builds from Swift 6.2.
-#if compiler(>=6.2) || !os(tvOS)
-    /// A raft unavailable on tvOS: so is its spy, which every other platform calls.
-    @available(tvOS, unavailable)
-    @GenerateSpies
-    private protocol Raft {
-        func drift(miles: Int)
-    }
-#endif
+/// A raft unavailable on tvOS: so is its spy, which every other platform calls.
+@available(tvOS, unavailable)
+@GenerateSpies
+private protocol Raft {
+    func drift(miles: Int)
+}
 
-#if compiler(>=6.2)
-    /// A wreck no code can use: its spy builds, unavailable with it, and nothing can call it.
-    @available(*, unavailable)
-    @GenerateSpies
-    private protocol Wreck {
-        func sink(depth: Int)
-    }
-#endif
+/// A wreck no code can use: its spy builds, unavailable with it, and nothing can call it.
+@available(*, unavailable)
+@GenerateSpies
+private protocol Wreck {
+    func sink(depth: Int)
+}
