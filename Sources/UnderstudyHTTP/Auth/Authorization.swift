@@ -9,7 +9,8 @@
 import Foundation
 
 /// The credentials in a request's `Authorization` header (RFC 7235), read by its scheme, which
-/// matches in any case.
+/// matches in any case. A scheme with no case of its own reads as ``other(scheme:value:)``, and no
+/// 2.x version adds a case, so a `switch` over them keeps compiling.
 ///
 /// ```swift
 /// profileRoute.willReturn(.status(401), when: { request in

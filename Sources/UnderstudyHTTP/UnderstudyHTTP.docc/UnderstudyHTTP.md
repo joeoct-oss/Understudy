@@ -45,5 +45,5 @@ New here? Start with <doc:StubYourFirstRequest>. Each guide after it answers one
 - ``BasicCredentials``
 - ``OAuthTokenRequest``
 - ``OAuthErrorCode``
-- ``BearerTokenError``
+- ``BearerErrorCode``
 - ``TestJWT``

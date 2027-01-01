@@ -22,7 +22,9 @@ import Foundation
 /// - `Equatable`, so a test compares what the client asked for.
 /// - `Sendable`: it stores only strings.
 public struct OAuthTokenRequest: Equatable, Sendable {
-    /// The grant a token request asks for, by its `grant_type`.
+    /// The grant a token request asks for, by its `grant_type`. A grant with no case of its own
+    /// reads as ``other(_:)``, and no 2.x version adds a case, so a `switch` over them keeps
+    /// compiling. Read any other field the body sent with ``RecordedRequest/formValue(_:)``.
     ///
     /// Conformances:
     /// - `Equatable`, so a condition compares the grant the client sent.
