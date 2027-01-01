@@ -248,7 +248,7 @@ def self_check_fixtures() -> dict[str, Any]:
         "importing_test": {"Guides/A.swift": "import Understudy\nfinal class Spy {\n}\n"},
         "importing": "# A\n\n```swift\nimport Restaurant\nimport Understudy\nfinal class Spy {\n}\n```\n",
         "manifest_tutorial": {"t": '@Code(name: "Package", file: "package.swift")'},
-        "manifest_file": {"package.swift": "// swift-tools-version: 6.0\nlet package = Package()"},
+        "manifest_file": {"package.swift": "// swift-tools-version: 6.2\nlet package = Package()"},
     }
 
 

@@ -1,4 +1,4 @@
-// swift-tools-version: 6.0
+// swift-tools-version: 6.2
 import CompilerPluginSupport
 import PackageDescription
 
@@ -171,14 +171,11 @@ let package = Package(
 /// Checks the compiler makes on every target, the tests included. The code the macros write
 /// compiles inside the test targets, so a check on them is a check on that code too.
 /// - `ExistentialAny`: an existential is written `any Protocol`.
-/// - `MemberImportVisibility`, from Swift 6.1: a file imports the module whose members it uses,
+/// - `MemberImportVisibility`: a file imports the module whose members it uses,
 ///   instead of seeing them through another file's import.
 var compilerChecks: [SwiftSetting] {
-    // `var` because Swift 6.1 and later add a feature below.
-    var settings: [SwiftSetting] = [.enableUpcomingFeature("ExistentialAny")]
-    // Swift 6.0 doesn't know the feature, and Swift 6.0 must still build the package.
-    #if compiler(>=6.1)
-        settings.append(.enableUpcomingFeature("MemberImportVisibility"))
-    #endif
-    return settings
+    [
+        .enableUpcomingFeature("ExistentialAny"),
+        .enableUpcomingFeature("MemberImportVisibility"),
+    ]
 }

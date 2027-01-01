@@ -108,7 +108,7 @@
 
         @Steps {
             @Step {
-                `expect` asks for one call that matches the condition. `.verifiesMocks` checks it when the test ends, so there is nothing to write after the order. Change `4` to `5` in the condition and run the test: it fails at the `expect` line, and says the call that came was not expected. `.verifiesMocks` needs Swift 6.1 or later; before that, end the test with `bill.addSpy.verify()`.
+                `expect` asks for one call that matches the condition. `.verifiesMocks` checks it when the test ends, so there is nothing to write after the order. Change `4` to `5` in the condition and run the test: it fails at the `expect` line, and says the call that came was not expected.
 
                 @Code(name: "WaiterMockTests.swift", file: "answers-and-calls-13-waiter-mock-tests.swift")
             }

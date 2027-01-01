@@ -20,7 +20,7 @@
 
 [overview]
 needs = [
-    "A Swift 6 toolchain",
+    "A Swift 6.2 toolchain",
     "A package or app with a test target",
     "Nothing to install by hand: SwiftPM fetches Understudy",
 ]

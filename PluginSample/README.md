@@ -1,6 +1,6 @@
 # Spy plugin sample
 
-A small app for the Mac and the iPhone whose tests use spies that `GenerateSpiesPlugin` writes. Open `PluginSample.xcodeproj` in Xcode 16 or later and press ⌘U. Xcode may ask once to trust Understudy's macros.
+A small app for the Mac and the iPhone whose tests use spies that `GenerateSpiesPlugin` writes. Open `PluginSample.xcodeproj` in Xcode 26 or later and press ⌘U. Xcode may ask once to trust Understudy's macros.
 
 Four modules each mark a protocol with `// understudy:spy`, and none of them depends on Understudy:
 

@@ -112,7 +112,7 @@ A closure called with a value of another type stops the test with a message nami
 
 - The closure must escape, since the spy keeps it. Mark one that is a parameter of its own `@escaping`, or make it optional. One inside an array, a tuple or another container, a variadic one, and one an `@autoclosure` gives always escape, so they need nothing.
 - A `rethrows` function's throwing closures are the exception: its spy leaves them out, as "Functions that rethrow" below says, so they don't have to escape.
-- Give the generic parameter of a `@Sendable` closure a `Sendable` constraint, as above. Without it, Swift 6.2 and later can warn in the spy that the closure captures the type `Value.Type`.
+- Give the generic parameter of a `@Sendable` closure a `Sendable` constraint, as above. Without it, Swift can warn in the spy that the closure captures the type `Value.Type`.
 - A closure that throws a typed error, `throws(LoadError)`, needs macOS 15, iOS 18, tvOS 18, watchOS 11 or visionOS 2 on Apple's platforms, since the spy stores a value of that closure type. If your tests support older ones, mark the protocol or the class, and its test, `@available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)`.
 - A function can't return such a closure or take one `inout`: the spy can't turn a closure of the test's back into one of the caller's type.
 
@@ -139,7 +139,7 @@ keychain.secretSpy.willThrow(KeychainError.locked)
 }
 ```
 
-A scripted error of another type stops the test with a message naming the spy, the scripted type and the type the caller chose. A caller that chooses `Never` calls with no `try` and gets the answer, and a scripted error stops the test the same way. A class's `@Spied` form works the same. Swift 6.0 and 6.1 can't declare a protocol requirement that throws its generic parameter, so a protocol like `Keychain` needs Swift 6.2 or later.
+A scripted error of another type stops the test with a message naming the spy, the scripted type and the type the caller chose. A caller that chooses `Never` calls with no `try` and gets the answer, and a scripted error stops the test the same way. A class's `@Spied` form works the same.
 
 ### Functions that rethrow
 

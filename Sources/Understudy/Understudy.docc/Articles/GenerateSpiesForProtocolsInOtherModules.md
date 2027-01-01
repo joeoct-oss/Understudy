@@ -30,7 +30,7 @@ In `Package.swift`, add `GenerateSpiesPlugin` to the test target's plugins. The 
 )
 ```
 
-A test target that runs the plugin without depending on `Understudy`, directly or through another target, stops the build with one message from the plugin that says what to add. On Swift 6.0, which tells the plugin the wrong targets for Understudy's products, any product of Understudy counts, so a target with only `UnderstudySamples`, which doesn't bring `Understudy`, gets past that message and its spy files fail with "no such module 'Understudy'" instead: add `Understudy` to its dependencies.
+A test target that runs the plugin without depending on `Understudy`, directly or through another target, stops the build with one message from the plugin that says what to add.
 
 ### Run the plugin in an Xcode project
 
@@ -61,7 +61,7 @@ The spy simply exists, named with `Spy` added, with the same API ``GenerateSpies
 }
 ```
 
-The build writes the spies again whenever a module they come from changes, so a spy never goes stale and there is no file to commit. An edit to one module writes only that module's spies again, and a build with no change writes none, so it doesn't compile your tests again. Xcode 16.4 and later still run the tool on every build to find that out, and SwiftPM 6.2 does on the build right after a fresh one.
+The build writes the spies again whenever a module they come from changes, so a spy never goes stale and there is no file to commit. An edit to one module writes only that module's spies again, and a build with no change writes none, so it doesn't compile your tests again. Xcode still runs the tool on every build to find that out, and SwiftPM 6.2 does on the build right after a fresh one.
 
 ### Which modules the plugin reads
 
@@ -130,8 +130,8 @@ Each protocol gets the spy ``GenerateSpies()`` writes for it, so every rule unde
 - **Public and internal protocols.** A public protocol's spy goes in a file that imports its module plainly, and builds in any configuration. An internal protocol's spy goes in a file with `@testable import`, so it builds only where its module is compiled for testing, which SwiftPM does in debug builds and Xcode does where `ENABLE_TESTABILITY` is on, as it is for Debug in a new project.
 - **Conditions.** A protocol inside `#if os(macOS)` gets its spy inside the same `#if`, so the test target still builds on other platforms. The imports of the protocol's file are copied too, with their attributes and conditions, but not `@_exported`, `@_implementationOnly` or `@_spiOnly`, which are about the module itself. The test target compiles that `#if`, so a custom flag the protocol's `#if` uses, such as `-D FEATURE`, must be set on the test target too.
 - **Types.** The spy's file imports the protocol's module and every module the protocol's file imports. When two of them declare a type of the same name, the name is ambiguous in the spy even if it isn't in the protocol's file: write it with its module in the protocol, such as `Red.Token`.
-- **Availability.** The protocol's `@available` attributes, those inside `#if` included, go on its spy. A spy for a protocol marked unavailable builds only with Swift 6.2 or later, as with ``GenerateSpies()``.
-- **Isolation.** Built with Swift 6.2 or later, the spies are `nonisolated`, so they conform to your nonisolated protocols even in a test target whose code is isolated to the main actor by default. A protocol with a global actor, such as `@MainActor`, keeps it on its spy instead. A global actor inside `#if` isn't copied, as with ``GenerateSpies()``; the `nonisolated` spy conforms in every build.
+- **Availability.** The protocol's `@available` attributes, those inside `#if` included, go on its spy.
+- **Isolation.** The spies are `nonisolated`, so they conform to your nonisolated protocols even in a test target whose code is isolated to the main actor by default. A protocol with a global actor, such as `@MainActor`, keeps it on its spy instead. A global actor inside `#if` isn't copied, as with ``GenerateSpies()``; the `nonisolated` spy conforms in every build.
 - **Parents.** A marked protocol that inherits another marked one gets the forwarding spy ``GenerateSpies()`` writes, from any module the test target reads. A parent that needs a forwarding spy but has none is an error at the child's line that names the parent to mark. A parent with ``GenerateSpies()`` already has its spy, and a standard parent such as `Sendable` needs none. The check sees only the modules the plugin reads, so a parent from any other module, such as a remote package or a module the test target depends on only through another, is an error at the child even when ``GenerateSpies()`` spies it there. Parents in other modules follow the rules below.
 - **A spy you already have.** When the test target already declares a type with the spy's name, such as a `UserStorageSpy` written by hand, the plugin writes none and says so in a remark. A spy another build plugin on the test target writes counts as one you have when that plugin comes before `GenerateSpiesPlugin` in the test target's `plugins` list, since the plugin sees only what earlier plugins write. In an Xcode project it sees nothing another plugin writes, so remove the marker there instead. Delete yours to use the written one. A spy you wrote inside `#if` replaces the written one only in those builds, and the plugin writes its spy for the rest. Yours in each branch of an `#if` and its `#else`, or of a whole `#elseif` chain, replace it in every build; the plugin works that out while the conditions name up to 16 different flags and platforms. Past that, the plugin writes its spy and steps it aside wherever yours is compiled.
 

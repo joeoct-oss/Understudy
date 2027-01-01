@@ -11,9 +11,8 @@
 #   several pull requests shows too.
 # - A manual run: every area, on Linux or on macOS, and the build benchmark too when `build` is
 #   ticked, or only the areas named, beside another commit with `compare`. On Linux it also runs on
-#   Swift 6.0 with the lowest
-#   swift-syntax the package takes, for what the oldest compiler makes of the written code; a
-#   comparison doesn't, since the other commit may not build there.
+#   Swift 6.2 with the lowest swift-syntax the package takes, for what the oldest compiler makes of
+#   the written code; a comparison doesn't, since the other commit may not build there.
 # macOS runs only by hand: most users build on a Mac, where Foundation's `URLSession` is another
 # implementation than Linux's, but free accounts share few Mac runners, so no pull request waits
 # for one here.
@@ -50,7 +49,7 @@ on:
       swift:
         description: The Swift version on Linux
         type: choice
-        options: ["6.4", "6.0"]
+        options: ["6.4", "6.2"]
         default: "6.4"
       build:
         description: Also run the build benchmark, which takes over an hour with every build area
@@ -74,14 +73,14 @@ permissions: {}
 
 jobs:
   benchmarks:
-    name: Benchmarks (${{ inputs.system == 'macOS' && 'macOS' || inputs.swift == '6.0' && 'Swift 6.0' || 'Swift 6.4' }})
+    name: Benchmarks (${{ inputs.system == 'macOS' && 'macOS' || inputs.swift == '6.2' && 'Swift 6.2' || 'Swift 6.4' }})
     runs-on: ${{ inputs.system == 'macOS' && 'macos-26' || 'ubuntu-24.04' }}
     timeout-minutes: ${{ (inputs.compare || inputs.build || inputs.areas) && 350 || 60 }}
     permissions:
       contents: read
     # An empty image means no container, so a Mac runs the steps itself.
     container:
-      image: ${{ inputs.system != 'macOS' && (inputs.swift == '6.0' && 'swift:6.0.3@sha256:e6aab687b7ec16a68abcf485c6bca8afd481e33fb9c8bd9e74e7abffded12bc4' || 'swift:6.4.3@sha256:e0f67c4120502628d4ced5058df25d334332e21501ae1a0797fd0c0a96486e79') || '' }}
+      image: ${{ inputs.system != 'macOS' && (inputs.swift == '6.2' && 'swift:6.2.4@sha256:576698469fd3cf95b2abdeb91a7571d3afcd91806c87283dd01d564803554c0f' || 'swift:6.4.3@sha256:e0f67c4120502628d4ced5058df25d334332e21501ae1a0797fd0c0a96486e79') || '' }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -102,7 +101,7 @@ jobs:
 
       # As the lowest versions' job of ci.yml resolves it.
       - name: Resolve the lowest swift-syntax Package.swift allows
-        if: inputs.swift == '6.0' && inputs.system != 'macOS'
+        if: inputs.swift == '6.2' && inputs.system != 'macOS'
         shell: bash
         run: |
           floor=$(sed -n 's|.*/swift-syntax", "\([0-9][0-9.]*\)"\.\.<.*|\1|p' Package.swift)

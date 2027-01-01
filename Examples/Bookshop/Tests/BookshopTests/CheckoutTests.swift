@@ -62,7 +62,7 @@ struct CheckoutTests {
         }
 
         #expect(checkout.basket == books)
-        // From Swift 6.1 on, the `.verifiesMocks` trait on the test does this for you.
+        // The `.verifiesMocks` trait on the test would do this for you.
         shelf.addSpy.verify()
         analytics.trackSpy.verify()
     }

@@ -57,7 +57,7 @@ CHAIN = 10
 # The second line of the manifest, which tells a package this script wrote from any other.
 MARK = "// Written by Benchmarks/generate-build-package.py."
 
-PACKAGE = """// swift-tools-version: 6.0
+PACKAGE = """// swift-tools-version: 6.2
 {mark}
 import PackageDescription
 
