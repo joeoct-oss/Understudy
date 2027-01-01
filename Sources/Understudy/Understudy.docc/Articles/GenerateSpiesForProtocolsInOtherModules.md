@@ -103,6 +103,7 @@ Domain ../../Packages/Domain/Sources/Domain
 - The plugin reads every Swift file in the folder and the folders inside it.
 - When several lines name the same module, only the first counts.
 - A line replaces the module the plugin found under that name. It also replaces a module whose files are all in that folder, which puts a wrong name right, for example when an `.xcconfig` file sets a target's `PRODUCT_NAME`: the plugin doesn't read those files.
+- Save the file as UTF-8. One in another encoding stops the build with a message that names the file.
 - A line that isn't a module and a folder, or whose folder has no Swift file, stops the build with a message that names the line.
 
 A framework from another project in the same workspace isn't found, and there is no warning for it: name it in the list file.
@@ -141,11 +142,12 @@ A parent counts when the child's module can see it, as Swift decides: declared i
 
 ### Errors
 
-Each error points at the protocol's own line, so Xcode and `swift build` show it there, and the build stops before the spies compile.
+An error about a protocol points at its own line, so Xcode and `swift build` show it there, and the build stops before the spies compile.
 
 - Whatever ``GenerateSpies()`` refuses on a protocol, the plugin refuses with the same message (see <doc:WhatTheMacrosRefuse>). The way out is a class in your test target: see <doc:WriteASpyByHand>.
 - A protocol declared inside another type, or one that is `private` or `fileprivate`, can't be seen from the test target, so it gets no spy.
 - A source file whose path holds a line break stops the build, since the plugin hands paths to its tool one a line. Rename the file or folder.
+- A source file that can't be read stops the build with an error at that file. One that isn't UTF-8 is told so: save it as UTF-8. That can be a file no target compiles, since the plugin reads every Swift file in a folder named in `understudy-spies.txt`.
 - A protocol with `@_spi`, even inside `#if`, is an error: a plain import of its module can't see it, so a spy in the test target can't either. Write its spy by hand there.
 - Two modules the test target reads that mark protocols of the same name would both get a spy of the same name. That is an error at both protocols' lines when one of them has no `#if` around it, or both have the same conditions. Under different conditions, such as `#if os(macOS)` and `#if os(Linux)`, the plugin reports nothing, and if both conditions hold in one build the compiler reports the two spies there. It reports nothing either for a protocol whose conditions can never all hold, such as `FEATURE && !FEATURE`, or name more flags than `conditionLimit`; the compiler still stops a real clash. To fix it, rename one, or remove the marker from one and write its spy in the test target under another name, such as `LedgerStoreSpy`. A spy you write named `StoreSpy` would stop the plugin writing the other module's `StoreSpy` too.
 

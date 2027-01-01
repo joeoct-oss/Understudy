@@ -92,6 +92,67 @@ final class UnderstudySpiesToolTests {
         #expect(try listed("List.swift").contains("\"module\" : \"Domain\""))
     }
 
+    @Test("write names a source file that isn't UTF-8 at its first line, and says how to save it")
+    func writeNamesASourceThatIsNotUTF8() throws {
+        let strings = try fileInUTF16("Strings.swift")
+        let store = try file("Store.swift", "// understudy:spy\npublic protocol Store {}\n")
+
+        let (status, printed) = run(write(sources: try responseFile(listing: store, strings)))
+
+        #expect(status == 1)
+        let expected = [
+            "\(strings):1:1: error: understudy-spies can't read this file as UTF-8, so it can't look for "
+                + "`// understudy:spy` in Domain. Save the file as UTF-8."
+        ]
+        #expect(printed == expected)
+    }
+
+    @Test("test-names names a test file that isn't UTF-8 at its first line, and says how to save it")
+    func testNamesNamesASourceThatIsNotUTF8() throws {
+        let tests = try fileInUTF16("StoreTests.swift")
+        let sources = try responseFile(listing: tests)
+
+        let (status, printed) = run("test-names", "--sources", sources, "--output", path("Names.swift").path)
+
+        #expect(status == 1)
+        let expected = [
+            "\(tests):1:1: error: understudy-spies can't read this file as UTF-8, so it can't look for "
+                + "the types the test target declares. Save the file as UTF-8."
+        ]
+        #expect(printed == expected)
+    }
+
+    @Test("write still writes its three files when it can't read one of the sources")
+    func expectedFilesAreWrittenWhenASourceCannotBeRead() throws {
+        let sources = try responseFile(listing: fileInUTF16("Strings.swift"))
+
+        #expect(run(write(sources: sources)).status == 1)
+
+        #expect(try text("Public.swift").hasPrefix("// The spies of Domain's public protocols"))
+        #expect(try text("Internal.swift").hasPrefix("// The spies of Domain's internal protocols"))
+        #expect(try listed("List.swift").contains("\"module\" : \"Domain\""))
+    }
+
+    @Test("A source file that isn't there gives its path and the system's reason, with no advice about its encoding")
+    func missingSourceGivesItsPathAndTheReason() throws {
+        let missing = path("Gone.swift")
+        let reading = Result { try Data(contentsOf: missing) }
+        // `#expect(throws:)` gives the error back only from Swift 6.1.
+        guard case .failure(let reason) = reading else {
+            Issue.record("The file is there.")
+            return
+        }
+
+        let (status, printed) = run(write(sources: try responseFile(listing: missing.path)))
+
+        #expect(status == 1)
+        let expected = [
+            "\(missing.path):1:1: error: understudy-spies can't read this file, so it can't look for "
+                + "`// understudy:spy` in Domain. \(reason.localizedDescription)"
+        ]
+        #expect(printed == expected)
+    }
+
     @Test("test-names writes the names the test target declares, and leaves the file alone when they don't change")
     func testNamesRewritesOnlyOnChange() throws {
         let tests = try file(
@@ -290,6 +351,12 @@ final class UnderstudySpiesToolTests {
     /// Writes `text` to `name` in the test's folder, and gives its path.
     private func file(_ name: String, _ text: String) throws -> String {
         try text.write(to: path(name), atomically: true, encoding: .utf8)
+        return path(name).path
+    }
+
+    /// Writes a source file saved as UTF-16 to `name` in the test's folder, and gives its path.
+    private func fileInUTF16(_ name: String) throws -> String {
+        try "let greeting = \"Hello\"\n".write(to: path(name), atomically: true, encoding: .utf16)
         return path(name).path
     }
 

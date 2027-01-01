@@ -18,10 +18,23 @@ enum ResponseFile {
             .map(String.init)
     }
 
-    /// The source files the response file at `path` lists, read.
-    static func sources(listedIn path: String) throws -> [SpySource] {
-        try lines(of: path).map { file in
-            SpySource(path: file, text: try String(contentsOfFile: file, encoding: .utf8))
+    /// The source files the response file at `path` lists, read to look for `wanted` in them. One
+    /// that can't be read throws `UnreadableSource`, which names it.
+    static func sources(listedIn path: String, toFind wanted: String) throws -> [SpySource] {
+        try lines(of: path).map { file in try source(at: file, toFind: wanted) }
+    }
+
+    /// The source file at `path`.
+    private static func source(at path: String, toFind wanted: String) throws -> SpySource {
+        let bytes: Data
+        do {
+            bytes = try Data(contentsOf: URL(fileURLWithPath: path))
+        } catch {
+            throw UnreadableSource(path: path, wanted: wanted, reason: error.localizedDescription)
         }
+        guard let text = String(bytes: bytes, encoding: .utf8) else {
+            throw UnreadableSource(notUTF8: path, wanted: wanted)
+        }
+        return SpySource(path: path, text: text)
     }
 }

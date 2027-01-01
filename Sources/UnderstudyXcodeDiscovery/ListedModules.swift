@@ -59,7 +59,7 @@ struct ListedModules {
         }
         let folder = file.deletingLastPathComponent()
         // Split without dropping empty lines, so a message gives the line's own number.
-        modules = try String(contentsOf: file, encoding: .utf8)
+        modules = try Self.text(of: file)
             .split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
             .enumerated()
             .map { offset, line in (offset + 1, line.trimmingCharacters(in: .whitespaces)) }
@@ -71,6 +71,22 @@ struct ListedModules {
                 }
             }
             .map { line in try Self.listed(line, from: folder) }
+    }
+
+    /// The text of the list file `file`, without the byte order mark some editors start it with.
+    private static func text(of file: URL) throws -> String {
+        let bytes: Data
+        do {
+            bytes = try Data(contentsOf: file)
+        } catch {
+            throw XcodeDiscoveryError.unreadableListFile(file, reason: error.localizedDescription)
+        }
+        let byteOrderMark: [UInt8] = [0xEF, 0xBB, 0xBF]
+        let content = bytes.starts(with: byteOrderMark) ? bytes.dropFirst(byteOrderMark.count) : bytes
+        guard let text = String(bytes: content, encoding: .utf8) else {
+            throw XcodeDiscoveryError.listFileNotUTF8(file)
+        }
+        return text
     }
 
     /// The module `line` names, with its folder read from `folder`.

@@ -19,6 +19,10 @@ enum XcodeDiscoveryError: Error, CustomStringConvertible {
     case unknownTarget(String)
     /// The test target links no Understudy, which the spies use.
     case missingUnderstudy(target: String)
+    /// The list file can't be read, for the system's `reason`.
+    case unreadableListFile(URL, reason: String)
+    /// The list file isn't UTF-8.
+    case listFileNotUTF8(URL)
     /// A line of the list file isn't a module's name and a folder.
     case unreadableLine(place: String)
     /// A line of the list file names a folder with no Swift file.
@@ -37,6 +41,10 @@ enum XcodeDiscoveryError: Error, CustomStringConvertible {
             Self.unknownTargetMessage(target: target)
         case .missingUnderstudy(let target):
             Self.missingUnderstudyMessage(target: target)
+        case .unreadableListFile(let file, let reason):
+            "\(file.path):1: GenerateSpiesPlugin: can't read this file. \(reason)"
+        case .listFileNotUTF8(let file):
+            "\(file.path):1: GenerateSpiesPlugin: can't read this file as UTF-8. Save the file as UTF-8."
         case .unreadableLine(let place):
             Self.unreadableLineMessage(place: place)
         case .noSwiftFiles(let place, let module, let folder):

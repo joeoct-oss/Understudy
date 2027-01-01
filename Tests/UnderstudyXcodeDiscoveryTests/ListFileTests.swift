@@ -202,6 +202,50 @@ struct ListFileTests {
         )
     }
 
+    @Test("A list file saved as UTF-16 stops the build with its path and how to save it")
+    func listFileThatIsNotUTF8IsNamed() throws {
+        let list = try project.write("", to: "App/AppTests/understudy-spies.txt")
+        try "Domain ../../Packages/Domain/Sources\n".write(to: list, atomically: true, encoding: .utf16)
+
+        #expect(
+            project.failure()
+                == "/App/AppTests/understudy-spies.txt:1: GenerateSpiesPlugin: can't read this file as UTF-8. Save "
+                + "the file as UTF-8."
+        )
+    }
+
+    @Test("A list file the system can't read stops the build with its path and the system's reason")
+    func unreadableListFileGivesItsPathAndTheReason() throws {
+        let folder = try project.write("", to: "App/AppTests/understudy-spies.txt/Notes.txt")
+            .deletingLastPathComponent()
+        let reading = Result { try Data(contentsOf: folder) }
+        // `#expect(throws:)` gives the error back only from Swift 6.1.
+        guard case .failure(let reason) = reading else {
+            Issue.record("A folder can be read as a file here.")
+            return
+        }
+
+        #expect(
+            project.failure()
+                == "/App/AppTests/understudy-spies.txt:1: GenerateSpiesPlugin: can't read this file. "
+                + reason.localizedDescription
+        )
+    }
+
+    @Test(
+        "A list file that starts with a byte order mark reads from its first line",
+        arguments: ["", "# Modules\n"]
+    )
+    func listFileWithAByteOrderMarkReads(firstLine: String) throws {
+        let list = "\u{FEFF}\(firstLine)Domain ../../Packages/Domain/Sources\n"
+        try project.write(list, to: "App/AppTests/understudy-spies.txt")
+
+        let modules = try project.moduleList()
+
+        let expected = ["Domain: Packages/Domain/Sources/Store.swift"]
+        #expect(modules == expected)
+    }
+
     @Test("A folder with no Swift file stops the build at its line")
     func emptyFolderStopsTheBuild() throws {
         try project.write("Domain ../../Packages/Domian", to: "App/AppTests/understudy-spies.txt")
