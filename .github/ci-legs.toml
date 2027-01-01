@@ -104,7 +104,7 @@ pattern = 'scripts/(check-coverage|check-generated-code)\.sh'
 legs = ["linux"]
 
 # The DocC catalogs: only the docs build reads them, and the fast checks compare each catalog's
-# examples with the test folder that holds them (scripts/check-doc-examples.py) on every pull
+# examples with the test folders that hold them (scripts/check-doc-examples.py) on every pull
 # request. A tutorial's Swift files there are never compiled into the package, so no Swift job
 # reads them either.
 [[rules]]

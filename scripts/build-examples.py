@@ -18,6 +18,7 @@ example, when a test or a declaration it tests is gone, when the test no longer 
 line or a spotlit line, or when a link to the docs leads to no page the docs build made.
 
 Usage: python3 -I scripts/build-examples.py <site folder>
+       python3 -I scripts/build-examples.py --self-check  runs its own cases and exits
 """
 
 import html
@@ -122,6 +123,32 @@ def swift_source(file: str) -> str:
     return path.read_text(encoding="utf-8")
 
 
+def first_attribute_line(lines: list[str], declaration: int) -> int:
+    """Returns the line the attributes right above a declaration start on.
+
+    An attribute may take several lines, such as `@Test(` with its arguments below it. Without an
+    attribute it is the declaration's own line.
+
+    Args:
+        lines: The Swift file's lines.
+        declaration: The index of the declaration's own line.
+    """
+    first = declaration
+    while first > 0:
+        start = first - 1
+        depth = 0
+        while start >= 0 and not lines[start].strip().startswith("@"):
+            code = re.sub(r'"(?:\\.|[^"\\])*"', "", lines[start])
+            depth += code.count(")") - code.count("(")
+            if depth <= 0:
+                return first
+            start -= 1
+        if start < 0:
+            return first
+        first = start
+    return first
+
+
 def declaration_lines(lines: list[str], pattern: re.Pattern[str], name: str) -> range:
     """Returns where one declaration is, from its attributes to its closing brace.
 
@@ -138,9 +165,7 @@ def declaration_lines(lines: list[str], pattern: re.Pattern[str], name: str) -> 
     if len(starts) != 1:
         message = f"found {len(starts)} declarations of {name}, not one"
         raise ExampleError(message)
-    first = starts[0]
-    while first > 0 and lines[first - 1].strip().startswith("@"):
-        first -= 1
+    first = first_attribute_line(lines, starts[0])
     depth = 0
     for index in range(starts[0], len(lines)):
         depth += lines[index].count("{") - lines[index].count("}")
@@ -181,9 +206,7 @@ def test_code(source: str, function: str, *, with_suite: bool = False) -> str:
         message = f"{function} is in no suite"
         raise ExampleError(message)
     opening = suites[-1]
-    first = opening
-    while first > 0 and lines[first - 1].strip().startswith("@"):
-        first -= 1
+    first = first_attribute_line(lines, opening)
     first_test = next(index for index in range(opening, test.stop) if lines[index].strip().startswith("@Test"))
     closing = lines[opening][: len(lines[opening]) - len(lines[opening].lstrip())] + "}"
     helpers = called_helpers(lines, "\n".join(test_lines))
@@ -615,14 +638,47 @@ def check_docs_links(site: Path, examples: list[Example]) -> None:
                 raise ExampleError(message)
 
 
+def self_check() -> int:
+    """Runs the script's own cases, for which lines belong to a test; returns the exit status."""
+    body = ["func opens() {", "    run()", "}"]
+    long_attribute = ["@Test(", '    "Opens :)",', "    arguments: [(1, 2)]", ")"]
+    cases = {
+        "an attribute on one line": ["@Test", *body],
+        "an attribute over several lines": [*long_attribute, *body],
+        "several attributes, one of them long": ["@MainActor", *long_attribute, "@available(macOS 13, *)", *body],
+    }
+    failures = [
+        name
+        for name, test in cases.items()
+        if test_code("\n".join(["let door = Door()", *test, ""]), "opens") != "\n".join(test)
+    ]
+    for name, above in {
+        "a call above a function that is no test": ["prepare(", "    door", ")"],
+        "another test's attribute above": [*long_attribute, "func closes() {", "}"],
+    }.items():
+        try:
+            test_code("\n".join([*above, *body]), "opens")
+        except ExampleError:
+            continue
+        failures.append(name)
+    for name in failures:
+        print(f"self-check failed: {name}", file=sys.stderr)
+    if not failures:
+        print("All self-check cases pass.")
+    return 1 if failures else 0
+
+
 def main() -> int:
     """Writes the examples pages into the site folder named on the command line.
 
     Returns:
-        0 when every page was written, 1 when an example can't be shown.
+        0 when every page was written or the self-check passed, 1 when an example can't be shown
+        or a case failed.
     """
+    if sys.argv[1:] == ["--self-check"]:
+        return self_check()
     if len(sys.argv) != 2:
-        print("usage: build-examples.py <site folder>", file=sys.stderr)
+        print("usage: build-examples.py <site folder> | --self-check", file=sys.stderr)
         return 1
     site = Path(sys.argv[1])
     try:
