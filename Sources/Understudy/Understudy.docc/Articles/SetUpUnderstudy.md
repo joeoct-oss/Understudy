@@ -93,5 +93,6 @@ Follow the tutorials, <doc:/tutorials/Understudy>. The first one writes a double
 
 ## See Also
 
-- <doc:WhatVersionOnePromises>
+- <doc:MoveFromVersionOne>
+- <doc:WhatVersionTwoPromises>
 - <doc:GenerateSpiesForProtocolsInOtherModules>

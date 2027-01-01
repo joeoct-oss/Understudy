@@ -60,11 +60,11 @@
 # Two more only guard: a target can't depend on itself, and a warning about a module the list file
 # must name is shown as the unit tests in Tests/UnderstudyXcodeDiscoveryTests/ expect it.
 #
-# What every 1.x version keeps about the plugin is in WhatVersionOnePromises.md, in Understudy's DocC
+# What every 2.x version keeps about the plugin is in WhatVersionTwoPromises.md, in Understudy's DocC
 # catalog. Each part has a check that fails when it breaks, and only a major version may change what
 # that check expects:
 #
-#   What 1.x keeps                             What fails when it breaks
+#   What 2.x keeps                             What fails when it breaks
 #   the product's name, GenerateSpiesPlugin    every fixture: each manifest names it
 #   the marker, // understudy:spy              every fixture that passes: its tests use the spies
 #   a marked protocol's spy, by name           every fixture that passes
