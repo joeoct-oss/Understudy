@@ -96,19 +96,21 @@ jobs:
           swift package resolve
           swift package resolve swift-syntax --version "${floor:?swift-syntax has no lowest version in Package.swift}"
 
-      # For the instruction counts of the macros' work. It runs on Linux only.
-      - name: Install valgrind
+      # Python for the scripts of the comparison and of the build areas, which the image doesn't have,
+      # and valgrind, which runs on Linux only, for the instruction counts of the macros' work.
+      - name: Install Python and valgrind
         if: inputs.system != 'macOS'
         run: |
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends valgrind
+          apt-get install -y -qq --no-install-recommends python3 valgrind
 
       # Bash, which the container's default `sh` isn't, for the script's own conventions.
       - name: Run the benchmarks
         shell: bash
         env:
-          # Read on a Mac only: the same Xcode as the newest job of apple.yml.
-          DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+          # The same Xcode as the newest job of apple.yml. Not named DEVELOPER_DIR here: Swift's build
+          # looks for that folder on Linux too, and stops when it isn't there.
+          XCODE: /Applications/Xcode_26.6.app/Contents/Developer
           BUILD: ${{ inputs.build }}
           AREAS: ${{ inputs.areas }}
           COMPARE: ${{ inputs.compare }}
@@ -118,6 +120,9 @@ jobs:
           GIT_CONFIG_KEY_0: safe.directory
           GIT_CONFIG_VALUE_0: "*"
         run: |
+          if [[ "$(uname)" == Darwin ]]; then
+            export DEVELOPER_DIR="$XCODE"
+          fi
           options=()
           if [[ -n "$COMPARE" ]]; then
             # A branch is known by its remote name in a fresh checkout.
