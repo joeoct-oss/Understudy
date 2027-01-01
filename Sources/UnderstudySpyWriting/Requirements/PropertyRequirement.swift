@@ -38,6 +38,8 @@ struct PropertyRequirement: SpiedMember {
     let isPlain: Bool
     /// Whether it is written `nonisolated`.
     let isNonisolated: Bool
+    /// Whether its `get` is `async`.
+    let isAsync: Bool
 
     /// None: a property has no overloads.
     var labels: [String] {
@@ -91,6 +93,9 @@ struct PropertyRequirement: SpiedMember {
         isNonisolated = modifiers.contains("nonisolated")
         let accessors = binding.accessorBlock?.accessors.as(AccessorDeclListSyntax.self) ?? []
         isSettable = accessors.contains { accessor in accessor.accessorSpecifier.tokenKind == .keyword(.set) }
+        isAsync = accessors.contains { accessor in
+            accessor.accessorSpecifier.tokenKind == .keyword(.get) && accessor.effectSpecifiers?.asyncSpecifier != nil
+        }
         // A class's property has the attribute that asks for its spy.
         let spyAttributes = ["SpiedProperty", "Understudy.SpiedProperty"]
         let hasOwnAttributes = declaration.attributes.contains { element in

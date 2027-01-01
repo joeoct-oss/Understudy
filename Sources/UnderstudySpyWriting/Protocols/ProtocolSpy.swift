@@ -308,13 +308,19 @@ struct ProtocolSpy {
     }
 
     /// The requirement with a body that calls `spy`, for the spy class and the forwarding
-    /// extension: `nonisolated` when it is the `id` of `nonisolatedIdentity`. `holder` is what may
-    /// hold a working fake: `self`, or a child's stored spy of this protocol, whose class holds the
-    /// type a static requirement goes to.
+    /// extension. A property is `nonisolated` when it is the `id` of `nonisolatedIdentity`, or when
+    /// an actor protocol declares it so, for callers that don't wait. One with an `async` get
+    /// doesn't take the word: its callers wait, and `await` would warn on a `nonisolated` copy. A
+    /// static one is off the actor without it. `holder` is what may hold a working fake: `self`, or
+    /// a child's stored spy of this protocol, whose class holds the type a static requirement goes
+    /// to.
     func implementation(of requirement: any Requirement, spy: String, holder: String = "self") -> DeclSyntax {
         let fake = requirement.isStatic ? typeReach(for: spy, holder: holder) : reach(for: spy, holder: holder)
         let written = requirement.implementation(spy: spy, access: access, fake: fake)
-        guard spy == nonisolatedIdentity, var property = written.as(VariableDeclSyntax.self) else {
+        let declared = requirement as? PropertyRequirement
+        let isReadWithoutWaiting = declared?.isNonisolated == true && declared?.isAsync == false
+        let staysOffActor = isActor && isReadWithoutWaiting && !requirement.isStatic
+        guard spy == nonisolatedIdentity || staysOffActor, var property = written.as(VariableDeclSyntax.self) else {
             return written
         }
         property.modifiers.append(DeclModifierSyntax(name: .keyword(.nonisolated), trailingTrivia: .space))

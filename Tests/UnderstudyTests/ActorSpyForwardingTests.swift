@@ -126,13 +126,15 @@ struct ActorSpyForwardingTests {
         #expect(try await double[later: 1] == "Lamp")
     }
 
-    @Test("A nonisolated function, subscript and id answer from the actor without await")
+    @Test("A nonisolated function, property, subscript and id answer from the actor without await")
     func nonisolatedCallsNeedNoAwait() {
         let badge = BadgeReaderSpy(forwardingTo: WorkingBadgeReader())
 
         #expect(badge.title(of: "Ana") == "Badge of Ana")
         #expect(badge[floor: 3] == "Floor 3")
+        #expect(badge.model == "Reader 2")
         #expect(badge.id == 100)
+        #expect(badge.modelSpy.getCount == 1)
         #expect(badge.titleSpy.callCount == 1)
         #expect(badge.idSpy.getCount == 1)
 
@@ -304,6 +306,7 @@ private actor WorkingDepot: Depot {
 @GenerateSpies
 private protocol BadgeReader: Actor, Identifiable {
     nonisolated var id: Int { get }
+    nonisolated var model: String { get }
 
     nonisolated subscript(floor floor: Int) -> String { get }
 
@@ -312,9 +315,11 @@ private protocol BadgeReader: Actor, Identifiable {
 
 private actor WorkingBadgeReader: BadgeReader {
     nonisolated let id: Int
+    nonisolated let model: String
 
     init() {
         id = 100
+        model = "Reader 2"
     }
 
     nonisolated subscript(floor floor: Int) -> String {

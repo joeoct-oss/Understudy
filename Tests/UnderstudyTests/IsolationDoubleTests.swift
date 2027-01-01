@@ -40,6 +40,51 @@ struct IsolationDoubleTests {
         #expect(total == 5)
     }
 
+    @Test("An actor protocol's nonisolated properties are read and set on its spy without await")
+    func actorSpysNonisolatedPropertyIsReadWithoutAwait() {
+        let printer = PrinterSpy(name: "Office", note: "")
+        printer.traySpy.willReturn("A4")
+
+        let name = printer.name
+        printer.note = "Out of paper"
+
+        let expectedNotes = ["Out of paper"]
+        #expect(name == "Office")
+        #expect(printer.tray == "A4")
+        #expect(printer.nameSpy.getCount == 1)
+        #expect(printer.noteSpy.sets == expectedNotes)
+    }
+
+    @Test("A public actor protocol's nonisolated property can hold an optional, a closure or an associated type")
+    func actorSpysNonisolatedPropertyHoldsAnyType() {
+        let scanner = PageScannerSpy<Int>(latest: 7, label: { page in "Page \(page)" })
+        scanner.owner = "Ana"
+
+        #expect(scanner.latest == 7)
+        #expect(scanner.label(2) == "Page 2")
+        #expect(scanner.owner == "Ana")
+        #expect(scanner.latestSpy.getCount == 1)
+        #expect(scanner.labelSpy.getCount == 1)
+        #expect(scanner.ownerSpy.getCount == 1)
+    }
+
+    @Test("An actor protocol's nonisolated async and static properties answer and count their reads")
+    func actorSpysNonisolatedAsyncAndStaticPropertiesAnswer() async throws {
+        try await PrinterSpy.withFreshSpies {
+            let printer = PrinterSpy(name: "Office", note: "")
+            printer.pagesLeftSpy.willReturn(12)
+            PrinterSpy.makerSpy.willReturn("Inkwell")
+
+            let pagesLeft = await printer.pagesLeft
+            let maker = PrinterSpy.maker
+
+            #expect(pagesLeft == 12)
+            #expect(maker == "Inkwell")
+            #expect(printer.pagesLeftSpy.getCount == 1)
+            #expect(PrinterSpy.makerSpy.getCount == 1)
+        }
+    }
+
     @Test("A main actor double records values that aren't Sendable")
     @MainActor
     func mainActorDoubleRecordsValuesThatAreNotSendable() async {
@@ -154,6 +199,39 @@ private protocol Ledger: Actor {
     var total: Int { get }
 
     func add(_ amount: Int)
+}
+
+/// Prints one page at a time, on its own actor, and says which printer it is without waiting.
+///
+/// Conformances:
+/// - `Actor`, so pages print one at a time and its spy is an actor.
+@GenerateSpies
+private protocol Printer: Actor {
+    nonisolated static var maker: String { get }
+
+    nonisolated var name: String { get }
+    nonisolated var note: String { get set }
+    nonisolated var pagesLeft: Int { get async }
+    nonisolated var tray: String { get throws }
+
+    func printPage(_ text: String)
+}
+
+/// Scans one page at a time, on its own actor, and says what it last scanned without waiting.
+///
+/// Conformances:
+/// - `Actor`, so pages scan one at a time and its spy is an actor.
+@GenerateSpies
+public protocol PageScanner: Actor {
+    /// What a scan of a page gives.
+    associatedtype Scan: Sendable
+
+    /// The last page's scan.
+    nonisolated var latest: Scan { get }
+    /// Names a page by its number.
+    nonisolated var label: @Sendable (Int) -> String { get }
+    /// Who the scanner belongs to, if anyone.
+    nonisolated var owner: String? { get set }
 }
 
 /// A gate any thread may ask whether it is open, owned by the main actor.

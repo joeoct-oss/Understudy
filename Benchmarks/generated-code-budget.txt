@@ -5,7 +5,7 @@ Tests/UnderstudyMacrosTests/ExpansionTests.swift: sources 32, macro uses 45, lin
 Tests/UnderstudyMacrosTests/Fixtures/AcceptedAutoclosureDoubles.swift: sources 4, macro uses 24, lines written 768, declarations written 195
 Tests/UnderstudyMacrosTests/Fixtures/AcceptedClosureDoubles.swift: sources 4, macro uses 25, lines written 1180, declarations written 157
 Tests/UnderstudyMacrosTests/Fixtures/AcceptedConstrainedDoubles.swift: sources 5, macro uses 25, lines written 832, declarations written 182
-Tests/UnderstudyMacrosTests/Fixtures/AcceptedDoubles.swift: sources 23, macro uses 111, lines written 2131, declarations written 555
+Tests/UnderstudyMacrosTests/Fixtures/AcceptedDoubles.swift: sources 23, macro uses 111, lines written 2206, declarations written 575
 Tests/UnderstudyMacrosTests/Fixtures/AcceptedEquatableDoubles.swift: sources 13, macro uses 14, lines written 708, declarations written 198
 Tests/UnderstudyMacrosTests/Fixtures/AcceptedForwardingDoubles.swift: sources 16, macro uses 77, lines written 2551, declarations written 610
 Tests/UnderstudyMacrosTests/Fixtures/AcceptedIdentifiableDoubles.swift: sources 16, macro uses 15, lines written 407, declarations written 127
@@ -52,7 +52,7 @@ Tests/UnderstudyTests/ActorDoubleForwardingTests.swift: sources 1, macro uses 18
 Tests/UnderstudyTests/ActorDoubleRequirementsTests.swift: sources 1, macro uses 15, lines written 252, declarations written 50
 Tests/UnderstudyTests/ActorSpyArgumentTests.swift: sources 1, macro uses 1, lines written 116, declarations written 24
 Tests/UnderstudyTests/ActorSpyExecutorTests.swift: sources 1, macro uses 1, lines written 62, declarations written 14
-Tests/UnderstudyTests/ActorSpyForwardingTests.swift: sources 1, macro uses 6, lines written 506, declarations written 104
+Tests/UnderstudyTests/ActorSpyForwardingTests.swift: sources 1, macro uses 6, lines written 522, declarations written 108
 Tests/UnderstudyTests/ActorSpyKeptRequirementsTests.swift: sources 1, macro uses 1, lines written 151, declarations written 42
 Tests/UnderstudyTests/ActorStaticForwardingTests.swift: sources 1, macro uses 1, lines written 95, declarations written 23
 Tests/UnderstudyTests/AnswersByArgumentTests.swift: sources 1, macro uses 1, lines written 108, declarations written 30
@@ -98,7 +98,7 @@ Tests/UnderstudyTests/Guides/SpyOnAWorkingFakeGuide.swift: sources 1, macro uses
 Tests/UnderstudyTests/Guides/TestCodeThatWaitsGuide.swift: sources 1, macro uses 1, lines written 60, declarations written 16
 Tests/UnderstudyTests/InitRequirementTests.swift: sources 1, macro uses 10, lines written 405, declarations written 117
 Tests/UnderstudyTests/InoutParameterTests.swift: sources 1, macro uses 23, lines written 730, declarations written 180
-Tests/UnderstudyTests/IsolationDoubleTests.swift: sources 1, macro uses 17, lines written 226, declarations written 60
+Tests/UnderstudyTests/IsolationDoubleTests.swift: sources 1, macro uses 19, lines written 384, declarations written 111
 Tests/UnderstudyTests/KeywordNameSpyTests.swift: sources 1, macro uses 20, lines written 563, declarations written 155
 Tests/UnderstudyTests/LineEndingSpyTests.swift: sources 1, macro uses 2, lines written 108, declarations written 24
 Tests/UnderstudyTests/NeverByNameTests.swift: sources 1, macro uses 2, lines written 77, declarations written 16
