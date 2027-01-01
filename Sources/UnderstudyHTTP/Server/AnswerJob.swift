@@ -67,18 +67,20 @@ struct AnswerJob: Sendable {
     /// Who decides on each redirect the stub follows.
     let decider: RedirectDecider
 
-    /// Records `request`, the request `task` sends, for the server in `slot`, with the timeout
-    /// read from the request and the task's session. Call it on the task's queue, where the
+    /// Records `request`, sent by the task `place` is of, for the server in `slot`, with the
+    /// timeout read from the request and the task's session. Call it on the task's queue, where the
     /// loading system starts the request.
-    init(request: URLRequest, slot: Int, downloadFile: DownloadFile?, task: URLSessionTask?) {
+    init(request: URLRequest, slot: Int, downloadFile: DownloadFile?, place: TaskPlace) {
         self.request = request
         reading = Result { try RecordedRequest(request) }
         self.slot = slot
-        sessionTimeout = UnderstudyHTTP.sessionTimeout(of: task)
+        // Read once, since a session gives a new copy of its configuration each time.
+        let configuration = place.session?.configuration
+        sessionTimeout = configuration?.timeoutIntervalForRequest
         timeout = requestTimeout(of: request, sessionTimeout: sessionTimeout)
-        sessionHeaders = UnderstudyHTTP.sessionHeaders(of: task)
+        sessionHeaders = UnderstudyHTTP.sessionHeaders(in: configuration)
         self.downloadFile = downloadFile
-        decider = RedirectDecider(for: task)
+        decider = RedirectDecider(for: place)
     }
 
     /// What the session is given: the server's answer, after every redirect the stub follows; on

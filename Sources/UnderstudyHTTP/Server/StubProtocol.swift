@@ -86,10 +86,11 @@ final class StubProtocol<Slot: ServerSlot>: URLProtocol {
         }
         let canonical = Self.canonicalRequest(for: request)
         let downloadFile = needsStubDownloadFile(task) ? DownloadFile() : nil
-        let job = AnswerJob(request: canonical, slot: Slot.key - 1, downloadFile: downloadFile, task: task)
+        let place = TaskPlace(of: task)
+        let job = AnswerJob(request: canonical, slot: Slot.key - 1, downloadFile: downloadFile, place: place)
         let loading = LoadingRequest(loading: self)
         let attemptGate = DeliveryGate()
-        let taskQueue = task.flatMap(workQueue(of:))
+        let taskQueue = place.workQueue
         // The gate and the task are stored under the lock. The task may start a callback before
         // the lock is released, but a stop, even one from inside that callback, waits on the lock,
         // so it always finds both.
@@ -226,19 +227,6 @@ private func hasEnded(_ task: URLSessionTask?) -> Bool {
     return state == .canceling || state == .completed
 }
 
-/// The queue the loading system runs `task` on, or `nil` where it has none to find.
-///
-/// On Linux, Foundation keeps the queue in the task's `workQueue` property, which it doesn't make
-/// public, so this reads it by reflection, and gives `nil` if a later Foundation renames it.
-/// Apple's loading system takes callbacks from any thread, so there it is always `nil`.
-private func workQueue(of task: URLSessionTask) -> DispatchQueue? {
-    #if canImport(FoundationNetworking)
-        return storedValue(named: "workQueue", in: task) as? DispatchQueue
-    #else
-        return nil
-    #endif
-}
-
 /// Gives `loading`'s session `reply` on `taskQueue`, the queue the loading system runs the
 /// session's task on, or on a global queue where there is none, as on Apple platforms.
 private func give(
@@ -287,7 +275,9 @@ private func deliver(
             hand(request, to: bodyStream, gate: gate, on: deliveryQueue, ending: ending)
             return
         }
-        let parts = takesBodyWhole(loading.task) ? [response.body] : response.parts
+        // One part is the whole body, so who reads it makes no difference then.
+        let joinsParts = response.parts.count > 1 && takesBodyWhole(loading.task)
+        let parts = joinsParts ? [response.body] : response.parts
         for part in parts {
             gate.send {
                 load(part, through: loading, download: served.download)

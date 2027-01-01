@@ -24,7 +24,7 @@ import Foundation
 /// another origin, another scheme, host or port, loses its `Authorization` and `Cookie` headers,
 /// as the Fetch standard and browsers do, so a route on another host never sees credentials set
 /// on the request itself. On Apple platforms the session still adds its own headers to it, an
-/// `Authorization` among them included; see ``sessionHeaders(of:)``.
+/// `Authorization` among them included; see ``sessionHeaders(in:)``.
 func redirectedRequest(for response: StubResponse, after request: URLRequest, body: Data) -> URLRequest? {
     let location = response.followsRedirect ? response.headers["Location"] : nil
     guard let target = location.flatMap({ text in URL(string: text, relativeTo: request.url) }) else {
@@ -84,15 +84,15 @@ func redirectResponse(_ response: StubResponse, answering request: URLRequest) -
     }
 }
 
-/// The headers `task`'s session adds to each request a redirect sends, its configuration's
+/// The headers a session with `configuration` adds to each request a redirect sends, its
 /// `httpAdditionalHeaders`, by name, or none where the session can't be found.
 ///
 /// None on Linux, where a stub never sees these headers, on the first request either.
-func sessionHeaders(of task: URLSessionTask?) -> [String: String] {
+func sessionHeaders(in configuration: URLSessionConfiguration?) -> [String: String] {
     #if canImport(FoundationNetworking)
         return [:]
     #else
-        let headers = task.flatMap(session(of:))?.configuration.httpAdditionalHeaders ?? [:]
+        let headers = configuration?.httpAdditionalHeaders ?? [:]
         let namedValues = headers.map { name, value in ("\(name)", "\(value)") }
         return Dictionary(namedValues) { first, _ in first }
     #endif
@@ -136,17 +136,16 @@ final class RedirectDecider: @unchecked Sendable {
     /// once.
     private var asking: DelegateCall?
 
-    /// Finds the delegate that decides on `task`'s redirects, once for all of them: Apple's
-    /// Foundation stops the process when a task's delegate is set after the task started. Call
-    /// it on the task's queue.
-    init(for task: URLSessionTask?) {
+    /// Finds the delegate that decides on the redirects of the task `place` is of, once for all of
+    /// them: Apple's Foundation stops the process when a task's delegate is set after the task
+    /// started. Call it on the task's queue.
+    init(for place: TaskPlace) {
         lock = NSLock()
-        let taskSession = task.flatMap(session(of:))
-        let taskDelegate = redirectDelegate(of: task, in: taskSession)
+        let taskDelegate = redirectDelegate(of: place.task, in: place.session)
         hasDelegate = taskDelegate != nil
-        asking = task.flatMap { loadingTask in
+        asking = place.task.flatMap { loadingTask in
             taskDelegate.flatMap { reader in
-                taskSession.map { found in DelegateCall(session: found, delegate: reader, task: loadingTask) }
+                place.session.map { found in DelegateCall(session: found, delegate: reader, task: loadingTask) }
             }
         }
     }

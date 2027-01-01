@@ -12,6 +12,41 @@ import Foundation
     import FoundationNetworking
 #endif
 
+/// Where a session's task runs: its session, and the queue the loading system runs it on. Neither
+/// is public, so both are found together, once for each request.
+///
+/// On Linux, Foundation keeps them in the task's `session` and `workQueue` properties, which this
+/// reads by reflection. A walk through a task's properties is slow, so one walk reads both. Apple's
+/// loading system answers the key-value name `session`, which this reads only once the task says it
+/// responds to it, and it takes callbacks from any thread, so there is no queue there. Each is
+/// `nil` if a later Foundation renames it. With no session, the request's own timeout is used, and
+/// no delegate is asked about a redirect.
+struct TaskPlace {
+    /// The task, or `nil` when the loading system gives none.
+    let task: URLSessionTask?
+
+    /// The session the task runs in, or `nil` where it can't be found.
+    let session: URLSession?
+
+    /// The queue the loading system runs the task on, or `nil` where it has none to find.
+    let workQueue: DispatchQueue?
+
+    /// Finds where `task` runs. Call it on the task's queue.
+    init(of task: URLSessionTask?) {
+        self.task = task
+        #if canImport(FoundationNetworking)
+            let names: Set = ["session", "workQueue"]
+            let found = task.map { loadingTask in storedValues(named: names, in: loadingTask) }
+            session = found?["session"] as? URLSession
+            workQueue = found?["workQueue"] as? DispatchQueue
+        #else
+            let answersSession = task?.responds(to: NSSelectorFromString("session")) ?? false
+            session = answersSession ? task?.value(forKey: "session") as? URLSession : nil
+            workQueue = nil
+        #endif
+    }
+}
+
 /// Whether `task` takes its body in one piece when it ends, as `data(for:)` and a completion
 /// handler do, so the parts of a body must reach it joined. Call it on the task's queue.
 ///
@@ -134,12 +169,31 @@ struct DownloadProgressTarget: @unchecked Sendable {
         let session: URLSession?
     }
 
-    /// The stored property `name` of `instance`, looked up through its class and superclasses and
-    /// unwrapped if it is an optional, or `nil` where it has none.
-    func storedValue(named name: String, in instance: Any) -> Any? {
+    /// The stored property `name` of `instance`, or `nil` where it has none; see
+    /// ``storedValues(named:in:)``.
+    private func storedValue(named name: String, in instance: Any) -> Any? {
+        let names: Set = [name]
+        return storedValues(named: names, in: instance)[name]
+    }
+
+    /// The stored properties `names` of `instance`, looked up through its class and superclasses,
+    /// each unwrapped if it is an optional and left out where it is empty or isn't there. The walk
+    /// ends at the last of them.
+    private func storedValues(named names: Set<String>, in instance: Any) -> [String: Any] {
         let classMirrors = sequence(first: Mirror(reflecting: instance), next: \.superclassMirror)
-        let property = classMirrors.lazy.flatMap(\.children).first { child in child.label == name }
-        return property.flatMap { found in presentValue(of: found.value) }
+        // `var` because each property found is added.
+        var found: [String: Any] = [:]
+        for property in classMirrors.lazy.flatMap(\.children) {
+            // A class's own property comes before one of the same name in its superclass, so the
+            // first one found is kept.
+            if let name = property.label, names.contains(name), found[name] == nil {
+                found[name] = property.value
+            }
+            if found.count == names.count {
+                break
+            }
+        }
+        return found.compactMapValues(presentValue(of:))
     }
 
     /// `value`, unwrapped if it is an optional, or `nil` when it is an empty one.
