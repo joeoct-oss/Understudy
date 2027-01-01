@@ -1,4 +1,12 @@
 // swift-tools-version: 6.0
+//
+//  Package.swift
+//  Understudy
+//
+//  Created by Yousef Mohamed <youseef.elserwey@gmail.com>.
+//  Copyright © 2026 Yousef Mohamed. MIT License.
+//
+
 import PackageDescription
 
 // Tests built as a project with Xcode's Approachable Concurrency setting would build them. Each

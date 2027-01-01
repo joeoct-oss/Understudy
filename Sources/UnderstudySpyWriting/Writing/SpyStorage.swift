@@ -213,6 +213,7 @@ extension GenerateSpiesMacro {
             """,
             "private \(raw: isolation)static let \(raw: box) = \(raw: current)",
             """
+            /// Runs a test with static spies of its own, which every task the test starts sees.
             \(raw: prefix)\(raw: isolation)static let withFreshSpies: \(raw: GeneratedName.freshSpiesRun) = { test in
                 try await \(raw: typeName).\(raw: box).withValue(__UnderstudyStatics()) {
                     try await test()
