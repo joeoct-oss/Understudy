@@ -120,16 +120,26 @@ final class Ledger<Input, Output> {
     /// queued answer, or else the standing one.
     ///
     /// A computed answer, the rules' matchers and the watchers run outside the lock, so they may
-    /// call the spy again. A spy with no rules takes the lock once, as before rules existed.
-    /// Takes the lock itself, not through ``synchronized(_:)``, because every call to a spy comes
-    /// through here and the closure costs a debug build about a quarter of the call. An async
-    /// function can't take an `NSLock` directly, so ``recordHolding(_:isolation:)`` still uses it.
+    /// call the spy again.
     func record(_ input: Input) -> Output {
+        resolve(recordForAnswer(input), for: input)
+    }
+
+    /// Keeps `input`, runs the watchers on it, and gives the call's answer, not resolved yet. A spy
+    /// with no rules takes the lock once, as before rules existed. Takes the lock itself, not
+    /// through ``synchronized(_:)``, because every call to a spy comes through here and the closure
+    /// costs a debug build about a quarter of the call. An async function can't take an `NSLock`
+    /// directly, so ``recordHolding(_:isolation:)`` still uses it.
+    func recordForAnswer(_ input: Input) -> Answer {
         lock.lock()
         guard !hasRules else {
             let scriptedRules = rules
             lock.unlock()
-            return finish(recordMatching(input, by: scriptedRules, holding: false), for: input)
+            let call = recordMatching(input, by: scriptedRules, holding: false)
+            for watch in call.watching {
+                watch(input)
+            }
+            return call.answer
         }
         recordedCalls.append(input)
         let answer = nextAnswer()
@@ -138,7 +148,7 @@ final class Ledger<Input, Output> {
         for watch in watching {
             watch(input)
         }
-        return resolve(answer, for: input)
+        return answer
     }
 
     /// Keeps the input like ``record(_:)``, and when the test holds this call, waits until the
@@ -196,14 +206,6 @@ final class Ledger<Input, Output> {
         let hold = holding && !holds.isEmpty ? holds.removeFirst() : nil
         let answer = matched.map { rule in Answer.value(rule.answer) } ?? nextAnswer()
         return RecordedCall(answer: answer, watching: currentWatchers(), hold: hold)
-    }
-
-    /// Runs the watchers on `input`, outside the lock, and gives the output of the call's answer.
-    private func finish(_ call: RecordedCall, for input: Input) -> Output {
-        for watch in call.watching {
-            watch(input)
-        }
-        return resolve(call.answer, for: input)
     }
 
     /// The next queued answer, or else the standing one, with a new stream made for a call that
