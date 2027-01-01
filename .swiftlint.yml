@@ -21,6 +21,7 @@ included:
   - Benchmarks
   - ApplePlatforms
   - Swift5Mode
+  - ApproachableConcurrency
   - Plugins
   - PluginFixtures
   - Examples
@@ -32,6 +33,7 @@ excluded:
   - .tools
   - Benchmarks/.build
   - Swift5Mode/.build
+  - ApproachableConcurrency/.build
   - ApplePlatforms/.build
   - Tools/ExpansionRecord/.build
   - PluginFixtures/*/.build

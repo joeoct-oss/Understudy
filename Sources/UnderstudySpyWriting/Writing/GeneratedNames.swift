@@ -19,6 +19,7 @@ enum GeneratedName {
     static let streamFeed = "Understudy.StreamFeed"
     static let throwingStreamFeed = "Understudy.ThrowingStreamFeed"
     static let staticSpies = "Understudy.StaticSpies"
+    static let freshSpiesRun = "Understudy.FreshSpiesRun"
     static let workingFake = "Understudy.WorkingFake"
     static let workingActor = "Understudy.WorkingActor"
     static let workingFakeType = "Understudy.WorkingFakeType"
