@@ -94,6 +94,16 @@ struct ActorDoubleForwardingTests {
         #expect(double.headlineSpy.callCount == 3)
     }
 
+    @Test("An ordinary protocol with associated types may be named with them, for a Sendable fake")
+    func actorDoubleForwardsToASendableFakeWithAssociatedTypes() async throws {
+        let double = SpyKiosk<String>(forwardingTo: WorkingKiosk())
+
+        #expect(try await double.issue(of: 3) == "Issue 3")
+        double.issueSpy.willReturn("Scripted")
+        #expect(try await double.issue(of: 3) == "Scripted")
+        #expect(double.issueSpy.callCount == 2)
+    }
+
     @Test("A double generic over its protocol's associated type passes functions on, and keeps its properties")
     func actorDoubleWithAssociatedTypesForwards() async throws {
         let chest = WorkingChest(content: "coins")
@@ -211,6 +221,26 @@ private final class WorkingFeed: Feed, Sendable {
             throw VaultError.empty
         }
         return "Headline \(index)"
+    }
+}
+
+// Sells issues of any type, from any type.
+private protocol Kiosk<Issue> {
+    associatedtype Issue: Sendable
+
+    func issue(of month: Int) async throws -> Issue
+}
+
+@GenerateSpies(forwardingTo: (any Kiosk<Issue>).self)
+
+private actor SpyKiosk<Issue: Sendable>: Kiosk {
+    @Spied func issue(of month: Int) async throws -> Issue
+}
+
+// A kiosk that works.
+private struct WorkingKiosk: Kiosk {
+    func issue(of month: Int) async throws -> String {
+        "Issue \(month)"
     }
 }
 

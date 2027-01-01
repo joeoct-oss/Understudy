@@ -534,9 +534,9 @@ reason = "The scan sets it for every parent before anything reads it."
 
 [[equivalent]]
 files = ["Sources/UnderstudySpyWriting/Writing/FakeReach.swift"]
-line = "isAsync: false,"
+line = "isAsync: false"
 change = "false -> true"
-reason = "Only the function that Swift 6.0 needs for a fake with its associated types named reads it. A protocol's spy never has such a fake, and no other double passes a set on this way."
+reason = "Nothing reads it: a set runs on the fake's actor already, so its call is never awaited."
 
 [[equivalent]]
 files = ["Sources/UnderstudySpyWriting/Writing/SpyStorage.swift"]

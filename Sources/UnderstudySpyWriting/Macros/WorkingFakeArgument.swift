@@ -24,13 +24,9 @@ struct WorkingFakeArgument {
     }
 
     /// The protocol an actor's fake conforms to, `nil` for a class. `Sendable` too, since the code
-    /// of another actor uses it, except beside associated types, where Swift 6.0 and 6.1 take
-    /// nothing else: such a protocol is an actor's or `Sendable` itself.
+    /// of another actor uses it.
     private var actorProtocol: String? {
-        guard isolation == .ownActor else {
-            return nil
-        }
-        return namesAssociatedTypes ? constraint : "\(constraint) & \(GeneratedName.sendable)"
+        isolation == .ownActor ? "\(constraint) & \(GeneratedName.sendable)" : nil
     }
 
     /// Reads the argument of a double's `@GenerateSpies`; `nil` when it has none. Refuses anything
@@ -92,8 +88,8 @@ struct WorkingFakeArgument {
             return nil
         }
         return requirement.isStatic
-            ? FakeReach(holder: "self." + GeneratedName.storedFakeType, actorProtocol: nil)
-            : FakeReach(holder: "self." + GeneratedName.storedFake, actorProtocol: actorProtocol)
+            ? FakeReach(holder: "self." + GeneratedName.storedFakeType, isActor: false)
+            : FakeReach(holder: "self." + GeneratedName.storedFake, isActor: isolation == .ownActor)
     }
 
     /// Refuses the argument on a protocol, whose spy takes a fake without being asked.

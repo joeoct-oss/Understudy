@@ -156,7 +156,7 @@ extension ProtocolSpy {
         guard forwardedSpies.contains(spy) else {
             return nil
         }
-        return FakeReach(holder: "self.\(storedFake)", actorProtocol: isActor ? fakeProtocol : nil)
+        return FakeReach(holder: "self.\(storedFake)", isActor: isActor)
     }
 
     /// How the body of the static requirement `spy` stands for reaches the working type; `nil` when
@@ -166,7 +166,7 @@ extension ProtocolSpy {
         guard forwardedStatics.contains(spy) else {
             return nil
         }
-        return FakeReach(holder: "self.\(storedFakeType)", actorProtocol: nil)
+        return FakeReach(holder: "self.\(storedFakeType)", isActor: false)
     }
 }
 
