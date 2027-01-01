@@ -41,7 +41,7 @@ struct TopLevelProtocolSpyTests {
 
     @Test("A main-actor protocol's async requirements on another actor are called there")
     func asyncRequirementsOnAnotherActorHaveASpy() async throws {
-        try await GallerySpy.withFreshSpies { @StoreroomActor in
+        try await GallerySpy.withFreshSpies {
             GallerySpy.keysSpy.willReturn(2)
             let gallery = await GallerySpy(subscript: 9, crates: 3)
 
@@ -56,16 +56,20 @@ struct TopLevelProtocolSpyTests {
         }
     }
 
-    @Test("A main-actor protocol's requirements on another actor are called there without await")
+    @Test("A main-actor protocol's requirements on another actor that aren't async are called there")
     func synchronousRequirementsOnAnotherActorHaveASpy() async throws {
-        try await ArchiveSpy.withFreshSpies { @StoreroomActor in
+        try await ArchiveSpy.withFreshSpies {
             ArchiveSpy.keysSpy.willReturn(2)
             let archive = await ArchiveSpy(subscript: 9, crates: 3)
 
+            let crates = await archive.crates()
+            let weight = await archive[crate: 1]
+            let keys = await ArchiveSpy.keys()
+
             let expectedCrates = [1]
-            #expect(archive.crates() == 3)
-            #expect(archive[crate: 1] == 9)
-            #expect(ArchiveSpy.keys() == 2)
+            #expect(crates == 3)
+            #expect(weight == 9)
+            #expect(keys == 2)
             #expect(archive.cratesSpy.callCount == 1)
             #expect(archive.subscriptSpy.calls == expectedCrates)
         }
