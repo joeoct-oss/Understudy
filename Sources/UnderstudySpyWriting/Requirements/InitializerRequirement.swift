@@ -149,7 +149,7 @@ struct InitializerRequirement: Requirement {
             /// The protocol's `init`: builds the double with its first answers, then records the
             /// call on `\(raw: spy)`.
             \(raw: prefix)\(raw: keyword)init\(raw: signature) {
-                \(raw: call)
+            \(raw: call.indented)
             \(raw: body(on: spy).indented)
             }
             """
