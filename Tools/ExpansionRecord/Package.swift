@@ -32,6 +32,7 @@ let package = Package(
             dependencies: [
                 "UnderstudyMacros",
                 "UnderstudySamplesMacros",
+                "UnderstudySpyWriting",
                 .product(name: "SwiftParser", package: "swift-syntax"),
                 .product(name: "SwiftSyntaxMacroExpansion", package: "swift-syntax"),
             ] + macroDependencies,

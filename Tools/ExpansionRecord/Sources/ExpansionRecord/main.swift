@@ -19,13 +19,13 @@ import SwiftSyntaxMacros
 //   diagnostic: its place, message and fix-its.
 // Files are read in the order given. A review aid, not a test: two records are compared with diff.
 // With `--count`, prints how much code the macros write for the sources of each file instead, one
-// line for each file that uses a macro; with `--check`, those lines and then, after
-// "long comment: ", each comment line in the expansions that ends past column 100; with `--time`,
-// how long expanding them all takes, as the median and range of 10 rounds after 3 warm-up rounds,
-// or of as many rounds as BENCHMARK_RUNS and BENCHMARK_WARM_UPS say; with `--refused`, nothing, and
-// exits with 1 when a macro reports an error; with `--in-place`, nothing, and writes each file that
-// uses a macro again with what the macros write pasted in, for scripts/benchmark.sh, which gives it
-// files of its own.
+// line for each file that uses a macro or marks a protocol for the spy plugin; with `--check`,
+// those lines and then, after "long comment: ", each comment line in the expansions that ends past
+// column 100; with `--time`, how long expanding them all takes, as the median and range of 10
+// rounds after 3 warm-up rounds, or of as many rounds as BENCHMARK_RUNS and BENCHMARK_WARM_UPS say;
+// with `--refused`, nothing, and exits with 1 when a macro reports an error; with `--in-place`,
+// nothing, and writes each file that uses a macro again with what the macros write pasted in, for
+// scripts/benchmark.sh, which gives it files of its own.
 //
 // The macros are those the recorded commit declares: `declaredMacros` is in DeclaredMacros.swift,
 // which scripts/compare-expansions.sh writes with scripts/declared-macros.py as it builds the tool.
@@ -201,9 +201,16 @@ struct FileCount {
     /// The comment lines in the expanded sources that end past column 100.
     let longComments: [String]
 
-    /// Counts what the macros write for `sources`, all from the file at `path`.
-    init(path: String, sources: [ExpandedSource]) {
-        let added = sources.map { source in
+    /// Counts what the macros write for `sources`, all from the file at `path`, and what the spy
+    /// plugin writes for the protocols that file marks, each marker counted as a macro use.
+    init(path: String, sources: [ExpandedSource], pluginSpies: PluginSpies?) {
+        let plugin = pluginSpies.map { spies in
+            (
+                lines: lineCount(spies.code), declarations: count(in: spies.code, where: isDeclaration),
+                longComments: longCommentLines(in: spies.code)
+            )
+        }
+        let expanded = sources.map { source in
             let code = expansion(of: source.text).code
             let declarations = count(in: code, where: isDeclaration) - count(in: source.text, where: isDeclaration)
             return (
@@ -211,27 +218,31 @@ struct FileCount {
                 longComments: longCommentLines(in: code)
             )
         }
+        let added = expanded + (plugin.map { written in [written] } ?? [])
         self.path = path
-        self.sources = sources.count
-        uses = sources.reduce(0) { total, source in total + count(in: source.text, where: isMacroUse) }
+        self.sources = max(sources.count, 1)
+        uses = sources.reduce(pluginSpies?.marked ?? 0) { total, source in
+            total + count(in: source.text, where: isMacroUse)
+        }
         lines = added.reduce(0) { total, written in total + written.lines }
         declarations = added.reduce(0) { total, written in total + written.declarations }
         longComments = added.flatMap(\.longComments)
     }
 }
 
-/// Prints one line for each of the files at `paths` that uses a macro: how many sources and macro
-/// uses it holds, and the lines and declarations the macros add to them. With
-/// `checksComments`, prints the comment lines past column 100 after them.
+/// Prints one line for each of the files at `paths` that uses a macro or marks a protocol for the
+/// spy plugin: how many sources and macro uses it holds, and the lines and declarations the macros
+/// add to them. With `checksComments`, prints the comment lines past column 100 after them.
 func printCount(of paths: [String], checksComments: Bool = false) throws {
     // `var` because the loop adds each file's.
     var longComments: [String] = []
     for path in paths {
         let found = try sources(in: path)
-        guard !found.isEmpty else {
+        let spies = PluginSpies(source: try String(contentsOfFile: path, encoding: .utf8))
+        guard !found.isEmpty || spies != nil else {
             continue
         }
-        let file = FileCount(path: path, sources: found)
+        let file = FileCount(path: path, sources: found, pluginSpies: spies)
         print(
             "\(file.path): sources \(file.sources), macro uses \(file.uses),",
             "lines written \(file.lines), declarations written \(file.declarations)"
@@ -245,11 +256,13 @@ func printCount(of paths: [String], checksComments: Bool = false) throws {
     }
 }
 
-/// Whether a macro reports an error in one of the sources.
-func isRefused(_ all: [ExpandedSource]) -> Bool {
-    all.contains { source in
-        expansion(of: source.text).diagnostics.contains { diagnostic in diagnostic.contains(": error: ") }
-    }
+/// Whether a macro, or the spy plugin, reports an error in the file at `path`.
+func isRefused(_ path: String) throws -> Bool {
+    let spies = PluginSpies(source: try String(contentsOfFile: path, encoding: .utf8))
+    return try spies?.isRefused == true
+        || sources(in: path).contains { source in
+            expansion(of: source.text).diagnostics.contains { diagnostic in diagnostic.contains(": error: ") }
+        }
 }
 
 /// The number the environment variable `name` holds, or `usual` when it holds none.
@@ -289,7 +302,7 @@ if arguments.contains("--count") {
 } else if arguments.contains("--check") {
     try printCount(of: paths, checksComments: true)
 } else if arguments.contains("--refused") {
-    exit(try isRefused(paths.flatMap(sources(in:))) ? 1 : 0)
+    exit(try paths.contains(where: isRefused) ? 1 : 0)
 } else if arguments.contains("--in-place") {
     try expandInPlace(paths)
 } else if arguments.contains("--time") {

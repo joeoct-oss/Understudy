@@ -26,7 +26,16 @@ What the package holds depends on its kind:
 - samples:
   - Tests/SampledTypes: 100 files, each a struct of 10 properties and an enum of 5 cases with
     `@Sample`, and a test that makes one of each;
-  - Tests/PlainTypes: the same types without `@Sample`, made by the memberwise `init` and a case.
+  - Tests/PlainTypes: the same types without `@Sample`, made by the memberwise `init` and a case;
+- plugin:
+  - Tests/Orders: a module of 100 files, each one public protocol marked for the spy plugin;
+  - Tests/OrdersTests: 10 test files that use the spies the plugin writes for it;
+  - Tests/SpiedOrders and Tests/SpiedOrdersTests: the same with `@GenerateSpies` in the module;
+- modules, which aren't built but read by the plugin's tool:
+  - Tests/Crowded: 100 files, each with a marked protocol;
+  - Tests/Sparse: 1,000 files, 10 of them with a marked protocol;
+  - Tests/Family: 11 files, a marked protocol and 10 that inherit it;
+  - Tests/Names: 500 test files, each with a type of its own.
 
 A kind of its own for what an older Understudy can't build, so a comparison leaves out only that.
 
@@ -67,6 +76,23 @@ TARGET = """        .testTarget(name: "{name}", dependencies: [{products}]),"""
 
 # The products a target of each kind imports, when it isn't Understudy alone.
 PRODUCTS = {"samples": ("Understudy", "UnderstudySamples")}
+
+UNDERSTUDY = '.product(name: "Understudy", package: "Understudy")'
+
+# The manifest's lines for the targets that aren't test targets with only products behind them.
+TARGETS = {
+    "Orders": """        .target(name: "Orders", path: "Tests/Orders"),""",
+    "OrdersTests": f"""        .testTarget(
+            name: "OrdersTests", dependencies: ["Orders", {UNDERSTUDY}],
+            plugins: [.plugin(name: "GenerateSpiesPlugin", package: "Understudy")]
+        ),""",
+    "SpiedOrders": f"""        .target(
+            name: "SpiedOrders", dependencies: [{UNDERSTUDY}], path: "Tests/SpiedOrders"
+        ),""",
+    "SpiedOrdersTests": f"""        .testTarget(
+            name: "SpiedOrdersTests", dependencies: ["SpiedOrders", {UNDERSTUDY}]
+        ),""",
+}
 
 DOUBLE = """import Understudy
 
@@ -203,6 +229,60 @@ MEMBERWISE = """(
         name: "", email: "", city: "", street: "", age: 0, visits: 0, balance: 0, isActive: false, tags: [], note: nil
     )"""
 
+# A protocol of a module of the app, with the requirements of `DOUBLE` and one whose name
+# scripts/benchmark.sh changes, so that its spy has to be written again.
+SERVICE = """{head}
+public protocol Service{number}{parent} {{
+    func load{number}(id: Int) -> String?
+    func save{number}(_ value: String, force: Bool) throws
+    func fetch{number}(page: Int) async throws -> [Int]
+    func refresh{number}() async
+    func count{number}(of name: String) -> Int
+    func remove{number}(ids: [Int]) -> Bool
+    var name{number}: String {{ get }}
+    var isEnabled{number}: Bool {{ get set }}
+    static func make{number}() -> Int
+    func revision0()
+}}
+"""
+
+MARKER = "// understudy:spy"
+MACRO = "import Understudy\n\n@GenerateSpies"
+
+# A file of a module as most are: a type, and no protocol.
+MODEL = """/// Order {number}, and what it costs.
+public struct Order{number} {{
+    public var lines: [String]
+    public var prices: [Int]
+
+    public var total: Int {{
+        prices.reduce(0) {{ sum, price in sum + price }}
+    }}
+
+    public func receipt(for customer: String) -> String {{
+        let items = zip(lines, prices).map {{ line, price in "\\(line): \\(price)" }}
+        return ([customer] + items + ["Total: \\(total)"]).joined(separator: "\\n")
+    }}
+}}
+"""
+
+SERVICE_TEST = """import {module}
+import Testing
+import Understudy
+
+@Suite struct Service{number}Tests {{
+    @Test func recordsTheIdentifier() {{
+        let revision0 = {number}
+        let service = Service{number}Spy(
+            fetch{number}: [], count{number}: 0, remove{number}: true, name{number}: "", isEnabled{number}: true
+        )
+
+        #expect(service.load{number}(id: revision0) == nil)
+        #expect(service.load{number}Spy.calls.count == 1)
+    }}
+}}
+"""
+
 FUNCTIONS = (
     "func load(id: Int) -> String?",
     "func save(_ value: String, force: Bool) throws",
@@ -273,7 +353,50 @@ def samples() -> dict[str, dict[str, str]]:
     }
 
 
-KINDS = {"doubles": doubles, "shapes": shapes, "fakes": fakes, "samples": samples}
+def services(numbers: range, *, head: str, parent: int | None = None) -> dict[str, str]:
+    """Returns a file for each number with a protocol under `head`, which inherits `parent`'s."""
+    return {
+        f"Service{number:03}.swift": SERVICE.format(
+            head=head, number=number, parent=f": Service{parent}" if parent not in (None, number) else ""
+        )
+        for number in numbers
+    }
+
+
+def service_tests(module: str) -> dict[str, str]:
+    """Returns the 10 test files that use spies of `module`."""
+    return {f"Service{number:03}Tests.swift": SERVICE_TEST.format(module=module, number=number) for number in range(10)}
+
+
+def plugin() -> dict[str, dict[str, str]]:
+    """Returns the files of a module and its tests, with spies by the plugin and by the macro."""
+    return {
+        "Orders": services(range(DOUBLES), head=MARKER),
+        "OrdersTests": service_tests("Orders"),
+        "SpiedOrders": services(range(DOUBLES), head=MACRO),
+        "SpiedOrdersTests": service_tests("SpiedOrders"),
+    }
+
+
+def modules() -> dict[str, dict[str, str]]:
+    """Returns the files of the modules the plugin's tool reads without a build."""
+    models = {f"Order{number:03}.swift": MODEL.format(number=number) for number in range(990)}
+    return {
+        "Crowded": services(range(100), head=MARKER),
+        "Sparse": models | services(range(10), head=MARKER),
+        "Family": services(range(11), head=MARKER, parent=0),
+        "Names": dict(list(models.items())[:500]),
+    }
+
+
+KINDS = {
+    "doubles": doubles,
+    "shapes": shapes,
+    "fakes": fakes,
+    "samples": samples,
+    "plugin": plugin,
+    "modules": modules,
+}
 
 
 def write(folder: Path, name: str, text: str) -> None:
@@ -305,7 +428,7 @@ def main() -> None:
     products = ", ".join(
         f'.product(name: "{product}", package: "Understudy")' for product in PRODUCTS.get(kind, ("Understudy",))
     )
-    lines = "\n".join(TARGET.format(name=name, products=products) for name in targets)
+    lines = "\n".join(TARGETS.get(name, TARGET.format(name=name, products=products)) for name in targets)
     write(package, "Package.swift", PACKAGE.format(root=root, mark=MARK, targets=lines))
     for target, files in targets.items():
         for name, source in files.items():

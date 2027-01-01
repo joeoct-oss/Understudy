@@ -9,6 +9,7 @@ Benchmarks/Corpus/Initializers.swift: sources 1, macro uses 1, lines written 70,
 Benchmarks/Corpus/InoutAndAutoclosures.swift: sources 1, macro uses 1, lines written 110, declarations written 31
 Benchmarks/Corpus/NestedGenerics.swift: sources 1, macro uses 1, lines written 129, declarations written 28
 Benchmarks/Corpus/PlainProtocol.swift: sources 1, macro uses 1, lines written 227, declarations written 66
+Benchmarks/Corpus/Plugin/Orders.swift: sources 1, macro uses 3, lines written 213, declarations written 69
 Benchmarks/Corpus/SampleClass.swift: sources 1, macro uses 1, lines written 21, declarations written 3
 Benchmarks/Corpus/SampleEnum.swift: sources 1, macro uses 2, lines written 6, declarations written 2
 Benchmarks/Corpus/SampleStruct.swift: sources 1, macro uses 2, lines written 27, declarations written 3
@@ -154,3 +155,13 @@ Tests/UnderstudyTests/SubscriptDoubleTests.swift: sources 1, macro uses 8, lines
 Tests/UnderstudyTests/TopLevelProtocolSpyTests.swift: sources 1, macro uses 11, lines written 459, declarations written 143
 Tests/UnderstudyTests/UnwrappedOptionalSpyTests.swift: sources 1, macro uses 4, lines written 68, declarations written 20
 Tests/UnderstudyTests/VerifiesMocksTests.swift: sources 1, macro uses 2, lines written 26, declarations written 7
+Tests/UnderstudyXcodeDiscoveryTests/Samples/Classic/ClassicApp/Router.swift: sources 1, macro uses 1, lines written 45, declarations written 14
+Tests/UnderstudyXcodeDiscoveryTests/Samples/Classic/Sensors/Excluded.swift: sources 1, macro uses 1, lines written 23, declarations written 7
+Tests/UnderstudyXcodeDiscoveryTests/Samples/Classic/Sensors/Thermometer.swift: sources 1, macro uses 1, lines written 46, declarations written 14
+Tests/UnderstudyXcodeDiscoveryTests/Samples/Classic/Vault/Nested/VaultStore.swift: sources 1, macro uses 1, lines written 46, declarations written 14
+Tests/UnderstudyXcodeDiscoveryTests/Samples/Packages/Domain/Sources/Domain/UserStorage.swift: sources 1, macro uses 1, lines written 45, declarations written 14
+Tests/UnderstudyXcodeDiscoveryTests/Samples/Packages/Profiles/Code/Profiles/ProfileStore.swift: sources 1, macro uses 1, lines written 45, declarations written 14
+Tests/UnderstudyXcodeDiscoveryTests/Samples/Synced/Sensors/Excluded.swift: sources 1, macro uses 1, lines written 23, declarations written 7
+Tests/UnderstudyXcodeDiscoveryTests/Samples/Synced/Sensors/Thermometer.swift: sources 1, macro uses 1, lines written 46, declarations written 14
+Tests/UnderstudyXcodeDiscoveryTests/Samples/Synced/SyncedApp/Router.swift: sources 1, macro uses 1, lines written 45, declarations written 14
+Tests/UnderstudyXcodeDiscoveryTests/Samples/Synced/Vault/Nested/VaultStore.swift: sources 1, macro uses 1, lines written 46, declarations written 14

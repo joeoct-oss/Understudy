@@ -21,6 +21,7 @@
 #   is a process of its own, and none warms it up;
 # - samples, fixtures: making a sample beside a memberwise `init`, and loading a JSON fixture from a
 #   small bundle and a large one;
+# - plugin: each command of the tool the spy plugin runs, on generated modules;
 # - macros: how long the macros take to expand the corpus, Benchmarks/Corpus/, in process
 #   (scripts/compare-expansions.sh --time);
 # - instructions: how many instructions the macros take for each file of the corpus, on Linux with
@@ -36,9 +37,15 @@
 #   doubles without one;
 # - build-samples: the same for 100 structs of 10 properties and 100 enums of 5 cases with `@Sample`,
 #   beside the same types without it;
+# - build-plugin: a module of 100 protocols and a test target that uses their spies, written by the
+#   spy plugin, beside the same with `@GenerateSpies` in the module: after an edit to every
+#   protocol, to one, to one test, and to nothing. A clean build isn't timed, since most of it is
+#   swift-syntax;
 # - build-pasted, build-shapes-pasted: the doubles of build and build-shapes with the written code
 #   pasted in place of the macros. What a build takes less than its pair is the macros' work, and
 #   the rest is the compiler's on what they wrote.
+# - build-xcode, on a Mac and only when named: the spy plugin's sample app, PluginSample/, built by
+#   xcodebuild, clean and with nothing changed.
 # The build areas are minutes of builds, so they run only when named, or with --all.
 # Timings vary from machine to machine and run to run: compare numbers from the same machine. The line
 # above the table names it: the Swift version, the system and how many cores it has.
@@ -96,7 +103,7 @@ while [[ $# -gt 0 ]]; do
     shift
 done
 if [[ ${#areas[@]} -eq 0 ]]; then
-    areas=(spies arguments written fakes feeds waiting clock sleepers traits requests bodies server-clock servers samples fixtures macros)
+    areas=(spies arguments written fakes feeds waiting clock sleepers traits requests bodies server-clock servers samples fixtures plugin macros)
     if command -v valgrind > /dev/null; then
         areas+=(instructions)
     else
@@ -104,7 +111,7 @@ if [[ ${#areas[@]} -eq 0 ]]; then
     fi
     areas+=(code)
     if $all; then
-        areas+=(build build-shapes build-fakes build-samples build-pasted build-shapes-pasted)
+        areas+=(build build-shapes build-fakes build-samples build-plugin build-pasted build-shapes-pasted)
     fi
 fi
 
@@ -221,14 +228,30 @@ build_seconds() {
     awk -v s="$start" -v e="$end" 'BEGIN { printf "%.2f\n", e - s }'
 }
 
-# Times the warm-up and the kept builds of the package at `$1` after touching the files `$3`..., and
-# adds the row named `$2`.
+# How `build_row` changes a file before each build. `edit` is for a file whose spy a tool writes: one
+# that was only touched gets the same spy, which the tool doesn't write again.
+change='touch'
+
+# Gives the requirement named `revision<n>` in each of the files `$1`... a name it hasn't had.
+edit() {
+    local file
+    revision=$((${revision:-0} + 1))
+    for file in "$@"; do
+        sed "s/revision[0-9]*/revision$revision/" "$file" > "$scratch/edited.swift"
+        cp "$scratch/edited.swift" "$file"
+    done
+}
+
+# Times the warm-up and the kept builds of the package at `$1` after changing the files `$3`..., if
+# any, and adds the row named `$2`.
 build_row() {
     local package="$1" name="$2"
     shift 2
     local times=() run
     for run in $(seq "$((warm_ups + runs))"); do
-        touch "$@"
+        if [[ $# -gt 0 ]]; then
+            "$change" "$@"
+        fi
         local seconds
         seconds=$(build_seconds "$package") || exit 1
         if [[ $run -gt $warm_ups ]]; then
@@ -282,6 +305,100 @@ sample_build_rows() {
     target_rows PlainTypes "The same types without \`@Sample\`"
 }
 
+# Adds the build rows of a module of 100 protocols and its tests, the spies written by the plugin and
+# by the macro in the module itself.
+plugin_build_rows() {
+    make_package plugin plugin
+    change='edit'
+    local module name
+    for module in Orders SpiedOrders; do
+        name="100 protocols of another module, spies by the plugin"
+        if [[ "$module" == SpiedOrders ]]; then
+            name="100 protocols of another module, spies by \`@GenerateSpies\` there"
+        fi
+        target_rows "$module" "$name"
+        build_row "$package" "$name, one test changed" "$package/Tests/${module}Tests/Service000Tests.swift"
+        build_row "$package" "$name, nothing changed"
+    done
+    change='touch'
+}
+
+# Adds the build rows of the spy plugin's sample app in Xcode, for a Mac.
+xcode_rows() {
+    if ! command -v xcodebuild > /dev/null; then
+        echo "error: build-xcode needs Xcode" >&2
+        exit 2
+    fi
+    local project=PluginSample/PluginSample.xcodeproj
+    mkdir -p "$project/project.xcworkspace/xcshareddata/swiftpm"
+    cp Package.resolved "$project/project.xcworkspace/xcshareddata/swiftpm/"
+    local actions name run start end times summary
+    for actions in "clean build-for-testing" build-for-testing; do
+        name="The spy plugin's sample app in Xcode, nothing changed"
+        if [[ "$actions" == clean* ]]; then
+            name="The spy plugin's sample app in Xcode, a clean build with swift-syntax"
+        fi
+        times=()
+        for run in $(seq "$((warm_ups + runs))"); do
+            start=$(seconds_now)
+            # shellcheck disable=SC2086 # two actions are two words
+            xcodebuild $actions -quiet -project "$project" -scheme SampleApp \
+                -destination "platform=macOS,arch=$(uname -m)" -derivedDataPath "$scratch/xcode" \
+                -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile >&2
+            end=$(seconds_now)
+            if [[ $run -gt $warm_ups ]]; then
+                times+=("$(awk -v start="$start" -v end="$end" 'BEGIN { printf "%.2f\n", end - start }')")
+            fi
+        done
+        summary=$(printf '%s\n' "${times[@]}" | summarize)
+        echo "| Build | $name | ${summary%%|*} | ${summary#*|} | s |" >> "$table"
+    done
+}
+
+# Adds a row named `$1` with the milliseconds the spy plugin's tool takes to run with the rest of the
+# arguments. SwiftPM builds the tool in debug for a plugin, so it is built in debug here.
+tool_row() {
+    local name="$1"
+    shift
+    python3 -I - "$name" "$warm_ups" "$runs" "$tool" "$@" >> "$table" << 'EOF'
+import statistics, subprocess, sys, time
+
+name, warm_ups, runs, *command = sys.argv[1:]
+times = []
+for _ in range(int(warm_ups) + int(runs)):
+    start = time.perf_counter()
+    subprocess.run(command, check=True, stdout=sys.stderr)
+    times.append((time.perf_counter() - start) * 1e3)
+kept = times[int(warm_ups):]
+print(f"| Spy plugin | {name} | {statistics.median(kept):.0f} | {min(kept):.0f}–{max(kept):.0f} | ms |")
+EOF
+}
+
+# Adds the rows of each command of the spy plugin's tool, on modules of several sizes.
+plugin_rows() {
+    swift build --product understudy-spies --quiet >&2
+    local tool modules module size
+    tool="$(swift build --show-bin-path)/understudy-spies"
+    modules="${BENCHMARK_PACKAGES:-$scratch}/modules"
+    python3 -I "$root/Benchmarks/generate-build-package.py" "$root" "$modules" modules
+    for module in Names Crowded Sparse Family; do
+        find "$modules/Tests/$module" -name '*.swift' | LC_ALL=C sort > "$modules/$module.txt"
+    done
+    tool_row "\`test-names\` on 500 test files" test-names --sources "$modules/Names.txt" --output "$modules/names.swift"
+    for module in Crowded Sparse Family; do
+        case "$module" in
+            Crowded) size="100 files with 100 marked protocols" ;;
+            Sparse) size="1,000 files with 10 marked protocols" ;;
+            *) size="10 marked protocols that inherit one" ;;
+        esac
+        tool_row "\`write\` on $size" write --module "$module" --sources "$modules/$module.txt" \
+            --test-names "$modules/names.swift" --public-spies "$modules/$module-public.swift" \
+            --internal-spies "$modules/$module-internal.swift" --list "$modules/$module-list.swift"
+    done
+    printf '%s\n' "$modules/Crowded-list.swift" > "$modules/lists.txt"
+    tool_row "\`check\` on a list of 100 protocols" check --lists "$modules/lists.txt" --output "$modules/check.swift"
+}
+
 for area in "${areas[@]}"; do
     case "$area" in
         spies) run_suite SpyBenchmarks ;;
@@ -299,6 +416,7 @@ for area in "${areas[@]}"; do
         servers) server_rows ;;
         samples) run_suite SampleBenchmarks ;;
         fixtures) run_suite FixtureBenchmarks ;;
+        plugin) plugin_rows ;;
         macros) macro_rows ;;
         instructions) instruction_rows ;;
         code) code_rows ;;
@@ -309,6 +427,8 @@ for area in "${areas[@]}"; do
             ;;
         build-fakes) fake_build_rows ;;
         build-samples) sample_build_rows ;;
+        build-plugin) plugin_build_rows ;;
+        build-xcode) xcode_rows ;;
         build-pasted)
             make_package pasted doubles pasted
             target_rows ManyDoubles "100 doubles of 10 requirements, their code pasted in"
