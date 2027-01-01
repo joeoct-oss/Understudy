@@ -24,8 +24,6 @@ struct FakeTypeStorage {
     let forwardedSpies: [String]
     /// The names of the spies of the other static requirements.
     let keptSpies: [String]
-    /// Whether nothing but the double reads the type: a child's spy reads a protocol's.
-    let isPrivate: Bool
 
     /// Whether the type conforms to more than one protocol, as in `Store & Sendable`.
     private var isComposition: Bool {
@@ -52,18 +50,17 @@ struct FakeTypeStorage {
         return GeneratedComment.lines("Never passed on to the type, so scripted as usual: \(names).", marker: "//")
     }
 
-    /// The static property that reads this test's working type, for the double's bodies and those
-    /// of a child's spy, and `forwardStatics(to:)`. `isolation` is what goes before `static`, such
+    /// The static property that reads this test's working type, for the double's bodies,
+    /// and `forwardStatics(to:)`. `isolation` is what goes before `static`, such
     /// as `nonisolated `.
     func members(prefix: String, isolation: String) -> [WrittenMember] {
-        let access = isPrivate ? "private " : prefix
         let passed = forwardedSpies.map { spy in "statics.\(spy).willForward()" }
         let constraint = staysOnActor ? protocolType : "\(protocolType) & \(GeneratedName.fakeOnAnyActor)"
         // The type first: a call from another task never finds a spy that forwards and no type.
         let statements =
             note + ["let statics = \(GeneratedName.staticsBox).get()", "statics.\(name).forward(to: type)"] + passed
         let workingType = """
-            \(access + isolation)static var \(name): \(holder) {
+            private \(isolation)static var \(name): \(holder) {
                 \(GeneratedName.staticsBox).get().\(name)
             }
             """

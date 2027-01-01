@@ -135,7 +135,6 @@ struct WorkingFakeArgument {
             },
             forwarded: forwarded,
             keptSpies: instances.filter { requirement, _ in !gets(requirement) }.map(\.1),
-            isPrivate: true,
             isActor: isActor
         )
         if storage.sharesExecutor, let executor = Self.executor(in: block) {
@@ -160,8 +159,7 @@ struct WorkingFakeArgument {
             protocolType: constraint,
             staysOnActor: isolation == .globalActor,
             forwardedSpies: forwarded.map(\.1),
-            keptSpies: statics.filter { requirement, _ in !gets(requirement) }.map(\.1),
-            isPrivate: true
+            keptSpies: statics.filter { requirement, _ in !gets(requirement) }.map(\.1)
         )
     }
 }

@@ -317,11 +317,9 @@ struct ProtocolSpy {
 
     /// The requirement with a body that calls `spy`, for the spy class and the forwarding
     /// extension. A property is `nonisolated` when it is the `id` of `nonisolatedIdentity`, or when
-    /// an actor protocol declares it so, for callers that don't wait. `holder` is what may
-    /// hold a working fake: `self`, or a child's stored spy of this protocol, whose class holds the
-    /// type a static requirement goes to.
-    func implementation(of requirement: any Requirement, spy: String, holder: String = "self") -> String {
-        let fake = requirement.isStatic ? typeReach(for: spy, holder: holder) : reach(for: spy, holder: holder)
+    /// an actor protocol declares it so, for callers that don't wait.
+    func implementation(of requirement: any Requirement, spy: String) -> String {
+        let fake = requirement.isStatic ? typeReach(for: spy) : reach(for: spy)
         let staysOffActor = isActor && (requirement as? PropertyRequirement)?.isNonisolated == true
         let isolation = spy == nonisolatedIdentity || staysOffActor ? "nonisolated" : ""
         let written = [access, isolation].filter { word in !word.isEmpty }.joined(separator: " ")

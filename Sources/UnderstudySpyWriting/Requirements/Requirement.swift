@@ -85,4 +85,8 @@ protocol SpiedMember: Requirement {
     /// What the requirement goes through to reach `spy` on a class, and the `fake` an unscripted
     /// call goes to, when it has one.
     func forwarder(spy: String, fake: FakeReach?) -> DeclSyntax
+
+    /// The requirement written out to hand each call to the same member of `holder`, the spy of the
+    /// protocol that declares it, for the spy of a protocol that inherits that one.
+    func passedOn(to holder: String, access: String) -> String
 }
