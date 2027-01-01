@@ -4,6 +4,18 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ## Unreleased
 
+## 1.7.1 - 2027-01-01
+
+The build time 1.7.0 added is gone. A test target with many `@GenerateSpies` doubles took about half as long again to build on 1.7.0 as on 1.6.0; on this release 100 doubles build in 13.6 seconds, against 22.2 on 1.7.0 and 15.0 on 1.6.0 (Linux, Swift 6.4, the median of five builds each). Nothing else about the doubles changes, and there is no breaking change.
+
+### Changed
+
+- For contributors: the merge queue no longer runs the tests on Xcode 16.0 or the builds at the lowest platform versions, because GitHub often has no Mac for them. They run every night, and in the queue for a merge that releases a version, which isn't published unless both passed (`.github/workflows/apple.yml` says why).
+
+### Fixed
+
+- Test targets with many `@GenerateSpies` doubles no longer build slower than on 1.6.0. 1.7.0 made the macro write more code, and swift-syntax then laid all of it out a second time. The macro now lays its code out itself and turns that step off. The code it writes is the same but for white space, so this isn't a breaking change. The files `GenerateSpiesPlugin` writes are indented now too.
+
 ## 1.7.0 - 2026-12-27
 
 Spies in front of a working fake, and spies for protocols in other modules. `StoreSpy(forwardingTo: InMemoryStore())` records every call and passes each one the test scripts no answer for on to your fake, for protocols, actors and doubles of your own, and `forwardStatics(to:)` does the same for static members. `GenerateSpiesPlugin` writes the spies in the test target, so the modules that hold the protocols never depend on Understudy. The macros also write spies for `inout` and `@autoclosure` parameters, for generic parameters inside a `Result`, a tuple or a closure or constrained to a class, and for streams the test feeds with `StreamFeed`.
