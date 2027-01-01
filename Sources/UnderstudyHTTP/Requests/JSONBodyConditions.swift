@@ -24,7 +24,7 @@ extension RecordedRequest {
     /// equal the body's object, so a single field deeper down is listed by its own path. An empty
     /// `fields` is true for any JSON body and false for one that isn't JSON.
     public func hasJSONBody(containing fields: [String: JSONValue]) -> Bool {
-        let root = JSONReader.value(of: body)
+        let root = jsonBody.value
         return root != nil
             && fields.allSatisfy { path, expected in
                 JSONValue.value(atKeys: JSONValue.keys(of: path), in: root) == expected
@@ -59,6 +59,6 @@ extension RecordedRequest {
             throw StubEncodingFailed(error, sourceLocation: sourceLocation)
         }
         let expectedValue = JSONReader.value(of: encoded)
-        return expectedValue != nil && JSONReader.value(of: body) == expectedValue
+        return expectedValue != nil && jsonBody.value == expectedValue
     }
 }

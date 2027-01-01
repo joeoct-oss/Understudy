@@ -121,6 +121,31 @@ struct JSONFieldTests {
         #expect(request.jsonField("key") == nil)
     }
 
+    @Test("Text beyond ASCII is kept as it is, next to escapes and on its own")
+    func textBeyondASCIIIsKept() {
+        let request = recorded(#"{"plain": "é 😀 €", "mixed": "é\n😀\u00e9 end", "😀": 1, "mark": "\#u{FEFF}x"}"#)
+
+        #expect(request.jsonField("plain") == "é 😀 €")
+        #expect(request.jsonField("mixed") == "é\n😀é end")
+        #expect(request.jsonField("😀") == 1)
+        #expect(request.jsonField("mark") == "\u{FEFF}x")
+    }
+
+    @Test("A request asked again, or copied, gives the same fields")
+    func fieldsReadAgainAreTheSame() {
+        let request = recorded(#"{"a": {"b": 1}, "c": [2]}"#)
+        let broken = recorded(#"{"a": 1"#)
+        let sentFields: [String: JSONValue] = ["a.b": 1, "c.0": 2]
+
+        #expect(request.jsonField("a.b") == 1)
+        let copy = request
+        #expect(copy.jsonField("c.0") == 2)
+        #expect(request.jsonField("a.b") == 1)
+        #expect(copy.hasJSONBody(containing: sentFields))
+        #expect(broken.jsonField("a") == nil)
+        #expect(broken.jsonField("a") == nil)
+    }
+
     @Test("Two dots in a row in a dot path name an empty key")
     func emptyPartOfADotPathIsAKey() {
         let request = recorded(#"{"user": {"": {"name": "ada"}, "name": "grace"}}"#)

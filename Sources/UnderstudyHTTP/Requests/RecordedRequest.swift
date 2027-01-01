@@ -22,7 +22,7 @@ import Foundation
 ///
 /// Conformances:
 /// - `Sendable`, so a route's spy can hand it to a test from the task that answers the request:
-///   it stores only strings and bytes.
+///   it stores only strings, bytes and the body's JSON, which a lock guards.
 /// - `CustomStringConvertible`, so a report names the request by its method and URL.
 public struct RecordedRequest: Sendable, CustomStringConvertible {
     /// The request's method.
@@ -41,6 +41,9 @@ public struct RecordedRequest: Sendable, CustomStringConvertible {
     /// A body Apple's loading system sends as a stream is read in full. On Linux the body of
     /// `URLSession.upload(for:from:)` never reaches the stub, so it records as empty there.
     public let body: Data
+
+    /// The body read as JSON, once for all the conditions that ask about this request.
+    let jsonBody: JSONBody
 
     /// The method and the URL's shape, such as `GET https://api.example.com/…/…?page=…` for
     /// `/users/42?page=2`. Each part of the path is shown as `…`, only the names of query items
@@ -62,6 +65,7 @@ public struct RecordedRequest: Sendable, CustomStringConvertible {
         self.url = url
         self.headers = headers
         self.body = body
+        jsonBody = JSONBody(body)
     }
 
     /// Records `request` as the stub received it, reading its body from its stream when it has no
