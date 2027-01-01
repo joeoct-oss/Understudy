@@ -66,7 +66,11 @@ LEFT_BEHIND = (".mise.toml", "mise.lock")
 # The areas of scripts/benchmark.sh, each with whether it only counts. A slow one runs when it is
 # named, or with --all.
 AREAS = dict.fromkeys(
-    ("spies", "arguments", "written", "fakes", "feeds", "waiting", "clock", "sleepers", "traits", "macros"), False
+    (
+        *("spies", "arguments", "written", "fakes", "feeds", "waiting", "clock", "sleepers", "traits"),
+        *("requests", "bodies", "server-clock", "servers", "macros"),
+    ),
+    False,
 )
 COUNTS = {"instructions": True, "code": True}
 SLOW_AREAS = dict.fromkeys(("build", "build-shapes", "build-fakes", "build-pasted", "build-shapes-pasted"), False)
