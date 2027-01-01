@@ -7,8 +7,9 @@
 //
 
 /// The products and targets a `Package.swift` declares, read from its text: a build plugin can't
-/// run another package's manifest. A name, list or path written any way but plainly, such as with
-/// a variable, reads as unreadable, never as a guess.
+/// run another package's manifest. A name, list or path written any way but plainly, such as with a
+/// variable, reads as unreadable, never as a guess. So does one declared twice in two ways, such as
+/// under an `#if` and its `#else`, since the text doesn't say which one the build takes.
 struct PackageManifest {
     /// A target a manifest declares.
     struct Target {
@@ -35,9 +36,9 @@ struct PackageManifest {
         let excluded: ManifestArgument<[String]>
         /// Whether the target is a plain one, whose module other targets import.
         let isPlain: Bool
-        /// Whether the call can only be the target's declaration. One outside the package's
-        /// `targets:` that says no more than `.target(name: "Domain")` can also be a dependency on
-        /// it, kept in a variable.
+        /// Whether the call can only be the target's declaration. A `.target(name: "Domain")`
+        /// outside the package's `targets:` that says no more can also be a dependency on it, kept
+        /// in a variable whose type isn't written as `Target`.
         let isDeclaration: Bool
 
         /// The target `call` declares or may declare, or none when its name can't be read.
@@ -50,7 +51,8 @@ struct PackageManifest {
             sources = call.list("sources")
             excluded = call.list("exclude")
             isDeclaration =
-                call.enclosingLabels.contains("targets") || !call.labels.isSubset(of: Self.dependencyLabels)
+                call.name != "target" || call.enclosingLabels.contains("targets") || call.isTypedAsTarget
+                || !call.labels.isSubset(of: Self.dependencyLabels)
             isPlain = Self.plainKinds.contains(call.name)
         }
 
@@ -59,6 +61,15 @@ struct PackageManifest {
         static func isUse(_ call: ManifestCall) -> Bool {
             call.enclosingLabels.contains("dependencies")
                 || (call.name == "plugin" && !call.labels.contains("capability"))
+        }
+
+        /// Whether `other`, a declaration of the same name, takes the same files, or neither has
+        /// any Swift files to take.
+        func agrees(with other: Self) -> Bool {
+            guard isPlain, other.isPlain else {
+                return isPlain == other.isPlain
+            }
+            return path == other.path && sources == other.sources && excluded == other.excluded
         }
     }
 
@@ -87,26 +98,35 @@ struct PackageManifest {
 
     /// Whether it declares the library `product`.
     func declares(product: String) -> Bool {
-        library(named: product) != nil
+        !libraries(named: product).isEmpty
     }
 
-    /// The names of the targets the library `product` holds, or none when it doesn't show them.
+    /// The names of the targets the library `product` holds, or none when it doesn't show them, or
+    /// is declared again with others.
     func targets(ofProduct product: String) -> [String]? {
-        library(named: product)?.list("targets").value
+        let lists = libraries(named: product).map { library in library.list("targets") }
+        guard let first = lists.first, lists.allSatisfy({ list in list == first }) else {
+            return nil
+        }
+        return first.value
     }
 
-    /// The target `name`, or none when the manifest doesn't show it. A call that may be only a
-    /// dependency on it is no answer while another target hides its name, since that one can be the
-    /// declaration.
+    /// The target `name`, or none when the manifest doesn't show it, or declares it again with
+    /// other files. A call that may be only a dependency on it is no answer while another target
+    /// hides its name, since that one can be the declaration.
     func target(named name: String) -> Target? {
-        let calls = targets.filter { target in target.name == name }
-        return calls.first(where: \.isDeclaration) ?? (hidesATargetName ? nil : calls.first)
+        let declarations = declarations(ofTarget: name)
+        guard let first = declarations.first else {
+            return hidesATargetName ? nil : targets.first { target in target.name == name }
+        }
+        return declarations.allSatisfy(first.agrees(with:)) ? first : nil
     }
 
-    /// Whether the target `name` has no Swift sources to read: a binary or system library target,
-    /// a macro or a plugin.
+    /// Whether the target `name` has no Swift sources to read: every declaration of it is a binary
+    /// or system library target, a macro or a plugin.
     func namesNoSources(target name: String) -> Bool {
-        targets.contains { target in target.name == name && !target.isPlain }
+        let declarations = declarations(ofTarget: name)
+        return !declarations.isEmpty && !declarations.contains(where: \.isPlain)
     }
 
     /// Whether the manifest names `text` anywhere, such as a product another package brings.
@@ -114,8 +134,13 @@ struct PackageManifest {
         texts.contains(text)
     }
 
-    /// The library `product`.
-    private func library(named product: String) -> ManifestCall? {
-        libraries.first { library in library.text("name").value == product }
+    /// Every call that can only declare the target `name`.
+    private func declarations(ofTarget name: String) -> [Target] {
+        targets.filter { target in target.name == name && target.isDeclaration }
+    }
+
+    /// Every declaration of the library `product`.
+    private func libraries(named product: String) -> [ManifestCall] {
+        libraries.filter { library in library.text("name").value == product }
     }
 }
