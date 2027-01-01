@@ -15,7 +15,7 @@ let package = Package(
     dependencies: [
         .package(
             url: "https://github.com/joeoct-oss/Understudy",
-            from: "1.7.0"
+            from: "1.7.1"
         )
     ],
     targets: [
