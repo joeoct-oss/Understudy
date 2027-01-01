@@ -126,6 +126,7 @@ struct StubYourFirstRequestGuide {
 final class ForecastTests: XCTestCase {
     func testShowsTheForecast() async throws {
         let server = StubServer()
+        addTeardownBlock { server.verify() }
         let sunny = Forecast(city: "Cairo", degrees: 31)
         server.route(.get, "/forecast")
             .willReturn(try .json(sunny))
@@ -134,6 +135,5 @@ final class ForecastTests: XCTestCase {
         let forecast = try await client.forecast(for: "Cairo")
 
         XCTAssertEqual(forecast, sunny)
-        XCTAssertEqual(server.verify(), [])
     }
 }

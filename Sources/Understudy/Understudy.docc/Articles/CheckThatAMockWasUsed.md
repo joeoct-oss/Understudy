@@ -17,7 +17,7 @@ checkout.complete()
 analytics.trackSpy.verify()
 ```
 
-`verify()` reports every expected call that didn't happen and every call nobody expected, as Swift Testing issues at the test's line. `expectNoCalls()` makes any call a failure.
+`verify()` reports every expected call that didn't happen and every call nobody expected, naming the test's line, and the test fails. `expectNoCalls()` makes any call a failure.
 
 ### Expect a range of calls
 
@@ -55,28 +55,7 @@ Its limits:
 
 ### In an XCTest test
 
-Spies, held calls and the test clock work in an XCTest test as they are. `verify()` needs one thing more: it reports what it finds to Swift Testing, and before Swift 6.4 XCTest doesn't hear it, so a test that only calls `verify()` passes when it should fail. Assert on what `verify()` gives back, the list of problems it found, which works on every Swift version:
-
-```swift
-import Testing
-import Understudy
-import XCTest
-
-final class CheckoutTests: XCTestCase {
-    func testPaysOnce() {
-        let payments = PaymentsSpy()
-        payments.chargeSpy.expect(times: 1)
-
-        Order(payments: payments).pay()
-
-        XCTAssertEqual(payments.chargeSpy.verify(), [])
-    }
-}
-```
-
-- The file imports `Testing` too: `expect` and `verify()` take the test's line from it, and without the import Swift says "no macro named '_sourceLocation'".
-- From Swift 6.4 on, a problem shows twice, once from each of the two.
-- `.verifiesMocks` and `.freshSpies(_:)` are Swift Testing traits, so an XCTest test verifies each spy itself, and gets fresh static spies with `withFreshSpies`.
+`verify()` fails an XCTest test too. `.verifiesMocks` is a Swift Testing trait, so there a teardown block calls `verify()` when the test ends: see <doc:UseUnderstudyInXCTestTests>.
 
 ### When to use a mock
 
@@ -85,4 +64,5 @@ Check state first: what the screen shows, what the store holds. Keep a mock for 
 ## See Also
 
 - <doc:ScriptASpyAndReadItsCalls>
+- <doc:UseUnderstudyInXCTestTests>
 - ``VerifiesMocks``
