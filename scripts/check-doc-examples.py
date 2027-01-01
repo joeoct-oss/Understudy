@@ -12,7 +12,7 @@
 The guides then can't drift from the API. The rules live here, their one home:
 
 - every ```swift block in an article (*.md) of a catalog in CATALOGS must appear, line by line and
-  in order with nothing between its lines, in a file under the test folder CATALOGS gives it,
+  in order with nothing between its lines, in a file under a test folder CATALOGS gives it,
   which builds and runs with the other tests;
 - in a tutorial (*.tutorial), the last code file of each name in a section (the step a reader
   ends on) must appear the same way, and each earlier file of that name in the section must be
@@ -159,7 +159,7 @@ def problems(
             if reason:
                 skipped.append(f"{where}: {reason}")
             elif not found(code):
-                errors.append(f"{where}: no test in this catalog's test folder holds this example")
+                errors.append(f"{where}: no test in this catalog's test folders holds this example")
     for name, text in sorted(tutorials.items()):
         for files in tutorial_files(text):
             section_errors, section_skipped = section_problems(name, files, resources, found)
@@ -184,7 +184,7 @@ def section_problems(
         return [], [f"{last}: a package manifest"]
     errors = []
     if not found(resources[last]):
-        errors.append(f"{last}: no test in this catalog's test folder holds this file")
+        errors.append(f"{last}: no test in this catalog's test folders holds this file")
     errors.extend(
         f"{earlier}: this step isn't part of {last}, the section's last step"
         for earlier in files[:-1]
