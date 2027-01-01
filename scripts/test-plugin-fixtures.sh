@@ -46,7 +46,6 @@
 #     an executable target isn't read          ExecutableTarget
 #   UnderstudyDependency.swift
 #     Understudy counts through a target       SharedTestSupport
-#     on Swift 6.0, through any product of it  every fixture, on 6.0
 #   SpiesBuildPlan.swift
 #     test-names, before the spies             EarlierPluginSpy
 #     write, for each module                   every fixture

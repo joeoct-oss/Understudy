@@ -22,7 +22,7 @@ public protocol StaticSpies {
     static var withFreshSpies: FreshSpiesRun { get }
 }
 
-#if canImport(Testing) && compiler(>=6.1)
+#if canImport(Testing)
     import Testing
 
     /// A test trait that runs each test with fresh static spies for the doubles it names, so

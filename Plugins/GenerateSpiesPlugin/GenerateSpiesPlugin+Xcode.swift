@@ -55,13 +55,7 @@
     extension XcodeProject {
         /// The project's `.xcodeproj` folder.
         fileprivate var file: URL {
-            #if compiler(>=6.1)
-                let folder = directoryURL
-            #else
-                // Xcode 16.0 to 16.2 give the folder only as a `Path`.
-                let folder = URL(fileURLWithPath: directory.string)
-            #endif
-            return folder.appending(path: "\(displayName).xcodeproj")
+            directoryURL.appending(path: "\(displayName).xcodeproj")
         }
     }
 

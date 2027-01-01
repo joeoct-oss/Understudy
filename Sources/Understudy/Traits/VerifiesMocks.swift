@@ -123,7 +123,7 @@ final class MockRegistry: @unchecked Sendable {
     }
 }
 
-#if canImport(Testing) && compiler(>=6.1)
+#if canImport(Testing)
     /// A test trait that verifies every strict spy when the test ends, so a forgotten `verify()`
     /// can no longer pass silently. Use it as ``Testing/Trait/verifiesMocks``.
     ///

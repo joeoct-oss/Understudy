@@ -54,21 +54,17 @@ struct SpyScannerTests {
         #expect(tokens(ofSpiesIn: spies) == tokens(ofMacroExpansionOf: shape))
     }
 
-    @Test("Built with Swift 6.2 or later, a spy class is nonisolated; otherwise as the macro writes it")
+    @Test("A spy class is nonisolated, unless it is asked for as the macro writes it")
     func spiesAreNonisolated() {
         let shape = "protocol Clock {\n    func now() -> Int\n}"
+        let marked = SpySource(path: "Clock.swift", text: "// understudy:spy\n" + shape)
 
-        let nonisolated = scan("// understudy:spy\n" + shape, nonisolated: true)
-        let isolated = scan("// understudy:spy\n" + shape, nonisolated: false)
+        let nonisolated = SpyScanner.spies(of: "Domain", in: [marked])
+        let isolated = scan(marked.text, nonisolated: false)
 
         #expect(nonisolated.internalSpies.contains("nonisolated final class ClockSpy: Clock"))
         #expect(isolated.internalSpies.contains("\nfinal class ClockSpy: Clock"))
         #expect(!isolated.internalSpies.contains("nonisolated"))
-        #if compiler(>=6.2)
-            #expect(SpyScanner.writesNonisolatedSpies)
-        #else
-            #expect(!SpyScanner.writesNonisolatedSpies)
-        #endif
     }
 
     @Test("A @MainActor protocol's spy keeps @MainActor and isn't nonisolated")

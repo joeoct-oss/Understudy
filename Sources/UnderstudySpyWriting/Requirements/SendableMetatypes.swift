@@ -9,8 +9,8 @@
 import SwiftSyntax
 
 extension SyntaxProtocol {
-    /// Whether it names a metatype that may not be `Sendable`, which Swift 6.2 and later don't
-    /// let from one actor to another: any but that of a type written with `Sendable` or `Error`,
+    /// Whether it names a metatype that may not be `Sendable`, which Swift doesn't let
+    /// from one actor to another: any but that of a type written with `Sendable` or `Error`,
     /// such as `(any Decodable & Sendable).Type`, or of one of `generics` declared with one. A
     /// macro can't see what `Note.Type` names, which may be a protocol.
     func namesUnsendableMetatype(generics: GenericParameterClauseSyntax?) -> Bool {

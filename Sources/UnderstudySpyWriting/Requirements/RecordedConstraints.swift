@@ -50,14 +50,6 @@ extension FunctionRequirement {
                 .filter { part in !["AnyObject", "Swift . AnyObject"].contains(spelling(of: part)) }
             return parts.count == 1 && parts.allSatisfy(mayBeClass)
         }
-        #if compiler(<6.2)
-            // Before Swift 6.2, a protocol with its associated types named, such as `Feed<Int>`,
-            // can't be in a composition, so a generic class can't be recorded there.
-            if constraint.tokens(viewMode: .sourceAccurate).contains(where: { token in token.tokenKind == .leftAngle })
-            {
-                return false
-            }
-        #endif
         let member = constraint.as(MemberTypeSyntax.self)
         // `Actor` and the async sequences are declared in `_Concurrency`.
         if let member, !["Swift", "_Concurrency"].contains(spelling(of: member.baseType)) {
