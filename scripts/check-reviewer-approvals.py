@@ -47,13 +47,14 @@ head commit, is the one home for these rules:
   the next push or review, queues it again.
 - While Gitar's review limit holds, Bugbot reviews in its place, so a pull request still gets two
   reviews (Yousef, 2026-12-25). Gitar is out of reviews when its own comment on the pull request,
-  last updated this month, holds its quoted note that the author has reached the monthly PR
-  review limit. Its note that the author is only close to the limit never counts, and the limit
-  resets on the first of each month, so a note from an earlier month is stale. Bugbot stands in
-  only while Gitar has no review of the head commit and no check run of its own going on it, and
-  only on a pull request a person opened, since Bugbot reviews no bot's: one a bot opened, such
-  as Dependabot's, keeps waiting for Gitar. On a person's pull request that Bugbot's plan doesn't
-  cover, Bugbot never runs, so the status says it hasn't reviewed the head commit.
+  last updated this month, holds a line that starts with its note that the author has reached the
+  monthly PR review limit, or that says so in a quoted note. Its note that the author is only
+  close to the limit never counts, and the limit resets on the first of each month, so a note
+  from an earlier month is stale. Bugbot stands in only while Gitar has no review of the head
+  commit and no check run of its own going on it, and only on a pull request a person opened,
+  since Bugbot reviews no bot's: one a bot opened, such as Dependabot's, keeps waiting for Gitar.
+  On a person's pull request that Bugbot's plan doesn't cover, Bugbot never runs, so the status
+  says it hasn't reviewed the head commit.
   Bugbot's newest "Cursor Bugbot" check run on the head commit counts as Gitar's approval when
   it finished a review, titled "Bugbot Review" with "completed review" in its summary, and ended
   in success, which Bugbot gives only when the review found nothing and none of its earlier
@@ -238,10 +239,12 @@ REFUSED_TITLES = {CODERABBIT_LOGIN: "Review rate limited"}
 # the status gives Bugbot then.
 STOOD_IN_FOR = "gitar-bot[bot]"
 STAND_IN_NAME = "Bugbot (for Gitar)"
-# Gitar's note that its review limit holds: a quoted line in its own comment on the pull request,
-# such as "> This author is close to the monthly PR review limit, which resets on January 1".
-# While the author is only close to the limit the line says so, and then it never counts. The
-# words are matched in lowercase.
+# Gitar's note that its review limit holds, a line in its own comment on the pull request. At the
+# limit the line starts "Monthly PR review limit reached for this author" (seen 2026-12-27).
+# Before it, the comment quotes "> This author is close to the monthly PR review limit", which
+# never counts, so a quoted line that says the limit is reached counts too. The words are matched
+# in lowercase.
+GITAR_LIMIT_REACHED = "monthly pr review limit reached for this author"
 GITAR_LIMIT_LINE = "> this author "
 GITAR_LIMIT_WORDS = "review limit"
 GITAR_CLOSE_WORDS = "close to"
@@ -695,7 +698,8 @@ def limit_note(body: object) -> bool:
     """Whether a comment's text holds Gitar's note that the author has reached its review limit."""
     lines = str(body or "").lower().splitlines()
     return any(
-        line.startswith(GITAR_LIMIT_LINE) and GITAR_LIMIT_WORDS in line and GITAR_CLOSE_WORDS not in line
+        line.startswith(GITAR_LIMIT_REACHED)
+        or (line.startswith(GITAR_LIMIT_LINE) and GITAR_LIMIT_WORDS in line and GITAR_CLOSE_WORDS not in line)
         for line in lines
     )
 
@@ -2313,7 +2317,14 @@ MALFORMED_ACCOUNT_CASES = [
 BUGBOT_RAN_AT = "2026-12-25T18:00:00Z"
 BEFORE_THE_RUN = "2026-12-25T17:30:00Z"
 AFTER_THE_RUN = "2026-12-25T18:30:00Z"
-GITAR_OUT_NOTE = "> [!WARNING]\n> This author has reached the monthly PR review limit, which resets on **January 1**."
+# Gitar's own words when the limit is reached, as it posted them on 27 December 2026.
+GITAR_OUT_NOTE = (
+    "Monthly PR review limit reached for this author, resets January 1. PRs already reviewed this month keep"
+    " their reviews. [Contact sales](mailto:support@gitar.ai) for a higher limit."
+)
+GITAR_QUOTED_OUT_NOTE = (
+    "> [!WARNING]\n> This author has reached the monthly PR review limit, which resets on **January 1**."
+)
 GITAR_CLOSE_NOTE = "> [!NOTE]\n> This author is close to the monthly PR review limit, which resets on **January 1**."
 
 
@@ -2429,6 +2440,11 @@ def unreadable(kind: str, scenario: dict[str, Any]) -> dict[str, Any]:
 STAND_IN_CASES = [
     (stand_in_scenario(RABBIT_APPROVED, BUGBOT_PASS), 0, "Bugbot's pass stands for Gitar's while Gitar is out"),
     (
+        stand_in_scenario(RABBIT_APPROVED, BUGBOT_PASS, comments=[gitar_note(GITAR_QUOTED_OUT_NOTE)]),
+        0,
+        "the note counts in the quoted form of Gitar's close-to-the-limit note too",
+    ),
+    (
         stand_in_scenario(RABBIT_APPROVED, BUGBOT_PASS, comments=[]),
         NOT_APPROVED,
         "Bugbot's pass doesn't count while Gitar can still review",
@@ -2453,7 +2469,7 @@ STAND_IN_CASES = [
             RABBIT_APPROVED, BUGBOT_PASS, comments=[gitar_note("It counts against the monthly PR review limit.")]
         ),
         NOT_APPROVED,
-        "words about the limit outside Gitar's quoted note don't count",
+        "words about the limit outside Gitar's note don't count",
     ),
     (stand_in_scenario(RABBIT_APPROVED, BUGBOT_FINDINGS), NOT_APPROVED, "Bugbot's review that found issues fails"),
     (stand_in_scenario(RABBIT_APPROVED, BUGBOT_ERROR), NOT_APPROVED, "a Bugbot run that couldn't review never counts"),
