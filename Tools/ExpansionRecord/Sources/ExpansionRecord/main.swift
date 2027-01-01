@@ -23,12 +23,14 @@ import SwiftSyntaxMacros
 // "long comment: ", each comment line in the expansions that ends past column 100; with `--time`,
 // how long expanding them all takes, as the median and range of 10 rounds after 3 warm-up rounds,
 // or of as many rounds as BENCHMARK_RUNS and BENCHMARK_WARM_UPS say; with `--refused`, nothing, and
-// exits with 1 when a macro reports an error.
+// exits with 1 when a macro reports an error; with `--in-place`, nothing, and writes each file that
+// uses a macro again with what the macros write pasted in, for scripts/benchmark.sh, which gives it
+// files of its own.
 //
 // The macros are those the recorded commit declares: `declaredMacros` is in DeclaredMacros.swift,
 // which scripts/compare-expansions.sh writes with scripts/declared-macros.py as it builds the tool.
 //
-// Usage: ExpansionRecord [--count | --check | --time | --refused] [--] <file.swift>...
+// Usage: ExpansionRecord [--count | --check | --time | --refused | --in-place] [--] <file.swift>...
 
 /// Whether `source` writes one of the macros as an attribute. It searches the bytes, with the
 /// standard library: Foundation's own search uses instructions valgrind can't run, and
@@ -126,6 +128,23 @@ func printRecord(of all: [ExpandedSource]) {
         for diagnostic in expanded.diagnostics {
             print(diagnostic)
         }
+    }
+}
+
+/// Writes each file at `paths` again with the code its macros write in place of the macros, and
+/// stops at one the macros refuse.
+func expandInPlace(_ paths: [String]) throws {
+    for path in paths {
+        let source = try String(contentsOfFile: path, encoding: .utf8)
+        guard usesMacro(source) else {
+            continue
+        }
+        let expanded = expansion(of: source)
+        guard expanded.diagnostics.isEmpty else {
+            print("\(path):", expanded.diagnostics.joined(separator: "\n"))
+            exit(1)
+        }
+        try expanded.code.write(toFile: path, atomically: true, encoding: .utf8)
     }
 }
 
@@ -271,6 +290,8 @@ if arguments.contains("--count") {
     try printCount(of: paths, checksComments: true)
 } else if arguments.contains("--refused") {
     exit(try isRefused(paths.flatMap(sources(in:))) ? 1 : 0)
+} else if arguments.contains("--in-place") {
+    try expandInPlace(paths)
 } else if arguments.contains("--time") {
     try printTime(of: paths.flatMap(sources(in:)))
 } else {

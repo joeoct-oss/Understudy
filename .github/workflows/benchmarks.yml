@@ -7,7 +7,9 @@
 #   ticked, or only the areas named. With `compare`, the branch is measured beside another commit,
 #   the two taking turns, and the table says what moved (scripts/compare-benchmarks.py). A pull
 #   request that changes the code the macros or the spy plugin write runs it this way with `build`
-#   beside main, and puts the table in its body.
+#   beside main, and puts the table in its body. On Linux it also runs on Swift 6.0 with the lowest
+#   swift-syntax the package takes, for what the oldest compiler makes of the written code; a
+#   comparison doesn't, since the other commit may not build there.
 # macOS runs only by hand: most users build on a Mac, where Foundation's `URLSession` is another
 # implementation than Linux's, but free accounts share few Mac runners, so no pull request waits
 # for one here.
@@ -33,8 +35,13 @@ on:
         type: choice
         options: [Linux, macOS]
         default: Linux
+      swift:
+        description: The Swift version on Linux
+        type: choice
+        options: ["6.4", "6.0"]
+        default: "6.4"
       build:
-        description: Also run the build benchmark, which takes about 15 minutes
+        description: Also run the build benchmark, which takes over an hour with every build area
         type: boolean
         default: false
       areas:
@@ -55,14 +62,14 @@ permissions: {}
 
 jobs:
   benchmarks:
-    name: Benchmarks (${{ inputs.system == 'macOS' && 'macOS' || 'Swift 6.4' }})
+    name: Benchmarks (${{ inputs.system == 'macOS' && 'macOS' || inputs.swift == '6.0' && 'Swift 6.0' || 'Swift 6.4' }})
     runs-on: ${{ inputs.system == 'macOS' && 'macos-26' || 'ubuntu-24.04' }}
-    timeout-minutes: ${{ inputs.compare && 350 || 60 }}
+    timeout-minutes: ${{ (inputs.compare || inputs.build || inputs.areas) && 350 || 60 }}
     permissions:
       contents: read
     # An empty image means no container, so a Mac runs the steps itself.
     container:
-      image: ${{ inputs.system != 'macOS' && 'swift:6.4.3@sha256:e0f67c4120502628d4ced5058df25d334332e21501ae1a0797fd0c0a96486e79' || '' }}
+      image: ${{ inputs.system != 'macOS' && (inputs.swift == '6.0' && 'swift:6.0.3@sha256:e6aab687b7ec16a68abcf485c6bca8afd481e33fb9c8bd9e74e7abffded12bc4' || 'swift:6.4.3@sha256:e0f67c4120502628d4ced5058df25d334332e21501ae1a0797fd0c0a96486e79') || '' }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -79,6 +86,15 @@ jobs:
             .build
             Benchmarks/.build
           key: benchmarks-swift-6.4.3-${{ hashFiles('Package.swift', 'Package.resolved', 'Benchmarks/Package.swift') }}
+
+      # As the lowest versions' job of ci.yml resolves it.
+      - name: Resolve the lowest swift-syntax Package.swift allows
+        if: inputs.swift == '6.0' && inputs.system != 'macOS'
+        shell: bash
+        run: |
+          floor=$(sed -n 's|.*/swift-syntax", "\([0-9][0-9.]*\)"\.\.<.*|\1|p' Package.swift)
+          swift package resolve
+          swift package resolve swift-syntax --version "${floor:?swift-syntax has no lowest version in Package.swift}"
 
       # For the instruction counts of the macros' work. It runs on Linux only.
       - name: Install valgrind

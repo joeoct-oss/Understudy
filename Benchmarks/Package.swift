@@ -75,6 +75,11 @@ var suites: [Suite] {
         Suite(name: "WaitingBenchmarks", products: ["Understudy"]),
         Suite(name: "ClockBenchmarks", products: ["Understudy"]),
         Suite(name: "TraitBenchmarks", products: ["Understudy"]),
+        Suite(name: "ArgumentBenchmarks", products: ["Understudy"]),
+        Suite(name: "WrittenSpyBenchmarks", products: ["Understudy"]),
+        Suite(name: "WorkingFakeBenchmarks", products: ["Understudy"]),
+        Suite(name: "StreamFeedBenchmarks", products: ["Understudy"]),
+        Suite(name: "SleeperBenchmarks", products: ["Understudy"]),
     ]
     guard let named = Context.environment["BENCHMARK_SUITES"] else {
         return every

@@ -19,7 +19,9 @@
 # as scripts/check-generated-code.sh reads them; with `--time`, how long they take to expand the
 # corpus, which only a new shape changes, so that two times compare. With `--count-corpus`, how much
 # they write for the corpus alone, and with `--refused`, the corpus files the macros report an error
-# in or crash on, which a comparison with an older commit leaves out. With `--instructions`, on Linux
+# in or crash on, which a comparison with an older commit leaves out. With `--expand`, writes each
+# Swift file of a folder again with the written code pasted in place of its macros, for
+# scripts/benchmark.sh to build. With `--instructions`, on Linux
 # with valgrind, prints how many instructions the macros take to expand each corpus file, which two
 # counts of one tool repeat almost exactly where two times can differ by 40%. It counts the work
 # inside swift-syntax's own call for one attached macro, the one the compiler makes, so the tool's
@@ -29,12 +31,16 @@
 # Usage: scripts/compare-expansions.sh <git ref>
 #        scripts/compare-expansions.sh --record | --count | --check | --time | --instructions |
 #            --count-corpus | --refused
+#        scripts/compare-expansions.sh --expand <folder>
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-if [[ $# -ne 1 ]]; then
-    echo "usage: $0 <git ref> | --record | --count | --check | --time | --instructions | --count-corpus | --refused" >&2
+expanded_folder=""
+if [[ $# -eq 2 && "$1" == --expand ]]; then
+    expanded_folder="$2"
+elif [[ $# -ne 1 || "$1" == --expand ]]; then
+    echo "usage: $0 <git ref> | --record | --count | --check | --time | --instructions | --count-corpus | --refused | --expand <folder>" >&2
     exit 2
 fi
 
@@ -148,6 +154,11 @@ refused() {
 }
 
 case "$1" in
+    --expand)
+        build_tool "$root"
+        find "$expanded_folder" -name '*.swift' -print0 | xargs -0 "$binary" --in-place --
+        exit 0
+        ;;
     --refused)
         refused
         exit 0
