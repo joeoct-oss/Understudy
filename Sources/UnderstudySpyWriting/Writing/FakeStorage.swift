@@ -83,7 +83,6 @@ struct FakeStorage {
         let sets = forwarded.filter { requirement, _ in requirement.setSpyType != nil }
             .map { _, name in setSpyName(for: name) }
         let taken = ["forwardingTo \(name): some \(protocolType)" + (isObject ? " & Swift.AnyObject" : "")]
-        // In two steps, with its type: Swift 6.0 crashes on one longer sum.
         let passed = (started + sets).map { name in "self.\(name).willForward()" }
         let holder = sharesExecutor ? ".init(\(name), on: \(name))" : ".init(\(name))"
         let statements: [String] = note + ["self.\(name) = \(holder)"] + assignments + created + passed

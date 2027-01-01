@@ -27,8 +27,7 @@ extension FunctionRequirement {
         FakeReach.Effects(
             throwsError: throwsError || !rethrownClosures.isEmpty,
             typedError: typedError,
-            isAsync: isAsync,
-            returnType: returnType.map(FakeReach.returnType(of:)) ?? GeneratedName.void
+            isAsync: isAsync
         )
     }
 
@@ -177,8 +176,7 @@ extension PropertyRequirement {
         let effects = FakeReach.Effects(
             throwsError: false,
             typedError: nil,
-            isAsync: false,
-            returnType: FakeReach.returnType(of: typeSyntax)
+            isAsync: false
         )
         let set =
             isSettable
@@ -255,8 +253,7 @@ extension SubscriptRequirement {
         let effects = FakeReach.Effects(
             throwsError: throwsError,
             typedError: typedError,
-            isAsync: isAsync,
-            returnType: FakeReach.returnType(of: declaration.returnClause.type)
+            isAsync: isAsync
         )
         let specifier = getEffects.isEmpty ? "get" : "get " + getEffects
         let element = "[\(fakeIndices)]"
@@ -312,13 +309,5 @@ extension DeclSyntaxProtocol where Self: WithAttributesSyntax & WithModifiersSyn
     /// Whether it is written `nonisolated`.
     fileprivate var isNonisolated: Bool {
         modifiers.contains { modifier in modifier.name.text == "nonisolated" }
-    }
-}
-
-extension FakeReach {
-    /// `type` as a function returns it: `T?` for the `T!` that only a requirement can write.
-    fileprivate static func returnType(of type: TypeSyntax) -> String {
-        type.as(ImplicitlyUnwrappedOptionalTypeSyntax.self)
-            .map { unwrapped in unwrapped.wrappedType.trimmedDescription + "?" } ?? type.trimmedDescription
     }
 }

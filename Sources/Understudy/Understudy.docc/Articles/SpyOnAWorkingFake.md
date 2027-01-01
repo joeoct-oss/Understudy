@@ -116,7 +116,6 @@ The protocol may also be an ordinary one whose requirements are `async`. The dou
 
 - Write each requirement as the protocol does, `async` included. Swift lets a function that isn't `async` stand in for an `async` one, but the code the macro writes for it then calls the fake with no `await`, and doesn't build.
 - A `@SpiedProperty` stays with the double, which answers what the test scripts.
-- A protocol named with its associated types, such as `(any Repository<Item>).self`, must inherit `Actor` or `Sendable`.
 - Don't declare `unownedExecutor` on a double with a passed-on requirement that isn't `async` or `nonisolated`: it runs where its fake runs, so the macro writes that property. Any other double keeps its own executor and may name one.
 
 An actor's spy keeps a few more requirements than others do: "What the fake never gets" below lists them.

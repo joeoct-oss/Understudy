@@ -177,7 +177,7 @@ struct ActorSpyForwardingTests {
     func sharedNamesReachTheActor() async {
         let naming = ActorNamingSpy<Int>(forwardingTo: WorkingActorNaming())
 
-        #expect(await naming.add(__understudy_working: 1, __understudy_fake: 20, __understudy_forward: 300) == 321)
+        #expect(await naming.add(__understudy_working: 1, __understudy_fake: 20) == 21)
     }
 }
 
@@ -405,21 +405,21 @@ private actor WorkingRegister: Registering {
     }
 }
 
-// The names the code of a protocol with associated types uses.
+// The names the code that reaches an actor's fake uses.
 @GenerateSpies
 private protocol ActorNaming<Number>: Actor {
     associatedtype Number
 
     // swift-format-ignore: AlwaysUseLowerCamelCase
     // swiftlint:disable:next identifier_name - the macro's own names are what this tests
-    func add(__understudy_working: Number, __understudy_fake: Int, __understudy_forward: Int) -> Int
+    func add(__understudy_working: Number, __understudy_fake: Int) -> Int
 }
 
 private actor WorkingActorNaming: ActorNaming {
     // swift-format-ignore: AlwaysUseLowerCamelCase
     // swiftlint:disable:next identifier_name - the macro's own names are what this tests
-    func add(__understudy_working: Int, __understudy_fake: Int, __understudy_forward: Int) -> Int {
-        __understudy_working + __understudy_fake + __understudy_forward
+    func add(__understudy_working: Int, __understudy_fake: Int) -> Int {
+        __understudy_working + __understudy_fake
     }
 }
 

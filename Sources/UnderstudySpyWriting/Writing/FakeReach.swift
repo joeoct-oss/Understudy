@@ -43,25 +43,17 @@ struct FakeReach {
         let typedError: String?
         /// Whether the call is async.
         let isAsync: Bool
-        /// The type the call gives, as the requirement writes it.
-        let returnType: String
 
         /// What goes before the call, such as `try await `.
         var keywords: String {
             (throwsError ? "try " : "") + (isAsync ? "await " : "")
         }
-
-        /// The effects of a function that makes the call, such as ` throws(StoreError)`.
-        var specifiers: String {
-            throwsError ? " throws" + (typedError.map { error in "(\(error))" } ?? "") : ""
-        }
     }
 
     /// What holds the fake, such as `self.__understudy_fake`.
     let holder: String
-    /// The actor protocol the fake conforms to, such as `Crate<Item>`, when the double is an actor;
-    /// `nil` otherwise.
-    let actorProtocol: String?
+    /// Whether the double is an actor, whose fake is one too.
+    let isActor: Bool
 
     /// The fake itself.
     private var fake: String {
@@ -78,11 +70,11 @@ struct FakeReach {
     /// `isOnActor` says that the requirement is on the double's actor and can't await the fake's:
     /// the double runs on the fake's executor, so it calls the fake as code of the fake's own.
     func returning(_ member: String, isOnActor: Bool, effects: Effects) -> String {
-        guard let actorProtocol, isOnActor else {
+        guard isActor, isOnActor else {
             return "return \(effects.keywords)\(fake)\(member)"
         }
         let attempt = effects.throwsError ? "try " : ""
-        return onActor(actorProtocol, effects: effects, keyword: "return ") { working in
+        return onActor(effects: effects, keyword: "return ") { working in
             "\(attempt)\(working)\(member)"
         }
     }
@@ -90,16 +82,15 @@ struct FakeReach {
     /// The statements that set `member` of the fake, such as `.title`, to `newValue`. `isOnActor`
     /// is as ``returning(_:isOnActor:effects:)`` takes it.
     func setting(_ member: String, isOnActor: Bool) -> String {
-        guard let actorProtocol, isOnActor else {
+        guard isActor, isOnActor else {
             return "\(fake)\(member) = newValue"
         }
         let effects = Effects(
             throwsError: false,
             typedError: nil,
-            isAsync: false,
-            returnType: GeneratedName.void
+            isAsync: false
         )
-        return onActor(actorProtocol, effects: effects, keyword: "") { working in
+        return onActor(effects: effects, keyword: "") { working in
             "\(working)\(member) = newValue"
         }
     }
@@ -107,7 +98,6 @@ struct FakeReach {
     /// The statements that make `call`, given the fake's name there, on the fake's actor. `keyword`
     /// is what goes before them, `return ` for a call that answers.
     private func onActor(
-        _ actorProtocol: String,
         effects: Effects,
         keyword: String,
         _ call: (_ working: String) -> String
@@ -121,21 +111,6 @@ struct FakeReach {
             effects.typedError.map { error in
                 ("Swift.Result { () throws(\(error)) in\n\(made.indented)\n}", ".get()")
             } ?? (made, "")
-        let isolated = { (fake: String) in
-            "\(keyword)\(attempt)\(fake).assumeIsolated { \(working) in\n\(body.indented)\n}\(unwrapping)"
-        }
-        // Swift 6.0 crashes on `assumeIsolated` through `any` of a protocol with its associated
-        // types named, so the call goes through a generic function there.
-        guard actorProtocol.contains("<") else {
-            return isolated(fake)
-        }
-        let function = Self.unusedName(GeneratedName.forwardingFunction, in: written)
-        let parameter = Self.unusedName(GeneratedName.storedFake, in: written)
-        return """
-            func \(function)(to \(parameter): some \(actorProtocol))\(effects.specifiers) -> \(effects.returnType) {
-            \(isolated(parameter).indented)
-            }
-            \(keyword)\(attempt)\(function)(to: \(fake))
-            """
+        return "\(keyword)\(attempt)\(fake).assumeIsolated { \(working) in\n\(body.indented)\n}\(unwrapping)"
     }
 }

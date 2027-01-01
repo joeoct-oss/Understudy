@@ -263,11 +263,11 @@ struct WorkingFakeExpansionTests {
     }
 
     @Test(
-        "An actor that names its fake's protocol takes a Sendable one, unless the protocol has associated types",
+        "An actor that names its fake's protocol takes a Sendable one",
         arguments: [
             ("(any Store).self", "@Spied func next() -> Int", "some Store & Swift.Sendable"),
             ("(any Store).self", "@Spied func next() async -> Int", "some Store & Swift.Sendable"),
-            ("(any Store<Int>).self", "@Spied func next() -> Int", "some Store<Int>"),
+            ("(any Store<Int>).self", "@Spied func next() -> Int", "some Store<Int> & Swift.Sendable"),
             (
                 "(any Store).self", "nonisolated subscript(index: Int) -> Int { @Spied get {} @Spied set {} }",
                 "some Store & Swift.Sendable & Swift.AnyObject"
