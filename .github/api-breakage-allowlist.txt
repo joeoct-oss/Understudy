@@ -1,0 +1,16 @@
+API breakage: enum OAuthErrorCode has been changed to a struct
+API breakage: enumelement OAuthErrorCode.invalidRequest is now static
+API breakage: enumelement OAuthErrorCode.invalidRequest has declared type change from (UnderstudyHTTP.OAuthErrorCode.Type) -> UnderstudyHTTP.OAuthErrorCode to UnderstudyHTTP.OAuthErrorCode
+API breakage: enumelement OAuthErrorCode.invalidClient is now static
+API breakage: enumelement OAuthErrorCode.invalidClient has declared type change from (UnderstudyHTTP.OAuthErrorCode.Type) -> UnderstudyHTTP.OAuthErrorCode to UnderstudyHTTP.OAuthErrorCode
+API breakage: enumelement OAuthErrorCode.invalidGrant is now static
+API breakage: enumelement OAuthErrorCode.invalidGrant has declared type change from (UnderstudyHTTP.OAuthErrorCode.Type) -> UnderstudyHTTP.OAuthErrorCode to UnderstudyHTTP.OAuthErrorCode
+API breakage: enumelement OAuthErrorCode.unauthorizedClient is now static
+API breakage: enumelement OAuthErrorCode.unauthorizedClient has declared type change from (UnderstudyHTTP.OAuthErrorCode.Type) -> UnderstudyHTTP.OAuthErrorCode to UnderstudyHTTP.OAuthErrorCode
+API breakage: enumelement OAuthErrorCode.unsupportedGrantType is now static
+API breakage: enumelement OAuthErrorCode.unsupportedGrantType has declared type change from (UnderstudyHTTP.OAuthErrorCode.Type) -> UnderstudyHTTP.OAuthErrorCode to UnderstudyHTTP.OAuthErrorCode
+API breakage: enumelement OAuthErrorCode.invalidScope is now static
+API breakage: enumelement OAuthErrorCode.invalidScope has declared type change from (UnderstudyHTTP.OAuthErrorCode.Type) -> UnderstudyHTTP.OAuthErrorCode to UnderstudyHTTP.OAuthErrorCode
+API breakage: constructor OAuthErrorCode.init(rawValue:) has return type change from UnderstudyHTTP.OAuthErrorCode? to UnderstudyHTTP.OAuthErrorCode
+API breakage: func StubResponse.unauthorized(_:description:) has parameter 0 type change from UnderstudyHTTP.BearerTokenError to UnderstudyHTTP.BearerErrorCode
+API breakage: enum BearerTokenError has been removed

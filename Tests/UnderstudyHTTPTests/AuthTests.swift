@@ -186,6 +186,35 @@ struct AuthTests {
         #expect(refused.headers["WWW-Authenticate"] == challenge)
     }
 
+    @Test("A token endpoint can answer with a code from a later standard, as a bad request")
+    func tokenErrorsTakeCodesFromLaterStandards() {
+        let pending = OAuthErrorCode(rawValue: "authorization_pending")
+        let answer = StubResponse.oauthError(pending)
+
+        #expect(answer.status == 400)
+        #expect(String(bytes: answer.body, encoding: .utf8) == #"{"error":"authorization_pending"}"#)
+        #expect(pending.description == "authorization_pending")
+        #expect(OAuthErrorCode(rawValue: "invalid_grant") == .invalidGrant)
+    }
+
+    @Test("A resource server can refuse a token with a code from a later standard, as unauthorized")
+    func bearerRefusalsTakeCodesFromLaterStandards() {
+        let stepUp = BearerErrorCode(rawValue: "insufficient_user_authentication")
+        let answer = StubResponse.unauthorized(stepUp)
+
+        #expect(answer.status == 401)
+        #expect(answer.headers["WWW-Authenticate"] == #"Bearer error="insufficient_user_authentication""#)
+        #expect(stepUp.description == "insufficient_user_authentication")
+        #expect(BearerErrorCode(rawValue: "invalid_token") == .invalidToken)
+    }
+
+    @Test("A bearer error code drops the characters a challenge can't hold")
+    func bearerCodeDropsCharactersAChallengeCantHold() {
+        let answer = StubResponse.unauthorized(BearerErrorCode(rawValue: "made\"_up"))
+
+        #expect(answer.headers["WWW-Authenticate"] == #"Bearer error="made_up""#)
+    }
+
     @Test("Basic client credentials are form-decoded: a plus is a space, and %2B a plus")
     func basicClientCredentialsAreFormDecoded() {
         let basicHeader = ["Authorization": "Basic \(base64("app+one:my%2Bsecret"))"]

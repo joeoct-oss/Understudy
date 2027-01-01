@@ -9,38 +9,6 @@
 import Foundation
 import Testing
 
-/// An OAuth 2 token endpoint's error code (RFC 6749 §5.2).
-///
-/// Conformances:
-/// - `Sendable`, so a response that names it can cross tasks.
-public enum OAuthErrorCode: String, Sendable {
-    /// `invalid_request`: a parameter is missing or wrong.
-    case invalidRequest = "invalid_request"
-    /// `invalid_client`: the client didn't authenticate. Served with status 401.
-    case invalidClient = "invalid_client"
-    /// `invalid_grant`: the code or refresh token is wrong, expired or revoked.
-    case invalidGrant = "invalid_grant"
-    /// `unauthorized_client`: the client may not use this grant.
-    case unauthorizedClient = "unauthorized_client"
-    /// `unsupported_grant_type`: the server doesn't know the grant.
-    case unsupportedGrantType = "unsupported_grant_type"
-    /// `invalid_scope`: the scope is wrong or too wide.
-    case invalidScope = "invalid_scope"
-}
-
-/// Why a resource server refused a bearer token (RFC 6750 §3.1).
-///
-/// Conformances:
-/// - `Sendable`, so a response that names it can cross tasks.
-public enum BearerTokenError: String, Sendable {
-    /// `invalid_request`, served with status 400.
-    case invalidRequest = "invalid_request"
-    /// `invalid_token`: expired, revoked or wrong. Served with status 401.
-    case invalidToken = "invalid_token"
-    /// `insufficient_scope`, served with status 403.
-    case insufficientScope = "insufficient_scope"
-}
-
 extension StubResponse {
     /// A token endpoint's success (RFC 6749 §5.1): status 200, the token JSON, and
     /// `Cache-Control: no-store` with `Pragma: no-cache`. Fields left `nil` are left out.
@@ -62,7 +30,7 @@ extension StubResponse {
     }
 
     /// A token endpoint's error (RFC 6749 §5.2): status 400, or 401 for
-    /// ``OAuthErrorCode/invalidClient``, with the error JSON, such as
+    /// ``OAuthErrorCode/invalidClient`` alone, with the error JSON, such as
     /// `{"error":"invalid_grant"}`. An invalid client also gets the Basic challenge
     /// `WWW-Authenticate: Basic realm="oauth"`, which §5.2 asks for when the client sent Basic.
     public static func oauthError(_ code: OAuthErrorCode, description: String? = nil) -> Self {
@@ -73,22 +41,26 @@ extension StubResponse {
         return authJSON(body, status: 401, challenge: #"Basic realm="oauth""#)
     }
 
-    /// A resource server's refusal of a bearer token (RFC 6750 §3): status 401 for
-    /// ``BearerTokenError/invalidToken``, 403 for ``BearerTokenError/insufficientScope`` and 400
-    /// for ``BearerTokenError/invalidRequest``, with `WWW-Authenticate: Bearer error="..."`. A
-    /// `description` keeps only the characters RFC 6750 §3 allows in the challenge: printable
+    /// A resource server's refusal of a bearer token (RFC 6750 §3): status 403 for
+    /// ``BearerErrorCode/insufficientScope``, 400 for ``BearerErrorCode/invalidRequest`` and 401
+    /// for any other code, with `WWW-Authenticate: Bearer error="..."`. The code and the
+    /// `description` keep only the characters RFC 6750 §3 allows in the challenge: printable
     /// ASCII but `"` and `\`.
-    public static func unauthorized(_ error: BearerTokenError, description: String? = nil) -> Self {
-        let statuses: [BearerTokenError: Int] = [.invalidRequest: 400, .invalidToken: 401, .insufficientScope: 403]
-        let allowed = description.map { text in text.unicodeScalars.filter(isAllowedInChallenge) }
-        let detail =
-            allowed.map { scalars in ", error_description=\"\(String(String.UnicodeScalarView(scalars)))\"" } ?? ""
-        let challenge = "Bearer error=\"\(error.rawValue)\"\(detail)"
+    public static func unauthorized(_ error: BearerErrorCode, description: String? = nil) -> Self {
+        let statuses: [BearerErrorCode: Int] = [.invalidRequest: 400, .insufficientScope: 403]
+        let detail = description.map { text in ", error_description=\"\(challengeText(text))\"" } ?? ""
+        let challenge = "Bearer error=\"\(challengeText(error.rawValue))\"\(detail)"
         let headers = ["WWW-Authenticate": challenge]
         return Self(status: statuses[error] ?? 401, headers: headers)
     }
 
-    /// Whether `scalar` may stand in a challenge's quoted `error_description` (RFC 6750 §3).
+    /// `text` with only the characters a challenge's quoted value may hold.
+    private static func challengeText(_ text: String) -> String {
+        String(String.UnicodeScalarView(text.unicodeScalars.filter(isAllowedInChallenge)))
+    }
+
+    /// Whether `scalar` may stand in a challenge's quoted `error` or `error_description` (RFC 6750
+    /// §3).
     private static func isAllowedInChallenge(_ scalar: Unicode.Scalar) -> Bool {
         let printable: ClosedRange<UInt32> = 0x20...0x7E
         let quote: UInt32 = 0x22
