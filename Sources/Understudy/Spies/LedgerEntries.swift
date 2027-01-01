@@ -35,6 +35,19 @@ extension Ledger {
         /// as the test sees the call.
         case fed(() -> Output)
 
+        /// The answer as a closure, when it is a value or a closure that runs at once, and `nil`
+        /// when a call has more to do: change its input, wait, be passed on or get a stream.
+        var output: ((Input) -> Output)? {
+            switch self {
+            case .scripted(.value(let output)):
+                return { _ in output }
+            case .scripted(.computed(let compute)):
+                return compute
+            case .scripted(.changing), .scripted(.awaited), .scripted(.forwarded), .fed:
+                return nil
+            }
+        }
+
         /// The answer for one call, with a new stream made when the call gets one.
         func answerForNextCall() -> Answer {
             switch self {

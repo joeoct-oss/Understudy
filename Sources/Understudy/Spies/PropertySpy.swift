@@ -132,7 +132,12 @@ public final class PropertySpy<Value> {
 
     /// Counts a get and answers it: what the property's getter calls.
     public func get() -> Value {
-        scriptedValue() ?? stop()
+        // Not through `synchronized`, whose closure is most of what a get costs in a debug build.
+        lock.lock()
+        gets += 1
+        let answer = current
+        lock.unlock()
+        return answer ?? stop()
     }
 
     /// Counts a get and answers it, or gives `nil` when the double passes it on to a working fake.
@@ -146,10 +151,11 @@ public final class PropertySpy<Value> {
     /// Keeps `value` and answers later gets with it: what the property's setter calls. A double in
     /// front of a working fake that can set the property asks ``setIsForwarded(_:)`` instead.
     public func set(_ value: Value) {
-        synchronized {
-            setValues.append(value)
-            current = value
-        }
+        // Not through `synchronized`, as in `get()`.
+        lock.lock()
+        setValues.append(value)
+        current = value
+        lock.unlock()
     }
 
     /// Keeps `value`, and says whether the double passes the set on to a working fake. When it

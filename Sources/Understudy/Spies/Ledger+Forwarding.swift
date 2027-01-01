@@ -26,11 +26,6 @@ extension Ledger {
         return nil
     }
 
-    /// Keeps `input` like ``record(_:)``, and gives `nil` for a call the double passes on.
-    func recordScripted(_ input: Input) -> Output? {
-        scripted(recordForAnswer(input), for: input)
-    }
-
     /// Keeps `input` like ``recordHolding(_:isolation:)``, and gives `nil` for a call the double
     /// passes on, once the test resumes it when the test holds it.
     func recordScriptedHolding(_ input: Input, isolation: isolated (any Actor)? = #isolation) async -> Output? {

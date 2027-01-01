@@ -25,6 +25,22 @@ extension Ledger {
         { _ in fatalError(message) }
     }
 
+    /// Keeps the input like ``record(_:)``, and when the test holds this call, waits until the
+    /// test resumes it. Runs in the caller's isolation, so its input never leaves it.
+    func recordHolding(_ input: Input, isolation: isolated (any Actor)? = #isolation) async -> Output {
+        await recordNotingWait(input).output
+    }
+
+    /// Keeps the input like ``recordHolding(_:isolation:)``, and gives the answer with whether
+    /// the call waited for it, because the test held the call or its answer awaits.
+    func recordNotingWait(
+        _ input: Input,
+        isolation: isolated (any Actor)? = #isolation
+    ) async -> (output: Output, waited: Bool) {
+        let call = recordHoldingCall(input)
+        return (await answer(to: call, for: input), call.waits)
+    }
+
     /// The answer of a recorded async call: the one the test resumes it with when it holds the
     /// call, or else the scripted one. An awaited answer starts only once the call isn't held, and
     /// any other is worked out before the call waits.
