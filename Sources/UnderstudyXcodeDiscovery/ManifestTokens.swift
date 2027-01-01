@@ -40,6 +40,8 @@ enum ManifestToken: Equatable {
     /// Whether a statement can start with the token, such as a name or the `#` of an `#if`.
     var startsStatement: Bool {
         switch self {
+        case .word("else"), .word("as"):
+            false
         case .word, .symbol("#"):
             true
         default:
@@ -47,12 +49,17 @@ enum ManifestToken: Equatable {
         }
     }
 
-    /// Whether a value can end with the token: a name, a text or a closing bracket.
+    /// Whether a value can end with the token: a name, a text or a closing bracket. After a word
+    /// such as `if` or `try` the value goes on.
     var endsValue: Bool {
-        guard case .symbol = self else {
-            return true
+        switch self {
+        case .word("if"), .word("else"), .word("switch"), .word("try"), .word("await"), .word("as"):
+            false
+        case .word, .quoted, .symbol(")"), .symbol("]"), .symbol("}"):
+            true
+        case .symbol:
+            false
         }
-        return depthChange < 0
     }
 }
 
