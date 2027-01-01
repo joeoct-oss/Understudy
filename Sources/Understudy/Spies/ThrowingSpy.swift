@@ -260,9 +260,9 @@ public final class ThrowingSpy<Input, Output> {
             ledger.expectNoCalls()
         }
 
-        /// Reports, as a Swift Testing issue at the test's line, every expectation not met and
-        /// every call nobody expected, and gives the problems back. Reports nothing for a spy with
-        /// no expectations.
+        /// Fails the test, a Swift Testing or an XCTest one, with every expectation not met and
+        /// every call nobody expected, each naming the test's line, and gives the problems back.
+        /// Reports nothing for a spy with no expectations.
         @discardableResult
         public func verify(sourceLocation: VerificationLocation = #_sourceLocation) -> [String] {
             report(ledger.reportProblems(), at: sourceLocation)

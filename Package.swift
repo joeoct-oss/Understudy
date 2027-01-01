@@ -164,6 +164,14 @@ let package = Package(
             resources: [.copy("JSONFixtures")],
             swiftSettings: compilerChecks
         ),
+        // XCTest tests that use each part of the package, as a project with XCTest tests does. What
+        // they see of a problem is checked by scripts/test-xctest-reports.sh.
+        .testTarget(
+            name: "UnderstudyXCTests",
+            dependencies: ["Understudy", "UnderstudyHTTP"],
+            resources: [.copy("JSONFixtures")],
+            swiftSettings: compilerChecks
+        ),
     ],
     swiftLanguageModes: [.v6]
 )

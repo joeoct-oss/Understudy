@@ -65,7 +65,8 @@ Understudy's own rules, each an inline should-fix finding (major severity):
     `Auth/` (`Authorization`, OAuth 2 token requests and answers, `TestJWT`).
 - A helper that can fail throws: no function records a Swift Testing issue and then returns a
   made-up value, such as an empty body or a fallback token. A stub helper whose value doesn't
-  encode throws `StubEncodingFailed` with its caller's `sourceLocation`. `Issue.record` stays
-  for assertions, which report and go on: `expect`, `verify()` and `.verifiesMocks`.
+  encode throws `StubEncodingFailed` with its caller's `sourceLocation`. Reporting
+  and going on stays for assertions: `expect`, `verify()` and the stub server through
+  `reportProblem`, which XCTest hears too, and `.verifiesMocks` through `Issue.record`.
 
 Not flagged: a plain `import Foundation`.

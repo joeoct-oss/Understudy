@@ -26,6 +26,7 @@ included:
   - PluginFixtures
   - Examples
   - PluginSample
+  - XCTestReports
   - Package.swift
 
 excluded:
@@ -40,3 +41,4 @@ excluded:
   - Examples/*/.build
   - PluginFixtures/*/Packages/*/.build
   - PluginSample/Packages/*/.build
+  - XCTestReports/.build

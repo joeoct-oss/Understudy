@@ -26,6 +26,11 @@ __pycache__/
 # SwiftLint, installed by scripts/lint.sh.
 /.tools
 
+# The XCTest tests that fail on purpose, run by scripts/test-xctest-reports.sh.
+/XCTestReports/.build
+/XCTestReports/.swiftpm
+/XCTestReports/Package.resolved
+
 # What Tuist generates from ApplePlatforms/Package.swift (.github/workflows/apple.yml).
 /ApplePlatforms/*.xcodeproj
 /ApplePlatforms/*.xcworkspace

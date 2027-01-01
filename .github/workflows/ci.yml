@@ -13,13 +13,13 @@
 #   below passed.
 # - Checks that can share a machine do (Yousef, 2026-12-25). The Swift 6.4 checks run in two jobs,
 #   split so that neither is longer than the longest job, the Swift 6.2 fixtures: the tests, the
-#   Swift 5 mode, Approachable Concurrency, the example app and the public API in one, and the
-#   generated code and the spy plugin's fixtures in the other. Every step runs even when one before
-#   it failed, so one run shows every failure. A job of its own has a reason: another Swift version,
-#   the thread sanitizer's container option and its build that shares nothing, the length the builds
-#   for Android and Wasm would add to either, or, for the docs build, a leg of its own. The lowest
-#   versions and the fixtures on Swift 6.2 share an image but stay apart: joined they take about 15
-#   minutes, and every later check would wait 5 minutes longer.
+#   problems in XCTest, the Swift 5 mode, Approachable Concurrency, the example app and the public
+#   API in one, and the generated code and the spy plugin's fixtures in the other. Every step runs
+#   even when one before it failed, so one run shows every failure. A job of its own has a reason:
+#   another Swift version, the thread sanitizer's container option and its build that shares
+#   nothing, the length the builds for Android and Wasm would add to either, or, for the docs build,
+#   a leg of its own. The lowest versions and the fixtures on Swift 6.2 share an image but stay
+#   apart: joined they take about 15 minutes, and every later check would wait 5 minutes longer.
 # - Swift 6.4: warnings as errors and every line of Sources/ covered (scripts/check-coverage.sh),
 #   with the thread sanitizer in a job of its own. The macro sources must be covered by the macro
 #   tests alone, so the gate also proves the macro expansion tests ran. The spy writer the
@@ -49,6 +49,10 @@
 # - Spy plugin fixtures: the packages under PluginFixtures/ run GenerateSpiesPlugin from this
 #   checkout (scripts/test-plugin-fixtures.sh) on Swift 6.2 with the lowest swift-syntax, and on
 #   6.4.
+# - Problems in XCTest: the tests in XCTestReports/ fail on purpose, and the check is that each of
+#   their problems was reported once, to XCTest and to Swift Testing alike
+#   (scripts/test-xctest-reports.sh). It runs on every Swift version here, since how XCTest hears a
+#   problem changed in Swift 6.4.
 # - Example app: the tests of Examples/Bookshop, the sample app readers copy from, against this
 #   checkout.
 # - Public API kept: the public API of every library product (Understudy, UnderstudySamples and
@@ -107,7 +111,7 @@ on:
 permissions: {}
 
 jobs:
-  # Five checks that nothing keeps apart: one image, no secret, and joined still
+  # Six checks that nothing keeps apart: one image, no secret, and joined still
   # shorter than the longest Linux job. Each runs even when the one before it failed.
   tests:
     name: Tests, concurrency settings, example app and public API (Swift 6.4)
@@ -151,6 +155,10 @@ jobs:
           name: coverage
           path: coverage.lcov
           retention-days: 1
+
+      - name: Check that a problem fails an XCTest test, once
+        if: ${{ !cancelled() }}
+        run: scripts/test-xctest-reports.sh
 
       # The Swift5Mode package builds the package's own tests in Swift 5 language mode, with the
       # package's pins, so the code the macros write is proved in a Swift 5 mode project.
@@ -347,6 +355,10 @@ jobs:
       - name: Test, with warnings as errors
         run: swift test -Xswiftc -warnings-as-errors
 
+      - name: Check that a problem fails an XCTest test, once
+        if: ${{ !cancelled() }}
+        run: scripts/test-xctest-reports.sh
+
   lowest:
     name: Lowest versions (Swift 6.2, lowest swift-syntax)
     if: ${{ !inputs.skip-tests }}
@@ -378,6 +390,10 @@ jobs:
 
       - name: Test, with warnings as errors
         run: swift test -Xswiftc -warnings-as-errors
+
+      - name: Check that a problem fails an XCTest test, once
+        if: ${{ !cancelled() }}
+        run: scripts/test-xctest-reports.sh
 
   plugin:
     name: Spy plugin fixtures (Swift 6.2, lowest swift-syntax)
