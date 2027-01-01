@@ -65,8 +65,8 @@ struct ManifestCall {
         }
     }
 
-    /// Whether a call after `tokens` is written on `Target`, or belongs to the last variable before
-    /// it and that one's type is `Target` or `[Target]`.
+    /// Whether a call after `tokens` is written on `Target`, or is in the value of the last
+    /// variable before it and that one's type is `Target` or `[Target]`.
     private static func isTypedAsTarget(_ tokens: ArraySlice<ManifestToken>) -> Bool {
         let target = ManifestToken.word("Target")
         let member = [target, .symbol(".")]
@@ -74,7 +74,27 @@ struct ManifestCall {
         let list = [.symbol(":"), .symbol("["), target, .symbol("]"), .symbol("=")]
         let keyword = tokens.lastIndex { token in token == .word("let") || token == .word("var") }
         let typed = keyword.map { start in tokens[start...].dropFirst(2) } ?? []
-        return tokens.suffix(2).elementsEqual(member) || typed.starts(with: single) || typed.starts(with: list)
+        let isInTypedValue = [single, list].contains { type in
+            typed.starts(with: type) && isOneValue(typed.dropFirst(type.count))
+        }
+        return tokens.suffix(2).elementsEqual(member) || isInTypedValue
+    }
+
+    /// Whether `tokens`, the start of a variable's value, are all part of it: no bracket around the
+    /// variable ends among them, and no other statement starts.
+    private static func isOneValue(_ tokens: ArraySlice<ManifestToken>) -> Bool {
+        // `var` because each bracket goes one deeper or comes back.
+        var depth = 0
+        // `var` because a word after a whole value starts a statement, and one after `?` doesn't.
+        var followsValue = false
+        for token in tokens {
+            depth += token.depthChange
+            if depth < 0 || (depth == 0 && followsValue && token.startsStatement) {
+                return false
+            }
+            followsValue = token.endsValue
+        }
+        return true
     }
 
     /// The labels of the arguments each of `tokens` is inside. A word before a `:` is a label only

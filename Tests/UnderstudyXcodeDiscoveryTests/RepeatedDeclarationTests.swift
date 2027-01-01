@@ -145,6 +145,42 @@ struct RepeatedDeclarationTests {
         #expect(tested.warnings.isEmpty)
     }
 
+    @Test(
+        "A dependency on a target after a variable typed as one isn't a second declaration of it",
+        arguments: [
+            "let domain: Target = .target(name: \"Domain\", path: \"Code\")\nshared.append(.target(name: \"Domain\"))",
+            "let domain: [Target] = [.target(name: \"Domain\", path: \"Code\")]\nshared += [.target(name: \"Domain\")]",
+            "let domain: Target = makeDomain\nshared.append(.target(name: \"Domain\"))",
+            "do { let domain: Target = .target(name: \"Domain\", path: \"Code\") }; [.target(name: \"Domain\")]",
+        ]
+    )
+    func dependencyAfterATypedVariableIsNotADeclaration(statements: String) throws {
+        let targets = ".target(name: \"Domain\", path: \"Code\")"
+        let manifest = "\(statements)\n\(manifest(targets: targets))"
+        try project.writePackage(at: "Domain", manifest: manifest, sources: ["Code", "Sources/Domain"])
+        project.addPackageReference("../Domain")
+
+        let tested = try project.testedModules()
+
+        let modules = ["Domain: Domain/Code/Placeholder.swift"]
+        #expect(tested.list(from: project.root) == modules)
+        #expect(tested.warnings.isEmpty)
+    }
+
+    @Test("Each side of a choice in a variable typed as a target is a declaration")
+    func bothSidesOfAChoiceAreDeclarations() throws {
+        let choice = "isMac ? .target(name: \"Domain\", path: \"Code\") : .target(name: \"Domain\")"
+        let manifest = "let domain: Target = \(choice)\n\(manifest(targets: "domain"))"
+        try project.writePackage(at: "Domain", manifest: manifest, sources: ["Code", "Sources/Domain"])
+        project.addPackageReference("../Domain")
+
+        let tested = try project.testedModules()
+
+        #expect(tested.modules.isEmpty)
+        let expected = [domainWarning]
+        #expect(tested.warnings == expected)
+    }
+
     @Test("A library declared twice with different targets is a warning, and one declared twice alike is read")
     func productDeclaredTwiceIsUnreadable() throws {
         let manifest = """
