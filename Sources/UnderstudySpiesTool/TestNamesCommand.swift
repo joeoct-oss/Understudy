@@ -9,7 +9,7 @@
 import Foundation
 import UnderstudySpyWriting
 
-/// `test-names`: writes the type names the test target declares.
+/// `test-names`: writes the type names declared in the test target's files that may declare a spy.
 struct TestNamesCommand {
     /// The response file listing the test target's Swift files.
     let sources: String
@@ -30,7 +30,9 @@ struct TestNamesCommand {
         let names: DeclaredTypeNames
         do {
             let wanted = "the types the test target declares"
-            names = DeclaredTypeNames.names(in: try ResponseFile.sources(listedIn: sources, toFind: wanted))
+            names = DeclaredTypeNames.names(
+                whereSpiesMayBeIn: try ResponseFile.sources(listedIn: sources, toFind: wanted)
+            )
         } catch {
             // Best effort: the read error is the one to report, even if this write fails too.
             try? OutputFile.write(CommentFile.data(holding: Data()), to: output)

@@ -35,7 +35,7 @@ What the package holds depends on its kind:
   - Tests/Crowded: 100 files, each with a marked protocol;
   - Tests/Sparse: 1,000 files, 10 of them with a marked protocol;
   - Tests/Family: 11 files, a marked protocol and 10 that inherit it;
-  - Tests/Names: 500 test files, each with a type of its own.
+  - Tests/Names: 500 test files, each with a suite of its own that uses a spy.
 
 A kind of its own for what an older Understudy can't build, so a comparison leaves out only that.
 
@@ -363,9 +363,11 @@ def services(numbers: range, *, head: str, parent: int | None = None) -> dict[st
     }
 
 
-def service_tests(module: str) -> dict[str, str]:
-    """Returns the 10 test files that use spies of `module`."""
-    return {f"Service{number:03}Tests.swift": SERVICE_TEST.format(module=module, number=number) for number in range(10)}
+def service_tests(module: str, count: int = 10) -> dict[str, str]:
+    """Returns `count` test files that use spies of `module`."""
+    return {
+        f"Service{number:03}Tests.swift": SERVICE_TEST.format(module=module, number=number) for number in range(count)
+    }
 
 
 def plugin() -> dict[str, dict[str, str]]:
@@ -385,7 +387,7 @@ def modules() -> dict[str, dict[str, str]]:
         "Crowded": services(range(100), head=MARKER),
         "Sparse": models | services(range(10), head=MARKER),
         "Family": services(range(11), head=MARKER, parent=0),
-        "Names": dict(list(models.items())[:500]),
+        "Names": service_tests("Orders", 500),
     }
 
 
