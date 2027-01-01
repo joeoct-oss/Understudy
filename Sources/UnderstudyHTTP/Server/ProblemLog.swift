@@ -8,6 +8,7 @@
 
 import Foundation
 import Testing
+import Understudy
 
 /// What went wrong in a ``StubServer``'s requests and where each problem is reported, oldest
 /// first. It is kept apart from the server so that a route's answer still running after its
@@ -51,8 +52,8 @@ final class ProblemLog: @unchecked Sendable {
         reportUnreported(evenIfOpen: false, closing: true)
     }
 
-    /// Reports, as a Swift Testing issue, every problem not reported yet, each at its own site,
-    /// and gives back their messages.
+    /// Fails the test with every problem not reported yet, each at its own site, and gives back
+    /// their messages.
     @discardableResult
     func report() -> [String] {
         reportUnreported(evenIfOpen: true)
@@ -71,7 +72,7 @@ final class ProblemLog: @unchecked Sendable {
         problems.removeFirst(unreported.count)
         lock.unlock()
         for problem in unreported {
-            Issue.record(Comment(rawValue: problem.message), sourceLocation: problem.site)
+            reportProblem(problem.message, at: problem.site)
         }
         return unreported.map(\.message)
     }

@@ -154,9 +154,10 @@ public final class StubServer: @unchecked Sendable {
         return route
     }
 
-    /// Reports, as a Swift Testing issue, every problem not reported yet, each where it belongs,
-    /// and gives them back: each request no route matched, each request a route had no answer
-    /// for, and each answer whose stub didn't encode or named no fixture file, or several.
+    /// Fails the test, a Swift Testing or an XCTest one, with every problem not reported yet, each
+    /// where it belongs, and gives them back: each request no route matched, each request a route
+    /// had no answer for, and each answer whose stub didn't encode or named no fixture file, or
+    /// several.
     @discardableResult
     public func verify() -> [String] {
         problemLog.report()

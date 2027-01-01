@@ -33,8 +33,12 @@
 #   preview. If it has too few Macs, its two jobs and the two on Xcode 26.6 swap places: the first
 #   take skip-oldest and the second take skip-tests.
 # - Xcode 26.6: the same tests on macOS and on an iOS simulator with the last Xcode before 27, whose
-#   Swift is 6.3. XCTest reports an issue recorded with Swift Testing only from Swift 6.4 on, so a
+#   Swift is 6.3. Before Swift 6.4, which Xcode 27 has, XCTest doesn't hear a Swift Testing issue, so
+#   Understudy links XCTest and reports to it too (Verification.swift). Only these two jobs, the
+#   oldest Xcode's and the lowest platform versions' compile that code for Apple's platforms, so a
 #   pass on Xcode 27 doesn't speak for a user's XCTest target on Xcode 26.
+# - Problems in XCTest: every macOS job also runs the tests in XCTestReports/, which fail on purpose,
+#   and checks that each of their problems was reported once (scripts/test-xctest-reports.sh).
 # - iOS simulator: the package's tests (ApplePlatforms/Package.swift) run on an iOS simulator from
 #   the runner with the newest Xcode, so the behaviour is proved on iOS and not only the build. Its
 #   own job beside the macOS one, since the two builds in one job, one after the other, were the
@@ -132,6 +136,9 @@ jobs:
           swift --version
           swift test -Xswiftc -warnings-as-errors
 
+      - name: Check that a problem fails an XCTest test, once
+        run: scripts/test-xctest-reports.sh
+
       - name: Test the spy plugin's fixtures a Mac can tell apart
         run: scripts/test-plugin-fixtures.sh PlatformOnlyProtocol MissingUnderstudy Regeneration
 
@@ -178,6 +185,9 @@ jobs:
         run: |
           swift --version
           swift test --disable-experimental-prebuilts -Xswiftc -warnings-as-errors
+
+      - name: Check that a problem fails an XCTest test, once
+        run: scripts/test-xctest-reports.sh
 
       - name: Test the spy plugin's fixtures a Mac can tell apart
         run: scripts/test-plugin-fixtures.sh --lowest-swift-syntax PlatformOnlyProtocol MissingUnderstudy Regeneration
@@ -289,6 +299,9 @@ jobs:
         run: |
           swift --version
           swift test -Xswiftc -warnings-as-errors
+
+      - name: Check that a problem fails an XCTest test, once
+        run: scripts/test-xctest-reports.sh
 
       - name: Test the spy plugin's sample app
         run: scripts/test-plugin-sample.sh

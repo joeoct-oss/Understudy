@@ -45,6 +45,13 @@ change = "statement removed"
 every = true
 reason = "Two threads can then race on what the lock guards, which a plain test sees only by chance. The nightly runs under the thread sanitizer (stress.yml) guard these locks."
 
+# Code only Swift before 6.4 compiles, and the mutation tests run on 6.4.
+[[equivalent]]
+files = ["Sources/Understudy/Checking/Verification.swift"]
+line = "if Test.current == nil {"
+change = "== -> !="
+reason = "Swift 6.4, which the mutation tests run on, doesn't compile the line. On older versions scripts/test-xctest-reports.sh fails without it."
+
 # Code only Apple platforms compile.
 [[not-on-linux]]
 files = ["Sources/UnderstudyHTTP/Server/AnswerJob.swift"]

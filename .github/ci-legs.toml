@@ -95,6 +95,11 @@ legs = ["linux"]
 pattern = 'PluginFixtures/.*|scripts/test-plugin-fixtures\.sh'
 legs = ["linux", "apple", "mac-check"]
 
+# The tests that fail on purpose and their script: the Linux checks and every macOS job run them.
+[[rules]]
+pattern = 'XCTestReports/.*|scripts/test-xctest-reports\.sh'
+legs = ["linux", "apple", "mac-check"]
+
 # The example app: only the Linux checks build it.
 [[rules]]
 pattern = 'Examples/.*'
@@ -251,6 +256,10 @@ legs = ["linux"]
 
 [[cases]]
 paths = ["PluginFixtures/Regeneration/Sources/Domain/Inbox.swift", "scripts/test-plugin-fixtures.sh"]
+legs = ["linux", "apple", "mac-check"]
+
+[[cases]]
+paths = ["XCTestReports/Tests/ReportsTests/SpyReports.swift", "scripts/test-xctest-reports.sh"]
 legs = ["linux", "apple", "mac-check"]
 
 [[cases]]

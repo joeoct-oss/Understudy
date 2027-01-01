@@ -131,6 +131,9 @@ jobs:
           swift --version
           swift test -Xswiftc -warnings-as-errors
 
+      - name: Check that a problem fails an XCTest test, once
+        run: scripts/test-xctest-reports.sh
+
       - name: Test the spy plugin's fixtures a Mac can tell apart
         run: scripts/test-plugin-fixtures.sh PlatformOnlyProtocol MissingUnderstudy Regeneration
 

@@ -43,6 +43,15 @@ let package = Package(
             resources: [.copy("JSONFixtures")],
             swiftSettings: compilerChecks
         ),
+        .testTarget(
+            name: "UnderstudyXCTests",
+            dependencies: [
+                .product(name: "Understudy", package: "Understudy"),
+                .product(name: "UnderstudyHTTP", package: "Understudy"),
+            ],
+            resources: [.copy("JSONFixtures")],
+            swiftSettings: compilerChecks
+        ),
     ],
     swiftLanguageModes: [.v6]
 )
