@@ -338,7 +338,7 @@ private final class SpyShelf: Shelf {
     var name: String {
         get { nameSpy.scriptedValue() ?? shelf.name }
         set {
-            if nameSpy.setIsForwarded(newValue) {
+            if nameSpy.shouldForwardSet(of: newValue) {
                 shelf.name = newValue
             }
         }

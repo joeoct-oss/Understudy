@@ -13,8 +13,8 @@
 # its own, which also run the spy tool's commands, and the network stubs and the spy plugin's reading
 # of Xcode projects in their own tests.
 # `UnderstudySamples` holds only macro declarations, so it has no lines to measure. The entry points
-# only the system starts, the compiler plugins' `Plugin.swift` and the spy tool's `Main.swift`, are
-# left out, as `ignored` below says. Extra arguments go to `swift test`.
+# only the system starts, the compiler plugins' `Plugin.swift` and the spy tool's `Main.swift`, and
+# the files of old names, `*+Renamed.swift`, are left out, as `ignored` below says. Extra arguments go to `swift test`.
 # With COVERAGE_LCOV set to a path, it also writes the measured lines there as one LCOV file, each
 # set of sources from its own tests, for a coverage report such as Codecov's.
 #
@@ -46,8 +46,9 @@ if [[ -n "${COVERAGE_LCOV:-}" ]]; then
 fi
 
 # Files no test can reach: the build folder, the tests themselves, and the entry points only the
-# system starts, the compiler plugins' `Plugin.swift` and the spy tool's `Main.swift`.
-ignored='(\.build|Tests|Plugin\.swift|understudy-spies/Main\.swift)'
+# system starts, the compiler plugins' `Plugin.swift` and the spy tool's `Main.swift`. And the names
+# an earlier major version had, in `*+Renamed.swift`: no code that calls one compiles.
+ignored='(\.build|Tests|Plugin\.swift|understudy-spies/Main\.swift|\+Renamed\.swift)'
 
 # The llvm-cov arguments for the test bundles `$1`, one a line: the first, then each other as
 # `-object`, so a line run by any of them counts. Swift 6.2 builds one bundle for every target, so

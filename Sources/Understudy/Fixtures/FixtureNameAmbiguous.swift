@@ -30,13 +30,14 @@
         /// The failure in words, such as "Several fixtures are named "profile": v1/profile.json,
         /// v2/profile.json. Name the folder too, such as "v1/profile"."
         public var description: String {
-            "Several fixtures are named \"\(name)\": \(matchingFiles.joined(separator: ", ")). Name the"
-                + " folder too, such as \"\(matchingFiles[0].dropLast(".json".count))\"."
+            let found = matchingFiles.isEmpty ? "" : ": \(matchingFiles.joined(separator: ", "))"
+            let example = matchingFiles.first.map { file in ", such as \"\(file.dropLast(".json".count))\"" } ?? ""
+            return "Several fixtures are named \"\(name)\"\(found). Name the folder too\(example)."
         }
 
-        /// Creates the error for `name`, which matches `matchingFiles`, two or more files in
-        /// folders, reported at `sourceLocation`. Only ``Fixture`` throws it.
-        init(name: String, matchingFiles: [String], sourceLocation: SourceLocation) {
+        /// Creates the error for `name`, which matches `matchingFiles`, reported at
+        /// `sourceLocation`.
+        public init(name: String, matchingFiles: [String], sourceLocation: SourceLocation = #_sourceLocation) {
             self.name = name
             self.matchingFiles = matchingFiles
             self.sourceLocation = sourceLocation

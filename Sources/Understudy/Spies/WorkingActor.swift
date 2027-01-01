@@ -7,10 +7,12 @@
 //
 
 /// Holds the working actor a generated actor spy stands in front of, or none, and the actor whose
-/// executor the spy runs on. The spies `@GenerateSpies` writes use it; a test has no use for it.
+/// executor the spy runs on. The spies `@GenerateSpies` writes use it; a test has no use for it, so
+/// it is left out of the docs.
 ///
 /// A spy that runs where its fake runs can call it without `await`, and its calls and those made
 /// straight to the fake never run at once.
+@_documentation(visibility: internal)
 public struct WorkingActor<Fake> {
     /// The actor a spy with no fake runs on, one for each spy.
     private actor Spare { }

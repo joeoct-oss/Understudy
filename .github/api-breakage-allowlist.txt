@@ -14,3 +14,8 @@ API breakage: enumelement OAuthErrorCode.invalidScope has declared type change f
 API breakage: constructor OAuthErrorCode.init(rawValue:) has return type change from UnderstudyHTTP.OAuthErrorCode? to UnderstudyHTTP.OAuthErrorCode
 API breakage: func StubResponse.unauthorized(_:description:) has parameter 0 type change from UnderstudyHTTP.BearerTokenError to UnderstudyHTTP.BearerErrorCode
 API breakage: enum BearerTokenError has been removed
+API breakage: struct WorkingActor is now with @_documentation
+API breakage: struct WorkingFake is now with @_documentation
+API breakage: typealias FakeOnAnyActor is now with @_documentation
+API breakage: class WorkingFakeType is now with @_documentation
+API breakage: func PropertySpy.setIsForwarded(_:) has been removed

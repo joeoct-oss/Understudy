@@ -7,7 +7,8 @@
 //
 
 /// Holds the working fake a generated spy stands in front of, or none. The spies `@GenerateSpies`
-/// writes use it; a test has no use for it.
+/// writes use it; a test has no use for it, so it is left out of the docs.
+@_documentation(visibility: internal)
 public struct WorkingFake<Fake> {
     private let fake: Fake?
 
@@ -37,7 +38,7 @@ public struct WorkingFake<Fake> {
     /// The fake is set after the spy lets go of its lock, since the fake may call the spy back. So
     /// two sets made at the same time can reach the fake in the other order than recorded.
     public func set<Value>(_ value: Value, at path: WritableKeyPath<Fake, Value>, spy: PropertySpy<Value>) {
-        guard spy.setIsForwarded(value) else {
+        guard spy.shouldForwardSet(of: value) else {
             return
         }
         // `var` because a set through a protocol that isn't limited to classes changes its value.

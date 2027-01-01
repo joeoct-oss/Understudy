@@ -46,7 +46,7 @@ final class SpyNotebook: Notebook {
             titleSpy.scriptedValue() ?? notebook.title
         }
         set {
-            if titleSpy.setIsForwarded(newValue) {
+            if titleSpy.shouldForwardSet(of: newValue) {
                 notebook.title = newValue
             }
         }
