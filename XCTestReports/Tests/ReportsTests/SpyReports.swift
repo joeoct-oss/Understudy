@@ -46,13 +46,15 @@ final class SpyReports: XCTestCase {
         .value
     }
 
+    /// On a Mac, XCTest stops the test at its first failure, whoever reports it. On Linux it goes
+    /// on.
     func testTwoProblemsWhenTheTestStopsAtAFailure() {
         let chargeSpy = Spy<Int, Void>()
         continueAfterFailure = false
         chargeSpy.expect(20)
         chargeSpy.expect(30)
         // reports: expected 1 call with 20, got 0 calls
-        // reports: expected 1 call with 30, got 0 calls
+        // reports on Linux: expected 1 call with 30, got 0 calls
         chargeSpy.verify()
     }
 

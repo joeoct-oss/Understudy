@@ -12,6 +12,7 @@
 # compares what they report with the comments in them:
 # - each `// reports: <words>` stands for one report: of the test it is in, with those words, naming
 #   that file and the line of code below it. A line of code can have two.
+# - `// reports on Linux: <words>` stands for one that a Mac doesn't give.
 # - a report no comment stands for, a comment with no report or with two, and a test that didn't run
 #   are errors. So a test with no such comment must pass.
 # What a report looks like depends on the Swift version (reportProblem in Verification.swift), so
@@ -73,7 +74,10 @@ if ! LC_ALL=C awk '
             declared[++test_count] = test
         }
         in_test = $0 ~ /^    @Test/
-        if (sub(/^ *\/\/ reports: /, "")) {
+        if ($0 ~ /^ *\/\/ reports on Linux: / && system_name != "Linux") {
+            next
+        }
+        if (sub(/^ *\/\/ reports( on Linux)?: /, "")) {
             expected++
             tests[expected] = test
             messages[expected] = $0
@@ -134,7 +138,7 @@ if ! LC_ALL=C awk '
         }
         exit failed
     }
-' log_file="$log" "$package"/Tests/ReportsTests/*.swift "$log"; then
+' log_file="$log" system_name="$(uname)" "$package"/Tests/ReportsTests/*.swift "$log"; then
     echo "The log of the tests:"
     cat "$log"
     exit 1

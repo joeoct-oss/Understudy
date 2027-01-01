@@ -42,8 +42,7 @@ final class ServerReports: XCTestCase {
         try await request("/forecast", from: Self.keptServer)
     }
 
-    func testTwoProblemsWhenTheTestStopsAtAFailure() async throws {
-        continueAfterFailure = false
+    func testTwoProblems() async throws {
         // reports: matched no route
         let server = StubServer()
         // reports: has no answer for
