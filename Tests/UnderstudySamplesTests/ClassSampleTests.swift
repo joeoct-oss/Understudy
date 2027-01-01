@@ -82,15 +82,12 @@ struct ClassSampleTests {
         #expect(dial.reading == 5)
     }
 
-    // Raw identifiers came in Swift 6.2; an older compiler skips this block without reading it.
-    #if compiler(>=6.2)
-        @Test("A class whose init labels are raw identifiers gets a sample that passes each on")
-        func classWithRawIdentifierLabelsGetsASample() {
-            let ruler = Ruler.sample(`item count`: 3, `page size`: 9)
+    @Test("A class whose init labels are raw identifiers gets a sample that passes each on")
+    func classWithRawIdentifierLabelsGetsASample() {
+        let ruler = Ruler.sample(`item count`: 3, `page size`: 9)
 
-            #expect(ruler.count == 3)
-        }
-    #endif
+        #expect(ruler.count == 3)
+    }
 
     @Test("A main actor class gets a sample a main actor test calls directly")
     @MainActor
@@ -217,15 +214,13 @@ final class Dial {
     }
 }
 
-#if compiler(>=6.2)
-    /// A final class whose `init` labels are raw identifiers, which a call must keep in backticks:
-    /// one it reads and one it ignores.
-    @Sample
-    final class Ruler {
-        let count: Int
+/// A final class whose `init` labels are raw identifiers, which a call must keep in backticks:
+/// one it reads and one it ignores.
+@Sample
+final class Ruler {
+    let count: Int
 
-        init(`item count` count: Int, `page size` _: Int) {
-            self.count = count
-        }
+    init(`item count` count: Int, `page size` _: Int) {
+        self.count = count
     }
-#endif
+}

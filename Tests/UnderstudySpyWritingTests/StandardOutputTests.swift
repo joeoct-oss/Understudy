@@ -10,9 +10,9 @@ import Foundation
 import Testing
 import UnderstudySpiesTool
 
-// Exit tests need Swift 6.2 in its own language mode, where a key path is Sendable, and a platform
-// that can start a process.
-#if swift(>=6.2) && (os(macOS) || os(Linux))
+// Exit tests need the Swift 6 language mode, where a key path is Sendable, and a platform that can
+// start a process.
+#if swift(>=6) && (os(macOS) || os(Linux))
     /// What the build reads from the tool: each line it prints, whole. The test prints in a process
     /// of its own and reads what that process wrote.
     @Suite("The tool's lines reach the process's standard output")

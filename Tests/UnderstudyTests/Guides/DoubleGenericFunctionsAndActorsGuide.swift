@@ -67,20 +67,17 @@ struct DoubleGenericFunctionsAndActorsGuide {
         #expect(screen.title == "Ada")
     }
 
-    // A protocol requirement that throws its generic parameter needs Swift 6.2 or later.
-    #if compiler(>=6.2)
-        @Test("A function that throws a generic error type throws the scripted error as the caller's type")
-        func genericErrorTypeIsThrownAsTheCallersType() {
-            let keychain = KeychainSpy(secret: "hunter2")
+    @Test("A function that throws a generic error type throws the scripted error as the caller's type")
+    func genericErrorTypeIsThrownAsTheCallersType() {
+        let keychain = KeychainSpy(secret: "hunter2")
 
-            keychain.secretSpy.willThrow(KeychainError.locked)
-            #expect(throws: KeychainError.locked) {
-                try keychain.secret(for: "ana", as: KeychainError.self)
-            }
-
-            #expect(keychain.secretSpy.lastCall?.account == "ana")
+        keychain.secretSpy.willThrow(KeychainError.locked)
+        #expect(throws: KeychainError.locked) {
+            try keychain.secret(for: "ana", as: KeychainError.self)
         }
-    #endif
+
+        #expect(keychain.secretSpy.lastCall?.account == "ana")
+    }
 
     @Test("A rethrows function's spy records and answers, and never calls the closure")
     func rethrowsSpyRecordsAndAnswers() {
@@ -246,26 +243,23 @@ private final class ProfileScreen: @unchecked Sendable {
     }
 }
 
-// A protocol requirement that throws its generic parameter needs Swift 6.2 or later.
-#if compiler(>=6.2)
-    /// Why a keychain couldn't give a secret.
-    ///
-    /// Conformances:
-    /// - `Error`, so a keychain can throw it as the caller's error type.
-    /// - `Equatable`, so a test can check which error came out.
-    private enum KeychainError: Error, Equatable {
-        case locked
-    }
+/// Why a keychain couldn't give a secret.
+///
+/// Conformances:
+/// - `Error`, so a keychain can throw it as the caller's error type.
+/// - `Equatable`, so a test can check which error came out.
+private enum KeychainError: Error, Equatable {
+    case locked
+}
 
-    /// Gives secrets by account, throwing whichever error type the caller asks for.
-    @GenerateSpies
-    private protocol Keychain {
-        func secret<Failure: Error>(
-            for account: String,
-            as failure: Failure.Type
-        ) throws(Failure) -> String
-    }
-#endif
+/// Gives secrets by account, throwing whichever error type the caller asks for.
+@GenerateSpies
+private protocol Keychain {
+    func secret<Failure: Error>(
+        for account: String,
+        as failure: Failure.Type
+    ) throws(Failure) -> String
+}
 
 /// Runs work in a named transaction, throwing only what that work throws.
 @GenerateSpies

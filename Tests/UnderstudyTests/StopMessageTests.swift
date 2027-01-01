@@ -10,9 +10,9 @@ import Foundation
 import Testing
 import Understudy
 
-// Exit tests need Swift 6.2 in its own language mode, where a key path is Sendable, and a platform
-// that can start a process.
-#if swift(>=6.2) && (os(macOS) || os(Linux))
+// Exit tests need the Swift 6 language mode, where a key path is Sendable, and a platform that can
+// start a process.
+#if swift(>=6) && (os(macOS) || os(Linux))
     /// A double scripted with something its requirement can't give back stops the test process,
     /// and the last thing it prints names the spy, what it was given and what was asked for. Each
     /// test runs the call in a process of its own and reads what that process printed.

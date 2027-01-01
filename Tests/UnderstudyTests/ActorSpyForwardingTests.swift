@@ -444,33 +444,30 @@ private actor WorkingActorNaming: ActorNaming {
     }
 }
 
-// Swift 6.0 and 6.1 can't declare a requirement that throws its generic parameter.
-#if compiler(>=6.2)
-    extension ActorSpyForwardingTests {
-        @Test("An error of the actor reaches the caller as the type the caller chose")
-        func genericErrorOfTheActorReachesTheCaller() async {
-            let auditing = AuditingSpy(forwardingTo: WorkingAuditor())
+extension ActorSpyForwardingTests {
+    @Test("An error of the actor reaches the caller as the type the caller chose")
+    func genericErrorOfTheActorReachesTheCaller() async {
+        let auditing = AuditingSpy(forwardingTo: WorkingAuditor())
 
-            await #expect(throws: DepotError.empty) {
-                try await auditing.audit(failingWith: DepotError.empty)
-            }
-            auditing.auditSpy.willThrow(DepotError.full)
-            await #expect(throws: DepotError.full) {
-                try await auditing.audit(failingWith: DepotError.empty)
-            }
-            #expect(auditing.auditSpy.callCount == 2)
+        await #expect(throws: DepotError.empty) {
+            try await auditing.audit(failingWith: DepotError.empty)
         }
-    }
-
-    // Throws what the caller gives it.
-    @GenerateSpies
-    private protocol Auditing: Actor {
-        func audit<Failure: Error>(failingWith failure: Failure) throws(Failure)
-    }
-
-    private actor WorkingAuditor: Auditing {
-        func audit<Failure: Error>(failingWith failure: Failure) throws(Failure) {
-            throw failure
+        auditing.auditSpy.willThrow(DepotError.full)
+        await #expect(throws: DepotError.full) {
+            try await auditing.audit(failingWith: DepotError.empty)
         }
+        #expect(auditing.auditSpy.callCount == 2)
     }
-#endif
+}
+
+// Throws what the caller gives it.
+@GenerateSpies
+private protocol Auditing: Actor {
+    func audit<Failure: Error>(failingWith failure: Failure) throws(Failure)
+}
+
+private actor WorkingAuditor: Auditing {
+    func audit<Failure: Error>(failingWith failure: Failure) throws(Failure) {
+        throw failure
+    }
+}

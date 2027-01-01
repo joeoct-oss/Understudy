@@ -331,38 +331,35 @@ private protocol Report {
     init?(loading title: @autoclosure () async throws -> String, page: Int) async throws
 }
 
-// Swift 6.0 and 6.1 can't declare a protocol requirement that throws its generic parameter.
-#if compiler(>=6.2)
-    extension AutoclosureParameterTests {
-        @Test("A closure throws the generic error its function throws, even one named Error")
-        func genericErrorReachesTheCaller() throws {
-            let altimeter = AltimeterSpy()
-            let spyAltimeter = SpyAltimeter()
-            for (readSpy, double) in [
-                (altimeter.readSpy, altimeter as any Altimeter), (spyAltimeter.readSpy, spyAltimeter),
-            ] {
-                #expect(throws: LogError.full) {
-                    try double.read(fail(), as: LogError.self)
-                }
-                try double.read(4, as: LogError.self)
-
-                #expect(readSpy.callCount == 1)
-                #expect(readSpy.lastCall?.level == 4)
+extension AutoclosureParameterTests {
+    @Test("A closure throws the generic error its function throws, even one named Error")
+    func genericErrorReachesTheCaller() throws {
+        let altimeter = AltimeterSpy()
+        let spyAltimeter = SpyAltimeter()
+        for (readSpy, double) in [
+            (altimeter.readSpy, altimeter as any Altimeter), (spyAltimeter.readSpy, spyAltimeter),
+        ] {
+            #expect(throws: LogError.full) {
+                try double.read(fail(), as: LogError.self)
             }
+            try double.read(4, as: LogError.self)
+
+            #expect(readSpy.callCount == 1)
+            #expect(readSpy.lastCall?.level == 4)
         }
     }
+}
 
-    @GenerateSpies
-    private protocol Altimeter {
-        func read<Error: Swift.Error>(_ level: @autoclosure () throws(Error) -> Int, as failure: Error.Type)
-            throws(Error)
-    }
+@GenerateSpies
+private protocol Altimeter {
+    func read<Error: Swift.Error>(_ level: @autoclosure () throws(Error) -> Int, as failure: Error.Type)
+        throws(Error)
+}
 
-    @GenerateSpies
-    private final class SpyAltimeter: Altimeter {
-        @Spied func read<Error: Swift.Error>(
-            _ level: @autoclosure () throws(Error) -> Int,
-            as failure: Error.Type
-        ) throws(Error)
-    }
-#endif
+@GenerateSpies
+private final class SpyAltimeter: Altimeter {
+    @Spied func read<Error: Swift.Error>(
+        _ level: @autoclosure () throws(Error) -> Int,
+        as failure: Error.Type
+    ) throws(Error)
+}

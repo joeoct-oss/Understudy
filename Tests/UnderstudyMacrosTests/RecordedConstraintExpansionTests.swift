@@ -61,15 +61,11 @@ struct RecordedConstraintExpansionTests {
         #expect(expandedSpy("func put(_ item: some (Decodable))").contains("Spy<any Decodable, "))
     }
 
-    @Test("A constraint to a type with its generic arguments named gets Copyable where Swift takes it, from 6.2")
-    func genericConstraintGetsCopyableFromSwift62() {
+    @Test("A constraint to a type with its generic arguments named gets Copyable")
+    func genericConstraintGetsCopyable() {
         let code = expandedSpy("func swap<Item: Cask<Int>>(_ item: Item)")
 
-        #if compiler(>=6.2)
-            #expect(code.contains("Spy<any Cask<Int> & Swift.Copyable, "))
-        #else
-            #expect(code.contains("Spy<any Cask<Int>, "))
-        #endif
+        #expect(code.contains("Spy<any Cask<Int> & Swift.Copyable, "))
     }
 
     // The code `@GenerateSpies` writes for a protocol with one `member`.

@@ -14,9 +14,9 @@ import Understudy
 /// it as a `Result` of `any` of the constraint, and the caller gets back one of its own type.
 @Suite("Doubles of functions with a Result of a generic parameter")
 struct GenericResultTests {
-    // Exit tests exist from Swift 6.2, on the platforms that can start a process. The Swift 5
-    // language mode, which `swift(>=)` reads as 5, can't pass the key path below as `Sendable`.
-    #if swift(>=6.2) && (os(macOS) || os(Linux))
+    // Exit tests run on the platforms that can start a process. The Swift 5 language mode, which
+    // `swift(>=)` reads as 5, can't pass the key path below as `Sendable`.
+    #if swift(>=6) && (os(macOS) || os(Linux))
         /// What the exit tests read of the process they start.
         private static let standardError: [any PartialKeyPath<ExitTest.Result> & Sendable] = [\.standardErrorContent]
     #endif
@@ -179,7 +179,7 @@ struct GenericResultTests {
         #expect(try vault.openSpy.lastCall?.get() as? String == "key")
     }
 
-    #if swift(>=6.2) && (os(macOS) || os(Linux))
+    #if swift(>=6) && (os(macOS) || os(Linux))
         @Test("A scripted Result of another type stops the test, naming the spy and both types")
         func wrongTypeInResultStopsTheTest() async throws {
             let result = await #expect(processExitsWith: .failure, observing: Self.standardError) {

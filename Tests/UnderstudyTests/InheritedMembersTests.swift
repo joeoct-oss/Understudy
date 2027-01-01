@@ -42,18 +42,16 @@ struct InheritedMembersTests {
         }
     }
 
-    #if compiler(>=6.2)
-        @Test("A generic typed throw reaches the caller as its own type")
-        func genericTypedThrowKeepsItsType() {
-            let double = NightInspectionSpy(inspection: InspectionSpy())
-            double.auditSpy.willThrow(CookhouseError.burnt)
+    @Test("A generic typed throw reaches the caller as its own type")
+    func genericTypedThrowKeepsItsType() {
+        let double = NightInspectionSpy(inspection: InspectionSpy())
+        double.auditSpy.willThrow(CookhouseError.burnt)
 
-            #expect(throws: CookhouseError.burnt) {
-                try double.audit(failingWith: CookhouseError.cold)
-            }
-            #expect(double.auditSpy.callCount == 1)
+        #expect(throws: CookhouseError.burnt) {
+            try double.audit(failingWith: CookhouseError.cold)
         }
-    #endif
+        #expect(double.auditSpy.callCount == 1)
+    }
 
     @Test("A typed throw reaches the caller as its own type")
     func typedThrowKeepsItsType() {
@@ -228,17 +226,14 @@ private struct WorkingCookhouse: Cookhouse {
     }
 }
 
-// Before Swift 6.2, a protocol can't have a function that throws its generic parameter.
-#if compiler(>=6.2)
-    /// Throws what its caller gives it.
-    @GenerateSpies
-    private protocol Inspection {
-        func audit<Failure: Error>(failingWith failure: Failure) throws(Failure)
-    }
+/// Throws what its caller gives it.
+@GenerateSpies
+private protocol Inspection {
+    func audit<Failure: Error>(failingWith failure: Failure) throws(Failure)
+}
 
-    /// Inherits `Inspection`.
-    @GenerateSpies
-    private protocol NightInspection: Inspection {
-        func lockUp()
-    }
-#endif
+/// Inherits `Inspection`.
+@GenerateSpies
+private protocol NightInspection: Inspection {
+    func lockUp()
+}

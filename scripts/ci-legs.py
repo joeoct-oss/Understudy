@@ -76,7 +76,7 @@ from typing import Any
 SETTINGS_FILE = ".github/ci-legs.toml"
 SETTINGS_HELP = """.github/ci-legs.toml holds, in this order:
 - Optionally, both or neither: older_swift_leg, the leg whose reads decide `older-swift`, and
-  older_swift_versions, the versions it names in the run summary, such as "Swift 6.1 to 6.3".
+  older_swift_versions, the versions it names in the run summary, such as "Swift 6.2 to 6.3".
 - [legs.<name>], one table per leg in output order: check, the check run's name as GitHub writes
   it, and optionally never_reused, merge_group_reuse and since_latest_release (true or false), and
   runs_with (a list of legs).
@@ -615,7 +615,7 @@ def merge_change_counts() -> bool:
 # that is never reused and runs whenever the Apple tests do, and a leg of its own.
 SAMPLE_SETTINGS = r"""
 older_swift_leg = "linux"
-older_swift_versions = "Swift 6.1 to 6.3"
+older_swift_versions = "Swift 6.2 to 6.3"
 
 [legs.build]
 check = "Build all targets"
@@ -754,7 +754,7 @@ BAD_SETTINGS = [
     (SAMPLE_SETTINGS.replace('legs = ["linux", "benchmarks"]', 'legs = ["windows"]'), "a rule naming an unknown leg"),
     (SAMPLE_SETTINGS.replace("'Benchmarks/.*'", "'Benchmarks/(.*'"), "a pattern that doesn't compile"),
     (SAMPLE_SETTINGS.replace('older_swift_leg = "linux"', 'older_swift_leg = "windows"'), "an unknown older Swift leg"),
-    (SAMPLE_SETTINGS.replace('older_swift_versions = "Swift 6.1 to 6.3"', ""), "an older Swift leg without versions"),
+    (SAMPLE_SETTINGS.replace('older_swift_versions = "Swift 6.2 to 6.3"', ""), "an older Swift leg without versions"),
     (SAMPLE_SETTINGS.replace("never_reused = true", 'never_reused = "yes"'), "a switch that isn't true or false"),
     (SAMPLE_SETTINGS.replace('runs_with = ["apple"]', 'runs_with = ["windows"]'), "runs_with naming an unknown leg"),
 ]
@@ -855,7 +855,7 @@ def self_check() -> int:
     if not merge_change_counts():
         failures.append(("a base merge that changes a file and a later one that undoes it",))
     without_older = SAMPLE_SETTINGS.replace('older_swift_leg = "linux"', "").replace(
-        'older_swift_versions = "Swift 6.1 to 6.3"', ""
+        'older_swift_versions = "Swift 6.2 to 6.3"', ""
     )
     try:
         if parse_settings(without_older).older_swift_leg is not None:

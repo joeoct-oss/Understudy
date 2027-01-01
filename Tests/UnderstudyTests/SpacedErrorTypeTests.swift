@@ -174,22 +174,20 @@ struct SpacedErrorTypeTests {
         #expect(initSpy.lastCall == 7)
     }
 
-    #if compiler(>=6.2)
-        @Test("A function that throws its generic parameter, in parentheses, throws the caller's error type")
-        func genericErrorInParenthesesIsThrown() {
-            let vestibule = VestibuleSpy()
-            let spyVestibule = SpyVestibule()
-            for (openSpy, double) in [
-                (vestibule.openSpy, vestibule as any Vestibule), (spyVestibule.openSpy, spyVestibule),
-            ] {
-                openSpy.willThrow(Strongroom.JamError.stuck)
+    @Test("A function that throws its generic parameter, in parentheses, throws the caller's error type")
+    func genericErrorInParenthesesIsThrown() {
+        let vestibule = VestibuleSpy()
+        let spyVestibule = SpyVestibule()
+        for (openSpy, double) in [
+            (vestibule.openSpy, vestibule as any Vestibule), (spyVestibule.openSpy, spyVestibule),
+        ] {
+            openSpy.willThrow(Strongroom.JamError.stuck)
 
-                #expect(throws: Strongroom.JamError.stuck) {
-                    try double.open(as: Strongroom.JamError.self)
-                }
+            #expect(throws: Strongroom.JamError.stuck) {
+                try double.open(as: Strongroom.JamError.self)
             }
         }
-    #endif
+    }
 
     @Test("A subscript whose get throws Never, with a comment in it, is read with no try")
     func subscriptNeedsNoTry() {
@@ -331,23 +329,20 @@ private final class SpyCoinTray: CoinTray {
     )
 }
 
-// Before Swift 6.2, a protocol can't have a function that throws its generic parameter.
-#if compiler(>=6.2)
-    /// Opens with the error type its caller asks for, written in parentheses.
-    @GenerateSpies
-    private protocol Vestibule {
-        func open<Failure: Error>(as failure: Failure.Type) throws((Failure)) -> Int
-    }
+/// Opens with the error type its caller asks for, written in parentheses.
+@GenerateSpies
+private protocol Vestibule {
+    func open<Failure: Error>(as failure: Failure.Type) throws((Failure)) -> Int
+}
 
-    /// A vestibule whose answers and errors the test scripts.
-    ///
-    /// Conformances:
-    /// - `Vestibule`, so a test can pass it where a vestibule is expected.
-    @GenerateSpies
-    private final class SpyVestibule: Vestibule {
-        @Spied func open<Failure: Error>(as failure: Failure.Type) throws((Failure)) -> Int
-    }
-#endif
+/// A vestibule whose answers and errors the test scripts.
+///
+/// Conformances:
+/// - `Vestibule`, so a test can pass it where a vestibule is expected.
+@GenerateSpies
+private final class SpyVestibule: Vestibule {
+    @Spied func open<Failure: Error>(as failure: Failure.Type) throws((Failure)) -> Int
+}
 
 /// A ticket, which a season ticket is too.
 private class Ticket { }
