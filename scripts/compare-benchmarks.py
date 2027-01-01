@@ -16,7 +16,8 @@ only way a number is called faster or slower.
 - Each side is a folder named Understudy under .build/benchmark-compare: the commit, and a copy of
   the working tree. SwiftPM names a path dependency after its folder, so the name has to be that
   one. Both sides get the working tree's benchmarks, corpus and tools (SHARED below), and keep their
-  own sources, manifest and Package.resolved.
+  own sources, manifest and Package.resolved. With `--most-more` both get the working tree's
+  Package.resolved too.
 - Each side runs scripts/benchmark.sh, one area at a time. A first run of an area builds it and
   isn't kept. When that run fails on the commit, because it lacks a feature the area measures, the
   area is left out and named; on the working tree it is an error.
@@ -33,8 +34,11 @@ only way a number is called faster or slower.
     one found such a row, since with some 60 rows a few pass the first two by chance.
 - A count, such as instructions or lines written, doesn't vary, so it is taken once a side, and it
   moved when it changed by more than COUNT_MOVED.
+- With `--most-more <percent>`, a count that grew by more than that ends the script with the status
+  TOO_MUCH_MORE, after the table (scripts/check-macro-work.py). A time never does.
 
 Usage: scripts/benchmark.sh --compare <git ref> [--all] [--only <area>]... [--rounds <n>]
+           [--most-more <percent>]
        scripts/compare-benchmarks.py --self-check   runs its own cases and exits
 """
 
@@ -84,6 +88,8 @@ WARM_UPS = 1
 MOVED = 0.05
 COUNT_MOVED = 0.01
 AGREEING = 0.8
+# The status when a count grew by more than `--most-more` allows.
+TOO_MUCH_MORE = 3
 # A row of scripts/benchmark.sh's table.
 ROW = re.compile(
     r"^\| (?P<area>[^|]+) \| (?P<measure>[^|]+) \| (?P<median>-?[\d.]+) \| [^|]+ \| (?P<unit>[^|]+) \|$",
@@ -237,10 +243,11 @@ def is_shared(name: str) -> bool:
     return any(name == shared or name.startswith(f"{shared}/") for shared in SHARED)
 
 
-def refused_files(sides: list[Side]) -> list[str]:
-    """Returns the corpus files that a side can't expand, by path from its root."""
-    refused: set[str] = set()
+def refused_files(sides: list[Side]) -> dict[str, set[str]]:
+    """Returns the corpus files each side can't expand, by path from its root, under its name."""
+    refused_by: dict[str, set[str]] = {}
     for side in sides:
+        refused = refused_by.setdefault(side.name, set())
         refused |= set(run(["scripts/compare-expansions.sh", "--refused"], cwd=side.root).split())
         refused |= set(
             run(
@@ -254,13 +261,19 @@ def refused_files(sides: list[Side]) -> list[str]:
                 cwd=side.root,
             ).split()
         )
-    return sorted(refused)
+    return refused_by
 
 
-def prepare(commit: str) -> tuple[list[Side], list[str]]:
-    """Writes the two folders. Returns the two sides, and the corpus files both leave out."""
+def prepare(commit: str, *, is_gate: bool) -> tuple[list[Side], list[str]]:
+    """Writes the two folders. Returns the two sides, and the corpus files both leave out.
+
+    For a gate, both sides build with the working tree's Package.resolved, so a new swift-syntax
+    can't move a count, and the working tree must expand every file of the corpus.
+    """
     ours, theirs = working_tree(), tree_of(commit)
     shared = {name: entry for name, entry in ours.items() if is_shared(name)}
+    if is_gate:
+        shared["Package.resolved"] = ours["Package.resolved"]
     theirs = {name: entry for name, entry in theirs.items() if not is_shared(name)} | shared
     sides = [
         Side("the commit", FOLDER / "commit" / "Understudy"),
@@ -271,7 +284,10 @@ def prepare(commit: str) -> tuple[list[Side], list[str]]:
             entries.pop(name, None)
         side.root.mkdir(parents=True, exist_ok=True)
         copy_changed(entries, side.root)
-    refused = refused_files(sides)
+    refused_by = refused_files(sides)
+    if is_gate and refused_by[sides[1].name]:
+        sys.exit(f"error: the working tree can't expand {', '.join(sorted(refused_by[sides[1].name]))}")
+    refused = sorted(set().union(*refused_by.values()))
     for side in sides:
         for name in refused:
             (side.root / name).unlink(missing_ok=True)
@@ -365,6 +381,12 @@ def builds(sides: list[Side], area: str) -> bool:
     return True
 
 
+def grown(results: list[Result], limit: float) -> list[Result]:
+    """Returns the counts that grew by more than `limit` percent."""
+    counted = [result for result in results if result.verdict == "more"]
+    return [result for result in counted if result.first.share > limit / 100]
+
+
 def report(results: list[Result], left_out: list[str], minutes: dict[str, float], compared: str) -> None:
     """Prints what moved, then the whole table, then what was left out and how long it took."""
     print(f"The working tree beside {compared}, taking turns. {run(['scripts/benchmark.sh', '--machine']).strip()}")
@@ -415,6 +437,10 @@ def self_check() -> None:
     check(verdict(count, None, is_count=True) == "more", "a count 1.1% up", failures)
     check(verdict(change_of([1000.0], [990.0]), None, is_count=True) == "no change", "a count 1% down", failures)
     check(verdict(change_of([0.0], [3.0]), None, is_count=True) == "more", "a count up from none", failures)
+    measured = Row("Macro work", "Expanding `Plain` of the corpus", "million instructions")
+    more = [Result(measured, change, None, "more") for change in (count, change_of([1000.0], [1030.0]))]
+    check(grown(more, 2) == more[1:], "a count 3% up and one 1.1% up, with 2% allowed", failures)
+    check(grown([Result(measured, growth, growth, "slower")], 2) == [], "a time that doubled", failures)
     row = ROW.search("| Spies | A call on `Spy` | 766 | 593-976 | ns |")
     check(row is not None and row["median"] == "766" and row["unit"] == "ns", "a timed row", failures)
     row = ROW.search("| Generated code | Lines written | -3 | - | lines |")
@@ -436,6 +462,7 @@ def main() -> None:
     parser.add_argument("--only", action="append", choices=list(is_count), metavar="area")
     parser.add_argument("--all", action="store_true")
     parser.add_argument("--rounds", type=int, default=10, choices=range(2, 101), metavar="2..100")
+    parser.add_argument("--most-more", type=float, metavar="percent")
     arguments = parser.parse_args()
     found = subprocess.run(
         ["git", "rev-parse", "--verify", "--quiet", "--end-of-options", f"{arguments.ref}^{{commit}}"],
@@ -448,10 +475,13 @@ def main() -> None:
         sys.exit(f"error: '{arguments.ref}' is not a commit")
     commit = found.stdout.strip()
     areas = arguments.only or [*AREAS, *COUNTS, *(SLOW_AREAS if arguments.all else ())]
+    is_gate = arguments.most_more is not None
     if "instructions" in areas and shutil.which("valgrind") is None:
+        if is_gate:
+            sys.exit("error: no valgrind here, so there is nothing to hold --most-more against")
         print("No valgrind here, so no instructions are counted.", file=sys.stderr)
         areas = [area for area in areas if area != "instructions"]
-    sides, refused = prepare(commit)
+    sides, refused = prepare(commit, is_gate=is_gate)
     left_out = [f"`{Path(name).stem}` of the corpus" for name in refused]
     results: list[Result] = []
     minutes: dict[str, float] = {}
@@ -463,6 +493,8 @@ def main() -> None:
             left_out.append(f"the area {area}")
         minutes[area] = (time.monotonic() - started) / 60
     report(results, left_out, minutes, f"`{arguments.ref}` ({commit[:7]})")
+    if is_gate and grown(results, arguments.most_more):
+        sys.exit(TOO_MUCH_MORE)
 
 
 if __name__ == "__main__":
