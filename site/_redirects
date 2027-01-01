@@ -1,0 +1,6 @@
+# Cloudflare Pages reads this file; it isn't served.
+#
+# Addresses of pages that moved, each with the page that took its place.
+
+/documentation/understudy/whatversiononepromises /documentation/understudy/whatversiontwopromises/ 301
+/documentation/understudy/whatversiononepromises/* /documentation/understudy/whatversiontwopromises/ 301

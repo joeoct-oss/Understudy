@@ -138,9 +138,9 @@ The first time Xcode builds the tests, it asks you to trust the macros: choose *
 
 The website describes the `main` branch, which can be ahead of the latest release: what isn't released yet is in the entry files in [`changelog/`](changelog/README.md) and under Unreleased in the [CHANGELOG](CHANGELOG.md). The tests in this repository compile and run every example here, in the guides and in the tutorials ([`check-doc-examples.py`](scripts/check-doc-examples.py) holds the rule), apart from package manifests and the code the build plugin reads or writes.
 
-## What 1.x promises
+## What 2.x promises
 
-Versions follow [Semantic Versioning](https://semver.org/). Through every 1.x version your tests keep compiling, and the same toolchains and platforms keep working. [What 1.x promises](https://understudy.yousefmohamed.com/documentation/understudy/whatversiononepromises/) says exactly what that covers, and lists the few exceptions so far with what to change.
+Versions follow [Semantic Versioning](https://semver.org/). Through every 2.x version your tests keep compiling, and the same toolchains and platforms keep working. [What 2.x promises](https://understudy.yousefmohamed.com/documentation/understudy/whatversiontwopromises/) says exactly what that covers. Coming from 1.x? [Move from 1.x to 2.0](https://understudy.yousefmohamed.com/documentation/understudy/movefromversionone/) has each change, with the code before and after.
 
 ## License
 
