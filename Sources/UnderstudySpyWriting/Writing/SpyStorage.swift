@@ -198,8 +198,10 @@ extension GenerateSpiesMacro {
             \(members.indented)
             }
             """
-        let withFreshSpies = """
-            \(prefix)\(isolation)static let withFreshSpies: \(GeneratedName.freshSpiesRun) = { test in
+        // A function rather than a closure, since Swift 6.2.0 refuses a closure as this type.
+        let parameter = "_ test: nonisolated(nonsending) () async throws -> \(GeneratedName.void)"
+        let runner = """
+            private nonisolated(nonsending) static func \(GeneratedName.freshSpiesRunner)(\(parameter)) async throws {
                 try await \(typeName).\(box).withValue(__UnderstudyStatics()) {
                     try await test()
                 }
@@ -211,7 +213,11 @@ extension GenerateSpiesMacro {
                 comment: "/// The static spies of one test, or of every test that runs without `.freshSpies(_:)`."
             ),
             WrittenMember("private \(isolation)static let \(box) = \(current)"),
-            WrittenMember(withFreshSpies),
+            WrittenMember(runner),
+            WrittenMember(
+                "\(prefix)\(isolation)static let withFreshSpies: \(GeneratedName.freshSpiesRun) = "
+                    + GeneratedName.freshSpiesRunner
+            ),
         ] + readers + (fakeType?.members(prefix: prefix, isolation: isolation) ?? [])
     }
 

@@ -8,10 +8,29 @@
 
 /// Runs a test with fresh static spies: the type of ``StaticSpies/withFreshSpies``.
 ///
+/// It runs the test's body on the actor the test is on, so a `@MainActor` test can hand over its
+/// body, and the body can use the test's own values that aren't `Sendable`.
+///
+/// A double written by hand writes this name too, and gives the property a function, since Swift
+/// 6.2.0, which Xcode 26.0 has, refuses a closure as this type:
+///
+/// ```swift
+/// static let withFreshSpies: FreshSpiesRun = runWithFreshSpies
+///
+/// private nonisolated(nonsending) static func runWithFreshSpies(
+///     _ test: nonisolated(nonsending) () async throws -> Void
+/// ) async throws {
+///     try await $flashesSpy.withValue(Spy(returning: 0)) {
+///         try await test()
+///     }
+/// }
+/// ```
+///
 /// ``GenerateSpies()`` writes this name instead of the closure type, since a project's concurrency
 /// settings, such as Xcode's Approachable Concurrency, change what a closure type written in it
 /// means.
-public typealias FreshSpiesRun = @Sendable (_ test: () async throws -> Void) async throws -> Void
+public typealias FreshSpiesRun =
+    nonisolated(nonsending) @Sendable (_ test: nonisolated(nonsending) () async throws -> Void) async throws -> Void
 
 /// A double with static spies, which ``GenerateSpies()`` writes for its static requirements: they
 /// live in a box held in a task local, so each test can run with a box of its own.
@@ -48,8 +67,8 @@ public protocol StaticSpies {
         }
 
         /// Runs `test` inside each of `fresheners`, one inside another.
-        private static func run(
-            _ test: () async throws -> Void,
+        nonisolated(nonsending) private static func run(
+            _ test: nonisolated(nonsending) () async throws -> Void,
             inside fresheners: ArraySlice<FreshSpiesRun>
         ) async throws {
             guard let first = fresheners.first else {
