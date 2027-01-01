@@ -2,13 +2,20 @@
 # random (plan 50's flakiness criterion: 100 runs in parallel with no failure). Each suite run also
 # runs the clock hop test 1,000 times (`UNDERSTUDY_CLOCK_HOP_RUNS`, read by TestClockTests), so 100
 # runs hop 100,000 times.
-# - By hand, from main, one at a time: it takes many runner hours and no pull request waits on it.
-#   The nightly checks (nightly.yml) call it with fewer runs.
+# - By hand, from main or a branch of this repository, on Linux or macOS, one at a time on each: it
+#   takes many runner hours and no pull request waits on it. A pull request that changes the test
+#   clock or the stub server runs it on its branch, on both systems, before it merges. A fork's
+#   branch can't be chosen.
+#   macOS runs the tests of the libraries a test links, and leaves out two kinds. The sanitizer
+#   isn't loaded in the process an exit test starts there, so each of those would fail, and the
+#   macros' tests keep a runner's three cores busy for so long that requests in the other tests
+#   pass the 60 seconds URLSession gives them.
+#   The nightly checks (nightly.yml) call it with fewer runs, on Linux.
 # - The runs are spread over parallel jobs, each built once with the sanitizer and running its
 #   share of the runs one after another, so the runs inside a job don't compete for threads with
 #   each other, while the jobs together run at once. Every run goes ahead after a failure, so the
 #   summary counts every failure, and any failure fails the job.
-# Hardening as in ci.yml: free GitHub-hosted Linux runners only, the action pinned to a full commit
+# Hardening as in ci.yml: free GitHub-hosted standard runners only, the action pinned to a full commit
 # SHA and the image to a digest, read-only, no checkout keeps the token, and no build cache.
 name: Stress
 
@@ -20,59 +27,67 @@ on:
         type: number
         required: true
       jobs:
-        description: How many parallel jobs share the runs (1 to 20)
+        description: How many parallel jobs share the runs (1 to 20, or 1 to 5 on macOS)
         type: number
         required: true
+      system:
+        description: The system to run on, Linux or macOS
+        type: string
+        default: Linux
   workflow_dispatch:
     inputs:
+      system:
+        description: The system to run on
+        type: choice
+        options: [Linux, macOS]
+        default: Linux
       runs:
         description: How many times the suite runs in all (1 to 200)
         type: number
         default: 100
       jobs:
-        description: How many parallel jobs share the runs (1 to 20)
+        description: How many parallel jobs share the runs (1 to 20, or 1 to 5 on macOS)
         type: number
         default: 20
 
 permissions: {}
 
-# One stress run at a time, so two can't crowd out the checks pull requests wait on.
+# One stress run at a time on each system, so two can't crowd out the checks pull requests wait on.
 concurrency:
-  group: stress
+  group: stress-${{ inputs.system }}
   cancel-in-progress: false
 
 jobs:
   plan:
     name: Stress jobs
-    # Only main's code runs here, since the sanitizer's container runs without seccomp.
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions: {}
     outputs:
       jobs: ${{ steps.jobs.outputs.jobs }}
     steps:
-      # Free accounts run 20 jobs at a time, so more jobs would only queue.
+      # Free accounts run 20 jobs at a time, 5 of them on macOS, so more jobs would only queue.
       - name: List the jobs
         id: jobs
         env:
           RUNS: ${{ inputs.runs }}
           JOBS: ${{ inputs.jobs }}
+          MOST_JOBS: ${{ inputs.system == 'macOS' && 5 || 20 }}
         run: |
           if ! [[ "$RUNS" =~ ^[0-9]+$ ]] || (( RUNS < 1 || RUNS > 200 )); then
             echo "::error::runs must be a whole number from 1 to 200, not $RUNS"
             exit 1
           fi
-          if ! [[ "$JOBS" =~ ^[0-9]+$ ]] || (( JOBS < 1 || JOBS > 20 || JOBS > RUNS )); then
-            echo "::error::jobs must be a whole number from 1 to 20, and no more than runs, not $JOBS"
+          if ! [[ "$JOBS" =~ ^[0-9]+$ ]] || (( JOBS < 1 || JOBS > MOST_JOBS || JOBS > RUNS )); then
+            echo "::error::jobs must be a whole number from 1 to $MOST_JOBS, and no more than runs, not $JOBS"
             exit 1
           fi
           echo "jobs=$(seq -s, 1 "$JOBS" | sed 's/.*/[&]/')" >>"$GITHUB_OUTPUT"
 
   tsan:
-    name: Thread sanitizer, job ${{ matrix.job }} of ${{ inputs.jobs }}
+    name: Thread sanitizer on ${{ inputs.system }}, job ${{ matrix.job }} of ${{ inputs.jobs }}
     needs: plan
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.system == 'macOS' && 'macos-26' || 'ubuntu-24.04' }}
     timeout-minutes: 300
     permissions:
       contents: read
@@ -81,9 +96,11 @@ jobs:
       matrix:
         job: ${{ fromJSON(needs.plan.outputs.jobs) }}
     # The thread sanitizer turns off address randomisation with `personality`, which Docker's
-    # default seccomp profile blocks, so the container runs without it.
+    # default seccomp profile blocks, so the container runs without it, as ci.yml's sanitizer job
+    # does with a pull request's code. An empty image means no container, so a Mac runs the steps
+    # itself.
     container:
-      image: swift:6.4.3@sha256:e0f67c4120502628d4ced5058df25d334332e21501ae1a0797fd0c0a96486e79
+      image: ${{ inputs.system != 'macOS' && 'swift:6.4.3@sha256:e0f67c4120502628d4ced5058df25d334332e21501ae1a0797fd0c0a96486e79' || '' }}
       options: --security-opt seccomp=unconfined
     steps:
       - name: Check out
@@ -91,26 +108,47 @@ jobs:
         with:
           persist-credentials: false
 
+      # The same Xcode as the newest job of apple.yml. Set on a Mac only: Swift's build looks for that
+      # folder on Linux too, and stops when it isn't there.
+      - name: Choose Xcode
+        if: inputs.system == 'macOS'
+        run: echo "DEVELOPER_DIR=/Applications/Xcode_26.6.app/Contents/Developer" >>"$GITHUB_ENV"
+
       - name: Build with the thread sanitizer
         run: swift build --build-tests --sanitize=thread --force-resolved-versions
 
       # Run n of the whole set goes to job ((n - 1) mod jobs) + 1. A failed run's output is kept
-      # in failures/ and its failing tests are named in the summary. Bash, which the container's
-      # default `sh` isn't, for the arithmetic.
+      # in failures/ and its failing tests are named in the summary and the log. A run that hangs
+      # is stopped after 20 minutes and counts as failed. perl keeps the time, since macOS has no
+      # `timeout`, and stops the run's whole process group: `swift test` leaves its test runner
+      # behind when it alone is stopped, and that one would slow the next runs. An exit test's function is named for what stops, such as
+      # wrongTypeInTupleStopsTheTest. Bash, which the container's default `sh` isn't, for the
+      # arithmetic.
       - name: Run the suite under the thread sanitizer
         shell: bash
         env:
           JOB: ${{ matrix.job }}
           JOBS: ${{ inputs.jobs }}
           RUNS: ${{ inputs.runs }}
+          SYSTEM: ${{ inputs.system }}
           UNDERSTUDY_CLOCK_HOP_RUNS: 1000
         run: |
+          arguments=(--skip-build --sanitize=thread)
+          if [[ "$SYSTEM" == macOS ]]; then
+            arguments+=(--filter '^Understudy(HTTP|Samples)?Tests\.')
+            arguments+=(--skip '^UnderstudyTests\..*Stops(TheTest|NamingTheCallersType)?\(')
+          fi
           mkdir -p failures
           passed=0
           failed=0
+          # shellcheck disable=SC2016 # perl's own variables
+          within='my $limit = shift; my $run = fork // exit 1;
+            if (!$run) { setpgrp; exec @ARGV or exit 127 }
+            $SIG{ALRM} = sub { kill KILL => -$run }; alarm $limit;
+            waitpid $run, 0; exit($? ? 1 : 0)'
           for (( run = JOB; run <= RUNS; run += JOBS )); do
             log="failures/run-$run.log"
-            if swift test --skip-build --sanitize=thread >"$log" 2>&1; then
+            if perl -e "$within" 1200 swift test "${arguments[@]}" >"$log" 2>&1; then
               passed=$((passed + 1))
               rm "$log"
             else
@@ -141,7 +179,7 @@ jobs:
               { grep -E 'WARNING: ThreadSanitizer|error:' "$log" || true; } | sed -n '1,20p'
               echo '```'
             done
-          } >>"$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
           (( failed == 0 ))
 
       - name: Keep the output of failed runs
