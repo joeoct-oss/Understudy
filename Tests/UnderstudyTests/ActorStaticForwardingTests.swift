@@ -9,8 +9,8 @@
 import Testing
 import Understudy
 
-/// An actor's spy keeps a function that isn't `async` with an `inout` parameter, a `rethrows` one
-/// and one that takes a metatype. A static one is on no actor, so nothing keeps it.
+/// An actor's spy keeps a `rethrows` function and one that takes a metatype. A static one is on no
+/// actor, so nothing keeps it.
 @Suite("An actor protocol's static spies stand in front of a working type")
 struct ActorStaticForwardingTests {
     @Test("Shapes that stay with an actor's spy when they are the actor's own reach the type when they are static")

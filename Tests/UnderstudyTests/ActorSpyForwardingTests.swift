@@ -56,6 +56,22 @@ struct ActorSpyForwardingTests {
         #expect(double.relabelSpy.calls == expected)
     }
 
+    @Test("A call that isn't async changes the caller's inout argument too, unless the test scripts it")
+    func inoutArgumentComesBack() async {
+        // `var` because the calls change it.
+        var label = "lamp"
+
+        await double.mend(&label)
+        #expect(label == "lamp, mended")
+
+        double.mendSpy.willReturn(())
+        await double.mend(&label)
+
+        let expected = ["lamp", "lamp, mended"]
+        #expect(label == "lamp, mended")
+        #expect(double.mendSpy.calls == expected)
+    }
+
     @Test("A scripted answer or error is given, and the actor never gets that call")
     func scriptedAnswerComesBeforeTheActor() async throws {
         double.storeSpy.willGiveNext(.failure(DepotError.full))
@@ -207,6 +223,7 @@ private protocol Depot: Actor {
     func describe(_ item: @autoclosure () -> String) -> String
     func ship(_ item: String) async throws -> Int
     func relabel(_ label: inout String) async
+    func mend(_ label: inout String)
 }
 
 extension Depot {
@@ -292,6 +309,10 @@ private actor WorkingDepot: Depot {
 
     func relabel(_ label: inout String) async {
         label = label.uppercased()
+    }
+
+    func mend(_ label: inout String) {
+        label += ", mended"
     }
 
     private func crate(in bay: Int) throws(DepotError) -> String {

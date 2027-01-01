@@ -37,11 +37,9 @@ extension FunctionRequirement {
     }
 
     /// Whether Swift lets a body on one actor hand the call to another: its closures must be
-    /// `Sendable`, so not those of a `rethrows` one, and so must the metatypes it names. Swift 6.0
-    /// and 6.1 warn, in Swift 5 mode, about an `inout` argument of a call that isn't async.
+    /// `Sendable`, so not those of a `rethrows` one, and so must the metatypes it names.
     private var reachesFakesActor: Bool {
-        let hasInout = parameters.contains { parameter in parameter.inoutArgument != nil }
-        return rethrownClosures.isEmpty && !(hasInout && !isAsync)
+        rethrownClosures.isEmpty
             && !declaration.signature.namesUnsendableMetatype(generics: declaration.genericParameterClause)
     }
 
