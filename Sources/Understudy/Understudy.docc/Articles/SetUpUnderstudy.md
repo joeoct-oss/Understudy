@@ -85,7 +85,7 @@ The build plugin has a prompt of its own. <doc:GenerateSpiesForProtocolsInOtherM
 
 ### With XCTest
 
-Understudy works in Swift Testing and in XCTest tests, and a target can hold both. In an XCTest file, import `Testing` next to `XCTest` and `Understudy`. Before Swift 6.4, `verify()` alone doesn't fail an XCTest test: write `XCTAssertEqual(payments.chargeSpy.verify(), [])` instead, as <doc:CheckThatAMockWasUsed#In-an-XCTest-test> shows.
+Understudy works in Swift Testing and in XCTest tests, and a target can hold both. In an XCTest file, import `Testing` next to `XCTest` and `Understudy`. <doc:UseUnderstudyInXCTestTests> shows what to write in place of the traits.
 
 ### Check that it works
 

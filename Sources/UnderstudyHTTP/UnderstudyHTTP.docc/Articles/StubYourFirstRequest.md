@@ -126,7 +126,7 @@ A held request the code under test cancels fails as cancelled at once, and doesn
 
 ### In an XCTest test
 
-Before Swift 6.4, XCTest doesn't hear these reports, so a test passes when a request matched no route. Assert on what ``StubServer/verify()`` gives back, the list of problems the server found, which works on every Swift version:
+These reports fail an XCTest test too. Call ``StubServer/verify()`` in a teardown block, so a server the test case keeps in a property reports as well:
 
 ```swift
 import Testing
@@ -136,6 +136,7 @@ import XCTest
 final class ForecastTests: XCTestCase {
     func testShowsTheForecast() async throws {
         let server = StubServer()
+        addTeardownBlock { server.verify() }
         let sunny = Forecast(city: "Cairo", degrees: 31)
         server.route(.get, "/forecast")
             .willReturn(try .json(sunny))
@@ -144,12 +145,11 @@ final class ForecastTests: XCTestCase {
         let forecast = try await client.forecast(for: "Cairo")
 
         XCTAssertEqual(forecast, sunny)
-        XCTAssertEqual(server.verify(), [])
     }
 }
 ```
 
-[Check that a mock was used](https://understudy.yousefmohamed.com/documentation/understudy/checkthatamockwasused/) says the same of a spy's `verify()`, and why the file imports `Testing`.
+[Use Understudy in XCTest tests](https://understudy.yousefmohamed.com/documentation/understudy/useunderstudyinxctesttests/) says why, what to write in place of the traits, and why the file imports `Testing`.
 
 ### When to stub the network
 
