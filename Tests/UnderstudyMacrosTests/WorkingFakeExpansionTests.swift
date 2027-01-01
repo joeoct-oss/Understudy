@@ -154,7 +154,6 @@ struct WorkingFakeExpansionTests {
         "The initializer takes the answers of the requirements an actor can't get",
         arguments: [
             ("func each(_ body: () throws -> Void) rethrows -> Tally", "each: Tally"),
-            ("func fix(_ name: inout String) -> Tally", "fix: Tally"),
             ("func load<Kind: Decodable>(_ kind: Kind.Type) -> Tally", "load: Tally"),
             ("func load<Kind: Decodable>(_ kind: Kind.Type) async -> Tally", "load: Tally"),
             ("func open(_ kind: any Decodable.Type) -> Tally", "open: Tally"),

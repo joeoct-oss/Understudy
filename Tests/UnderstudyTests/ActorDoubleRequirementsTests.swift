@@ -40,27 +40,24 @@ struct ActorDoubleRequirementsTests {
         #expect(double.arrivalsSpy.callCount == 1)
     }
 
-    @Test("An async call changes the caller's inout argument to what the actor makes it")
-    func inoutArgumentOfAnAsyncCallComesBack() async {
-        // `var` because the call takes it inout.
+    @Test("A call changes the caller's inout argument to what the actor makes it, async or not")
+    func inoutArgumentComesBack() async {
+        // `var` because each call takes it inout.
         var label = "crate"
 
         await double.relabel(&label)
-
         #expect(label == "crate, relabelled")
+
+        await double.correct(&label)
+        #expect(label == "crate, relabelled, corrected")
         #expect(double.relabelSpy.callCount == 1)
+        #expect(double.correctSpy.callCount == 1)
     }
 
     @Test("A function the actor can't get answers from the double")
     func keptFunctionsStayWithTheDouble() async {
-        // `var` because the call takes it inout.
-        var name = "Ana"
-
         #expect(await double.inspect(then: { }) == 1)
         #expect(await double.pilots() == 2)
-        await double.correct(&name)
-        #expect(name == "Ana")
-        #expect(double.correctSpy.callCount == 1)
 
         double.pilotsSpy.willReturn(20)
         #expect(await double.pilots() == 20)
@@ -167,7 +164,7 @@ private actor WorkingHarbour: Harbour {
     }
 
     func correct(_ name: inout String) {
-        name = "changed by the actor"
+        name += ", corrected"
     }
 
     @MainActor

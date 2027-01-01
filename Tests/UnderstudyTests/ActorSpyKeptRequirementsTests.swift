@@ -33,9 +33,6 @@ struct ActorSpyKeptRequirementsTests {
 
     @Test("Each requirement the actor can't get answers what the initializer took, next to one it gets")
     func keptRequirementsStayWithTheSpy() async {
-        // `var` because the call takes it inout.
-        var name = "Ana"
-
         #expect(await double.patients() == 100)
         #expect(double.id == 2)
         #expect(await double.visit(then: { }) == 3)
@@ -45,10 +42,7 @@ struct ActorSpyKeptRequirementsTests {
         #expect(await double.beds() == 7)
         #expect(await double.nurses() == 8)
         #expect(await double.sum(1, 2) == 9)
-        await double.correct(&name)
-        #expect(name == "Ana")
         #expect(double.waitingSpy.value == 1)
-        #expect(double.correctSpy.callCount == 1)
     }
 
     @Test("A requirement the actor can't get answers what the test scripts")
@@ -90,7 +84,6 @@ private protocol Clinic: Actor, Identifiable {
     func read<Kind: Decodable>(as kind: Kind.Type) -> Int
     func readLater<Kind: Decodable>(as kind: Kind.Type) async -> Int
     func open(_ kind: Any.Type) -> Int
-    func correct(_ name: inout String)
     @MainActor func beds() -> Int
     @Ward func nurses() -> Int
     func sum(_ numbers: Int...) -> Int
@@ -129,10 +122,6 @@ private actor WorkingClinic: Clinic {
 
     func open(_: Any.Type) -> Int {
         100
-    }
-
-    func correct(_ name: inout String) {
-        name = "changed by the actor"
     }
 
     @MainActor
