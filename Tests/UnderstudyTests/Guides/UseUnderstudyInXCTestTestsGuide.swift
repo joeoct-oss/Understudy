@@ -55,7 +55,7 @@ final class CheckoutTests: XCTestCase {
     func testPaysOnce() {
         let payments = PaymentsSpy()
         payments.chargeSpy.expect(times: 1)
-        addTeardownBlock { payments.chargeSpy.verify() }
+        addTeardownBlock { [chargeSpy = payments.chargeSpy] in chargeSpy.verify() }
 
         Order(payments: payments).pay()
     }

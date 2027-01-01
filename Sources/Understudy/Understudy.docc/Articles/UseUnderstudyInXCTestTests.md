@@ -15,7 +15,7 @@ final class CheckoutTests: XCTestCase {
     func testPaysOnce() {
         let payments = PaymentsSpy()
         payments.chargeSpy.expect(times: 1)
-        addTeardownBlock { payments.chargeSpy.verify() }
+        addTeardownBlock { [chargeSpy = payments.chargeSpy] in chargeSpy.verify() }
 
         Order(payments: payments).pay()
     }
@@ -23,6 +23,8 @@ final class CheckoutTests: XCTestCase {
 ```
 
 **Import `Testing` in the file too.** `expect`, `verify()` and `StubServer()` take the test's line from it. Without the import, Swift says "no macro named '_sourceLocation'".
+
+**Give the teardown block the spy, not the whole double.** On Apple platforms the block runs on the main actor, and a double whose protocol isn't `Sendable` can't go there: Swift says "sending 'payments' risks causing data races". A spy of `Sendable` values can, so the block captures `chargeSpy` alone.
 
 ### In place of the traits
 
