@@ -11,16 +11,20 @@ import Foundation
 /// What a generated `forwardStatics(to:)` asks of a working type besides its protocol: that the
 /// double can call it from any actor. A type can conform to a protocol on one actor only, such as
 /// `extension LiveFlags: @MainActor FeatureFlags`, and Swift refuses such a type here.
+///
+/// Only the code the macros write uses it, so it is left out of the docs.
+@_documentation(visibility: internal)
 public typealias FakeOnAnyActor = SendableMetatype
 
 /// Holds the working type a double's static spies stand in front of, or none, in the double's box
 /// of static spies. The doubles `@GenerateSpies` writes use it, for the type of a fake and nothing
-/// else; a test has no use for it.
+/// else; a test has no use for it, so it is left out of the docs.
 ///
 /// Conformances:
 /// - `@unchecked Sendable`, because every task of a test reads its box; the type is read and
 ///   written under `lock`. The type itself is safe to share: a generated `forwardStatics(to:)`
 ///   takes only one that is ``FakeOnAnyActor``, or one the double calls on its own global actor.
+@_documentation(visibility: internal)
 public final class WorkingFakeType<FakeType>: @unchecked Sendable {
     /// Guards the type.
     private let lock: NSLock

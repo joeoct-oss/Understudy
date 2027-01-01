@@ -164,6 +164,20 @@ struct FixtureDataTests {
         #expect(failure?.description == expected)
     }
 
+    @Test("A test can make the error of an ambiguous name, with no file named too")
+    func ambiguousNameErrorCanBeMade() {
+        let lineAbove = #line
+        let made = FixtureNameAmbiguous(name: "receipt", matchingFiles: ["v1/receipt.json", "v2/receipt.json"])
+        let bare = FixtureNameAmbiguous(name: "receipt", matchingFiles: [])
+
+        #expect(
+            made.description == "Several fixtures are named \"receipt\": v1/receipt.json, v2/receipt.json."
+                + " Name the folder too, such as \"v1/receipt\"."
+        )
+        #expect(made.sourceLocation.line == lineAbove + 1)
+        #expect(bare.description == "Several fixtures are named \"receipt\". Name the folder too.")
+    }
+
     /// A new folder in the temporary directory holding `files`, each a path inside it and the
     /// text it holds, to stand in for a test bundle laid out as a test needs.
     func temporaryFolder(holding files: [String: String]) throws -> URL {

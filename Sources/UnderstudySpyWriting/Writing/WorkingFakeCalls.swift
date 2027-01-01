@@ -176,9 +176,10 @@ extension PropertyRequirement {
             typedError: nil,
             isAsync: false
         )
+        let fakeSet = fake.setting(member, isOnActor: isOnActor).indented
         let set =
             isSettable
-            ? "if self.\(spy).setIsForwarded(newValue) {\n\(fake.setting(member, isOnActor: isOnActor).indented)\n}"
+            ? "if self.\(spy).shouldForwardSet(of: newValue) {\n\(fakeSet)\n}"
             : "self.\(spy).set(newValue)"
         return """
             get {

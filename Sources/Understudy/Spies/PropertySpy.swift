@@ -87,13 +87,13 @@ public final class PropertySpy<Value> {
 
     /// Creates a property spy with no value of its own, for a double in front of a working fake.
     /// The double passes each get on when ``scriptedValue()`` is `nil`, and each set when
-    /// ``setIsForwarded(_:)`` is `true`:
+    /// ``shouldForwardSet(of:)`` is `true`:
     ///
     /// ```swift
     /// var title: String {
     ///     get { titleSpy.scriptedValue() ?? notebook.title }
     ///     set {
-    ///         if titleSpy.setIsForwarded(newValue) {
+    ///         if titleSpy.shouldForwardSet(of: newValue) {
     ///             notebook.title = newValue
     ///         }
     ///     }
@@ -149,7 +149,7 @@ public final class PropertySpy<Value> {
     }
 
     /// Keeps `value` and answers later gets with it: what the property's setter calls. A double in
-    /// front of a working fake that can set the property asks ``setIsForwarded(_:)`` instead.
+    /// front of a working fake that can set the property asks ``shouldForwardSet(of:)`` instead.
     public func set(_ value: Value) {
         // Not through `synchronized`, as in `get()`.
         lock.lock()
@@ -160,7 +160,7 @@ public final class PropertySpy<Value> {
 
     /// Keeps `value`, and says whether the double passes the set on to a working fake. When it
     /// doesn't, later gets answer `value`.
-    public func setIsForwarded(_ value: Value) -> Bool {
+    public func shouldForwardSet(of value: Value) -> Bool {
         synchronized {
             setValues.append(value)
             guard current != nil else {
