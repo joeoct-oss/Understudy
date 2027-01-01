@@ -11,7 +11,8 @@ import Understudy
 
 /// How a generated double behaves once the compiler builds it when its protocol has `@available`:
 /// the spy, the forwarding protocol and its extension carry it, under the protocol's `#if` when it
-/// has one, so they build where the protocol builds.
+/// has one, so they build where the protocol builds. A requirement's own `@available` is on its
+/// function in each.
 @Suite("Generated doubles of protocols with @available")
 struct AvailabilitySpyTests {
     @Test("A spy of a protocol with @available records calls")
@@ -67,6 +68,17 @@ struct AvailabilitySpyTests {
         let expectedWords = [9]
         #expect(ledger.noteSpy.calls == expectedEntries)
         #expect(quill.writeSpy.calls == expectedWords)
+    }
+
+    @Test("A spy of a requirement whose @available message is a multiline string records calls")
+    @available(*, deprecated)
+    func multilineMessageSpyRecordsCalls() {
+        let buoy = BuoySpy()
+
+        buoy.bob(times: 8)
+
+        let expectedTimes = [8]
+        #expect(buoy.bobSpy.calls == expectedTimes)
     }
 
     @Test("A spy of a protocol obsoleted in a later version records calls")
@@ -242,6 +254,20 @@ private protocol Ledger {
 @GenerateSpies
 private protocol Quill {
     func write(words: Int)
+}
+
+/// A buoy whose requirement is deprecated with a message over several lines: the spy's copy of it
+/// sits one level further in, and only builds when the message and its closing quotes move alike.
+@GenerateSpies
+private protocol Buoy {
+    @available(
+        *,
+        deprecated,
+        message: """
+            Count the tide twice.
+            """
+    )
+    func bob(times: Int)
 }
 
 /// A sextant obsoleted in a macOS far ahead: its spy is obsoleted with it.

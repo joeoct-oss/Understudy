@@ -6,14 +6,16 @@
 //  Copyright © 2026 Yousef Mohamed. MIT License.
 //
 
-/// Every shape of protocol name and parent the macros must accept: a name in backticks, a child
-/// of one, a child of one named with its module, even a module named with a keyword, a child of a
-/// protocol nested in a type, a parent whose spy's label is a keyword, and protocols with each
-/// kind of `@available`. `ProtocolNameExpansionTests` checks the names the macro writes for them
-/// and `AvailabilityExpansionTests` where it puts `@available`; `KeywordNameSpyTests` and
-/// `AvailabilitySpyTests` build and call them, all but two: the child of a nested protocol, whose
-/// parent's forwarding protocol is an unavailable stand-in the compiler stops it with, and the
-/// child of a module named with a keyword, since no test target can import such a module.
+/// Every shape of protocol name and parent the macros must accept: a name in backticks, a child of
+/// one, a child of one named with its module, even a module named with a keyword, a child of a
+/// protocol nested in a type, a parent whose spy's label is a keyword, protocols with each kind of
+/// `@available`, and a requirement whose `@available` message is a multiline string, with each kind
+/// of line ending. `ProtocolNameExpansionTests` checks the names the macro writes for them and
+/// `AvailabilityExpansionTests` where it puts `@available`; `KeywordNameSpyTests`,
+/// `AvailabilitySpyTests` and `LineEndingSpyTests` build and call them, all but two: the child of a
+/// nested protocol, whose parent's forwarding protocol is an unavailable stand-in the compiler
+/// stops it with, and the child of a module named with a keyword, since no test target can import
+/// such a module.
 extension ExpansionTests {
     static let protocolNameAccepted: [Accepted] = [
         Accepted(
@@ -180,6 +182,41 @@ extension ExpansionTests {
                 @GenerateSpies
                 protocol Signal {
                     func wave(flags: Int)
+                }
+                """
+        ),
+        Accepted(
+            name: "a requirement whose @available message is a multiline string",
+            source: """
+                @GenerateSpies
+                protocol Buoy {
+                    @available(*, deprecated, message: \"""
+                        Count the tide twice.
+                        \""")
+                    func bob(times: Int)
+                }
+                """
+        ),
+        Accepted(
+            name: "a requirement whose multiline @available message opens with a Windows line ending",
+            source: """
+                @GenerateSpies
+                protocol Buoy {
+                    @available(*, deprecated, message: \"""\r
+                        Count the tide twice.
+                        \""")
+                    func bob(times: Int)
+                }
+                """
+        ),
+        Accepted(
+            name: "a requirement whose multiline @available message opens with a lone carriage return",
+            source: """
+                @GenerateSpies
+                protocol Buoy {
+                    @available(*, deprecated, message: \"""\r        Count the tide twice.
+                        \""")
+                    func bob(times: Int)
                 }
                 """
         ),

@@ -84,14 +84,14 @@ extension FunctionRequirement.Erased {
     /// this type.
     private func restoringEach(of name: String, method: String, stopping: Stopping) -> String {
         let statements = restoringStatements(Self.part, stopping: stopping)
-        return "\(name).\(method) { (\(Self.part)) -> \(written) in\n\(statements)\n}"
+        return "\(name).\(method) { (\(Self.part)) -> \(written) in\n\(statements.indented)\n}"
     }
 
     /// The expression that turns the value `name` names back into this type, in a closure of its
     /// own when it takes statements.
     fileprivate func restored(_ name: String, stopping: Stopping) -> String {
         restoring(name, stopping: stopping)
-            ?? "{ () -> \(written) in\n\(restoringStatements(name, stopping: stopping))\n}()"
+            ?? "{ () -> \(written) in\n\(restoringStatements(name, stopping: stopping).indented)\n}()"
     }
 
     /// The statements that return the value `name` names as this type.
@@ -102,7 +102,7 @@ extension FunctionRequirement.Erased {
         let typed = "__understudy_typed"
         return """
             guard let \(typed) = \(name) as? \(written) else {
-            \(stopping(name, written))
+                \(stopping(name, written))
             }
             return \(typed)
             """
@@ -134,11 +134,11 @@ extension FunctionRequirement.Closure {
         let given = result?.recording(call, isCall: true, stopping: stopping) ?? call
         let closure = """
             { \(attributes)\(captured)(\(taken.joined(separator: ", ")))\(effects) -> \(resultType) in
-            return \(given)
+            \("return \(given)".indented)
             }
             """
         // Swift 6.4 crashes on a closure with a typed `throws` written as an argument of a generic
         // type's method, as a spy's is, so a closure of its own gives it.
-        return hasTypedThrow ? "{ () -> \(type) in\nreturn \(closure)\n}()" : closure
+        return hasTypedThrow ? "{ () -> \(type) in\n\("return \(closure)".indented)\n}()" : closure
     }
 }

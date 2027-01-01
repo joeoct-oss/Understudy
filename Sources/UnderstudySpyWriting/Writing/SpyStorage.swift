@@ -139,7 +139,7 @@ extension GenerateSpiesMacro {
         return """
             /// Creates the double with \(raw: what) until the test scripts another.
             \(raw: prefix)init(\(raw: parameters.joined(separator: ", "))) {
-            \(raw: (assignments + noFake).joined(separator: "\n"))
+            \(raw: (assignments + noFake).joined(separator: "\n").indented)
             }
             """
     }
@@ -198,7 +198,7 @@ extension GenerateSpiesMacro {
                     /// The \(raw: what) for `\(raw: requirement.baseName)` in this test's box: `.freshSpies(_:)`
                     /// gives each test its own.
                     \(raw: prefix)\(raw: isolation)static var \(raw: member.name): \(raw: member.type) {
-                    \(raw: box).get().\(raw: member.name)
+                        \(raw: box).get().\(raw: member.name)
                     }
                     """
             }
@@ -209,15 +209,15 @@ extension GenerateSpiesMacro {
             """
             /// The static spies of one test, or of every test that runs without `.freshSpies(_:)`.
             \(raw: prefix)final class __UnderstudyStatics: \(raw: GeneratedName.sendable) {
-            \(raw: members)
+            \(raw: members.indented)
             }
             """,
             "private \(raw: isolation)static let \(raw: box) = \(raw: current)",
             """
             \(raw: prefix)\(raw: isolation)static let withFreshSpies: \(raw: fresh) = { test in
-            try await \(raw: typeName).\(raw: box).withValue(__UnderstudyStatics()) {
-            try await test()
-            }
+                try await \(raw: typeName).\(raw: box).withValue(__UnderstudyStatics()) {
+                    try await test()
+                }
             }
             """,
         ] + readers + (fakeType?.members(prefix: prefix, isolation: isolation) ?? [])
@@ -237,7 +237,7 @@ extension GenerateSpiesMacro {
     private static func boxInitializer(for statics: [(any Requirement, String)]) -> String? {
         let assignments = statics.filter { requirement, _ in requirement.streamFeedsType != nil }
             .map { _, name in "self.\(name) = .init(feeding: self.\(feedsName(for: name)))" }
-        return assignments.isEmpty ? nil : "init() {\n\(assignments.joined(separator: "\n"))\n}"
+        return assignments.isEmpty ? nil : "init() {\n\(assignments.joined(separator: "\n").indented)\n}"
     }
 
     /// The answer a static spy starts with. No initializer takes it, so it is the obvious one; a

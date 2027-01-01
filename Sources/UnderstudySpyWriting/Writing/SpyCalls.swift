@@ -124,16 +124,16 @@ extension [FunctionRequirement.Parameter] {
             }
             return """
                 if let \(written) = \(value) as? \(erased.written) {
-                \(parameter.reference) = \(written)
+                    \(parameter.reference) = \(written)
                 } else {
-                \(stopping(value, erased.written))
+                    \(stopping(value, erased.written))
                 }
                 """
         }
         return """
             var \(changedInput): \(recordedType) = \(recordedArgument(on: spy))
             defer {
-            \(writes.joined(separator: "\n"))
+            \(writes.joined(separator: "\n").indented)
             }
 
             """

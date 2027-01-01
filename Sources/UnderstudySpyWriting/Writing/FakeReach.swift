@@ -114,10 +114,10 @@ struct FakeReach {
         // `assumeIsolated` forgets the type of an error, so a typed one leaves it in a result.
         let (body, unwrapping) =
             effects.typedError.map { error in
-                ("Swift.Result { () throws(\(error)) in\n\(made)\n}", ".get()")
+                ("Swift.Result { () throws(\(error)) in\n\(made.indented)\n}", ".get()")
             } ?? (made, "")
         let isolated = { (fake: String) in
-            "\(keyword)\(attempt)\(fake).assumeIsolated { \(working) in\n\(body)\n}\(unwrapping)"
+            "\(keyword)\(attempt)\(fake).assumeIsolated { \(working) in\n\(body.indented)\n}\(unwrapping)"
         }
         // Swift 6.0 crashes on `assumeIsolated` through `any` of a protocol with its associated
         // types named, so the call goes through a generic function there.
@@ -128,7 +128,7 @@ struct FakeReach {
         let parameter = Self.unusedName(GeneratedName.storedFake, in: written)
         return """
             func \(function)(to \(parameter): some \(actorProtocol))\(effects.specifiers) -> \(effects.returnType) {
-            \(isolated(parameter))
+            \(isolated(parameter).indented)
             }
             \(keyword)\(attempt)\(function)(to: \(fake))
             """

@@ -25,8 +25,8 @@ extension ProtocolSpy {
                 /// Lets the spy of a protocol that inherits `\(raw: name)` answer its requirements
                 /// through a `\(raw: spyName)`, written by `@GenerateSpies`.
                 \(raw: availability)\(raw: actors)\(raw: prefix)protocol \(raw: forwarding): \(raw: inherited) {
-                /// The spy that keeps the calls to `\(raw: name)`'s requirements.
-                var \(raw: stored): \(raw: spyName) { get }
+                    /// The spy that keeps the calls to `\(raw: name)`'s requirements.
+                    var \(raw: stored): \(raw: spyName) { get }
                 }
                 """
         }
@@ -61,7 +61,7 @@ extension ProtocolSpy {
         let body = (spies + grandparents + implementations).joined(separator: "\n\n")
         let source = """
             \(availability)\(actors)extension \(name) where Self: \(own.forwarding) {
-            \(body)
+            \(body.indented)
             }
             """
         return try? ExtensionDeclSyntax("\(raw: source)")
