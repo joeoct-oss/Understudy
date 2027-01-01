@@ -22,7 +22,11 @@ What the package holds depends on its kind:
     subscripts and arguments with effects, and types with generic parameters inside;
 - fakes:
   - Tests/PlainClasses: 100 files, each one class double of 10 `@Spied` functions;
-  - Tests/ForwardingClasses: the same doubles with `@GenerateSpies(forwardingTo:)`.
+  - Tests/ForwardingClasses: the same doubles with `@GenerateSpies(forwardingTo:)`;
+- samples:
+  - Tests/SampledTypes: 100 files, each a struct of 10 properties and an enum of 5 cases with
+    `@Sample`, and a test that makes one of each;
+  - Tests/PlainTypes: the same types without `@Sample`, made by the memberwise `init` and a case.
 
 A kind of its own for what an older Understudy can't build, so a comparison leaves out only that.
 
@@ -59,7 +63,10 @@ let package = Package(
 )
 """
 
-TARGET = """        .testTarget(name: "{name}", dependencies: [.product(name: "Understudy", package: "Understudy")]),"""
+TARGET = """        .testTarget(name: "{name}", dependencies: [{products}]),"""
+
+# The products a target of each kind imports, when it isn't Understudy alone.
+PRODUCTS = {"samples": ("Understudy", "UnderstudySamples")}
 
 DOUBLE = """import Understudy
 
@@ -159,6 +166,43 @@ final class SpyStore{n}: Store{n} {{
 }}
 """
 
+SAMPLED_TYPES = """import Testing
+{sample_import}
+{attribute}struct Account{number} {{
+    let name: String
+    let email: String
+    let city: String
+    let street: String
+    let age: Int
+    let visits: Int
+    let balance: Double
+    let isActive: Bool
+    let tags: [String]
+    let note: String?
+}}
+
+{attribute}enum Payment{number} {{
+    case cash
+    case card(number: String, month: Int)
+    case transfer(from: String)
+    case voucher(code: String, amount: Double)
+    case none(reason: String?)
+}}
+
+@Test func makesAnAccountAndAPayment{number}() {{
+    let account = Account{number}{account}
+    let payment = Payment{number}{payment}
+    #expect(account.tags.isEmpty)
+    if case .none = payment {{
+        Issue.record("a payment is made")
+    }}
+}}
+"""
+
+MEMBERWISE = """(
+        name: "", email: "", city: "", street: "", age: 0, visits: 0, balance: 0, isActive: false, tags: [], note: nil
+    )"""
+
 FUNCTIONS = (
     "func load(id: Int) -> String?",
     "func save(_ value: String, force: Bool) throws",
@@ -210,7 +254,26 @@ def fakes() -> dict[str, dict[str, str]]:
     }
 
 
-KINDS = {"doubles": doubles, "shapes": shapes, "fakes": fakes}
+def types(number: int, *, sampled: bool) -> str:
+    """Returns a file with a struct and an enum, sampled or not, and a test that makes both."""
+    return SAMPLED_TYPES.format(
+        number=number,
+        sample_import="import UnderstudySamples\n" if sampled else "",
+        attribute="@Sample\n" if sampled else "",
+        account=".sample()" if sampled else MEMBERWISE,
+        payment=".sample()" if sampled else ".cash",
+    )
+
+
+def samples() -> dict[str, dict[str, str]]:
+    """Returns the files of the types with `@Sample` and of the same types without it."""
+    return {
+        "SampledTypes": {f"Types{number:03}.swift": types(number, sampled=True) for number in range(DOUBLES)},
+        "PlainTypes": {f"Types{number:03}.swift": types(number, sampled=False) for number in range(DOUBLES)},
+    }
+
+
+KINDS = {"doubles": doubles, "shapes": shapes, "fakes": fakes, "samples": samples}
 
 
 def write(folder: Path, name: str, text: str) -> None:
@@ -239,7 +302,10 @@ def main() -> None:
         sys.exit(f"error: unknown kind '{kind}'; the kinds are {', '.join(KINDS)}")
     check_folder(root, package)
     targets = KINDS[kind]()
-    lines = "\n".join(TARGET.format(name=name) for name in targets)
+    products = ", ".join(
+        f'.product(name: "{product}", package: "Understudy")' for product in PRODUCTS.get(kind, ("Understudy",))
+    )
+    lines = "\n".join(TARGET.format(name=name, products=products) for name in targets)
     write(package, "Package.swift", PACKAGE.format(root=root, mark=MARK, targets=lines))
     for target, files in targets.items():
         for name, source in files.items():
