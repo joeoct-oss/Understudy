@@ -13,6 +13,12 @@ import UnderstudySpyWriting
 /// `@SpiedProperty`, as the compiler finds it: by this module's name and this type's name. The
 /// accessors are written by `UnderstudySpyWriting`.
 public struct SpiedPropertyMacro: AccessorMacro {
+    /// Leaves the code as it was written, already laid out. Laying it out again took swift-syntax a
+    /// share of each expansion's work, which every build of a test target waits for.
+    public static var formatMode: FormatMode {
+        .disabled
+    }
+
     /// The getter and setter that call the property's forwarder.
     public static func expansion(
         of node: AttributeSyntax,

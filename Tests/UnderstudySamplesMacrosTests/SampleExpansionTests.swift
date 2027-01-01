@@ -267,6 +267,28 @@ struct SampleExpansionTests {
         #expect(body.contains("name:"))
     }
 
+    @Test("A default of several lines keeps its shape, whatever line endings its file has", arguments: ["\r\n", "\r"])
+    func multilineDefaultMovesAsOne(lineBreak: String) throws {
+        let source = #"""
+            @Sample
+            struct Recipe {
+                var note: String = """
+                    Rest.
+                    """
+                let title: String
+            }
+            """#
+
+        let (expanded, _) = SampleExpansion.expand(source)
+        let (converted, _) = SampleExpansion.expand(source.replacing("\n", with: lineBreak))
+
+        let sample = try #require(SampleExpansion.writtenFunction(named: "sample", in: expanded))
+        let fromConverted = try #require(SampleExpansion.writtenFunction(named: "sample", in: converted))
+        let lines = sample.description.split(whereSeparator: \.isNewline)
+        #expect(sample.description.contains("Rest."))
+        #expect(fromConverted.description.split(whereSeparator: \.isNewline) == lines)
+    }
+
     @Test("Sample refuses what it can't write, where the problem is", arguments: refused)
     func refusesWhatItCannotWriteWhereTheProblemIs(_ sample: Refused) {
         let (_, diagnostics) = SampleExpansion.expand(sample.source)

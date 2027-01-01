@@ -88,6 +88,11 @@ struct SampleTests {
         #expect(product.seller.rating == 4.5)
     }
 
+    @Test("A SampleDefault written over several lines keeps its text, indentation included")
+    func defaultsOverSeveralLinesKeepTheirText() {
+        #expect(Receipt.sample().footer == "Thank you\n\n  Come again")
+    }
+
     @Test("A let with a value isn't a parameter")
     func letWithAValueIsNotAParameter() {
         let product = Product.sample(name: "Lamp")
@@ -273,6 +278,19 @@ struct Defaults {
 struct Seller: Equatable {
     let name: String
     @SampleDefault(4.5) let rating: Double
+}
+
+/// A struct whose default is a string over several lines, with an empty line and an indented one.
+@Sample
+struct Receipt {
+    @SampleDefault(
+        """
+        Thank you
+
+          Come again
+        """
+    )
+    let footer: String
 }
 
 /// A struct with a property of each kind `@Sample` treats on its own.
