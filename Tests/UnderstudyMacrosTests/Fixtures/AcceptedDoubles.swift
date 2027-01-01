@@ -379,6 +379,15 @@ extension ExpansionTests {
                 public protocol Clock: AnyObject {
                     var zone: String { get set }
                     var label: String? { get }
+                    @discardableResult
+                    func start() -> Int
+                    @available(*, deprecated)
+                    subscript(hour: Int) -> String { get }
+                    static
+                    func standard() -> Int
+                    #if compiler(>=6.0)
+                        @available(*, deprecated)
+                    #endif
                     func now() -> Int
                     func sleep(for seconds: Int) async throws
                     func tick() async
