@@ -17,7 +17,7 @@
 # - text: the sentence on its card.
 # Every product's page shows platforms, the same as Package.swift's.
 
-platforms = "Swift 6.0+ · iOS 16+ · macOS 13+ · tvOS 16+ · watchOS 9+ · visionOS 1+ · Linux"
+platforms = "Swift 6.2+ · iOS 16+ · macOS 13+ · tvOS 16+ · watchOS 9+ · visionOS 1+ · Linux"
 
 [package]
 title = "Understudy"

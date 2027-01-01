@@ -13,13 +13,13 @@
 #   already pass it on that commit, before it publishes. The nightly checks (nightly.yml) call it on
 #   main, every job.
 # - The four jobs on older Xcodes stay out of the merge queue (skip-oldest input) and run every
-#   night, and in the queue for a merge that releases a version: the oldest Xcode and the lowest
-#   platform versions on macos-15, and the two on Xcode 26.6 on macos-26. The reason is GitHub's Mac
-#   shortage: from 25 to 27 December 2026, 15 of 50 macos-15 jobs in the queue got no Mac, against 4
-#   of 37 on macos-26, and 10 of the 14 failed queue runs would have passed without them. The price:
-#   code that breaks only on them reaches main, and that night's run reports it. Looked at again
-#   when the count of failed queue runs ends on 6 January 2027. To put them back in every queue run,
-#   give skip-oldest the same value as skip-tests in checks.yml's call.
+#   night, and in the queue for a merge that releases a version: the oldest Xcode, the lowest
+#   platform versions and the two on Xcode 26.6. The reason is that GitHub is short of Macs: from 25
+#   to 27 December 2026, 15 of 50 queue jobs on macos-15, where the first two ran then, got no Mac,
+#   and 4 of 37 on macos-26, where all four run now. Each job the queue waits for is one more chance
+#   to fail for want of a Mac. The price: code that breaks only on them reaches main, and that
+#   night's run reports it. To put them back in every queue run, give skip-oldest the same value as
+#   skip-tests in checks.yml's call.
 # - "Apple builds and tests" is the gate: it passes only when every job below that this run asks for
 #   passed, in this run or in the earlier one the next point allows. "Oldest Xcode and platforms"
 #   says that the four jobs on older Xcodes did, which release.yml asks for before it publishes.
@@ -50,7 +50,7 @@
 #   build. On main, the plain xcodebuild from source, so nothing a cache holds reaches a run that
 #   gates a release. Tuist's caches don't exist for `swift test`, so the
 #   other jobs stay plain.
-# - Oldest Xcode: Xcode 16.0, the first with Swift 6.0, the tools version in Package.swift, and
+# - Oldest Xcode: Xcode 26.0.1, the first with Swift 6.2, the tools version in Package.swift, and
 #   the lowest swift-syntax Package.swift allows, as the Linux lowest versions job does.
 # - Spy plugin sample: the newest and the oldest Xcode jobs also build and test the app in
 #   PluginSample/ (scripts/test-plugin-sample.sh), since only Xcode runs GenerateSpiesPlugin on an
@@ -67,11 +67,11 @@
 #   changes the Swift it reads (its header says which files count), another pull request reuses
 #   main's result, and its required CodeQL Swift gate judges it (Yousef, 2026-12-04).
 # - Lowest platform versions: the package's tests (ApplePlatforms/Package.swift) built for iOS 16,
-#   tvOS 16, watchOS 9 and visionOS 1 with Xcode 16.4, so an API newer than a platform's floor fails
-#   here. Xcode 16 deploys back to iOS 12, so each floor is built as declared, and 16.4 is the Xcode
-#   16 whose platforms the macos-15 runner has installed. Built only: running them needs a simulator
-#   of that version, which the runners don't have. The four share one job, about 10 minutes long, so
-#   a full run asks for 6 Macs: a free plan runs 5 macOS jobs at once, so one of them already waits
+#   tvOS 16, watchOS 9 and visionOS 1 with Xcode 26.2, so an API newer than a platform's floor fails
+#   here. Xcode 26 builds for each of those versions as declared, and 26.2 is the oldest Xcode 26
+#   whose platforms the macos-26 runner has installed. Built only: running them needs a simulator of
+#   that version, which the runners don't have. The four share one job, about 10 minutes long, so a
+#   full run asks for 6 Macs: a free plan runs 5 macOS jobs at once, so one of them already waits
 #   for another to end, and two jobs of 5 minutes each with the same runner and Xcode only waited
 #   longer for a second Mac.
 # Hardening as in ci.yml: standard GitHub-hosted runners only, never a larger runner (those are
@@ -142,20 +142,23 @@ jobs:
         run: scripts/test-plugin-sample.sh remote
 
   macos-lowest:
-    name: Tests on macOS (Xcode 16.0)
-    if: ${{ !inputs.skip-oldest && !contains(fromJSON(inputs.passed-jobs || '[]'), 'Tests on macOS (Xcode 16.0)') }}
-    runs-on: macos-15
+    name: Tests on macOS (Xcode 26.0.1)
+    if: ${{ !inputs.skip-oldest && !contains(fromJSON(inputs.passed-jobs || '[]'), 'Tests on macOS (Xcode 26.0.1)') }}
+    runs-on: macos-26
     timeout-minutes: 30
     permissions:
       contents: read
     env:
-      DEVELOPER_DIR: /Applications/Xcode_16.0.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_26.0.1.app/Contents/Developer
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # With no prebuilts, here and in the tests, so swift-syntax is built from source: the ready-made
+      # 602 that Xcode 26.0 and 26.1 download for macros stops the process of a test that expands one
+      # itself. Only the macros' own tests do. The fixtures and the sample app below leave it on.
       - name: Resolve the lowest swift-syntax Package.swift allows
         run: |
           floor=$(sed -n 's|.*/swift-syntax", "\([0-9][0-9.]*\)"\.\.<.*|\1|p' Package.swift)
@@ -163,8 +166,8 @@ jobs:
             echo "::error::Couldn't read swift-syntax's lowest version from Package.swift."
             exit 1
           fi
-          swift package resolve
-          swift package resolve swift-syntax --version "$floor"
+          swift package --disable-experimental-prebuilts resolve
+          swift package --disable-experimental-prebuilts resolve swift-syntax --version "$floor"
           echo "Testing with swift-syntax $floor."
 
       # The clock hop test runs 1,000 times here: macOS runners are where it once hung, about
@@ -174,7 +177,7 @@ jobs:
           UNDERSTUDY_CLOCK_HOP_RUNS: 1000
         run: |
           swift --version
-          swift test -Xswiftc -warnings-as-errors
+          swift test --disable-experimental-prebuilts -Xswiftc -warnings-as-errors
 
       - name: Test the spy plugin's fixtures a Mac can tell apart
         run: scripts/test-plugin-fixtures.sh --lowest-swift-syntax PlatformOnlyProtocol MissingUnderstudy Regeneration
@@ -328,12 +331,12 @@ jobs:
   platforms:
     name: Builds for every platform at the lowest versions
     if: ${{ !inputs.skip-oldest && !contains(fromJSON(inputs.passed-jobs || '[]'), 'Builds for every platform at the lowest versions') }}
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 30
     permissions:
       contents: read
     env:
-      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
       PLATFORMS: iOS visionOS tvOS watchOS
     steps:
       - name: Check out
@@ -389,7 +392,7 @@ jobs:
           PASSED_JOBS: ${{ inputs.passed-jobs || '[]' }}
           RESULTS: |
             ${{ needs.macos.result }} ${{ inputs.skip-tests || false }} Tests on macOS (Xcode 27.2)
-            ${{ needs.macos-lowest.result }} ${{ inputs.skip-oldest || false }} Tests on macOS (Xcode 16.0)
+            ${{ needs.macos-lowest.result }} ${{ inputs.skip-oldest || false }} Tests on macOS (Xcode 26.0.1)
             ${{ needs.ios.result }} ${{ inputs.skip-tests || false }} Tests on an iOS simulator (Xcode 27.2)
             ${{ needs.macos-before-27.result }} ${{ inputs.skip-oldest || false }} Tests on macOS (Xcode 26.6)
             ${{ needs.ios-before-27.result }} ${{ inputs.skip-oldest || false }} Tests on an iOS simulator (Xcode 26.6)
@@ -420,7 +423,7 @@ jobs:
     if: >-
       ${{ !cancelled() && github.event_name == 'merge_group' && !inputs.skip-oldest
       && (needs.macos-lowest.result == 'success'
-      || contains(fromJSON(inputs.passed-jobs || '[]'), 'Tests on macOS (Xcode 16.0)'))
+      || contains(fromJSON(inputs.passed-jobs || '[]'), 'Tests on macOS (Xcode 26.0.1)'))
       && (needs.macos-before-27.result == 'success'
       || contains(fromJSON(inputs.passed-jobs || '[]'), 'Tests on macOS (Xcode 26.6)'))
       && (needs.ios-before-27.result == 'success'
@@ -432,4 +435,4 @@ jobs:
     permissions: {}
     steps:
       - name: Say that all four passed
-        run: echo "The tests on Xcode 16.0 and 26.6 and the builds at the lowest platform versions passed on these files."
+        run: echo "The tests on Xcode 26.0.1 and 26.6 and the builds at the lowest platform versions passed on these files."

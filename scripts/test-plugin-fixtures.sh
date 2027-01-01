@@ -15,8 +15,8 @@
 #   Understudy is read, and a test target that tests no module gets no file. EarlierPluginSpy's
 #   other plugin writes a spy the plugin must not write again.
 # - Swift5ModeTests: a test target in Swift 5 language mode builds its spies, and its tests pass.
-# - MainActorTests and ApproachableConcurrencyTests, on Swift 6.2 and later only: the first with
-#   default isolation and with the features of Xcode's Approachable Concurrency setting.
+# - MainActorTests and ApproachableConcurrencyTests: their tests pass with default isolation, and
+#   with the features of Xcode's Approachable Concurrency setting.
 # - MissingUnderstudy and NotSwiftTarget, a target in C: the build fails with the plugin's own
 #   message.
 # - ExecutableTarget: its tests pass, and the plugin warns, once, about the executable target that
@@ -160,7 +160,7 @@ clear_last_fixture() {
     while IFS= read -r path; do
         [[ -z $path ]] || rm -rf "$path"
     done <<< "$added"
-    # Swift 6.0 follows the last fixture's build plan when it finds one, and tests that fixture again.
+    # Swift 6.2 follows the last fixture's build plan when it finds one, and tests that fixture again.
     rm -f "$shared_build"/*.yaml "$shared_build"/*/*/description.json
 }
 
@@ -375,15 +375,6 @@ same_and_local_packages() {
     fi
 }
 
-# Runs the fixture $1, which needs $2, new in Swift 6.2.
-passes_from_swift_6_2() {
-    if [[ $(printf '%s\n' 6.2 "$swift_version" | sort -V | head -n 1) == "6.2" ]]; then
-        passes "$1"
-    else
-        echo "==> $1 skipped: Swift $swift_version has no $2."
-    fi
-}
-
 # The fixture has no manifest of its own: the clone's address and the pins differ on every machine
 # and commit, so its copy gets one here.
 remote_understudy() {
@@ -398,7 +389,7 @@ remote_understudy() {
         fail "could not tag the commit under test."
     cp -RL "$fixtures/RemoteUnderstudy" "$folder"
     cat > "$folder/Package.swift" << MANIFEST
-// swift-tools-version: 6.0
+// swift-tools-version: 6.2
 import PackageDescription
 
 let package = Package(
@@ -436,8 +427,8 @@ run SharedTestSupport passes SharedTestSupport
 run EarlierPluginSpy passes EarlierPluginSpy
 run RestaurantTutorial passes RestaurantTutorial
 run Swift5ModeTests passes Swift5ModeTests
-run MainActorTests passes_from_swift_6_2 MainActorTests "default isolation"
-run ApproachableConcurrencyTests passes_from_swift_6_2 ApproachableConcurrencyTests "Approachable Concurrency"
+run MainActorTests passes MainActorTests
+run ApproachableConcurrencyTests passes ApproachableConcurrencyTests
 run MissingUnderstudy missing_understudy
 run NotSwiftTarget not_swift_target
 run ExecutableTarget executable_target

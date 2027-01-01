@@ -205,11 +205,11 @@ try await LampSwitchSpy.withFreshSpies {
 }
 ```
 
-From Swift 6.2, the type's conformance must not belong to one actor, as in `extension LiveFeatureFlags: @MainActor FeatureFlags`, unless the protocol is on a global actor itself. In a test target that is on the main actor by default, a type gets such a conformance to a protocol of another module by itself: write `nonisolated struct LiveFeatureFlags: FeatureFlags`. In Swift 6 mode, the argument must also be a type written by name, not a value of type `any FeatureFlags.Type`.
+The type's conformance must not belong to one actor, as in `extension LiveFeatureFlags: @MainActor FeatureFlags`, unless the protocol is on a global actor itself. In a test target that is on the main actor by default, a type gets such a conformance to a protocol of another module by itself: write `nonisolated struct LiveFeatureFlags: FeatureFlags`. In Swift 6 mode, the argument must also be a type written by name, not a value of type `any FeatureFlags.Type`.
 
 A protocol that declares an `init` has `forwardStatics(to:)` too, and its `init` still makes the double.
 
-A class or an actor of your own that names the protocol gets `forwardStatics(to:)` for its `@Spied` static functions, and `init(forwardingTo:)` for the others. With only static ones, it gets no such initializer. The test below uses `.freshSpies(_:)`, which needs Swift 6.1; on Swift 6.0, use `withFreshSpies` as above:
+A class or an actor of your own that names the protocol gets `forwardStatics(to:)` for its `@Spied` static functions, and `init(forwardingTo:)` for the others. With only static ones, it gets no such initializer. The test below uses `.freshSpies(_:)`:
 
 ```swift
 @GenerateSpies(forwardingTo: (any FeatureFlags).self)

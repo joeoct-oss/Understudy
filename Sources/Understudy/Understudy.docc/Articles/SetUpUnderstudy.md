@@ -4,7 +4,7 @@ Add the package to the right targets, let Xcode and CI build its macros, and che
 
 ## Overview
 
-Understudy needs Swift 6.0 or later. It runs on iOS 16, macOS 13, tvOS 16, watchOS 9, visionOS 1 and Linux. Its one dependency is swift-syntax 602 or later, which SwiftPM picks for you.
+Understudy needs Swift 6.2 or later, which Xcode 26 has. It runs on iOS 16, macOS 13, tvOS 16, watchOS 9, visionOS 1 and Linux. Its one dependency is swift-syntax 602 or later, which SwiftPM picks for you.
 
 It also builds for two platforms where its own tests don't run yet:
 
@@ -19,8 +19,8 @@ It also builds for two platforms where its own tests don't run yet:
 
 | Tests | Builds on | Lowest version CI runs |
 |---|---|---|
-| Of a package | macOS and Linux | Swift 6.0, which Xcode 16.0 has |
-| Of a macOS app, in an Xcode project | macOS | Xcode 16.0 |
+| Of a package | macOS and Linux | Swift 6.2, which Xcode 26.0.1 has |
+| Of a macOS app, in an Xcode project | macOS | Xcode 26.0.1 |
 | Of an iOS app, in an Xcode project | macOS | Xcode 26.6 |
 
 ### Choose the products

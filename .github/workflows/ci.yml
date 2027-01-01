@@ -12,14 +12,14 @@
 # - "Linux build and tests" is this workflow's one required check: it passes only when every job
 #   below passed.
 # - Checks that can share a machine do (Yousef, 2026-12-25). The Swift 6.4 checks run in two jobs,
-#   split so that neither is longer than the longest job, the Swift 6.0 fixtures: the tests, the
+#   split so that neither is longer than the longest job, the Swift 6.2 fixtures: the tests, the
 #   Swift 5 mode, Approachable Concurrency, the example app and the public API in one, and the
 #   generated code and the spy plugin's fixtures in the other. Every step runs even when one before
 #   it failed, so one run shows every failure. A job of its own has a reason: another Swift version,
-#   the thread sanitizer's container option and its build that shares nothing, the length the
-#   builds for Android and Wasm would add to either, or, for the docs build, a leg of its own. The lowest versions and the fixtures on Swift 6.0 share an image but
-#   stay apart: joined they take about 15 minutes, and every later check would wait 5 minutes
-#   longer.
+#   the thread sanitizer's container option and its build that shares nothing, the length the builds
+#   for Android and Wasm would add to either, or, for the docs build, a leg of its own. The lowest
+#   versions and the fixtures on Swift 6.2 share an image but stay apart: joined they take about 15
+#   minutes, and every later check would wait 5 minutes longer.
 # - Swift 6.4: warnings as errors and every line of Sources/ covered (scripts/check-coverage.sh),
 #   with the thread sanitizer in a job of its own. The macro sources must be covered by the macro
 #   tests alone, so the gate also proves the macro expansion tests ran. The spy writer the
@@ -34,13 +34,12 @@
 #   the macros, the steps after that count the instructions they take beside the base branch, and
 #   fail when one shape takes over 2% more and the pull request's body doesn't say why
 #   (scripts/check-macro-work.py).
-# - Swift 6.1, 6.2 and 6.3: every test, warnings as errors, with the committed Package.resolved.
-#   Only on a manual run, or from the release workflow for a push to main that skipped the merge
-#   queue (older-swift input), never on a pull request or in the merge queue: the lowest and the
-#   newest version, with the Swift 5 mode, cover the ones in between, so running them there only
-#   repeats those (Yousef, 2026-12-04). The spy plugin fixtures below are the exception: they run
-#   on 6.2 on every pull request and in the queue.
-# - Lowest versions: Swift 6.0, the tools version in Package.swift, with the lowest swift-syntax
+# - Swift 6.3: every test, warnings as errors, with the committed Package.resolved. Only on a manual
+#   run, or from the release workflow for a push to main that skipped the merge queue (older-swift
+#   input), never on a pull request or in the merge queue: the lowest and the newest version, with
+#   the Swift 5 mode, cover the one in between, so running it there only repeats those (Yousef,
+#   2026-12-04).
+# - Lowest versions: Swift 6.2, the tools version in Package.swift, with the lowest swift-syntax
 #   Package.swift allows (read from Package.swift, its one home).
 # - Swift 5 language mode: the package's tests built as a Swift 5 mode project builds them
 #   (Swift5Mode/Package.swift), since the code the macros write compiles in the user's mode.
@@ -48,8 +47,8 @@
 #   setting turns on (ApproachableConcurrency/Package.swift), in Swift 6 mode and in Swift 5 mode,
 #   since those features change what the code the macros write means.
 # - Spy plugin fixtures: the packages under PluginFixtures/ run GenerateSpiesPlugin from this
-#   checkout (scripts/test-plugin-fixtures.sh) on Swift 6.0 with the lowest swift-syntax, 6.2,
-#   the first with default isolation, and 6.4.
+#   checkout (scripts/test-plugin-fixtures.sh) on Swift 6.2 with the lowest swift-syntax, and on
+#   6.4.
 # - Example app: the tests of Examples/Bookshop, the sample app readers copy from, against this
 #   checkout.
 # - Public API kept: the public API of every library product (Understudy, UnderstudySamples and
@@ -90,7 +89,7 @@ on:
       skip-tests:
         description: >-
           Nothing the tests read changed since they passed, so the Swift jobs are skipped, except
-          the Swift 6.1 to 6.3 tests, which older-swift decides. The docs build follows skip-docs
+          the Swift 6.3 tests, which older-swift decides. The docs build follows skip-docs
         type: boolean
         default: false
       skip-docs:
@@ -100,7 +99,7 @@ on:
         type: boolean
         default: false
       older-swift:
-        description: Run the tests on Swift 6.1, 6.2 and 6.3, even when skip-tests is set
+        description: Run the tests on Swift 6.3, even when skip-tests is set
         type: boolean
         default: true
   workflow_dispatch:
@@ -290,7 +289,7 @@ jobs:
           apt-get install -y -qq --no-install-recommends valgrind
           python3 -I scripts/check-macro-work.py HEAD^1
 
-      # The plugin job below says what they prove, and runs them on Swift 6.0 and 6.2.
+      # The plugin job below says what they prove, and runs them on Swift 6.2.
       - name: Build and test the spy plugin's fixture packages
         if: ${{ !cancelled() }}
         run: |
@@ -329,7 +328,7 @@ jobs:
         run: swift test --sanitize=thread
 
   swift:
-    name: Tests on Swift ${{ matrix.swift }}
+    name: Tests on Swift 6.3
     if: >-
       ${{ github.event_name == 'workflow_dispatch'
       || (github.event_name != 'pull_request' && inputs.older-swift) }}
@@ -337,18 +336,8 @@ jobs:
     timeout-minutes: 25
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - swift: "6.1"
-            image: swift:6.1.3@sha256:6d5517e79420e85f3269422c4cc64c61a75ba5b1489565eea72f01f5be504780
-          - swift: "6.2"
-            image: swift:6.2.4@sha256:576698469fd3cf95b2abdeb91a7571d3afcd91806c87283dd01d564803554c0f
-          - swift: "6.3"
-            image: swift:6.3.3@sha256:4f42306306fe7e5a773a8d47d7e2a24dc3a975d1feb77996297ecfd7c329b1e9
     container:
-      image: ${{ matrix.image }}
+      image: swift:6.3.3@sha256:4f42306306fe7e5a773a8d47d7e2a24dc3a975d1feb77996297ecfd7c329b1e9
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -359,14 +348,14 @@ jobs:
         run: swift test -Xswiftc -warnings-as-errors
 
   lowest:
-    name: Lowest versions (Swift 6.0, lowest swift-syntax)
+    name: Lowest versions (Swift 6.2, lowest swift-syntax)
     if: ${{ !inputs.skip-tests }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
       contents: read
     container:
-      image: swift:6.0.3@sha256:e6aab687b7ec16a68abcf485c6bca8afd481e33fb9c8bd9e74e7abffded12bc4
+      image: swift:6.2.4@sha256:576698469fd3cf95b2abdeb91a7571d3afcd91806c87283dd01d564803554c0f
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -391,24 +380,14 @@ jobs:
         run: swift test -Xswiftc -warnings-as-errors
 
   plugin:
-    name: Spy plugin fixtures (Swift ${{ matrix.swift }})
+    name: Spy plugin fixtures (Swift 6.2, lowest swift-syntax)
     if: ${{ !inputs.skip-tests }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - swift: "6.0, lowest swift-syntax"
-            image: swift:6.0.3@sha256:e6aab687b7ec16a68abcf485c6bca8afd481e33fb9c8bd9e74e7abffded12bc4
-            lowest: true
-          - swift: "6.2"
-            image: swift:6.2.4@sha256:576698469fd3cf95b2abdeb91a7571d3afcd91806c87283dd01d564803554c0f
-            lowest: false
     container:
-      image: ${{ matrix.image }}
+      image: swift:6.2.4@sha256:576698469fd3cf95b2abdeb91a7571d3afcd91806c87283dd01d564803554c0f
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -420,17 +399,9 @@ jobs:
       # MissingUnderstudy must fail with the plugin's own message, and Regeneration edits its
       # module between builds and puts it back.
       - name: Build and test the spy plugin's fixture packages
-        # The step uses `[[`, so it names bash rather than relying on the container's default.
-        shell: bash
-        env:
-          LOWEST: ${{ matrix.lowest }}
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          if [[ "$LOWEST" == "true" ]]; then
-            scripts/test-plugin-fixtures.sh --lowest-swift-syntax
-          else
-            scripts/test-plugin-fixtures.sh
-          fi
+          scripts/test-plugin-fixtures.sh --lowest-swift-syntax
 
   # Builds only: no test runs on either platform. A job for each Swift version, since a Swift SDK
   # works only with the Swift version it was made for, and apart from the tests above, whose job
@@ -561,10 +532,10 @@ jobs:
     timeout-minutes: 2
     permissions: {}
     steps:
-      # A change these checks don't read, or one whose checks passed on the same files, skips
-      # them on purpose, the tests and the docs build each by their own input, and a pull request
-      # or a merge group that doesn't ask for them skips the middle Swift versions, so a skipped
-      # job isn't counted there.
+      # A change these checks don't read, or one whose checks passed on the same files, skips them
+      # on purpose, the tests and the docs build each by their own input, and a pull request or a
+      # merge group that doesn't ask for them skips the middle Swift version, so a skipped job isn't
+      # counted there.
       - name: Check that every job passed
         env:
           SKIP_TESTS: ${{ inputs.skip-tests }}

@@ -21,9 +21,9 @@ Understudy's own rules:
   exist). Flag a check on anything else in the expanded text, and never suggest
   `assertMacroExpansion`, `expandedSource` or comparing a whole expansion to expected text: the
   package tests macros by behaviour on purpose, where the compiler builds the generated double.
-- Flag Swift Testing API newer than Swift 6.0 not behind `#if compiler(>=6.x)`: exit tests,
-  attachments, a range `expectedCount` in `confirmation`, the error returned by
-  `#expect(throws:)`, issue severity and `Test.cancel`.
+- Flag Swift Testing API newer than Swift 6.2 not behind `#if compiler(>=6.x)`: issue severity and
+  `Test.cancel`. Flag an exit test not behind `#if swift(>=6) && (os(macOS) || os(Linux))`: the
+  tests also build in Swift 5 mode and on platforms that can't start a process.
 - Not flagged: a test that checks a spy's calls, call count or call order (that is the spy's
   public promise); `@unchecked Sendable` on a lock-protected spy; source fixtures in string
   literals written the way a user writes a double, such as `{ @Spied get {} }`; a missing

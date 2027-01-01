@@ -8,7 +8,7 @@ actions: "Mark the check unmet and name each declaration that breaks it"
 
 # Swift 6 concurrency stays checked
 
-The package builds in the Swift 6 language mode with strict concurrency, from Swift 6.0 to the
+The package builds in the Swift 6 language mode with strict concurrency, from Swift 6.2 to the
 newest release. This check is the home of Understudy's isolation rule: every isolation is
 written, and the spies carry no isolation of their own: only a global actor their protocol
 declares.
@@ -33,8 +33,8 @@ The check is met when the changed code keeps all of these:
   `@GenerateSpies` and `understudy-spies` write the same spy for it.
 - No unstructured `Task` where `async let` or a task group would do, no semaphore or other
   blocking wait on async work, and no `Task` in `deinit` that captures `self`.
-- No Swift 6.1 or later syntax or library API (such as `@concurrent`,
-  `nonisolated(nonsending)`, `InlineArray`, `Span`) unless it is behind `#if compiler(>=6.x)`.
+- No syntax or library API newer than Swift 6.2 unless it is behind `#if compiler(>=6.x)`, and none
+  that needs a newer system than the package's platforms, such as `InlineArray` and `Span`.
 
 Raise a data race only with a realistic sequence of calls that triggers it. Don't count: missing
 `Sendable` on an actor, a `sending` parameter, `nonisolated` on a member that reads only `let`
