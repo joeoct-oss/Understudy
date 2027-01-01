@@ -12,23 +12,30 @@ import SwiftSyntaxBuilder
 /// The code that lets a child protocol's spy answer this protocol's requirements through this
 /// protocol's spy.
 extension ProtocolSpy {
-    /// The protocol a child protocol's spy adopts to forward this protocol's requirements to
-    /// this protocol's spy. A protocol that can't be forwarded, for one of the reasons in
-    /// `whyNotForwarded`, gets one that is unavailable, whose message the child's spy shows.
-    func forwardingProtocol() -> DeclSyntax {
+    /// The documentation of ``forwardingProtocol()``.
+    var forwardingProtocolComment: String {
+        GeneratedComment.documentation(
+            whyNotForwarded == nil
+                ? "Lets the spy of a protocol that inherits `\(name)` answer its requirements through a "
+                    + "`\(spyName)`, written by `@GenerateSpies`."
+                : "Stands in for the forwarding protocol `\(name)` can't have, so the spy of a protocol that "
+                    + "inherits it explains why, written by `@GenerateSpies`."
+        )
+    }
+
+    /// The code of the protocol a child protocol's spy adopts to forward this protocol's
+    /// requirements to this protocol's spy. A protocol that can't be forwarded, for one of the
+    /// reasons in `whyNotForwarded`, gets one that is unavailable, whose message the child's spy
+    /// shows.
+    func forwardingProtocol() -> String {
         let forwarding = forwardingName(of: name)
         guard let why = whyNotForwarded else {
             let stored = own.property
             let inherited = ([name] + parents.map(\.forwarding) + ["AnyObject"]).joined(separator: ", ")
-            let comment = GeneratedComment.documentation(
-                "Lets the spy of a protocol that inherits `\(name)` answer its requirements through a "
-                    + "`\(spyName)`, written by `@GenerateSpies`."
-            )
-            let start = comment + availability + actors + prefix
             return """
-                \(raw: start)protocol \(raw: forwarding): \(raw: inherited) {
-                    /// The spy that keeps the calls to `\(raw: name)`'s requirements.
-                    var \(raw: stored): \(raw: spyName) { get }
+                \(availability)\(actors)\(prefix)protocol \(forwarding): \(inherited) {
+                    /// The spy that keeps the calls to `\(name)`'s requirements.
+                    var \(stored): \(spyName) { get }
                 }
                 """
         }
@@ -36,20 +43,17 @@ extension ProtocolSpy {
         let message =
             "@GenerateSpies: '\(bareName)' \(why), so the spy of a protocol that inherits it can't "
             + "forward to its spy; use @GenerateSpies on a class or an actor that conforms to that protocol"
-        let comment = GeneratedComment.documentation(
-            "Stands in for the forwarding protocol `\(name)` can't have, so the spy of a protocol that "
-                + "inherits it explains why, written by `@GenerateSpies`."
-        )
+        let quoted = StringLiteralExprSyntax(content: message).description
         return """
-            \(raw: comment)\(raw: availability)@available(*, unavailable, message: \(literal: message))
-            \(raw: prefix)protocol \(raw: forwarding) { }
+            \(availability)@available(*, unavailable, message: \(quoted))
+            \(prefix)protocol \(forwarding) { }
             """
     }
 
-    /// The extension that answers this protocol's requirements, for a type that adopts its
-    /// forwarding protocol, through the spy it stores; `nil` when it can't be forwarded. It also
-    /// reaches this protocol's parents' spies through it, so a grandchild's spy forwards too.
-    func forwardingExtension() -> ExtensionDeclSyntax? {
+    /// The code of the extension that answers this protocol's requirements, for a type that adopts
+    /// its forwarding protocol, through the spy it stores; `nil` when it can't be forwarded. It
+    /// also reaches this protocol's parents' spies through it, so a grandchild's spy forwards too.
+    func forwardingExtension() -> String? {
         guard whyNotForwarded == nil else {
             return nil
         }
@@ -64,12 +68,11 @@ extension ProtocolSpy {
         }
         let body = (spies + grandparents + implementations).joined(separator: "\n\n")
         let sendable = forwardsFromOffTheActor ? ", Self: \(GeneratedName.sendable)" : ""
-        let source = """
+        return """
             \(availability)\(actors)extension \(name) where Self: \(own.forwarding)\(sendable) {
             \(body.indented)
             }
             """
-        return try? ExtensionDeclSyntax("\(raw: source)")
     }
 
     /// The requirement as the forwarding extension answers it: through the parent spy's own member,
