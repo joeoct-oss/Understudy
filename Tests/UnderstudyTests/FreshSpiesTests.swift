@@ -53,21 +53,65 @@ struct FreshSpiesTests {
     }
 }
 
-/// A double written by hand, with the closure type its author wrote before it had a name.
+/// `withFreshSpies` runs a test's body on the test's own actor, so the body can use what the test
+/// has there.
+@MainActor
+@Suite("Fresh static spies on the main actor")
+struct FreshSpiesOnTheMainActorTests {
+    /// A count that can't leave the actor it is on.
+    private final class SignalCount {
+        // `var` because each test adds the signals it hears.
+        var total: Int
+
+        init() {
+            total = 0
+        }
+    }
+
+    private let heard: SignalCount
+
+    init() {
+        heard = SignalCount()
+    }
+
+    @Test("A test on the main actor runs its body with fresh spies there, and changes its own values")
+    func mainActorTestRunsItsBodyOnItsActor() async throws {
+        try await BeaconSpy.withFreshSpies {
+            MainActor.assertIsolated()
+            BeaconSpy.signalSpy.willReturn(4)
+            heard.total += BeaconSpy.signal()
+        }
+
+        #expect(heard.total == 4)
+    }
+
+    @Test("The body stays on the main actor inside the fresh spies of two doubles")
+    func bodyInsideTwoDoublesStaysOnTheMainActor() async throws {
+        try await BeaconSpy.withFreshSpies {
+            try await SpyFoghorn.withFreshSpies {
+                MainActor.assertIsolated()
+                BeaconSpy.signalSpy.willReturn(4)
+                SpyFoghorn.blastsSpy.willReturn(3)
+                heard.total += BeaconSpy.signal() + SpyFoghorn.blastsSpy()
+            }
+        }
+
+        #expect(heard.total == 7)
+    }
+}
+
+/// A double written by hand.
 ///
 /// Conformances:
 /// - `StaticSpies`, so `.freshSpies(_:)` and `withFreshSpies` give each test its own spy.
 enum SpyFoghorn: StaticSpies {
-    #if hasFeature(NonisolatedNonsendingByDefault)
-        // The type below means another one with the feature on.
-        typealias Run = FreshSpiesRun
-    #else
-        typealias Run = @Sendable (_ test: () async throws -> Void) async throws -> Void
-    #endif
-
     @TaskLocal static var blastsSpy = Spy<Void, Int>(returning: 0)
 
-    static let withFreshSpies: Run = { test in
+    static let withFreshSpies: FreshSpiesRun = runWithFreshSpies
+
+    private nonisolated(nonsending) static func runWithFreshSpies(
+        _ test: nonisolated(nonsending) () async throws -> Void
+    ) async throws {
         try await $blastsSpy.withValue(Spy(returning: 0)) {
             try await test()
         }

@@ -29,6 +29,8 @@ enum GeneratedName {
     static let storedFake = "__understudy_fake"
     /// The task local that holds a double's box of static spies.
     static let staticsBox = "__understudy_statics"
+    /// The static function that runs a test with a fresh box of static spies.
+    static let freshSpiesRunner = "__understudy_runWithFreshSpies"
     /// The static property that holds the working type a double's static members stand in front of.
     static let storedFakeType = "__understudy_fakeType"
     /// The name a body gives the fake on the fake's own actor.

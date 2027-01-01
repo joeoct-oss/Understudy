@@ -41,6 +41,8 @@ try await MetronomeSpy.withFreshSpies {
 }
 ```
 
+The body runs on the actor the test is on, so a `@MainActor` test can use `withFreshSpies` too, and the body can use any value the test has.
+
 Without `.freshSpies(...)` or `withFreshSpies`, every test shares one set of static spies.
 
 Each spy class has static spies of its own: `withFreshSpies` on the spy of a protocol that inherits another leaves the parent's spy with the shared ones, so run the body inside both.
@@ -51,8 +53,6 @@ Static spies can also stand in front of a type that works, in one test, with `fo
 
 - **Tasks that leave the test** don't see its spies: a detached task or Dispatch work reads the shared ones, because task locals don't cross them. Child tasks and `async let` do see them.
 - **A spy class next to a protocol** can't be named in a trait, so its tests use `withFreshSpies`, as above.
-- **A test on the main actor** can't hand its body to `withFreshSpies`, which runs it on no actor. Mark the test `nonisolated`, also where the test target is on the main actor by default.
-- **With the upcoming feature `NonisolatedNonsendingByDefault` on**, which Xcode's *Approachable Concurrency* setting includes, a body handed to `withFreshSpies` in Swift 6 mode can't use a value that isn't `Sendable` and that the test was given, such as a property of its suite. Create that value in the test.
 - **A static requirement whose answer has no obvious first value**, such as `Date`, is refused, since no initializer takes its first answer. Make it optional. A function that returns a stream the test feeds, as above, isn't refused.
 
 ## See Also
