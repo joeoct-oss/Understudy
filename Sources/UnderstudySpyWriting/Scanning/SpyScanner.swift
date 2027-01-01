@@ -13,28 +13,16 @@ import SwiftSyntax
 /// code `@GenerateSpies` writes, for a test target that builds them without the module ever
 /// importing Understudy. `understudy-spies write` runs it.
 public enum SpyScanner {
-    /// Whether spies are written `nonisolated`, so a test target whose default isolation is
-    /// `MainActor` gets the same spy as any other: from Swift 6.2, the first Swift with default
-    /// isolation. The tool is built by the toolchain that builds the test target, so this matches
-    /// it.
-    public static var writesNonisolatedSpies: Bool {
-        #if compiler(>=6.2)
-            true
-        #else
-            false
-        #endif
-    }
-
     /// The spies of `module`'s marked protocols in `sources`, leaving out a spy whose name the test
     /// target already declares, one of `declaredNames`, wherever it declares it.
     ///
-    /// - Parameter nonisolated: whether a spy class is written `nonisolated`; by default,
-    ///   ``writesNonisolatedSpies``.
+    /// - Parameter nonisolated: whether a spy class is written `nonisolated`, as it is by default,
+    ///   so a test target whose default isolation is `MainActor` gets the same spy as any other.
     public static func spies(
         of module: String,
         in sources: [SpySource],
         skipping declaredNames: DeclaredTypeNames = [],
-        nonisolated: Bool = writesNonisolatedSpies
+        nonisolated: Bool = true
     ) -> ModuleSpies {
         ModuleScan(module: module, declaredNames: declaredNames, nonisolated: nonisolated).spies(in: sources)
     }

@@ -8,17 +8,10 @@
 
 import Foundation
 
-#if compiler(>=6.2)
-    /// What a generated `forwardStatics(to:)` asks of a working type besides its protocol: that the
-    /// double can call it from any actor. From Swift 6.2, a type can conform to a protocol on one
-    /// actor only, such as `extension LiveFlags: @MainActor FeatureFlags`, and Swift refuses such a
-    /// type here.
-    public typealias FakeOnAnyActor = SendableMetatype
-#else
-    /// What a generated `forwardStatics(to:)` asks of a working type besides its protocol: nothing.
-    /// From Swift 6.2, it asks that the double can call the type from any actor.
-    public typealias FakeOnAnyActor = Any
-#endif
+/// What a generated `forwardStatics(to:)` asks of a working type besides its protocol: that the
+/// double can call it from any actor. A type can conform to a protocol on one actor only, such as
+/// `extension LiveFlags: @MainActor FeatureFlags`, and Swift refuses such a type here.
+public typealias FakeOnAnyActor = SendableMetatype
 
 /// Holds the working type a double's static spies stand in front of, or none, in the double's box
 /// of static spies. The doubles `@GenerateSpies` writes use it, for the type of a fake and nothing

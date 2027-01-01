@@ -24,7 +24,7 @@ struct GenerateSpiesPlugin: BuildToolPlugin {
         guard let testTarget = target as? SwiftSourceModuleTarget else {
             throw SpiesPluginError.notSwift(target: target.name)
         }
-        guard testTarget.dependsOnUnderstudy(in: context.package) else {
+        guard testTarget.dependsOnUnderstudy() else {
             throw SpiesPluginError.missingUnderstudy(target: testTarget.name)
         }
         let tested = TestedModules(of: testTarget, in: context.package)

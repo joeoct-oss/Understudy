@@ -26,14 +26,9 @@ extension ProtocolSpy {
     /// under a global actor; empty for any other. Where `InferIsolatedConformances` is on, as in
     /// Xcode's Approachable Concurrency, the conformance would go to that actor, because the
     /// `hashValue` the compiler writes does. An `Equatable` one stays off it, since the spy writes
-    /// its whole conformance `nonisolated`. Swift 6.0 and 6.1 have neither the feature nor the
-    /// spelling.
+    /// its whole conformance `nonisolated`.
     var nonisolatedConformances: [String] {
-        #if compiler(>=6.2)
-            return isHashable && !actors.isEmpty ? ["nonisolated \(GeneratedName.hashable)"] : []
-        #else
-            return []
-        #endif
+        isHashable && !actors.isEmpty ? ["nonisolated \(GeneratedName.hashable)"] : []
     }
 
     /// Whether `member` restates `==` of an `Equatable` protocol or `hash(into:)` of a `Hashable`

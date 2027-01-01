@@ -492,18 +492,6 @@ reason = "The type a spy records for the argument is read first, and that alread
 
 [[equivalent]]
 files = ["Sources/UnderstudySpyWriting/Requirements/RecordedConstraints.swift"]
-line = "if constraint.tokens(viewMode: .sourceAccurate).contains(where: { token in token.tokenKind == .leftAngle })"
-change = "== -> !="
-reason = "Only Swift before 6.2 compiles it. The tests of the Swift 6.0 job run it."
-
-[[equivalent]]
-files = ["Sources/UnderstudySpyWriting/Requirements/RecordedConstraints.swift"]
-line = "return false"
-change = "false -> true"
-reason = "Only Swift before 6.2 compiles it. The tests of the Swift 6.0 job run it."
-
-[[equivalent]]
-files = ["Sources/UnderstudySpyWriting/Requirements/RecordedConstraints.swift"]
 line = "return name.map { name in !standardProtocols.contains(unescaped(name.text)) } ?? false"
 change = "false -> true"
 reason = "Of the constraints Swift takes, only one such as ~Copyable has no name, and no spy can record its values, so the spy doesn't compile either way."
@@ -543,12 +531,6 @@ files = ["Sources/UnderstudySpyWriting/Scanning/ModuleSpyList.swift"]
 line = "isDeclaredInModule: Bool = false"
 change = "false -> true"
 reason = "The scan sets it for every parent before anything reads it."
-
-[[equivalent]]
-files = ["Sources/UnderstudySpyWriting/Scanning/SpyScanner.swift"]
-line = "false"
-change = "false -> true"
-reason = "Only Swift before 6.2 compiles it. The tests of the Swift 6.0 job run it."
 
 [[equivalent]]
 files = ["Sources/UnderstudySpyWriting/Writing/FakeReach.swift"]
