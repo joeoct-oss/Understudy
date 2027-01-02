@@ -131,6 +131,9 @@ jobs:
           swift --version
           swift test -Xswiftc -warnings-as-errors
 
+      - name: Test the spy plugin's fixtures a Mac can tell apart
+        run: scripts/test-plugin-fixtures.sh PlatformOnlyProtocol MissingUnderstudy Regeneration
+
       - name: Test the spy plugin's sample app
         run: scripts/test-plugin-sample.sh
 

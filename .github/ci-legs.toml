@@ -88,11 +88,12 @@ legs = ["linux", "docs"]
 pattern = '\.github/api-breakage-allowlist\.txt|Swift5Mode/.*|ApproachableConcurrency/.*'
 legs = ["linux"]
 
-# The spy plugin's fixture packages and their script: only the Linux checks build them. The
-# plugin itself (Plugins/) matches no rule, so every leg reads it, as the package's sources.
+# The spy plugin's fixture packages and their script: the Linux checks build them all, and the
+# newest Xcode's jobs three of them. The plugin itself (Plugins/) matches no rule, so every leg
+# reads it, as the package's sources.
 [[rules]]
 pattern = 'PluginFixtures/.*|scripts/test-plugin-fixtures\.sh'
-legs = ["linux"]
+legs = ["linux", "apple", "mac-check"]
 
 # The example app: only the Linux checks build it.
 [[rules]]
@@ -239,7 +240,7 @@ legs = ["linux"]
 
 [[cases]]
 paths = ["PluginFixtures/Regeneration/Sources/Domain/Inbox.swift", "scripts/test-plugin-fixtures.sh"]
-legs = ["linux"]
+legs = ["linux", "apple", "mac-check"]
 
 [[cases]]
 paths = ["Examples/Bookshop/Package.swift", "Examples/Bookshop/Tests/BookshopTests/CheckoutTests.swift"]
