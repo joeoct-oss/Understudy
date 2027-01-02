@@ -31,6 +31,8 @@ updates:
     # made here would leave the copy different from its home.
     exclude-paths:
       - .github/workflows/auto-merge.yml
+      - .github/workflows/codeql-swift.yml
+      - .github/workflows/codeql.yml
       - .github/workflows/labels.yml
       - .github/workflows/mark-conflicts.yml
       - .github/workflows/pr-rules.yml
@@ -39,6 +41,7 @@ updates:
       - .github/workflows/review-gate.yml
       - .github/workflows/review-turns.yml
       - .github/workflows/reviewer-approvals.yml
+      - .github/workflows/start-jobs-again.yml
       - .github/workflows/text-commit-pushed.yml
     groups:
       actions:
