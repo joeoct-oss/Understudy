@@ -299,9 +299,9 @@ struct SpyScannerTests {
     func moduleWithNoMarkGetsEmptyFiles() {
         let spies = scan("public protocol Plain {}")
 
-        #expect(spies.publicSpies.hasPrefix("// The spies of Domain's public protocols"))
+        #expect(spies.publicSpies.contains("\n// Domain's public protocols.\n"))
         #expect(!spies.publicSpies.contains("import"))
-        #expect(spies.internalSpies.hasPrefix("// The spies of Domain's internal protocols"))
+        #expect(spies.internalSpies.contains("\n// Domain's internal protocols.\n"))
         #expect(!spies.internalSpies.contains("import"))
         #expect(spies.list == ModuleSpyList(module: "Domain", marked: [], parents: [], macroSpied: []))
     }

@@ -157,11 +157,13 @@ struct ModuleScan {
     }
 
     /// The text of one generated file: a note on where it comes from, then, when it holds any spy,
-    /// its imports and its spies.
+    /// its imports and its spies. The module's name has a line of the note to itself, so the note
+    /// ends by column 100 for one of up to 75 characters.
     private func text(of spies: [WrittenSpy], importing moduleImport: String, kind: String) -> String {
         let note =
-            "// The spies of \(module)'s \(kind) protocols marked `\(SpyMarker.text)`, written by "
-            + "understudy-spies.\n// The build writes this file again whenever \(module) changes, so don't edit it.\n"
+            "// Written by understudy-spies: the spies of the protocols marked `\(SpyMarker.text)` among\n"
+            + "// \(module)'s \(kind) protocols.\n"
+            + "// The build writes this file again whenever that module changes, so don't edit it.\n"
         guard !spies.isEmpty else {
             return note
         }
