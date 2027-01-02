@@ -685,14 +685,15 @@ custom_rules:
         severity: error
 
     # The shared rules, Values: "A public stored `var` has a `private(set)` setter". One whose
-    # braces start with `willSet` or `didSet` is stored too.
+    # braces start with `willSet` or `didSet` is stored too. An override stores nothing of its own,
+    # so it passes.
     no_public_stored_var:
         name: 'no_public_stored_var'
         regex: |-
             (?x)
             ^[\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]+)*(?:public|open)
             (?:[\x20\t]+(?:internal|package)\(set\))?[\x20\t]+
-            (?:(?:static|class|final|override|nonisolated)[\x20\t]+)*var[\x20\t]+\w+
+            (?:(?:static|class|final|nonisolated)[\x20\t]+)*var[\x20\t]+\w+
             (?=
                 (?:[\x20\t]*:[^{=\n]*)?(?:[\x20\t]*=[^\n]*)?[\x20\t]*(?://[^\n]*)?$
                 |[^{\n]*\{[\x20\t]*(?://[^\n]*)?(?:\s|//[^\n]*\n)*(?:willSet|didSet)\b
