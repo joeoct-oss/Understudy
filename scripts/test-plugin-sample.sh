@@ -8,21 +8,24 @@
 #
 
 # Builds and tests the spy plugin's sample app, PluginSample/, with Xcode, on a Mac:
-# - its tests pass. They use the spies GenerateSpiesPlugin writes for protocols in the app, a
-#   framework and a local package, so they build only when the plugin finds all three.
+# - its tests pass. They use the spies GenerateSpiesPlugin writes for protocols in the app, two
+#   frameworks and a local package, so they build only when the plugin finds all four. One framework
+#   is linked for macOS only, so the iPhone app's tests build only when its spies stay out of them.
 # - the built app and its framework hold no Understudy code, so only the test target depends on it.
+# It runs the app one of two ways:
+# - macos, the default: a Mac app, with Understudy as the local package in this checkout.
+# - ios: an iPhone app on the simulator whose id follows, with the same local package.
 # The sample gets the package's own pins, Package.resolved. The Apple platform checks run it
 # (.github/workflows/apple.yml), on the Xcode that DEVELOPER_DIR names.
 #
-# Usage: scripts/test-plugin-sample.sh
+# Usage: scripts/test-plugin-sample.sh [macos | ios <simulator id>]
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-project=PluginSample/PluginSample.xcodeproj
-pins_folder=$project/project.xcworkspace/xcshareddata/swiftpm
-build_folder=$(mktemp -d)
-trap 'rm -rf "${build_folder:?}"' EXIT
+usage="usage: $0 [macos | ios <simulator id>]"
+work_folder=$(mktemp -d)
+trap 'rm -rf "${work_folder:?}"' EXIT
 
 fail() {
     echo "error: $1" >&2
@@ -37,6 +40,23 @@ has_understudy() {
     grep -q "10Understudy" <<< "$symbols"
 }
 
+way=${1:-macos}
+destination="platform=macOS,arch=$(uname -m)"
+products=Debug
+case "$way" in
+    macos) ;;
+    ios)
+        destination="id=${2:?$usage}"
+        products=Debug-iphonesimulator
+        ;;
+    *)
+        echo "$usage" >&2
+        exit 2
+        ;;
+esac
+
+project=PluginSample/PluginSample.xcodeproj
+pins_folder=$project/project.xcworkspace/xcshareddata/swiftpm
 mkdir -p "$pins_folder"
 cp Package.resolved "$pins_folder/"
 xcodebuild -version
@@ -44,19 +64,27 @@ xcodebuild -version
 xcodebuild test \
     -project "$project" \
     -scheme SampleApp \
-    -destination "platform=macOS,arch=$(uname -m)" \
-    -derivedDataPath "$build_folder" \
+    -destination "$destination" \
+    -derivedDataPath "$work_folder/build" \
     -skipMacroValidation \
     -onlyUsePackageVersionsFromResolvedFile
 
-app=$build_folder/Build/Products/Debug/SampleApp.app/Contents
+# A Mac app keeps its parts in Contents, and its executables in a folder of their own.
+app=$work_folder/build/Build/Products/$products/SampleApp.app
+tests=$app/PlugIns/SampleAppTests.xctest
+binaries=("$app/SampleApp" "$app"/*.dylib)
+if [[ $way != ios ]]; then
+    app=$app/Contents
+    tests=$app/PlugIns/SampleAppTests.xctest/Contents/MacOS
+    binaries=("$app"/MacOS/*)
+fi
 # The test bundle does use Understudy, which proves the search below can see it.
-has_understudy "$app/PlugIns/SampleAppTests.xctest/Contents/MacOS/SampleAppTests" ||
+has_understudy "$tests/SampleAppTests" ||
     fail "the test bundle shows no Understudy symbol, so the check on the app would prove nothing."
 # Xcode can put a debug build's code in a library beside the app's executable.
-for binary in "$app"/MacOS/* "$app/Frameworks/Account.framework/Account"; do
+for binary in "${binaries[@]}" "$app/Frameworks/Account.framework/Account"; do
     if has_understudy "$binary"; then
         fail "$binary holds Understudy code, but only the test target may."
     fi
 done
-echo "The spy plugin's sample app passed."
+echo "The spy plugin's sample app passed ($way)."

@@ -16,13 +16,13 @@ import Understudy
 
 @Suite struct LinkOpenerTests {
     @Test("An internal protocol of the app gets a spy that answers and records")
-    func appProtocolHasASpy() throws {
+    func appProtocolHasASpy() async throws {
         let link = try #require(URL(string: "https://example.com/help"))
         let opener = LinkOpenerSpy()
         opener.openSpy.willReturn(true)
         let openedLinks = [link]
 
-        #expect(opener.open(link))
+        #expect(await opener.open(link))
         #expect(opener.openSpy.calls == openedLinks)
     }
 }

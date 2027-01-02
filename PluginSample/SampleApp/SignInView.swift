@@ -25,7 +25,9 @@ struct SignInView: View {
             }
             .disabled(name.isEmpty)
             Text(greeting)
-            Button("Help", action: openHelp)
+            Button("Help") {
+                Task { await openHelp() }
+            }
         }
         .padding()
     }
@@ -38,11 +40,11 @@ struct SignInView: View {
         }
     }
 
-    private func openHelp() {
+    private func openHelp() async {
         guard let help = URL(string: "https://github.com/joeoct-oss/Understudy") else {
             return
         }
-        if !linkOpener.open(help) {
+        if await !linkOpener.open(help) {
             greeting = "Couldn't open the help page."
         }
     }
