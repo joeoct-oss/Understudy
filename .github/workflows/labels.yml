@@ -11,6 +11,8 @@
 #   pull request and never by hand on GitHub. It also applies them each Monday, so a label made
 #   or edited by hand is put right, or fails the run, within a week, and when run by hand
 #   from main: a run started from another branch applies nothing.
+# - A private repository may name its own Linux runner in the variable LINUX_RUNNER. A public one
+#   never does: a self-hosted runner must not run what strangers send.
 # - No secret: the run's own token writes the labels. A label it puts on an issue starts no
 #   other workflow.
 # It is not a required check.
@@ -53,7 +55,7 @@ jobs:
   check:
     name: Check the label lists
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 3
     permissions:
       contents: read
@@ -76,7 +78,7 @@ jobs:
     # Only main's lists are ever applied: a run started by hand from another branch would apply
     # that branch's lists and script with a token that can write labels.
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
     permissions:
       contents: read

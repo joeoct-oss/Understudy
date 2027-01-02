@@ -50,9 +50,12 @@ head commit, is the one home for these rules:
   last updated this month, holds a line that starts with its note that the author has reached the
   monthly PR review limit, or that says so in a quoted note. Its note that the author is only
   close to the limit never counts, and the limit resets on the first of each month, so a note
-  from an earlier month is stale. Bugbot stands in only while Gitar has no review of the head
-  commit and no check run of its own going on it, and only on a pull request a person opened,
-  since Bugbot reviews no bot's: one a bot opened, such as Dependabot's, keeps waiting for Gitar.
+  from an earlier month is stale. A note of Gitar's about a limit in other words never counts
+  either, since it may mean anything, but the status names it: in December 2026 one with new words
+  stopped every merge for four days and nothing said why.
+  Bugbot stands in only while Gitar has no review of the head commit and no check run of its own
+  going on it, and only on a pull request a person opened, since Bugbot reviews no bot's: one a
+  bot opened, such as Dependabot's, keeps waiting for Gitar.
   On a person's pull request that Bugbot's plan doesn't cover, Bugbot never runs, so the status
   says it hasn't reviewed the head commit.
   Bugbot's newest "Cursor Bugbot" check run on the head commit counts as Gitar's approval when
@@ -124,6 +127,10 @@ head commit, is the one home for these rules:
   passing run. SETTLE_LIMIT_SECONDS ends only the looking again, never the retries of a failed
   call, so a write that fails late is still tried again. The shared time ends the run inside its
   job's 5-minute limit however slowly GitHub answers.
+- With --stand-in-trial it reads a pull request as if Gitar were out of reviews and had never
+  looked at it, and prints what the status would say with Bugbot in its place. It writes nothing.
+  The Reviewer approvals workflow runs it by hand, with the token the real run has, so the
+  stand-in can be tried before it is needed.
 - Main's check runs the copy of this script on the pull request's base branch, so a pull
   request can't change the rule that holds it.
 - A repository's auto-merge script, which its Auto-merge workflow runs from main, can run
@@ -153,6 +160,8 @@ Usage: check-reviewer-approvals.py               reads GH_TOKEN, GITHUB_REPOSITO
                                                  and GITHUB_RUN_ID when set
        check-reviewer-approvals.py --queued      decides whether a pull request stays in the
                                                  merge queue; also reads BUGBOT_RUN_COMMIT when set
+       check-reviewer-approvals.py --stand-in-trial  prints the status as it would be were Gitar
+                                                     out of reviews, and writes nothing
        check-reviewer-approvals.py --self-check  runs its own cases and exits
 
 REVIEWER_APPROVALS_DECISION_SECONDS, REVIEWER_APPROVALS_CALL_SECONDS,
@@ -248,6 +257,13 @@ GITAR_LIMIT_REACHED = "monthly pr review limit reached for this author"
 GITAR_LIMIT_LINE = "> this author "
 GITAR_LIMIT_WORDS = "review limit"
 GITAR_CLOSE_WORDS = "close to"
+# What a line of Gitar's that speaks of a limit has beside one of the words for it: each of its
+# notes so far offers its sales address or names the author, and no review of code did. A line
+# like that which is none of the notes known here is one whose meaning a person has to add. The
+# note about a faster model is known, since Gitar's reviews go on under it.
+LIMIT_WORDS = ("limit", "quota", "allowance")
+LIMIT_NOTE_SIGNS = ("contact sales", "this author", "resets on")
+GITAR_FAST_WORDS = "on a faster model"
 # Bugbot's own check run: the app that posts it and its name. A run that finished a review has the
 # title and the words below in its summary; one that couldn't run is titled "Error". Its
 # conclusion is success only when the review found nothing and no comment of an earlier Bugbot
@@ -278,6 +294,11 @@ BUGBOT_NOT_STARTED = "not started"
 BUGBOT_NOT_RUN = "couldn't run"
 BUGBOT_SKIPPED = "skipped"
 GITAR_HELD = "held"
+# Gitar's comment holds a note about a limit that this script doesn't know, so Bugbot isn't asked,
+# and what the status adds to say so.
+GITAR_NOTE_UNKNOWN = "unknown note"
+# Short enough for the longest status it goes on.
+UNKNOWN_NOTE_HINT = " Gitar names an unknown limit."
 # The summary's line for each of them. {head} is the head commit, {held} the commit Gitar's change
 # request is on.
 STAND_IN_LINES = {
@@ -287,7 +308,21 @@ STAND_IN_LINES = {
     BUGBOT_NOT_STARTED: "hasn't reviewed the head commit {head}: switch it on here or comment bugbot run",
     BUGBOT_NOT_RUN: "couldn't review the head commit {head} (its limit?): comment bugbot run later",
     GITAR_HELD: "can't stand in while Gitar's change request on {held} holds the pull request",
+    GITAR_NOTE_UNKNOWN: (
+        "isn't asked: Gitar's comment names a limit in words this check doesn't know. If Gitar is out of reviews,"
+        " add them to check-reviewer-approvals.py in engineering-standards"
+    ),
 }
+# What the status adds while a reviewer hasn't finished or gave no verdict, by what stand_in finds.
+STATUS_HINTS = {
+    BUGBOT_NOT_STARTED: " If Bugbot hasn't started, switch it on or comment bugbot run.",
+    GITAR_NOTE_UNKNOWN: UNKNOWN_NOTE_HINT,
+}
+# What the status says of a bot whose check run completed though it neither approved nor asked for
+# changes. scripts/check-review-flow.py in engineering-standards looks for these words.
+NO_VERDICT_WORDS = "without a verdict"
+# What the status says of a bot that refused a review for its limit. The same script reads them.
+REFUSED_WORDS = "is over its review limit"
 # The commit status --status sets, and the longest description GitHub takes for one.
 STATUS_CONTEXT = "Reviewer approvals so far"
 DESCRIPTION_LIMIT = 140
@@ -694,36 +729,52 @@ def issue_comments(repository: str, number: str) -> list[dict[str, Any]]:
     return accounts_checked(github_list(f"repos/{repository}/issues/{number}/comments?per_page=100"), "user")
 
 
+def limit_reached(line: str) -> bool:
+    """Whether a lowercase line is Gitar's note that the author has reached its review limit."""
+    quoted = line.startswith(GITAR_LIMIT_LINE) and GITAR_LIMIT_WORDS in line and GITAR_CLOSE_WORDS not in line
+    return line.startswith(GITAR_LIMIT_REACHED) or quoted
+
+
 def limit_note(body: object) -> bool:
     """Whether a comment's text holds Gitar's note that the author has reached its review limit."""
-    lines = str(body or "").lower().splitlines()
-    return any(
-        line.startswith(GITAR_LIMIT_REACHED)
-        or (line.startswith(GITAR_LIMIT_LINE) and GITAR_LIMIT_WORDS in line and GITAR_CLOSE_WORDS not in line)
-        for line in lines
-    )
+    return any(limit_reached(line) for line in str(body or "").lower().splitlines())
 
 
-def gitar_out_of_reviews(comments: list[dict[str, Any]], month: str) -> bool:
-    """Whether Gitar's own comment, last updated in month (2026-12), says it is out of reviews.
+def unknown_limit_note(body: object) -> str:
+    """The first line of Gitar's comment about a limit in words this script doesn't know, or "".
+
+    engineering-standards' scripts/check-review-flow.py reads it too, to tell a person the same day.
+    """
+    for line in str(body or "").splitlines():
+        lowered = line.lower()
+        speaks = any(word in lowered for word in LIMIT_WORDS) and any(sign in lowered for sign in LIMIT_NOTE_SIGNS)
+        close = lowered.startswith(GITAR_LIMIT_LINE) and GITAR_LIMIT_WORDS in lowered
+        known = limit_reached(lowered) or close or GITAR_FAST_WORDS in lowered
+        if speaks and not known:
+            return line.strip()
+    return ""
+
+
+def gitar_notes(comments: list[dict[str, Any]], month: str) -> list[object]:
+    """The text of Gitar's own comments last updated in month (2026-12).
 
     comments is the pull request's conversation as GitHub lists it. Gitar's limit resets on the
     first of each month, so a note last updated in an earlier month is stale.
     """
-    return any(
-        (comment.get("user") or {}).get("login") == STOOD_IN_FOR
+    return [
+        comment.get("body")
+        for comment in comments
+        if (comment.get("user") or {}).get("login") == STOOD_IN_FOR
         and (comment.get("user") or {}).get("type") == "Bot"
         and str(comment.get("updated_at") or "").startswith(month)
-        and limit_note(comment.get("body"))
-        for comment in comments
-    )
+    ]
 
 
 class PullRequest(NamedTuple):
     """The pull request a decision is for: its repository, number, head commit and author.
 
     queued is whether the merge queue holds it, so the decision is only whether something ended the
-    approvals the queue accepted.
+    approvals the queue accepted. trial is whether it is read as if Gitar were out of reviews.
     """
 
     repository: str
@@ -731,6 +782,7 @@ class PullRequest(NamedTuple):
     head: str
     author: dict[str, Any] | None
     queued: bool = False
+    trial: bool = False
 
 
 def opened_by_person(author: dict[str, Any] | None) -> bool:
@@ -842,11 +894,12 @@ def bugbot_verdict(pull: PullRequest, reviews: list[dict[str, Any]]) -> str:
 
 
 def stand_in(pull: PullRequest, reviews: list[dict[str, Any]], gitar_check: dict[str, Any] | None) -> str:
-    """How Bugbot stands in for Gitar on the head commit: a BUGBOT_ value, GITAR_HELD or "".
+    """How Bugbot stands in for Gitar on the head commit: a BUGBOT_ or GITAR_ value, or "".
 
     gitar_check is Gitar's newest check run on the head commit, or None. Bugbot never stands in on
-    a pull request a bot opened. Gitar's comments are read only once Gitar has no review of the
-    head commit and no check run going on it, and Bugbot's runs only once Gitar's note says it is
+    a pull request a bot opened, though an unknown note of Gitar's is named there too. Gitar's
+    comments are read only once Gitar has no review of the head commit and no check run going on
+    it, and Bugbot's runs only once Gitar's note says it is
     out of reviews. For a queued pull request neither is asked, since a pass the queue accepted
     stands when the month ends or Gitar starts a review. Gitar's comments on its head end nothing
     either; only its verdict there does.
@@ -854,10 +907,14 @@ def stand_in(pull: PullRequest, reviews: list[dict[str, Any]], gitar_check: dict
     reviewing = gitar_check is not None and gitar_check.get("status") != "completed"
     decided = held_commit(reviews) == pull.head
     reviewed = decided if pull.queued else STOOD_IN_FOR in reviewed_logins(reviews, pull.head)
-    if not opened_by_person(pull.author) or reviewing or reviewed:
+    if reviewing or reviewed:
         return ""
-    month = time.strftime("%Y-%m", time.gmtime())
-    if not pull.queued and not gitar_out_of_reviews(issue_comments(pull.repository, pull.number), month):
+    if not pull.queued and not pull.trial:
+        month = time.strftime("%Y-%m", time.gmtime())
+        notes = gitar_notes(issue_comments(pull.repository, pull.number), month)
+        if not any(limit_note(note) for note in notes):
+            return GITAR_NOTE_UNKNOWN if any(unknown_limit_note(note) for note in notes) else ""
+    if not opened_by_person(pull.author):
         return ""
     if (latest_deciding(reviews, STOOD_IN_FOR) or {}).get("state") == "CHANGES_REQUESTED":
         return GITAR_HELD
@@ -876,7 +933,7 @@ def stand_in_line(outcome: str, head: str, reviews: list[dict[str, Any]]) -> str
 
 def reviewer_names(reviewers: dict[str, str], outcome: str) -> list[str]:
     """The reviewers' names, with Bugbot's in Gitar's place while Bugbot stands in for Gitar."""
-    standing_in = outcome not in {"", GITAR_HELD}
+    standing_in = outcome not in {"", GITAR_HELD, GITAR_NOTE_UNKNOWN}
     return [STAND_IN_NAME if standing_in and login == STOOD_IN_FOR else name for login, name in reviewers.items()]
 
 
@@ -944,7 +1001,7 @@ def failure_words(finished: list[str], requests: dict[str, str], head: str) -> s
     said = [f"{' and '.join(asked)} asked for changes on {head[:7]}."] if asked else []
     said += [f"{name}'s change request on {requests[name][:7]} still stands." for name in older]
     if silent:
-        said.append(f"{' and '.join(silent)} finished reviewing {head[:7]} without a verdict.")
+        said.append(f"{' and '.join(silent)} finished reviewing {head[:7]} {NO_VERDICT_WORDS}.")
     return " ".join(said)
 
 
@@ -965,11 +1022,11 @@ def commit_status(
     missing, reviewing, refused, requests = progress
     if not missing:
         return "success", f"{' and '.join(reviewer_names(reviewers, outcome))} approved {head[:7]}."
+    hint = STATUS_HINTS.get(outcome, "")
     if reviewing:
-        hint = " If Bugbot hasn't started, switch it on or comment bugbot run." if outcome == BUGBOT_NOT_STARTED else ""
         return "pending", f"Waiting for {' and '.join(reviewing)} to finish reviewing {head[:7]}.{hint}"
     if finished := finished_reviewers(progress, outcome):
-        return "failure", failure_words(finished, requests, head)
+        return "failure", f"{failure_words(finished, requests, head)}{hint}"
     if outcome == GITAR_HELD:
         return "pending", (
             f"Gitar is out of reviews, and its change request on {held[:7]} holds {head[:7]} until it is "
@@ -984,7 +1041,7 @@ def refusal(refused: list[str], head: str) -> str:
         return f"{STAND_IN_NAME} couldn't review {head[:7]} (its limit?), so comment bugbot run later."
     if len(refused) > 1:
         return f"{' and '.join(refused)} couldn't review {head[:7]}, so ask each to review it again."
-    return f"{refused[0]} is over its review limit, so ask it to review {head[:7]} again."
+    return f"{refused[0]} {REFUSED_WORDS}, so ask it to review {head[:7]} again."
 
 
 def stand_in_progress(outcome: str, progress: Progress, head: str) -> Progress:
@@ -993,7 +1050,7 @@ def stand_in_progress(outcome: str, progress: Progress, head: str) -> Progress:
     Gitar out of reviews isn't reviewing, whatever its check runs show. Bugbot's place is missing
     unless it passed the head commit, and reviewing while its run is going or yet to start.
     """
-    if not outcome:
+    if outcome in {"", GITAR_NOTE_UNKNOWN}:
         return progress
     gitar = REQUIRED_REVIEWERS[STOOD_IN_FOR]
     missing, reviewing, refused, requests = progress
@@ -1041,8 +1098,11 @@ def still_settling(
     return any(name in reviewing for login, name in reviewers.items() if login in reviewed)
 
 
-def read_decision(repository: str, number: str) -> Decision:
-    """Reads the pull request, its reviews and the bots' check runs once, and decides the status."""
+def read_decision(repository: str, number: str, *, trial: bool = False) -> Decision:
+    """Reads the pull request, its reviews and the bots' check runs once, and decides the status.
+
+    A trial reads them as if Gitar were out of reviews and had never looked at the pull request.
+    """
     # The reviews are read before the head, so they are never older than the head they meet.
     reviews = pull_request_reviews(repository, number)
     pull_request = github_object(f"repos/{repository}/pulls/{number}")
@@ -1050,16 +1110,21 @@ def read_decision(repository: str, number: str) -> Decision:
     author = account(pull_request, "user")
     reviewers, known = reviewers_for(repository, number, author, head, reviews)
     reviewers, reviews = recheck_exemption(repository, number, author, reviewers, reviews)
+    if trial:
+        reviews = [review for review in reviews if (review.get("user") or {}).get("login") != STOOD_IN_FOR]
     lines = verdict(reviews, head, reviewers)[1]
     missing = missing_approvals(reviews, head, reviewers)
     reviewed = reviewed_logins(reviews, head)
     checks = latest_review_checks(repository, head) if missing else {}
+    if trial:
+        checks[STOOD_IN_FOR] = None
     reviewing = still_reviewing(checks, reviewed, reviewers) if missing else []
     refused = refused_reviews(checks, reviewed, reviewers)
     settling = still_settling(reviewing, reviewed, reviewers)
     outcome = ""
     if REQUIRED_REVIEWERS[STOOD_IN_FOR] in missing:
-        outcome = stand_in(PullRequest(repository, number, head, author), reviews, checks.get(STOOD_IN_FOR))
+        pull = PullRequest(repository, number, head, author, trial=trial)
+        outcome = stand_in(pull, reviews, checks.get(STOOD_IN_FOR))
     if outcome:
         lines = [*lines, stand_in_line(outcome, head, reviews)]
     requests = change_requests(reviews, reviewers)
@@ -1236,6 +1301,40 @@ def decision_with_stand_in(
         return False, lines, ""
     standing_outcomes = {BUGBOT_PASSED, BUGBOT_REVIEWING} if pull.queued else {BUGBOT_PASSED}
     return outcome in standing_outcomes, [*lines, stand_in_line(outcome, pull.head, reviews)], outcome
+
+
+def run_trial() -> None:
+    """Prints what the status of the pull request would say were Gitar out of reviews.
+
+    It always reads the review threads, which a real run reads only once Bugbot passed, since a
+    token that can't read them would hold every pull request the day Bugbot first stands in.
+    """
+    number = pull_request_number()
+    repository = os.environ["GITHUB_REPOSITORY"]
+    CALL_LIMIT.start(DECISION_LIMIT_SECONDS, each=None)
+    try:
+        author = head_and_author(repository, number)[1]
+        if not opened_by_person(author):
+            print(f"Bugbot never stands in on a pull request a bot opened, as #{number}.")
+            return
+        decision = read_decision(repository, number, trial=True)
+        pull = PullRequest(repository, number, decision.head, author, trial=True)
+        threads = len(review_threads(pull))
+        unresolved = "one" if bugbot_thread_open(pull) else "none"
+    except GITHUB_FAILURES as failure:
+        undecided(number, f"What the stand-in needs could not be read: {failure_detail(failure)}")
+    report = "\n".join(
+        [
+            f"### Were Gitar out of reviews: #{number}",
+            "",
+            f"{decision.state}: {decision.description}",
+            "",
+            *decision.lines,
+            f"- {threads} review thread{'' if threads == 1 else 's'}, {unresolved} of Bugbot's unresolved.",
+        ]
+    )
+    print(report)
+    write_summary(report)
 
 
 def undecided(number: str, reason: str) -> NoReturn:
@@ -2326,6 +2425,15 @@ GITAR_QUOTED_OUT_NOTE = (
     "> [!WARNING]\n> This author has reached the monthly PR review limit, which resets on **January 1**."
 )
 GITAR_CLOSE_NOTE = "> [!NOTE]\n> This author is close to the monthly PR review limit, which resets on **January 1**."
+GITAR_FAST_NOTE = (
+    "> [!NOTE]\n> This author is opening PRs at a high volume, so reviews run on a faster model until the pace"
+    " drops, or by **January 1** at the latest. [Contact sales](mailto:support@gitar.ai) for a higher limit."
+)
+# A note no version of Gitar's has worn yet, and its own words about a change that reads limits.
+GITAR_NEW_NOTE = (
+    "**Reviews are paused** until January 1: the plan's quota is used up. [Contact sales](mailto:support@gitar.ai)."
+)
+GITAR_PROSE = "The reviewer-approval check now recognizes a new limit-note format. Approved; no open findings."
 
 
 def gitar_note(body: str = GITAR_OUT_NOTE, updated_at: str = "", account_type: str = "Bot") -> dict[str, Any]:
@@ -2442,7 +2550,7 @@ STAND_IN_CASES = [
     (
         stand_in_scenario(RABBIT_APPROVED, BUGBOT_PASS, comments=[gitar_note(GITAR_QUOTED_OUT_NOTE)]),
         0,
-        "the note counts in the quoted form of Gitar's close-to-the-limit note too",
+        "the note counts in the quoted form of Gitar's reached-the-limit note too",
     ),
     (
         stand_in_scenario(RABBIT_APPROVED, BUGBOT_PASS, comments=[]),
@@ -2768,6 +2876,100 @@ STAND_IN_STATUS_CASES = [
         f"change request on {OLD[:7]}",
         "Gitar out of reviews with no check run on the head commit isn't waited for",
     ),
+    (
+        stand_in_scenario(
+            RABBIT_APPROVED,
+            BUGBOT_PASS,
+            comments=[gitar_note(GITAR_NEW_NOTE)],
+            checks={RABBIT: check_run("coderabbitai"), GITAR: None},
+        ),
+        "pending",
+        f"Waiting for Gitar to finish reviewing {HEAD[:7]}.{UNKNOWN_NOTE_HINT}",
+        "a note of Gitar's about a limit in words this script doesn't know is named, and isn't taken for the limit",
+    ),
+    (
+        stand_in_scenario(RABBIT_APPROVED, BUGBOT_PASS, comments=[gitar_note(GITAR_NEW_NOTE)]),
+        "failure",
+        f"without a verdict.{UNKNOWN_NOTE_HINT}",
+        "the note is named when Gitar's check run completed without a review too",
+    ),
+    (
+        stand_in_scenario(
+            [], comments=[gitar_note(GITAR_NEW_NOTE)], checks={RABBIT: check_run("coderabbitai", "in_progress")}
+        ),
+        "pending",
+        f"Waiting for CodeRabbit and Gitar to finish reviewing {HEAD[:7]}.{UNKNOWN_NOTE_HINT}",
+        "the note is named in full while CodeRabbit reviews too",
+    ),
+    (
+        stand_in_scenario([review(RABBIT, "CHANGES_REQUESTED", OLD)], comments=[gitar_note(GITAR_NEW_NOTE)]),
+        "failure",
+        (
+            f"CodeRabbit's change request on {OLD[:7]} still stands."
+            f" Gitar finished reviewing {HEAD[:7]} without a verdict.{UNKNOWN_NOTE_HINT}"
+        ),
+        "the longest status still names the note in full",
+    ),
+    (
+        with_stand_in(
+            github(RABBIT_APPROVED, DEPENDABOT, checks={RABBIT: check_run("coderabbitai"), GITAR: None}),
+            None,
+            [gitar_note(GITAR_NEW_NOTE)],
+        ),
+        "pending",
+        f"Waiting for Gitar to finish reviewing {HEAD[:7]}.{UNKNOWN_NOTE_HINT}",
+        "the note is named on a pull request a bot opened too",
+    ),
+]
+# (Gitar's comment, whether it holds a note about a limit in words this script doesn't know).
+UNKNOWN_NOTE_CASES = [
+    (GITAR_NEW_NOTE, True, "a new wording is unknown"),
+    (f"{GITAR_CLOSE_NOTE}\n\n{GITAR_NEW_NOTE}", True, "a new wording beside a known one is unknown"),
+    (GITAR_OUT_NOTE, False, "the note that the limit is reached is known"),
+    (GITAR_QUOTED_OUT_NOTE, False, "so is its quoted form"),
+    (GITAR_CLOSE_NOTE, False, "the note that the author is close to the limit is known"),
+    (
+        "This author has no quota left. This plan isn't close to a reset. Contact sales.",
+        True,
+        "the words of that note in another line don't make it known",
+    ),
+    (GITAR_FAST_NOTE, False, "the note about a faster model is known, since the reviews go on"),
+    (GITAR_PROSE, False, "a review of code about limits is no note"),
+    ("> This author has no open findings.", False, "nor is a line that names the author and no limit"),
+    (None, False, "a comment without text holds none"),
+]
+# (scenario, exit status, words in the output, promise), for a run with --stand-in-trial.
+TRIAL_CASES = [
+    (
+        with_threads(stand_in_scenario(BOTH_APPROVED, BUGBOT_PASS, comments=[]), [review_thread(resolved=True)]),
+        0,
+        ["success: CodeRabbit and Bugbot (for Gitar) approved", "1 review thread, none of Bugbot's unresolved"],
+        "a trial counts Bugbot's pass though Gitar reviewed and says nothing of a limit",
+    ),
+    (
+        with_threads(stand_in_scenario(BOTH_APPROVED, BUGBOT_PASS, comments=[]), [review_thread()]),
+        0,
+        ["failure: Bugbot (for Gitar) asked for changes", "1 review thread, one of Bugbot's unresolved"],
+        "a trial reads Bugbot's unresolved threads",
+    ),
+    (
+        stand_in_scenario(BOTH_APPROVED, comments=[], checks=GITAR_REVIEWING),
+        0,
+        ["pending: Waiting for Bugbot (for Gitar)", "0 review threads"],
+        "a trial says Bugbot hasn't started, and reads the threads all the same",
+    ),
+    (
+        github(BOTH_APPROVED, DEPENDABOT),
+        0,
+        ["Bugbot never stands in on a pull request a bot opened"],
+        "a trial on a bot's pull request says Bugbot never stands in there",
+    ),
+    (
+        unreadable("threads", stand_in_scenario(BOTH_APPROVED, comments=[])),
+        1,
+        ["could not be read"],
+        "a trial that can't read the threads fails, since that read is what it tries",
+    ),
 ]
 
 
@@ -2886,9 +3088,30 @@ def queued_failures() -> int:
     return failures
 
 
+def trial_failures() -> int:
+    """Runs the cases for the trial and for Gitar's unknown notes, and returns how many failed."""
+    failures = 0
+    for scenario, expected, words, promise in TRIAL_CASES:
+        outcome = run_script(scenario, "--stand-in-trial")
+        if outcome.exit_status != expected or outcome.statuses or not all(word in outcome.output for word in words):
+            failures += 1
+            print(f"FAIL: {promise}: exit {outcome.exit_status}", outcome.output, sep="\n  ", file=sys.stderr)
+    for body, expected, promise in UNKNOWN_NOTE_CASES:
+        if bool(unknown_limit_note(body)) != expected:
+            failures += 1
+            print(f"FAIL: {promise}: {unknown_limit_note(body)!r}", file=sys.stderr)
+    output = run_script(stand_in_scenario(RABBIT_APPROVED, comments=[gitar_note(GITAR_NEW_NOTE)])).output
+    if "Waiting for CodeRabbit and Gitar to approve" not in output or f"{STAND_IN_NAME}: isn't asked" not in output:
+        failures += 1
+        print(
+            "FAIL: a decision waits for Gitar, not Bugbot, under an unknown note", output, sep="\n  ", file=sys.stderr
+        )
+    return failures
+
+
 def stand_in_failures() -> int:
     """Runs the cases for Bugbot standing in for Gitar, and returns how many failed."""
-    failures = 0
+    failures = trial_failures()
     for scenario, expected, promise in STAND_IN_CASES:
         outcome = run_script(scenario)
         if outcome.exit_status != expected:
@@ -2977,6 +3200,8 @@ def self_check() -> None:
         + 2 * len(MALFORMED_ACCOUNT_CASES)
         + len(STAND_IN_CASES)
         + len(STAND_IN_STATUS_CASES)
+        + len(TRIAL_CASES)
+        + len(UNKNOWN_NOTE_CASES)
         + len(QUEUED_CASES)
         + len(RUN_COMMIT_CASES)
         + 1  # the commit list that never answers
@@ -2992,10 +3217,12 @@ def main() -> None:
         self_check()
     elif arguments == ["--status"]:
         run_status()
+    elif arguments == ["--stand-in-trial"]:
+        run_trial()
     elif arguments in ([], ["--queued"]):
         run(queued=bool(arguments))
     else:
-        sys.exit("Usage: check-reviewer-approvals.py [--status | --queued | --self-check]")
+        sys.exit("Usage: check-reviewer-approvals.py [--status | --queued | --stand-in-trial | --self-check]")
 
 
 if __name__ == "__main__":

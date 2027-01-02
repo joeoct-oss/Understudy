@@ -258,10 +258,13 @@ COMMANDS = {
 # What gh api may do, by method: the path, always this repo through gh's {owner}/{repo}.
 # No ".." anywhere and no percent escapes, so a path can't climb out of this repo.
 REPO_PATH = r"(?!.*\.\.)repos/\{owner\}/\{repo\}"
+# One part of a branch's path. None is empty or starts with a dot, so "//main" and "/./main", which
+# a server could read as main, aren't taken for another branch.
+BRANCH_PART = r"[A-Za-z0-9_][A-Za-z0-9._-]*"
 API_RULES = {
     "GET": re.compile(rf"^{REPO_PATH}(/[A-Za-z0-9._~-]+)*(\?[A-Za-z0-9._~&=,-]*)?$"),
     # A branch delete, never main or a release branch.
-    "DELETE": re.compile(rf"^{REPO_PATH}/git/refs/heads/(?!main$)(?!release/)[A-Za-z0-9._/-]+$"),
+    "DELETE": re.compile(rf"^{REPO_PATH}/git/refs/heads/(?!main$)(?!release/){BRANCH_PART}(?:/{BRANCH_PART})*$"),
     "POST": re.compile(rf"^{REPO_PATH}/rulesets$"),
     "PUT": re.compile(rf"^{REPO_PATH}/rulesets/[0-9]+$"),
     # Nothing: text edits go through the issue and comment kinds.
@@ -1471,6 +1474,9 @@ REFUSED_COMMANDS = (
     ("an api path in another repo", "gh api repos/someone/else/pulls"),
     ("an api delete of main", "gh api -X DELETE repos/{owner}/{repo}/git/refs/heads/main"),
     ("an api delete of a release", "gh api -X DELETE repos/{owner}/{repo}/git/refs/heads/release/1.0"),
+    ("an api delete of main behind an empty part", "gh api -X DELETE repos/{owner}/{repo}/git/refs/heads//main"),
+    ("an api delete of main behind a dot", "gh api -X DELETE repos/{owner}/{repo}/git/refs/heads/./main"),
+    ("an api delete of main with a slash after it", "gh api -X DELETE repos/{owner}/{repo}/git/refs/heads/main/"),
     ("an api delete of a ruleset", "gh api -X DELETE repos/{owner}/{repo}/rulesets/42"),
     ("an api patch", "gh api -X PATCH repos/{owner}/{repo}/issues/1 -f body=Hi"),
     ("an api put without input", "gh api -X PUT repos/{owner}/{repo}/rulesets/42"),

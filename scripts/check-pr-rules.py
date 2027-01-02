@@ -10,19 +10,21 @@
 """Fails a pull request that breaks one of the yes-or-no pull request rules.
 
 The rules (Yousef, 2026-11-26), each as one check:
-- Template: every "## " section of .github/pull_request_template.md is in the body, and the
-  sections .github/pr-rules.toml names hold text of the author's own. Where the repository turns
-  on `merge_method`, the "Merge method" section names squash or a merge commit, never a rebase.
-- One issue: at most one "Closes", "Fixes" or "Resolves" line, with one reference, and at least
-  one closing or "Part of" line.
-- CHANGELOG: a line added to an entry file, changelog/<issue number>-<plain words>.md, which
-  join-changelog.py joins into CHANGELOG.md at a release, or an added line under "## Unreleased"
-  (or a new version heading, for a release). With neither, nothing under Sources/ or in
-  Package.swift may change, and the body's "Docs and CHANGELOG" section says why in a line of its
-  own.
+- Template, `template`: every "## " section of .github/pull_request_template.md is in the body,
+  and the sections `author_text_sections` names hold text of the author's own. Where the
+  repository turns on `merge_method`, the "Merge method" section names squash or a merge commit,
+  never a rebase.
+- One issue, `one_issue`: at most one "Closes", "Fixes" or "Resolves" line, with one reference, and
+  at least one closing or "Part of" line.
+- CHANGELOG, `changelog`: a line added to an entry file, changelog/<issue number>-<plain
+  words>.md, which join-changelog.py joins into CHANGELOG.md at a release, or an added line
+  under "## Unreleased" (or a new version heading, for a release). With neither, nothing under
+  Sources/ or in Package.swift may change, and the body's "Docs and CHANGELOG" section says why
+  in a line of its own.
+- No private references, `private_references`: no added line cites a private planning issue, a
+  planning repo or a numbered decision.
 - No attribution: no AI or tool credit in the title, the body, the commit messages or the added
-  lines, and no added line citing a private planning issue, a planning repo or a numbered
-  decision. Credit means a "Generated", "Written", "Created" or "Made" with, by or using line
+  lines. Credit means a "Generated", "Written", "Created" or "Made" with, by or using line
   naming an AI tool, a Co-Authored-By trailer naming one, a Claude-Session trailer, any claude.ai
   link (a session, a project or thread, an artifact, a chat or a share), and the hidden project
   credit comment. Nothing is exempt, so the credit lines a tool puts at the top of a body fail
@@ -31,10 +33,13 @@ The rules (Yousef, 2026-11-26), each as one check:
 - Title, where the repository turns on `title_purpose`: the title starts with its purpose in
   brackets and one space, such as "[Fix] [Clock] Stop the hop" (Yousef, 2026-11-30), using the
   purpose words of the project's thread titles. Its area follows in brackets and one space,
-  naming the epic or feature the pull request belongs to (Yousef, 2026-12-17). Each purpose maps
-  to the type label of the same name in lowercase, which a repository's Pull request type label
-  workflow can set from the title (--type-label), so this file is the one home of the purposes
-  and their labels.
+  naming the epic or feature the pull request belongs to (Yousef, 2026-12-17), unless the
+  repository turns off `title_area`. Each purpose maps to the type label of the same name in
+  lowercase, which a repository's Pull request type label workflow can set from the title
+  (--type-label), so this file is the one home of the purposes and their labels.
+- Branch name: <type>/<issue number>-<plain words>, such as fix/462-wishlist-child-flow. The type
+  is one lowercase plain word for the kind of work, and the list is open. A tool's own prefix
+  fails even with an issue number (Yousef, 2026-11-21 and 2026-11-25).
 - No text to publish: nothing under .github/text-to-publish/ changes. Those files carry the text
   scripts/publish-github-text.py publishes, and that script never moves them onto a pull
   request's branch, so one there was pushed by hand and must be taken out before the merge.
@@ -47,12 +52,14 @@ The rules (Yousef, 2026-11-26), each as one check:
   request merges as it is.
 
 Each repository's .github/pr-rules.toml says which of its rules are on, so every repository runs
-this same file. This is a shared file. Its home is engineering-standards' workflows/ folder, and
-each repository holds an unchanged copy at scripts/check-pr-rules.py, so change it only in
-engineering-standards.
+this same file. Attribution, the branch name and the text to publish are checked everywhere. The
+file says true or false for `merge_method`, `title_purpose` and `commit_story`, and any other rule
+named here with its key is on unless the file turns it off. This is a shared file. Its home is
+engineering-standards' workflows/ folder, and each repository holds an unchanged copy at
+scripts/check-pr-rules.py, so change it only in engineering-standards.
 
 Pull requests Dependabot opened from its own dependabot/ branch carry no template and pass; their
-grouped titles can't be changed either.
+grouped titles and their branch names can't be changed either.
 CodeRabbit's pre-merge checks of the same names, where one exists, explain a failure in words;
 this script decides.
 It needs Python 3.12 and git.
@@ -77,6 +84,7 @@ import tomllib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from unittest.mock import patch
 
 TEMPLATE = ".github/pull_request_template.md"
 # Which of the rules the repository turns on: see Rules.
@@ -157,6 +165,11 @@ TITLE_PREFIX = re.compile(r"^\[([^\]]*)\] \S")
 # The purpose, one space, the bracketed area, one space, then the title's own text.
 TITLE_AREA = re.compile(r"^\[[^\]]*\] \[([^\[\]]*)\] \S")
 TITLE_EXAMPLE = "[Fix] [Clock] Stop the hop"
+# The same where the repository turns off the area.
+PLAIN_TITLE_EXAMPLE = "[Fix] Stop the clock hop"
+# What a branch is called, such as "fix/462-wishlist-child-flow".
+BRANCH_NAME = re.compile(r"[a-z]+/[0-9]+-[a-z][a-z0-9]*(-[a-z0-9]+)*")
+TOOL_BRANCH = re.compile(r"(claude|codex|copilot|dependabot)/")
 # A commit subject that only marks work in progress or a review round says nothing of why: a
 # fixup!, squash! or amend! subject, or a whole subject such as "WIP", "Address review comments",
 # "Fix review findings", "Review fixes" or GitHub's "Apply suggestions from code review".
@@ -173,6 +186,10 @@ CHORE_SUBJECT = re.compile(
 )
 
 
+# The errors of each rule that was checked, by the rule's name.
+type Checks = dict[str, list[str]]
+
+
 @dataclass(frozen=True)
 class Rules:
     """The rules a repository turns on in .github/pr-rules.toml.
@@ -182,12 +199,22 @@ class Rules:
         merge_method: whether "## Merge method" must name squash or a merge commit.
         title_purpose: whether the title must start with its purpose in brackets.
         commit_story: whether each commit must say why, with no merge commit on the branch.
+        template: whether the body must fill in the pull request template.
+        one_issue: whether the body must name the one issue it closes or is part of.
+        changelog: whether the pull request needs a changelog entry, or the reason it has none.
+        private_references: whether an added line may not cite a private planning issue.
+        title_area: whether the title's purpose is followed by its area.
     """
 
     author_text_sections: tuple[str, ...]
     merge_method: bool
     title_purpose: bool
     commit_story: bool
+    template: bool = True
+    one_issue: bool = True
+    changelog: bool = True
+    private_references: bool = True
+    title_area: bool = True
 
 
 def parse_rules(text: str) -> Rules:
@@ -198,7 +225,9 @@ def parse_rules(text: str) -> Rules:
     """
     data = tomllib.loads(text)
     switches = ("merge_method", "title_purpose", "commit_story")
-    known = {"author_text_sections", *switches}
+    # A file may leave these out, which leaves them on.
+    optional = ("template", "one_issue", "changelog", "private_references", "title_area")
+    known = {"author_text_sections", *switches, *optional}
     unknown = sorted(set(data) - known)
     if unknown:
         message = f"{SETTINGS}: unknown keys {', '.join(unknown)}"
@@ -210,11 +239,19 @@ def parse_rules(text: str) -> Rules:
     if not all(isinstance(data.get(name), bool) for name in switches):
         message = f"{SETTINGS}: {', '.join(switches)} must each be true or false"
         raise ValueError(message)
+    named = {name: data[name] for name in optional if name in data}
+    if not all(isinstance(value, bool) for value in named.values()):
+        message = f"{SETTINGS}: {', '.join(named)} must each be true or false"
+        raise ValueError(message)
+    if named.get("template") is False and (sections_list or data["merge_method"]):
+        message = f"{SETTINGS}: author_text_sections and merge_method read the template, which is off"
+        raise ValueError(message)
     return Rules(
         tuple(sections_list),
         merge_method=data["merge_method"],
         title_purpose=data["title_purpose"],
         commit_story=data["commit_story"],
+        **named,
     )
 
 
@@ -384,7 +421,7 @@ def attribution_errors(
     added: Mapping[str, Sequence[str]],
     added_numbers: Mapping[str, Sequence[int]] | None = None,
 ) -> list[str]:
-    """The attribution and private reference errors in a pull request's text and added lines.
+    """The attribution errors in a pull request's text and added lines.
 
     `added` maps each changed file to its added lines, and `added_numbers` maps it to their line
     numbers.
@@ -402,9 +439,28 @@ def attribution_errors(
         checks_credits = path not in CREDIT_PATTERN_FILES
         if checks_credits and any(credits_a_tool(block) for block in added_blocks(lines, numbers)):
             errors.append(f"{path} adds AI or tool attribution")
-        if any(pattern.search(line) for line in lines for pattern in PRIVATE_REFS):
-            errors.append(f"{path} adds a private planning or decision reference")
     return sorted(set(errors))
+
+
+def private_reference_errors(added: Mapping[str, Sequence[str]]) -> list[str]:
+    """Each changed file whose added lines cite a private planning issue, repo or decision."""
+    return [
+        f"{path} adds a private planning or decision reference"
+        for path, lines in added.items()
+        if path not in PATTERN_FILES and any(pattern.search(line) for line in lines for pattern in PRIVATE_REFS)
+    ]
+
+
+def branch_errors(branch: str) -> list[str]:
+    """Returns why the branch's name doesn't follow the rule, or nothing when it does."""
+    advice = "Push the work to a branch with a correct name and open the pull request from it."
+    if TOOL_BRANCH.match(branch):
+        reason = "starts with a tool's own prefix, and the type names the kind of work, such as feature or fix"
+        return [f"'{branch}' {reason}. {advice}"]
+    if not BRANCH_NAME.fullmatch(branch):
+        form = "<type>/<issue number>-<plain words>, such as fix/462-wishlist-child-flow"
+        return [f"'{branch}' doesn't follow {form}. The type is one lowercase word for the kind of work. {advice}"]
+    return []
 
 
 def title_purpose(title: str) -> str | None:
@@ -418,15 +474,16 @@ def title_purpose(title: str) -> str | None:
     return None
 
 
-def title_errors(title: str) -> list[str]:
+def title_errors(title: str, *, with_area: bool = True) -> list[str]:
     """Returns why the title doesn't start with a known purpose and an area, or nothing."""
     if title_purpose(title):
-        return area_errors(title)
+        return area_errors(title) if with_area else []
     purposes = ", ".join(PURPOSE_LABELS)
     match = TITLE_PREFIX.match(title)
     if match:
         return [f'"[{match.group(1)}]" isn\'t a purpose; the purposes are {purposes}']
-    return [f'the title doesn\'t start with "[Purpose] ", such as "{TITLE_EXAMPLE}"; the purposes are {purposes}']
+    example = TITLE_EXAMPLE if with_area else PLAIN_TITLE_EXAMPLE
+    return [f'the title doesn\'t start with "[Purpose] ", such as "{example}"; the purposes are {purposes}']
 
 
 def area_errors(title: str) -> list[str]:
@@ -554,6 +611,32 @@ def added_by_file(base: str, head: str, changed: list[str]) -> tuple[dict[str, l
     return added, added_numbers
 
 
+def body_checks(rules: Rules, base: str, head: str, changed: list[str], numbers: dict[str, list[int]]) -> Checks:
+    """Returns the errors of each rule on the pull request's body the repository leaves on."""
+    body = os.environ.get("PR_BODY", "")
+    template = base_or_checkout(base, TEMPLATE) if rules.template else ""
+    checks: Checks = {}
+    if rules.template:
+        checks["PR template filled in"] = template_errors(body, template, rules)
+    if rules.one_issue:
+        checks["One issue per PR"] = issue_errors(body)
+    if rules.changelog:
+        changelog = git("show", f"{head}:{CHANGELOG}") if CHANGELOG in changed else ""
+        checks["CHANGELOG under Unreleased"] = changelog_errors(changelog, numbers, changed, body, template)
+    return checks
+
+
+def commits_between(base: str, head: str) -> list[tuple[str, int]]:
+    """Returns the subject and the number of parents of each commit the pull request adds."""
+    log = git("log", "--format=%P%x1f%s%x00", f"{base}..{head}")
+    return [
+        (subject, len(parents.split()))
+        for record in log.split("\0")
+        if record.strip()
+        for parents, subject in [record.strip("\n").split("\x1f", 1)]
+    ]
+
+
 def run() -> int:
     """Checks the pull request the environment describes; returns the exit status."""
     author = os.environ.get("PR_AUTHOR", "")
@@ -561,35 +644,30 @@ def run() -> int:
     if author == "dependabot[bot]" and head_ref.startswith("dependabot/"):
         print("Opened by Dependabot from its own branch, which carries no template.")
         return 0
-    body = os.environ.get("PR_BODY", "")
     base = os.environ["BASE_SHA"]
     head = os.environ["HEAD_SHA"]
     # The base's settings and template, so a pull request can't turn off a rule it breaks.
     rules = parse_rules(base_or_checkout(base, SETTINGS))
-    template = base_or_checkout(base, TEMPLATE)
     changed = [f for f in git("diff", "--name-only", "-z", f"{base}...{head}").split("\0") if f]
     added, numbers = added_by_file(base, head, changed)
     messages = git("log", "--format=%B%x00", f"{base}..{head}").split("\0")
-    changelog = git("show", f"{head}:{CHANGELOG}") if CHANGELOG in changed else ""
     title = os.environ.get("PR_TITLE", "")
-    checks = {
-        "PR template filled in": template_errors(body, template, rules),
-        "One issue per PR": issue_errors(body),
-        "CHANGELOG under Unreleased": changelog_errors(changelog, numbers, changed, body, template),
-        "No attribution or private refs": attribution_errors(title, body, messages, added, numbers),
-        "No text to publish": unpublished_text_errors(changed),
-    }
+    checks = body_checks(rules, base, head, changed, numbers)
+    checks["No attribution"] = attribution_errors(title, os.environ.get("PR_BODY", ""), messages, added, numbers)
+    checks["Branch name"] = branch_errors(head_ref)
+    checks["No text to publish"] = unpublished_text_errors(changed)
+    if rules.private_references:
+        checks["No private references"] = private_reference_errors(added)
     if rules.title_purpose:
-        checks["Title starts with its purpose and area"] = title_errors(title)
+        name = "Title starts with its purpose and area" if rules.title_area else "Title starts with its purpose"
+        checks[name] = title_errors(title, with_area=rules.title_area)
     if rules.commit_story:
-        log = git("log", "--format=%P%x1f%s%x00", f"{base}..{head}")
-        commits = [
-            (subject, len(parents.split()))
-            for record in log.split("\0")
-            if record.strip()
-            for parents, subject in [record.strip("\n").split("\x1f", 1)]
-        ]
-        checks["Commits tell the story"] = commit_errors(commits)
+        checks["Commits tell the story"] = commit_errors(commits_between(base, head))
+    return report_checks(checks)
+
+
+def report_checks(checks: Checks) -> int:
+    """Prints each rule's errors, or that it passes; returns the exit status."""
     failed = False
     for name, errors in checks.items():
         if errors:
@@ -600,7 +678,7 @@ def run() -> int:
             print(f"{name}: passes")
     if failed:
         print(
-            f"Fix the title, the body or the branch, as {TEMPLATE} asks. Editing the title or the body reruns this.",
+            "Fix the title, the body or the branch, as the lines above ask. Editing the title or the body reruns this.",
             file=sys.stderr,
         )
     return 1 if failed else 0
@@ -692,6 +770,7 @@ WRITTEN_WITH = "Written " + f"with {CLAUDE_CODE}"
 MADE_USING = "Made " + "using ChatGPT"
 WRAPPED_CREDIT = "Written " + "with\nClaude Code"
 WRAPPED_LINES = WRAPPED_CREDIT.split("\n")
+PLAIN_LINES = {"a.md": ["Plan the route, then decide.", "Made with care by hand."]}
 TOOL_AS_WORD_PART = "Made with cursors instead of arrays."
 EMPHASIZED_CREDIT = "_Made " + "using ChatGPT_"
 EMPHASIZED_TOOL = "Made " + "with _ChatGPT_"
@@ -724,6 +803,17 @@ author_text_sections = ["What changed and why", "Merge method", "Tests"]
 merge_method = true
 title_purpose = true
 commit_story = true
+"""
+# A planning repository's: no template, no changelog, and planning references are its own.
+PLAIN_SETTINGS = """author_text_sections = []
+merge_method = false
+title_purpose = true
+title_area = false
+commit_story = false
+template = false
+one_issue = false
+changelog = false
+private_references = false
 """
 
 
@@ -1037,7 +1127,7 @@ def added_line_cases() -> list[Case]:
         ),
         (
             "CodeRabbit's attribution check still can't cite a planning issue",
-            attribution_errors("", "", [], {RULES_CHECK: [f"See {PLANNING_ISSUE}."]}),
+            private_reference_errors({RULES_CHECK: [f"See {PLANNING_ISSUE}."]}),
             1,
         ),
     ]
@@ -1048,27 +1138,28 @@ def private_reference_cases() -> list[Case]:
     return [
         (
             "a planning reference in a file fails",
-            attribution_errors("", "", [], {"README.md": [f"See {PLANNING_ISSUE}."]}),
+            private_reference_errors({"README.md": [f"See {PLANNING_ISSUE}."]}),
             1,
         ),
         (
             "a planning repo name in a file fails",
-            attribution_errors("", "", [], {"a.swift": [f"// in {PLANNING_REPO}"]}),
+            private_reference_errors({"a.swift": [f"// in {PLANNING_REPO}"]}),
             1,
         ),
         (
             "a numbered decision in a file fails",
-            attribution_errors("", "", [], {"a.md": [f"As {DECISION} says."]}),
+            private_reference_errors({"a.md": [f"As {DECISION} says."]}),
             1,
         ),
         (
+            "this file's own reference patterns pass",
+            private_reference_errors({"scripts/check-pr-rules.py": [f"See {PLANNING_ISSUE}."]}),
+            0,
+        ),
+        (
             "plain text passes",
-            attribution_errors(
-                "Plan the release",
-                "",
-                ["Add a plan"],
-                {"a.md": ["Plan the route, then decide.", "Made with care by hand."]},
-            ),
+            attribution_errors("Plan the release", "", ["Add a plan"], PLAIN_LINES)
+            + private_reference_errors(PLAIN_LINES),
             0,
         ),
     ]
@@ -1139,8 +1230,46 @@ def title_cases() -> list[Case]:
         ("an empty area fails", title_errors("[Fix] [] Stop the hop"), 1),
         ("a lowercase area fails", title_errors("[Fix] [clock] Stop the hop"), 1),
         ("an area with a space at its end fails", title_errors("[Fix] [Clock ] Stop the hop"), 1),
+        (
+            "a title without an area passes where the area is off",
+            title_errors("[Fix] Stop the clock hop", with_area=False),
+            0,
+        ),
+        ("one with an area passes there too", title_errors(TITLE_EXAMPLE, with_area=False), 0),
+        ("one without a purpose still fails there", title_errors("Stop the clock hop", with_area=False), 1),
         ("a purpose names its label", [] if type_label("[CI] Run the checks") == "ci" else ["ci"], 0),
         ("an unknown purpose names no label", [] if type_label("[Bugfix] Stop it") == "" else ["none"], 0),
+    ]
+
+
+def branch_cases() -> list[Case]:
+    """A branch names its kind of work, its issue and what it does, and no tool."""
+    good = ("fix/462-wishlist-child-flow", "ci/7-runner", "spike/31-a1-b2")
+    bad = (
+        "fix/wishlist-child-flow",
+        "fix/462",
+        "fix/462-",
+        "fix/462-Wishlist",
+        "fix/462-wishlist--flow",
+        "fix/462-wishlist-",
+        "fix/462-3d-view",
+        "fix2/462-wishlist",
+        "Fix/462-wishlist",
+        "fix/462-wishlist/child",
+        "fix/462-wishlist\n",
+        "main",
+        "",
+    )
+    tools = ("claude/462-wishlist", "codex/462-wishlist", "copilot/462-wishlist", "dependabot/462-wishlist")
+    return [
+        ("a branch named by the rule passes", [name for name in good if branch_errors(name)], 0),
+        ("any other form fails", [name for name in bad if not branch_errors(name)], 0),
+        ("a tool's prefix fails, whatever follows it", [name for name in tools if not branch_errors(name)], 0),
+        (
+            "and is named as the reason",
+            [name for name in tools if "tool's own prefix" not in "".join(branch_errors(name))],
+            0,
+        ),
     ]
 
 
@@ -1194,6 +1323,34 @@ def settings_cases() -> list[Case]:
             0,
         ),
         ("text that isn't TOML is refused", settings_errors("merge_method = ", None), 0),
+        (
+            "the rules a repository may leave out are read",
+            settings_errors(
+                PLAIN_SETTINGS,
+                Rules(
+                    author_text_sections=(),
+                    merge_method=False,
+                    title_purpose=True,
+                    commit_story=False,
+                    template=False,
+                    one_issue=False,
+                    changelog=False,
+                    private_references=False,
+                    title_area=False,
+                ),
+            ),
+            0,
+        ),
+        (
+            "one that isn't true or false is refused",
+            settings_errors(PLAIN_SETTINGS.replace("changelog = false", 'changelog = "no"'), None),
+            0,
+        ),
+        (
+            "sections of the author's own without the template are refused",
+            settings_errors(PLAIN_SETTINGS.replace("= []", '= ["Tests"]'), None),
+            0,
+        ),
     ]
     # The repository's own settings, where it has them, must read too.
     if Path(SETTINGS).is_file():
@@ -1277,19 +1434,64 @@ def story_errors_from_run(base_story: str, checkout_story: str) -> bool:
     base = scratch_commit("Add the settings")
     settings.write_text(SAMPLE_SETTINGS.replace("commit_story = true", checkout_story), encoding="utf-8")
     head = scratch_commit("WIP")
-    saved = {name: os.environ.get(name) for name in ("BASE_SHA", "HEAD_SHA", "PR_BODY", "PR_TITLE", "PR_AUTHOR")}
-    os.environ.update({"BASE_SHA": base, "HEAD_SHA": head, "PR_BODY": "", "PR_TITLE": "", "PR_AUTHOR": ""})
+    event = {"BASE_SHA": base, "HEAD_SHA": head, "PR_BODY": "", "PR_TITLE": "", "PR_AUTHOR": "", "HEAD_REF": ""}
     report = io.StringIO()
-    try:
-        with contextlib.redirect_stderr(report), contextlib.redirect_stdout(io.StringIO()):
-            run()
-    finally:
-        for name, value in saved.items():
-            if value is None:
-                os.environ.pop(name, None)
-            else:
-                os.environ[name] = value
+    with patch.dict(os.environ, event), contextlib.redirect_stderr(report), contextlib.redirect_stdout(io.StringIO()):
+        run()
     return "title=Commits tell the story" in report.getvalue()
+
+
+def reported_by_run(settings: str, body: str, branch: str) -> str:
+    """Returns what run() reports in a scratch repository with the settings and no template.
+
+    Its one commit beside the base adds a file under Sources/ that cites a planning issue.
+    """
+    Path(SETTINGS).parent.mkdir(parents=True, exist_ok=True)
+    Path(SETTINGS).write_text(settings, encoding="utf-8")
+    if "template = false" not in settings:
+        Path(TEMPLATE).write_text(SAMPLE_TEMPLATE, encoding="utf-8")
+    base = scratch_commit("Add the settings")
+    Path("Sources").mkdir()
+    Path("Sources/notes.md").write_text(f"See {PLANNING_ISSUE}.\n", encoding="utf-8")
+    head = scratch_commit("Add the notes")
+    event = {"BASE_SHA": base, "HEAD_SHA": head, "PR_AUTHOR": "", "HEAD_REF": branch}
+    event |= {"PR_TITLE": PLAIN_TITLE_EXAMPLE, "PR_BODY": body}
+    report = io.StringIO()
+    with patch.dict(os.environ, event), contextlib.redirect_stderr(report), contextlib.redirect_stdout(io.StringIO()):
+        status = run()
+    return f"{status}\n{report.getvalue()}"
+
+
+def run_rule_cases() -> list[Case]:
+    """Which rules run() itself checks, in scratch repositories with no network."""
+    optional = {
+        "PR template filled in",
+        "One issue per PR",
+        "CHANGELOG under Unreleased",
+        "No private references",
+        "Title starts with its purpose and area",
+    }
+    branch = "fix/12-clock-hop"
+    cases: list[Case] = []
+    start = Path.cwd()
+    for name, settings, body, head_ref, expected in (
+        ("run() checks every rule the settings leave on", SAMPLE_SETTINGS, "", branch, optional),
+        ("run() leaves out the rules the settings turn off", PLAIN_SETTINGS, "", branch, set()),
+        ("run() checks the branch name everywhere", PLAIN_SETTINGS, "", "claude/clock", {"Branch name"}),
+        ("run() checks attribution everywhere", PLAIN_SETTINGS, FOOTER, branch, {"No attribution"}),
+    ):
+        with tempfile.TemporaryDirectory() as folder:
+            os.chdir(folder)
+            try:
+                git("init", "--quiet")
+                report = reported_by_run(settings, body, head_ref)
+            finally:
+                os.chdir(start)
+        found = set(re.findall(r"^::error title=([^:]+)::", report, re.MULTILINE))
+        wrong_status = report.startswith("0") == bool(expected)
+        problem = [] if found == expected and not wrong_status else [f"reported: {report}"]
+        cases.append((name, problem, 0))
+    return cases
 
 
 def run_settings_cases() -> list[Case]:
@@ -1329,10 +1531,12 @@ def self_check_cases() -> list[Case]:
         + patch_cases()
         + unpublished_text_cases()
         + title_cases()
+        + branch_cases()
         + commit_cases()
         + settings_cases()
         + base_settings_cases()
         + run_settings_cases()
+        + run_rule_cases()
     )
 
 
