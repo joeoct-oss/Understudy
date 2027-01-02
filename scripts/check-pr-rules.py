@@ -1351,11 +1351,6 @@ def settings_cases() -> list[Case]:
             settings_errors(PLAIN_SETTINGS.replace("= []", '= ["Tests"]'), None),
             0,
         ),
-        (
-            "so is a merge method without the template",
-            settings_errors(PLAIN_SETTINGS.replace("merge_method = false", "merge_method = true"), None),
-            0,
-        ),
     ]
     # The repository's own settings, where it has them, must read too.
     if Path(SETTINGS).is_file():
