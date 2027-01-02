@@ -23,6 +23,9 @@ struct WriteCommand {
     let internalSpies: String
     /// Where the list for `check` goes.
     let list: String
+    /// The `#if` condition the spies are written under, when the test target links the module for
+    /// some platforms only.
+    let condition: String?
 
     /// The command with `options`.
     init(_ options: CommandOptions) throws {
@@ -32,6 +35,7 @@ struct WriteCommand {
         publicSpies = try options.value("--public-spies")
         internalSpies = try options.value("--internal-spies")
         list = try options.value("--list")
+        condition = options.values["--when"]
     }
 
     /// Writes the three files, each only when its content changes, and gives the problems found.
@@ -39,15 +43,17 @@ struct WriteCommand {
     /// still finds every file it named.
     func run() throws -> [SpyProblem] {
         let spies: ModuleSpies
+        // `spies` as they are written, for what each way out of this method saves.
+        let compiled = { (spies: ModuleSpies) in condition.map(spies.compiled(when:)) ?? spies }
         do {
             let lines = try CommentFile.content(of: testNames).split(whereSeparator: \.isNewline).map(String.init)
             let names = DeclaredTypeNames(lines: lines)
             let files = try ResponseFile.sources(listedIn: sources, toFind: "`// understudy:spy` in \(module)")
-            spies = SpyScanner.spies(of: module, in: files, skipping: names)
+            spies = compiled(SpyScanner.spies(of: module, in: files, skipping: names))
         } catch {
             let noSources = [SpySource]()
             // Best effort: the read error is the one to report, even if this write fails too.
-            try? save(SpyScanner.spies(of: module, in: noSources))
+            try? save(compiled(SpyScanner.spies(of: module, in: noSources)))
             throw error
         }
         try save(spies)

@@ -33,6 +33,26 @@ struct ProjectTargets {
         }
     }
 
+    /// The platforms `target` links `tested` for. A target it only depends on, such as the app the
+    /// tests run in, has its filter on the dependency.
+    func platforms(of tested: ProjectObject, linkedBy target: ProjectObject) -> LinkedPlatforms {
+        let links = objects.all(frameworkEntries(of: target)).filter { entry in
+            entry.text("fileRef").map { file in file == tested.text("productReference") } ?? false
+        }
+        let dependencies = objects.all(target.list("dependencies")).filter { dependency in
+            objects.object(dependency.text("target"))?.text("name") == tested.text("name")
+        }
+        return LinkedPlatforms(ofAny: (links.isEmpty ? dependencies : links).map(LinkedPlatforms.init(of:)))
+    }
+
+    /// The platforms `target` links `product` for.
+    func platforms(of product: PackageProduct, linkedBy target: ProjectObject) -> LinkedPlatforms {
+        let links = objects.all(frameworkEntries(of: target)).filter { entry in
+            objects.object(entry.text("productRef"))?.text("productName") == product.name
+        }
+        return LinkedPlatforms(ofAny: links.map(LinkedPlatforms.init(of:)))
+    }
+
     /// The package products `target` links, in order, each once. A build plugin the target runs
     /// isn't among them: the project file lists it as a dependency.
     func products(of target: ProjectObject) -> [PackageProduct] {

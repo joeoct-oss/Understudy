@@ -67,7 +67,7 @@ The build writes the spies again whenever a module they come from changes, so a 
 
 The plugin reads the modules the test target depends on directly, from the same package or from a local package (one added with `.package(path:)`). It never reads a remote package, whatever its name, so a dependency's protocols get no spies from your test target. In each module it reads the Swift files in the module's own folder, not the ones another build plugin writes into that module, so a protocol another plugin generates gets no spy: write that spy by hand in the test target.
 
-It doesn't read an executable target either. When one the test target depends on holds the marker, the build goes on with a warning that names the target: move the protocol to a library target, or remove the marker and write its spy by hand (see <doc:WriteASpyByHand>).
+It doesn't read an executable target either. When one the test target depends on holds the marker, the build goes on with a warning that names the target: move the protocol to a library target, or remove the marker and write its spy by hand (see <doc:WriteASpyByHand>). SwiftPM's older build system, the one you get with `--build-system native`, gives that warning only when it plans the build again, as on a first build or after a new file: an edit to a file it already knows doesn't bring it.
 
 Each module's spies belong in one target. When several test targets need them, run the plugin on a test-support target and import that target from each test target: a public protocol's spy is public.
 
@@ -92,6 +92,10 @@ In an Xcode project, the plugin reads:
 - The products the test target itself links from local packages. A package the test target reaches only through the app isn't read, even though the tests can import it: link its product to the test target, or list it as below. The plugin reads each package's `Package.swift` as text to find a target's files, so it follows a product's `targets:` and a target's `path:`, `sources:` and `exclude:` written plainly, but not one built from a variable. A target or a product declared twice in two ways, such as under an `#if` and its `#else`, counts as not shown, since the text doesn't say which one the build takes.
 
 It never reads a remote package. Xcode doesn't tell a plugin what a target depends on, so the plugin works this out from the project file. When it can't find the files of a local package's module, it says so in a warning. That happens when the package belongs to a workspace rather than the project, or when its manifest hides the files. A module whose files are only partly shown is left out whole.
+
+A module linked for some platforms only, with the Filters column of the link phase or of the target's dependencies, gets its spies on those platforms only: the files the plugin writes are under the matching `#if`, such as `#if os(macOS)`. Put the tests that use them under the same `#if`. When the tests of another platform need those spies too, remove the filter. A line in the list file keeps the filter of the module or product it names.
+
+In a package opened in Xcode, a dependency with `condition: .when(platforms:)` looks to the plugin like any other, so its spies stop the build at the link step on the other platforms. Put its marked protocols under an `#if` for its platforms, such as `#if os(macOS)`: their spies are written under the same one. `swift build` and `swift test` need nothing: there the plugin doesn't see the dependency.
 
 To name a module yourself, add a file called `understudy-spies.txt` to the test target's folder, or to any folder above it inside the project's folder. Each line is a module and the folder of its Swift files, from the list file's own folder:
 

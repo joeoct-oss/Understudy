@@ -76,15 +76,18 @@ final class ProjectOnDisk {
         addSettings(configurations, to: "projectSettings")
     }
 
-    /// Links `target`'s product to `other`.
-    func linkTarget(_ target: String, to other: String) {
-        objects["\(other).links.\(target)"] = ["isa": "PBXBuildFile", "fileRef": "\(target).product"]
+    /// Links `target`'s product to `other`, with the platform `filter` fields Xcode writes.
+    func linkTarget(_ target: String, to other: String, filter: [String: Any] = [:]) {
+        let fields: [String: Any] = ["isa": "PBXBuildFile", "fileRef": "\(target).product"]
+        objects["\(other).links.\(target)"] = fields.merging(filter) { _, filtered in filtered }
         append("\(other).links.\(target)", to: "files", of: "\(other).link")
     }
 
-    /// Makes `other` depend on `target` without linking it, as a test target does on its app.
-    func depend(on target: String, from other: String) {
-        objects["\(other).needs.\(target)"] = ["isa": "PBXTargetDependency", "target": target]
+    /// Makes `other` depend on `target` without linking it, as a test target does on its app, with
+    /// the platform `filter` fields Xcode writes.
+    func depend(on target: String, from other: String, filter: [String: Any] = [:]) {
+        let fields: [String: Any] = ["isa": "PBXTargetDependency", "target": target]
+        objects["\(other).needs.\(target)"] = fields.merging(filter) { _, filtered in filtered }
         append("\(other).needs.\(target)", to: "dependencies", of: other)
     }
 
@@ -95,6 +98,14 @@ final class ProjectOnDisk {
         fields["package"] = package
         objects["\(target).product.\(product)"] = fields
         append("\(target).product.\(product)", to: "packageProductDependencies", of: target)
+    }
+
+    /// Puts the package product `product`, which `target` already takes, in its link phase with the
+    /// platform `filter` fields Xcode writes.
+    func filterProduct(_ product: String, of target: String, by filter: [String: Any]) {
+        let fields: [String: Any] = ["isa": "PBXBuildFile", "productRef": "\(target).product.\(product)"]
+        objects["\(target).links.\(product)"] = fields.merging(filter) { _, filtered in filtered }
+        append("\(target).links.\(product)", to: "files", of: "\(target).link")
     }
 
     /// Takes every package product off `target`.
