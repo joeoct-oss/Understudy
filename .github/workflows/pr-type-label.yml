@@ -11,6 +11,8 @@
 # - The job's own token adds and takes off the label. A label it sets starts no workflow, so
 #   Auto-merge doesn't run again for it.
 # It is not a required check: the required Pull request rules check holds the branch to a type.
+# - A private repository may name its own Linux runner in the variable LINUX_RUNNER. A public one
+#   never does: a self-hosted runner must not run what strangers send.
 # The same file is in every repository that runs it: it changes in engineering-standards'
 # workflows/github/, never here.
 name: Pull request type label
@@ -35,7 +37,7 @@ jobs:
     concurrency:
       group: pr-type-label-${{ github.event.pull_request.number }}
       cancel-in-progress: true
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 3
     permissions:
       contents: read

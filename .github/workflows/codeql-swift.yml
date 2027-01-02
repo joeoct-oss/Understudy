@@ -1,31 +1,31 @@
-# Scans the Swift in Sources/ with CodeQL, with the organization's shared CodeQL rules, read like
+# Scans the package's Swift with CodeQL, with the organization's shared CodeQL rules, read like
 # codeql.yml reads them (its header says how, and how to try a rules change with
 # shared-rules-ref). A fork's pull request has no secrets, so it scans with security-extended, as
 # codeql.yml does. Every pull request to main, drafts included, gets a Swift result in the same
 # configuration as main's, so code scanning compares them: without one its CodeQL check reports
-# "1 configuration not found" and can't tell which Swift alerts it adds (Yousef, 2026-12-04).
-# - CodeQL reads Swift only on macOS and a scan takes 12 to 25 minutes, and the whole account gets
-#   5 macOS jobs at once, of which the merge queue's Apple checks take 4. So only a change to Sources/,
-#   Package.swift or Package.resolved is scanned, on a pull request or a push to main (Yousef,
-#   2026-12-04), and not one to the DocC catalogs in Sources/ alone, which compile no Swift
-#   (engineering-standards#78). A pull request that touches none of them has main's Swift, so a
-#   Linux job uploads main's newest Swift result again for its commit, when no Swift changed on
-#   main since that result, after the waits below; a push to main that touches none isn't scanned
-#   again. A renamed file counts by its old path too, and a pull request with too many files to
-#   list is scanned.
+# "1 configuration not found" and can't tell which Swift alerts it adds.
+# - CodeQL reads Swift only on macOS and a scan takes up to half an hour, and the whole account gets
+#   5 macOS jobs at once, which the merge queue's Apple checks fill. So only a change to the Swift
+#   .github/codeql-swift.toml names is scanned, on a pull request or a push to main. That file says
+#   which paths count, and leaves out the DocC catalogs, which compile no Swift. A pull request that
+#   touches none of them has main's Swift, so a Linux job uploads main's newest Swift result again
+#   for its commit, when no Swift changed on main since that result, after the waits below; a push
+#   to main that touches none isn't scanned again. A renamed file counts by its old path too, and a
+#   pull request with too many files to list is scanned. A pull request reads the paths from its
+#   base, so the one that adds or changes them is judged by the file before it (scanned in full when
+#   the base has none).
 # - A pull request is scanned only once its "Fast checks" passed, so a head that can't merge
 #   doesn't take a macOS slot; when they fail, the CodeQL Swift gate fails and says so. Fast checks
 #   that haven't reported within the wait limit don't hold the scan back
-#   (scripts/codeql-swift-scope.sh has the wait rules and limits). A pull request with main's Swift waits for main's scan of that Swift when
-#   one is still running, and reuses it, rather than scanning the same Swift a second time (Yousef,
-#   2026-12-05). Pushes to main and the nightly don't wait, so main always has a fresh result.
+#   (scripts/codeql-swift-scope.sh has the wait rules and limits). A pull request with main's
+#   Swift waits for main's scan of that Swift when one is still running, and reuses it, rather
+#   than scanning the same Swift a second time. Pushes to main and the nightly don't wait, so main
+#   always has a fresh result.
 # - The required "CodeQL Swift gate" check fails a pull request with a new Swift alert of high
 #   severity or higher, or any error, as codeql.yml's CodeQL gate does for the Python: auto-merge
-#   would otherwise merge before a scan that gates nothing had finished (Yousef, 2026-12-04).
-#   CodeQL reads Swift only on macOS and a scan takes 12 to 25 minutes, so the merge queue doesn't
+#   would otherwise merge before a scan that gates nothing had finished. The merge queue doesn't
 #   scan again: its gate passes at once, since the pull request's head passed it. Main is scanned
-#   after the merge, and the Security alerts workflow (security-alerts.yml) posts main's alerts to
-#   Slack #security.
+#   after the merge.
 # - A newer push to a pull request cancels the scan still running for it, and so does closing it.
 #   On main a newer scan waits rather than cancelling one halfway.
 # - Every day at 3:00 AM Cairo time (cron reads UTC, so 01:00 UTC; 4:00 AM in Cairo during Egypt's
@@ -35,10 +35,13 @@
 #   failed, leaves main's Swift result behind its commit, so that night scans.
 # - By hand from the Actions tab on any branch: a run on another branch always scans, and its
 #   results go to that branch.
-# - Xcode 16.0, the first with Swift 6.0, the tools version in Package.swift, and inside the
-#   versions CodeQL supports (5.4 to 6.3). CodeQL reads only the code it sees compiled, so the
-#   package's own targets are built under its build tracer from a clean build folder.
-# Hardening as in ci.yml: standard GitHub-hosted runners only, actions pinned to a full commit SHA,
+# - .github/codeql-swift.toml also names the macOS runner and the Xcode, which must be one whose
+#   Swift CodeQL reads, and says why it is that one. A pull request that changes them is scanned
+#   with its own. CodeQL reads only the code it sees compiled, so the package's own targets are
+#   built under its build tracer from a clean build folder.
+# The same file is in every repository that runs it: it changes in engineering-standards'
+# workflows/github/, never here.
+# Hardening: standard GitHub-hosted runners only, actions pinned to a full commit SHA,
 # the checkout keeps no token, and each job gets only the permissions it uses.
 name: CodeQL Swift
 
@@ -85,6 +88,9 @@ jobs:
       security-events: read # the commit of main's newest Swift result
     outputs:
       scan: ${{ steps.last.outputs.scan }}
+      # The macOS runner and the Xcode a full scan uses.
+      runner: ${{ steps.last.outputs.runner }}
+      xcode: ${{ steps.last.outputs.xcode }}
       # full scans on macOS; reuse uploads main's latest Swift result again, on Linux.
       mode: ${{ steps.last.outputs.mode }}
       # In reuse mode, "<analysis id> <commit>" of main's Swift result the pull request gets.
@@ -115,7 +121,7 @@ jobs:
     needs: changed
     if: needs.changed.outputs.scan == 'true'
     # One job for both modes, so a reused result has the same configuration as a scan.
-    runs-on: ${{ needs.changed.outputs.mode == 'reuse' && 'ubuntu-24.04' || 'macos-15' }}
+    runs-on: ${{ needs.changed.outputs.mode == 'reuse' && 'ubuntu-24.04' || needs.changed.outputs.runner }}
     timeout-minutes: 60
     outputs:
       sarif-id: ${{ steps.analyze.outputs.sarif-id || steps.reuse.outputs.sarif-id }}
@@ -123,7 +129,7 @@ jobs:
       contents: read
       security-events: write # reads main's latest result, and uploads the scan's results
     env:
-      DEVELOPER_DIR: /Applications/Xcode_16.0.app/Contents/Developer
+      DEVELOPER_DIR: ${{ needs.changed.outputs.xcode }}/Contents/Developer
       FROM_FORK: >-
         ${{ github.event_name == 'pull_request'
         && github.event.pull_request.head.repo.full_name != github.repository }}

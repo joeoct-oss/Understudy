@@ -45,6 +45,10 @@
 #   more than one can rely on the same pass. The script's --queued takes a pull request out only
 #   when something ended an approval, so a pass the queue accepted stands after the month ends and
 #   while a newer Bugbot run is going, as the script's header says.
+# - Started by hand with a pull request's number, it only prints what the status would say were
+#   Gitar out of reviews and Bugbot in its place, with main's script and a token that reads what the
+#   real jobs read. It writes nothing. Try it before Bugbot first stands in, and after a change to
+#   the stand-in.
 # - The decision is made by the script as it is on the base branch, never by the pull request's
 #   copy, so a pull request can't change the rule that holds it. The pull request's copy only
 #   runs its own cases, in the fast checks (checks.yml), which share no runner or files with the
@@ -74,6 +78,12 @@ on:
   # the others skip, which takes no runner.
   check_run:
     types: [completed]
+  workflow_dispatch:
+    inputs:
+      pull-request:
+        description: The number of the pull request to read as if Gitar were out of reviews
+        required: true
+        type: string
 
 permissions: {}
 
@@ -171,6 +181,29 @@ jobs:
           EVENT_HEAD_SHA: >-
             ${{ github.event.pull_request.head.sha || github.event.check_run.head_sha }}
         run: python3 -I scripts/check-reviewer-approvals.py --status
+
+  # Prints the status as it would be with Bugbot in Gitar's place, and writes nothing.
+  stand-in-trial:
+    name: Try Bugbot in Gitar's place
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      contents: read
+      pull-requests: read # reads the reviews and their threads, as the required check does
+    steps:
+      - name: Check out main's script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: scripts/check-reviewer-approvals.py
+          sparse-checkout-cone-mode: false
+      - name: Read the pull request as if Gitar were out of reviews
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST_NUMBER: ${{ inputs.pull-request }}
+        run: python3 -I scripts/check-reviewer-approvals.py --stand-in-trial
 
   # The queue decides once, when it tests the entry, and doesn't look at reviews again. So when a
   # review withdraws an approval while the pull request waits in the queue, this takes it out of

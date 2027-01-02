@@ -1,0 +1,59 @@
+# Starts the jobs of a scheduled run that GitHub had no machine for again, an hour after the run
+# ended. scripts/report-scheduled-run.py is the one home for the rules: as the last job of a
+# scheduled workflow it starts this one for a run that only lacked machines, twice at most, and
+# here it starts the jobs that didn't pass again, unless someone has already.
+# - The hour gives the machines time to come free. It takes one of the repository's free Linux
+#   runners, and nothing waits for it: no other workflow is in its group.
+# - A run can't start its own jobs again while it is still going, so this is a workflow of its own.
+# - Only the script starts it, from main. By hand, GitHub's own "Re-run failed jobs" does the same.
+# It is not a required check.
+# The same file is in every repository that runs it: it changes in engineering-standards'
+# workflows/github/, never here.
+# Hardening: a free GitHub-hosted Linux runner, actions pinned to a full commit SHA, the checkout
+# keeps no token and holds only the script, and the inputs reach it through env only.
+name: Start jobs again
+
+on:
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: The run whose jobs to start again
+        type: string
+        required: true
+      attempt:
+        description: The attempt of it that lacked machines
+        type: string
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: start-jobs-again-${{ inputs.run-id }}
+  cancel-in-progress: false
+
+jobs:
+  again:
+    name: Start the jobs again
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    permissions:
+      actions: write # starts the run's jobs again
+      contents: read
+    steps:
+      - name: Wait an hour
+        run: sleep 3600
+
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/report-scheduled-run.py
+          sparse-checkout-cone-mode: false
+
+      - name: Start the jobs that didn't pass again
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run-id }}
+          ATTEMPT: ${{ inputs.attempt }}
+        run: python3 -I scripts/report-scheduled-run.py --start-again "$RUN_ID" --attempt "$ATTEMPT"
