@@ -171,7 +171,7 @@ struct FunctionRequirement: SpiedMember {
         return (written + [thrown].compactMap(\.self)).joined(separator: ", ")
     }
 
-    /// The lines of the comment on a `rethrows` requirement's generated code, which say what its
+    /// The parts of the comment on a `rethrows` requirement's generated code, which say what its
     /// spy doesn't do; none for any other requirement.
     var rethrowsNote: [String] {
         guard !rethrownClosures.isEmpty else {
@@ -182,7 +182,7 @@ struct FunctionRequirement: SpiedMember {
             .map { parameter in "`\(parameter.name)`" }.joined(separator: " or ")
         let thrown = evaluated.isEmpty ? "it never throws" : "it throws only what \(evaluated) throws"
         return [
-            "Written by `@GenerateSpies`: records the other arguments and gives the scripted answer,",
+            "Written by `@GenerateSpies`: records the other arguments, answers as scripted,",
             "but never calls \(closures), so \(thrown).",
         ]
     }

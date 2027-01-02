@@ -123,9 +123,9 @@ public struct SampleMacro: MemberMacro {
             \(raw: initializer)(\(raw: arguments))
             }
 
-            /// `count` complete values for tests, the same on every call, whose UUIDs, whole numbers
-            /// and strings differ by their place in the list, from 1. Every other property has the
-            /// default `sample(...)` gives it.
+            /// `count` complete values for tests, the same on every call, whose UUIDs, whole
+            /// numbers and strings differ by their place in the list, from 1. Every other property
+            /// has the default `sample(...)` gives it.
             \(raw: declarationPrefix)static func samples(_ count: Swift.Int) -> [\(raw: resultType)] {
             \(raw: samplesBody(of: parameters))
             }
