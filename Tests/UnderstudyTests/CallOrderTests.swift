@@ -35,6 +35,21 @@ struct CallOrderTests {
         #expect(order.names == expected)
     }
 
+    @Test("A CallOrder can be read between calls, and keeps watching")
+    func orderCanBeReadBetweenCalls() {
+        let order = CallOrder()
+        order.watch(send, as: "send")
+
+        send("first")
+        let namesSoFar = order.names
+        send("second")
+
+        let first = ["send"]
+        let both = ["send", "send"]
+        #expect(namesSoFar == first)
+        #expect(order.names == both)
+    }
+
     @Test("Two CallOrders watching the same spy each see its calls")
     func twoCallOrdersWatchingTheSameSpyEachSeeItsCalls() {
         let first = CallOrder()

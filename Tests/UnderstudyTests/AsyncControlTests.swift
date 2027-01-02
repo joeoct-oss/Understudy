@@ -72,6 +72,23 @@ struct AsyncControlTests {
         #expect(inputs == expected)
     }
 
+    @Test("A held call's input can be asked for again and again once it arrived")
+    func heldCallShowsItsInputAgain() async {
+        let held = spy.holdNextCall()
+
+        let task = Task {
+            await spy.respond(to: 7)
+        }
+        let input = await held.arrived(within: callWindow)
+        let inputsAgain = [await held.arrived(within: callWindow), await held.arrived(within: callWindow)]
+        held.resume(returning: "held")
+
+        let expected = [7, 7]
+        #expect(input == 7)
+        #expect(inputsAgain == expected)
+        #expect(await task.value == "held")
+    }
+
     @Test("A held call can be resumed with the spy's scripted answer")
     func heldCallCanGiveItsScriptedAnswer() async {
         let noInputSpy = Spy<Void, String>(returning: "scripted")
