@@ -14,6 +14,9 @@ import PackagePlugin
 struct TestedModules {
     /// The modules, each once, in the order the test target lists them.
     let modules: [SwiftSourceModuleTarget]
+    /// The executable targets the test target depends on, each once. The plugin writes no spies for
+    /// them.
+    let executables: [SwiftSourceModuleTarget]
 
     /// The modules `testTarget` tests, in `package`.
     init(of testTarget: SwiftSourceModuleTarget, in package: Package) {
@@ -27,15 +30,16 @@ struct TestedModules {
         let candidates = testTarget.dependencies.flatMap { dependency in
             Self.targets(of: dependency, localProducts: localProducts)
         }
-        modules =
+        let targets =
             candidates
             .compactMap { candidate in candidate as? SwiftSourceModuleTarget }
-            .filter { module in module.kind == .generic && module.id != testTarget.id }
-            .reduce(into: [SwiftSourceModuleTarget]()) { found, module in
-                if !found.contains(where: { earlier in earlier.id == module.id }) {
-                    found.append(module)
+            .reduce(into: [SwiftSourceModuleTarget]()) { found, target in
+                if !found.contains(where: { earlier in earlier.id == target.id }) {
+                    found.append(target)
                 }
             }
+        modules = targets.filter { target in target.kind == .generic && target.id != testTarget.id }
+        executables = targets.filter { target in target.kind == .executable }
     }
 
     /// The targets `dependency` brings: the target itself, or a local product's targets.
