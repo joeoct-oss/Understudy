@@ -8,7 +8,7 @@
 
 /// Why the plugin can't run on a target, said once, in place of the compiler errors that would
 /// follow.
-enum SpiesPluginError: Error, CustomStringConvertible {
+public enum SpiesPluginError: Error, CustomStringConvertible {
     /// The target the plugin runs on doesn't depend on Understudy, which the spies use.
     case missingUnderstudy(target: String)
     /// The target the plugin runs on isn't a Swift target.
@@ -16,7 +16,8 @@ enum SpiesPluginError: Error, CustomStringConvertible {
     /// A source file's path holds a line break, which the plugin's lists of paths can't hold.
     case lineBreakInPath(String)
 
-    var description: String {
+    /// The message the build shows.
+    public var description: String {
         switch self {
         case .missingUnderstudy(let target):
             Self.missingUnderstudyMessage(target: target)

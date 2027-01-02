@@ -83,16 +83,19 @@ final class MarkedProtocolFinder: SyntaxVisitor {
     /// pass the module on to whoever imports the target, and `@_implementationOnly` clashes with a
     /// plain import of the module in the target's other files.
     private static func isAboutItsOwnModule(_ element: AttributeListSyntax.Element) -> Bool {
-        let name = element.as(AttributeSyntax.self)?.attributeName.trimmedDescription ?? ""
-        return ["_exported", "_implementationOnly", "_spiOnly"].contains(name)
+        ["_exported", "_implementationOnly", "_spiOnly"].contains(attributeName(of: element))
     }
 
     /// Whether `element` is `@GenerateSpies`, written alone or with its module, either name in
     /// backticks or not.
     static func isGenerateSpies(_ element: AttributeListSyntax.Element) -> Bool {
+        ["GenerateSpies", "Understudy.GenerateSpies"].contains(attributeName(of: element))
+    }
+
+    /// The name of the attribute `element` is, without backticks, or nothing when it is an `#if`.
+    private static func attributeName(of element: AttributeListSyntax.Element) -> String {
         let written = element.as(AttributeSyntax.self)?.attributeName.trimmedDescription ?? ""
-        let name = written.filter { character in character != "`" }
-        return name == "GenerateSpies" || name == "Understudy.GenerateSpies"
+        return written.filter { character in character != "`" }
     }
 
     /// The conditions under which `attributes` hold `@GenerateSpies` inside an `#if`, one for
