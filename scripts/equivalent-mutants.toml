@@ -1,0 +1,84 @@
+# The mutants of Sources/ that survive the tests on Linux and that a person judged: no test here can
+# kill them. scripts/mutate.py reads this record. It still runs these mutants, and one that survives
+# counts as "recorded", so the nightly list of survivors holds only what nobody has judged yet.
+#
+# An entry names a mutant by what it changes, not by its line's number, so an edit elsewhere in the
+# file leaves the entry valid, and a line that is rewritten comes back to the list:
+# - files: the files that hold the line, by their paths from the root.
+# - line: the line's text, without its indentation.
+# - change: the change, as `scripts/mutate.py --list` names it, without the column.
+# - after: the nearest line above that isn't blank, for a line the file holds more than once. Two
+#   lines, with \n between them, when that line repeats too.
+# - every: true for an entry that stands for every such line and change in its files.
+#
+# There are two kinds:
+# - [[equivalent]], with a reason: the change makes no difference a test that keeps the package's
+#   rules can see (the public API, no sleeping, no private state).
+# - [[not-on-linux]], with tested-by: only Apple platforms compile the line or can show its effect.
+#   It names the test that runs that code on macOS.
+#
+# Kill a real gap with a test instead. The fast checks fail on an entry that names no mutant
+# (`scripts/mutate.py --check-record`). Take an entry out when a test kills its mutant.
+
+# Locks. An unlock has no entry like this one: without it, the next use of the lock waits forever,
+# which a test sees.
+[[equivalent]]
+files = [
+    "Sources/Understudy/Checking/CallOrder.swift",
+    "Sources/Understudy/Clock/TestClock.swift",
+    "Sources/Understudy/Spies/PropertySpy.swift",
+    "Sources/Understudy/Spies/WorkingFakeType.swift",
+    "Sources/Understudy/Traits/VerifiesMocks.swift",
+    "Sources/Understudy/Waiting/Delivery.swift",
+    "Sources/Understudy/Waiting/HeldCall.swift",
+    "Sources/Understudy/Waiting/StreamBuffer.swift",
+    "Sources/Understudy/Waiting/StreamFeeds.swift",
+    "Sources/UnderstudyHTTP/Responses/StubBodyStream.swift",
+    "Sources/UnderstudyHTTP/Server/ProblemLog.swift",
+    "Sources/UnderstudyHTTP/Server/RedirectFollowing.swift",
+    "Sources/UnderstudyHTTP/Server/StubDownload.swift",
+    "Sources/UnderstudyHTTP/Server/StubProtocol.swift",
+    "Sources/UnderstudyHTTP/Server/StubServer.swift",
+]
+line = "lock.lock()"
+change = "statement removed"
+every = true
+reason = "Two threads can then race on what the lock guards, which a plain test sees only by chance. The nightly runs under the thread sanitizer (stress.yml) guard these locks."
+
+# Code only Apple platforms compile.
+[[not-on-linux]]
+files = ["Sources/UnderstudyHTTP/Server/AnswerJob.swift"]
+line = "if !decider.hasDelegate {"
+change = "! -> nothing"
+tested-by = "RedirectTests, \"A delegate that refuses the redirect gets the 3xx and its Location\""
+
+[[not-on-linux]]
+files = ["Sources/UnderstudyHTTP/Server/AnswerJob.swift"]
+line = "redirectedRequest(for: response, after: request, body: recordedBody(of: reading))"
+change = "statement removed"
+tested-by = "RedirectTests, \"A redirect lands on another route, and each route records its own request\""
+
+[[not-on-linux]]
+files = ["Sources/UnderstudyHTTP/Server/StubDownload.swift"]
+line = "return false"
+change = "false -> true"
+tested-by = "DownloadTests, \"download(for:) gives a file holding the answer's body, with its status and headers\""
+
+[[not-on-linux]]
+files = ["Sources/UnderstudyHTTP/Server/StubProtocol.swift"]
+line = "lock = NSLock()"
+change = "statement removed"
+after = "override init(request: URLRequest, cachedResponse: CachedURLResponse?, client: (any URLProtocolClient)?) {"
+tested-by = "The build on macOS, which refuses an initializer that leaves the lock unset"
+
+[[not-on-linux]]
+files = ["Sources/UnderstudyHTTP/Server/TaskRecords.swift"]
+line = "return false"
+change = "false -> true"
+tested-by = "PartResponseTests, \"Parts reach a data delegate in order, and data(for:) gets them joined\""
+
+[[equivalent]]
+files = ["Sources/UnderstudyHTTP/Server/TemporaryFileRecord.swift"]
+line = "false"
+change = "false -> true"
+reason = "Only Apple platforms compile this line, and nothing calls it there: the stub makes no download file of its own on them."

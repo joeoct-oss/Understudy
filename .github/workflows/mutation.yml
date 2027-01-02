@@ -1,7 +1,9 @@
 # Mutation testing for the lines a pull request changes in Sources/ (scripts/mutate.py): each
 # mutant that no test notices is listed in the job summary, so the review sees which breaks the
 # tests would let through. It reports and never fails: a survivor can be an equivalent change, which
-# only a person can judge.
+# only a person can judge. One judged so goes in scripts/equivalent-mutants.toml with its reason, and
+# then counts as "recorded" and leaves the list. The summary names each recorded mutant that a test
+# now kills, so a person can take its entry out.
 # - Pull requests to main, called by the checks workflow (checks.yml) once SonarQube Cloud's quality
 #   gate passed. A pull request that changes no Swift file in Sources/ outside a DocC catalog
 #   (*.docc) stops before the build. Only the mutants on the lines it changed since its base commit
@@ -136,6 +138,7 @@ jobs:
               echo "| --- | --- | --- | --- |"
               awk -F '\t' -v shown="$shown" '$4 == "survived" || shown == "all" { gsub(/\|/, "\\|", $3); printf "| %s | %s | %s | %s |\n", $1, $2, $3, $4 }' mutants.tsv
               echo
+              awk -F '\t' '$4 == "recorded, now killed" { printf "A test now kills %s:%s, %s, which scripts/equivalent-mutants.toml records.  \n", $1, $2, $3 }' mutants.tsv
               awk -F '\t' '{ count[$4]++ } END {
                 for (result in count) printf "%s: %d  \n", result, count[result]
                 if (count["skipped"]) printf "\nThe skipped ones had no time in 15 minutes. After the merge, the nightly checks run every mutant.\n"
@@ -251,6 +254,7 @@ jobs:
             echo "| --- | --- | --- | --- |"
             awk -F '\t' '$4 == "survived" { gsub(/\|/, "\\|", $3); printf "| %s | %s | %s | %s |\n", $1, $2, $3, $4 }' mutants.tsv
             echo
+            awk -F '\t' '$4 == "recorded, now killed" { printf "A test now kills %s:%s, %s, which scripts/equivalent-mutants.toml records.  \n", $1, $2, $3 }' mutants.tsv
             awk -F '\t' '{ count[$4]++ } END { for (r in count) printf "%s: %d  \n", r, count[r] }' mutants.tsv
           } >>"$GITHUB_STEP_SUMMARY"
 

@@ -42,8 +42,15 @@ With `--shard K/N`, only the K-th of N groups of the files is mutated. The group
 same number of mutants each, and are the same on every machine, so N jobs can run the N groups in
 parallel and their mutants.tsv files together hold every mutant once.
 
+scripts/equivalent-mutants.toml is the record of the mutants a person judged that no test can kill,
+each with its reason. They still run. One that survives gets the result "recorded", so the lists of
+survivors hold only what is new, and one that a test now kills gets "recorded, now killed", for a
+person to look at. With `--check-record`, nothing runs: the record is compared with every mutant of
+Sources/, and an entry that matches none, or more than it says, is an error.
+
 Usage: scripts/mutate.py [--list] [--timeout <seconds>] [--changed-since <commit>]
                          [--budget <minutes>] [--shard <k>/<n>] [<file or folder under Sources/>...]
+       scripts/mutate.py --check-record compares the record with the mutants and exits
        scripts/mutate.py --self-check   runs its own cases and exits
 """
 
@@ -58,11 +65,14 @@ import signal
 import subprocess
 import sys
 import time
+import tomllib
 from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 
 PR_SET_CHILD_SUBREAPER = 36
 ROOT = Path(__file__).resolve().parent.parent
+RECORD = ROOT / "scripts" / "equivalent-mutants.toml"
 BUILD = ["swift", "build", "--build-tests", "--quiet"]
 BUILD_TIMEOUT = 600
 TEST_TIMEOUT_FACTOR = 3
@@ -111,6 +121,136 @@ FEATURE_TESTS = [
     ("Sources/UnderstudySamples/", ["--filter", "UnderstudySamplesTests"]),
     ("Sources/UnderstudyHTTP/", ["--filter", "UnderstudyHTTPTests"]),
 ]
+
+
+# The record's two kinds of entry, by table name, with the key that says why no test here sees it.
+RECORD_KINDS = {"equivalent": "reason", "not-on-linux": "tested-by"}
+
+
+@dataclass(frozen=True)
+class RecordEntry:
+    """One entry of the record: the mutants it names, whatever their line numbers."""
+
+    # The files that hold the mutants, by their paths from the root.
+    files: tuple[str, ...]
+    # The mutated line's text, without its indentation.
+    line: str
+    # The change, as `--list` names it, without the column.
+    change: str
+    # The text of the lines right above that aren't blank, for a line the file holds twice. One
+    # line is enough unless both have the same one above.
+    after: str | None
+    # Whether the entry stands for every such mutant of its files, not for one.
+    every: bool
+
+    def names(self, relative: str, lines: list[str], index: int, change: str) -> bool:
+        """Whether the entry names the mutant that makes `change` to line `index` of `lines`."""
+        return (
+            relative in self.files
+            and lines[index].strip() == self.line
+            and change == self.change
+            and (self.after is None or lines_above(lines, index, len(self.after.split("\n"))) == self.after)
+        )
+
+    def __str__(self) -> str:
+        """The entry in words, for an error."""
+        return f"{', '.join(self.files)}: `{self.line}`, {self.change}"
+
+
+def lines_above(lines: list[str], index: int, count: int) -> str:
+    """The text of the nearest `count` lines above line `index` that aren't blank, top one first."""
+    above = [line.strip() for line in lines[:index] if line.strip()]
+    return "\n".join(above[-count:])
+
+
+def parse_record(text: str) -> list[RecordEntry]:
+    """The entries of a record's text. An entry that isn't whole raises ValueError."""
+    entries = []
+    for kind, tables in tomllib.loads(text).items():
+        if kind not in RECORD_KINDS:
+            raise ValueError(f"[[{kind}]] is no kind of entry; the kinds are {', '.join(RECORD_KINDS)}")
+        entries += [record_entry(kind, table) for table in tables]
+    return entries
+
+
+def record_entry(kind: str, table: dict[str, object]) -> RecordEntry:
+    """One entry of the record, from its table. One that isn't whole raises ValueError."""
+    why = RECORD_KINDS[kind]
+    unknown = table.keys() - {"files", "line", "change", "after", "every", why}
+    if unknown:
+        raise ValueError(f"an entry of [[{kind}]] has no key {', '.join(sorted(unknown))}: {table}")
+    files, line, change, after = (table.get(key) for key in ("files", "line", "change", "after"))
+    every = table.get("every", False)
+    reason = table.get(why)
+    if not (
+        isinstance(files, list)
+        and files
+        and isinstance(line, str)
+        and isinstance(change, str)
+        and (after is None or isinstance(after, str))
+        and isinstance(every, bool)
+        and isinstance(reason, str)
+        and reason.strip()
+    ):
+        raise ValueError(f"an entry of [[{kind}]] needs a list of files, a line, a change and a {why}: {table}")
+    return RecordEntry(tuple(str(file) for file in files), line, change, after, every)
+
+
+def read_record() -> list[RecordEntry]:
+    """The record's entries. A record that can't be read stops the run."""
+    try:
+        return parse_record(RECORD.read_text(encoding="utf-8"))
+    except ValueError as error:
+        sys.exit(f"error: {RECORD.relative_to(ROOT)}: {error}")
+
+
+def judged(result: str, entry: RecordEntry | None) -> str:
+    """The result of a mutant that `entry` names, when one does.
+
+    A survivor is then "recorded". A killed one is named too, except under an entry for every such
+    mutant, which says that no test sees them for sure, not that none ever does.
+    """
+    if entry is None:
+        return result
+    if result == "survived":
+        return "recorded"
+    return "recorded, now killed" if result == "killed" and not entry.every else result
+
+
+def record_errors(entries: list[RecordEntry], files: dict[str, tuple[list[str], list[tuple[int, str]]]]) -> list[str]:
+    """What is wrong with the record.
+
+    `files` holds each file's lines and mutants, the mutants as (line index, change).
+    """
+    errors = []
+    for entry in entries:
+        for file in entry.files:
+            lines, found = files.get(file, ([], []))
+            count = sum(entry.names(file, lines, index, change) for index, change in found)
+            if count == 0:
+                errors.append(f"no mutant of {file} matches the entry for {entry}")
+            elif count > 1 and not entry.every:
+                errors.append(f"{count} mutants of {file} match the entry for {entry}; name one with `after`")
+    for file, (lines, found) in files.items():
+        for index, change in found:
+            if sum(entry.names(file, lines, index, change) for entry in entries) > 1:
+                errors.append(f"two entries match {file}:{index + 1}, {change}")
+    return errors
+
+
+def check_record() -> int:
+    """Compares the record with every mutant of Sources/; returns the exit status."""
+    files = {}
+    for path in sources([]):
+        found = [(index, change) for index, _, change, _ in mutants(path)]
+        files[path.relative_to(ROOT).as_posix()] = (path.read_text(encoding="utf-8").split("\n"), found)
+    entries = read_record()
+    errors = record_errors(entries, files)
+    for error in errors:
+        print(f"error: {RECORD.relative_to(ROOT)}: {error}", file=sys.stderr)
+    if not errors:
+        print(f"mutate.py: every one of the {len(entries)} entries of the record matches.")
+    return 1 if errors else 0
 
 
 def code_lines(text: str) -> Iterator[tuple[int, str]]:
@@ -491,6 +631,12 @@ def in_turns(plan: list[tuple[Path, str, int, int, str, str]]) -> list[tuple[Pat
     return [mutant for _, mutant in sorted(turns, key=lambda turn: turn[0])]
 
 
+def print_mutants(plan: list[tuple[Path, str, int, int, str, str]]) -> None:
+    """Prints each mutant's file, line and change."""
+    for _, relative, index, column, change, _ in plan:
+        print("\t".join([relative, str(index + 1), f"{column}:{change}"]))
+
+
 def clean_run(timeout: int | None) -> int:
     """Builds the package, runs every test as it is, and returns each mutant's test time limit.
 
@@ -574,6 +720,86 @@ SELF_CHECK_ROWS = [
     ["A", "2", "3:+", "skipped", "a + 1"],
     ["A", "1", "3:+", "survived", "a + 1"],
 ]
+SELF_CHECK_RECORD = """\
+[[equivalent]]
+files = ["Spy.swift"]
+line = "lock.unlock()"
+change = "statement removed"
+after = "waiting = nil"
+reason = "Nothing takes the lock again."
+
+[[equivalent]]
+files = ["Spy.swift", "Clock.swift"]
+line = "lock.lock()"
+change = "statement removed"
+every = true
+reason = "Only the thread sanitizer sees a race."
+
+[[not-on-linux]]
+files = ["Clock.swift"]
+line = "return false"
+change = "false -> true"
+tested-by = "The clock's test on macOS."
+"""
+SELF_CHECK_SOURCES = {
+    "Spy.swift": [
+        "    lock.lock()",
+        "    waiting = nil",
+        "",
+        "    lock.unlock()",
+        "    lock.lock()",
+        "    count += 1",
+        "    lock.unlock()",
+    ],
+    "Clock.swift": ["lock.lock()", "return false", "waiting = nil", "lock.unlock()"],
+}
+SELF_CHECK_MUTANTS = {
+    "Spy.swift": [(index, "statement removed") for index in (0, 1, 3, 4, 5, 6)],
+    "Clock.swift": [(0, "statement removed"), (1, "false -> true"), (2, "statement removed"), (3, "statement removed")],
+}
+# The mutants the record names, by file and line index, with the result of a survivor and of a
+# killed one.
+SELF_CHECK_RECORDED = {
+    ("Spy.swift", 0): ("recorded", "killed"),
+    ("Spy.swift", 3): ("recorded", "recorded, now killed"),
+    ("Spy.swift", 4): ("recorded", "killed"),
+    ("Clock.swift", 0): ("recorded", "killed"),
+    ("Clock.swift", 1): ("recorded", "recorded, now killed"),
+}
+# A result an earlier run kept, whether an entry names its mutant now, and the result it then gets.
+SELF_CHECK_JUDGED_AGAIN = [
+    ("survived", True, "recorded"),
+    ("recorded", True, "recorded"),
+    ("recorded", False, "survived"),
+    ("killed", True, "recorded, now killed"),
+    ("recorded, now killed", False, "killed"),
+    ("skipped", True, "skipped"),
+]
+# An edit to the record's text, and what the check of it then says; none when it stays right.
+SELF_CHECK_RECORD_EDITS = [
+    ("", "", None),
+    ('after = "waiting = nil"\n', "", "2 mutants of Spy.swift match"),
+    ('after = "waiting = nil"', 'after = "waiting = 1"', "no mutant of Spy.swift matches"),
+    ('line = "return false"', 'line = "return true"', "no mutant of Clock.swift matches"),
+    ('"Clock.swift"]\nline = "lock', '"Gone.swift"]\nline = "lock', "no mutant of Gone.swift matches"),
+    ('after = "waiting = nil"', 'after = "lock.lock()\\nwaiting = nil"', None),
+    ('after = "waiting = nil"', 'after = "count += 1\\nwaiting = nil"', "no mutant of Spy.swift matches"),
+    ('after = "waiting = nil"', "every = true", None),
+    ('line = "lock.unlock()"', 'line = "lock.lock()"', "no mutant of Spy.swift matches"),
+    (
+        'line = "lock.unlock()"\nchange = "statement removed"\nafter = "waiting = nil"',
+        'line = "lock.lock()"\nchange = "statement removed"\nafter = "count += 1"\nevery = true',
+        "no mutant of Spy.swift matches",
+    ),
+    (
+        'line = "lock.unlock()"\nchange = "statement removed"\nafter = "waiting = nil"',
+        'line = "lock.lock()"\nchange = "statement removed"\nafter = "lock.unlock()"',
+        "two entries match Spy.swift:5",
+    ),
+    ('reason = "Nothing takes the lock again."', 'reason = " "', "needs a list of files"),
+    ("tested-by", "reason", "has no key reason"),
+    ("[[not-on-linux]]", "[[not-on-mac]]", "is no kind of entry"),
+]
 SELF_CHECK_TIMEOUTS = [(0.5, 60), (19.9, 60), (20.1, 61), (45, 135)]
 
 
@@ -596,6 +822,7 @@ def self_check() -> int:
     rows = without_skipped(SELF_CHECK_ROWS, ("A", "1", "3:+"), "a + 1")
     if rows != SELF_CHECK_ROWS[1:]:
         failures.append(f"rows without the skipped one: got {rows}, want {SELF_CHECK_ROWS[1:]}")
+    failures += self_check_record()
     for failure in failures:
         print(f"error: {failure}", file=sys.stderr)
     if failures:
@@ -603,6 +830,51 @@ def self_check() -> int:
     else:
         print("mutate.py: every case passed.")
     return 1 if failures else 0
+
+
+def self_check_record() -> list[str]:
+    """Runs the cases for the record: which mutants its entries name, and what its check refuses."""
+    failures = []
+    entries = parse_record(SELF_CHECK_RECORD)
+    for file, found in SELF_CHECK_MUTANTS.items():
+        for index, change in found:
+            entry = naming_entry(entries, file, SELF_CHECK_SOURCES[file], index, change)
+            got = (judged("survived", entry), judged("killed", entry))
+            want = SELF_CHECK_RECORDED.get((file, index), ("survived", "killed"))
+            if got != want:
+                failures.append(f"recorded mutant {file}:{index + 1}: got {got}, want {want}")
+    for before, recorded, after in SELF_CHECK_JUDGED_AGAIN:
+        other = ["A", "2", "3:+", before, "a + 1"]
+        got = judged_again(
+            [["A", "1", "3:+", before, "a + 1"], other], ("A", "1", "3:+"), "a + 1", entries[0] if recorded else None
+        )
+        if got != [["A", "1", "3:+", after, "a + 1"], other]:
+            failures.append(f"kept result {before!r}, recorded {recorded}: got {got}, want {after!r}")
+    files = {file: (SELF_CHECK_SOURCES[file], found) for file, found in SELF_CHECK_MUTANTS.items()}
+    for before, after, want in SELF_CHECK_RECORD_EDITS:
+        try:
+            errors = record_errors(parse_record(SELF_CHECK_RECORD.replace(before, after, 1)), files)
+        except ValueError as error:
+            errors = [str(error)]
+        if errors if want is None else not any(want in error for error in errors):
+            failures.append(f"record with {before!r} as {after!r}: got {errors}, want {want}")
+    return failures
+
+
+def naming_entry(
+    entries: list[RecordEntry], relative: str, lines: list[str], index: int, change: str
+) -> RecordEntry | None:
+    """The entry that names this mutant, if one does."""
+    return next((entry for entry in entries if entry.names(relative, lines, index, change)), None)
+
+
+def judged_again(rows: list[list[str]], key: tuple[str, ...], line: str, entry: RecordEntry | None) -> list[list[str]]:
+    """The rows with this mutant's result, on this line of code, judged by `entry` as it is now."""
+    without_record = {"recorded": "survived", "recorded, now killed": "killed"}
+    return [
+        [*key, judged(without_record.get(row[3], row[3]), entry), line] if (*row[:3], *row[4:]) == (*key, line) else row
+        for row in rows
+    ]
 
 
 def without_skipped(rows: list[list[str]], key: tuple[str, ...], line: str) -> list[list[str]]:
@@ -630,6 +902,9 @@ def options_parsed() -> argparse.Namespace:
         "--budget", type=int, metavar="MINUTES", help="start no mutant once the run has taken this long"
     )
     parser.add_argument("--shard", metavar="K/N", help="mutate only the K-th of N groups of about equal size")
+    parser.add_argument(
+        "--check-record", action="store_true", help="compare the record with the mutants of Sources/ and exit"
+    )
     parser.add_argument("--self-check", action="store_true", help="run the script's own cases and exit")
     return parser.parse_args()
 
@@ -640,6 +915,8 @@ def main() -> int:
     options = options_parsed()
     if options.self_check:
         return self_check()
+    if options.check_record:
+        return check_record()
     adopt_orphans()
     out = ROOT / "mutants.tsv"
     # A file changed before the run would be taken as the original, and an earlier run stopped
@@ -652,16 +929,16 @@ def main() -> int:
     if options.budget is not None:
         plan = in_turns(plan)
     if options.list:
-        for mutant in plan:
-            relative, index, column, change = mutant[1:5]
-            print("\t".join([relative, str(index + 1), f"{column}:{change}"]))
+        print_mutants(plan)
         return 0
     if not plan:
         print("No mutant to run: the selected lines hold nothing to change.")
         return 0
+    entries = read_record()
     timeout = clean_run(options.timeout)
     # Each result keeps the line it mutated, so a result whose line has changed since is run again,
-    # and so is a mutant an earlier run had no time for.
+    # and so is a mutant an earlier run had no time for. A kept result is judged by the record as it
+    # is now, which may have gained or lost an entry since.
     rows = [line.split("\t", 4) for line in out.read_text(encoding="utf-8").splitlines()] if out.exists() else []
     done = {(*row[:3], row[4]) for row in rows if len(row) == 5 and row[3] != "skipped"}
     originals = {}
@@ -669,14 +946,17 @@ def main() -> int:
         original = originals.setdefault(path, path.read_text(encoding="utf-8"))
         lines = original.split("\n")
         key = (relative, str(index + 1), f"{column}:{change}")
+        entry = naming_entry(entries, relative, lines, index, change)
         if (*key, lines[index].strip()) in done:
+            rows = judged_again(rows, key, lines[index].strip(), entry)
+            save_rows(out, rows)
             continue
         if options.budget is not None and time.monotonic() - started >= options.budget * 60:
             result = "skipped"
         else:
             try:
                 path.write_text("\n".join([*lines[:index], mutated, *lines[index + 1 :]]), encoding="utf-8")
-                result = outcome(relative, timeout)
+                result = judged(outcome(relative, timeout), entry)
             finally:
                 path.write_text(original, encoding="utf-8")
         # A mutant an earlier run skipped keeps one row: its new result takes the old one's place.
