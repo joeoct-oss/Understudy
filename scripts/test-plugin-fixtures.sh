@@ -17,6 +17,8 @@
 # - MainActorTests and ApproachableConcurrencyTests, on Swift 6.2 and later only: the first with
 #   default isolation and with the features of Xcode's Approachable Concurrency setting.
 # - MissingUnderstudy: the build fails with the plugin's own message.
+# - ExecutableTarget: its tests pass, and the plugin warns, once, about the executable target that
+#   holds a marked protocol.
 # - Regeneration: the spies follow edits to the tested module with no clean build, and a build
 #   with no change, or with an edit to a test only, writes no spy file again.
 # - RemoteUnderstudy: its tests pass with Understudy taken from a git address, as a project takes
@@ -189,6 +191,16 @@ missing_understudy() {
         fail "MissingUnderstudy failed without the plugin's message."
 }
 
+executable_target() {
+    local warnings
+    passes ExecutableTarget
+    warnings=$(grep -c "GenerateSpiesPlugin: '.*' is an executable target" "$log") ||
+        fail "ExecutableTarget's marked protocol gave no warning."
+    if ((warnings != 1)) || ! grep -q "GenerateSpiesPlugin: 'Exporter' is an executable target" "$log"; then
+        fail "ExecutableTarget should warn once, about Exporter."
+    fi
+}
+
 # Builds Regeneration after touching the marker, so `written` tells what this build wrote. The
 # previous build has ended before the touch, and file times are finer than a second on the file
 # systems the script runs on (ext4 and APFS), so no wait is needed between them.
@@ -335,6 +347,7 @@ run Swift5ModeTests passes Swift5ModeTests
 run MainActorTests passes_from_swift_6_2 MainActorTests "default isolation"
 run ApproachableConcurrencyTests passes_from_swift_6_2 ApproachableConcurrencyTests "Approachable Concurrency"
 run MissingUnderstudy missing_understudy
+run ExecutableTarget executable_target
 run Regeneration regeneration
 run RemoteUnderstudy remote_understudy
 echo "Every spy plugin fixture asked for passed on Swift $swift_version."

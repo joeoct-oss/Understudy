@@ -94,7 +94,11 @@ struct ManifestCall {
             if depth < 0 || (depth == 0 && followsValue && token.startsStatement) {
                 return false
             }
-            followsValue = followsDot || token.endsValue
+            if case .word = token, followsDot {
+                followsValue = true
+            } else {
+                followsValue = token.endsValue
+            }
             followsDot = token == .symbol(".")
         }
         return true
