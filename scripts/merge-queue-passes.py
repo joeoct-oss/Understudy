@@ -453,6 +453,12 @@ PHONE_FAILED = {"name": "Apple / Phone", "conclusion": "failure", "runner_id": 8
 PHONE_STOPPED = {"name": "Apple / Phone", "conclusion": "cancelled", "runner_id": 8, "steps": [{}]}
 PHONE_SKIPPED = {"name": "Apple / Phone", "conclusion": "skipped", "runner_id": 0, "steps": []}
 LINUX_PASSED = {"name": "Linux / Tests", "conclusion": "success", "runner_id": 9, "steps": [{}]}
+# What the runner sets in the merge queue run that looks for earlier passes.
+QUEUE_RUN = {
+    "GITHUB_REPOSITORY": REPO,
+    "GITHUB_REF_NAME": f"gh-readonly-queue/main/pr-12-{BASE}",
+    "GITHUB_WORKFLOW_REF": f"{REPO}/.github/workflows/checks.yml@refs/heads/main",
+}
 GATE_FAILED = {"name": GATE, "conclusion": "failure", "runner_id": 9, "steps": [{}]}
 
 
@@ -478,7 +484,9 @@ def sample_reader(runs: list[Json], jobs: dict[int, list[Json]]) -> Reader:
         if match := re.fullmatch(rf"/repos/{REPO}/actions/runs/(\d+)/jobs", address.path):
             return {"jobs": jobs[int(match.group(1))][start : start + PAGE_SIZE]}
         if address.path == f"/repos/{REPO}/actions/workflows/checks.yml/runs" and query["event"] == ["merge_group"]:
-            return {"workflow_runs": runs[start : start + PAGE_SIZE]}
+            since = query["created"][0].removeprefix(">=")
+            made = [run for run in runs if run.get("created_at", since) >= since]
+            return {"workflow_runs": made[start : start + PAGE_SIZE]}
         raise LookupFailedError(f"No stand-in for {path}")
 
     return read
@@ -510,7 +518,7 @@ def reuse_failures() -> list[str]:
         found = passed_jobs(read, REPO, run_ids, "Apple")
         if found != expected:
             failures.append(f"reuse, {name}: {found}")
-    return [*failures, *time_failures()]
+    return [*failures, *time_failures(), *age_failures()]
 
 
 def time_failures() -> list[str]:
@@ -528,11 +536,6 @@ def time_failures() -> list[str]:
     second = [LINUX_PASSED] * PAGE_SIZE + [{"name": "Apple / Phone", "conclusion": "success"}]
     others = [sample_run(3, head_branch=OTHER_BASE)] * (PAGE_SIZE - 1)
     read = sample_reader([sample_run(1), *others, sample_run(2)], {1: [MAC_PASSED], 2: second})
-    variables = {
-        "GITHUB_REPOSITORY": REPO,
-        "GITHUB_REF_NAME": f"gh-readonly-queue/main/pr-12-{BASE}",
-        "GITHUB_WORKFLOW_REF": f"{REPO}/.github/workflows/checks.yml@refs/heads/main",
-    }
     failures = []
     for name, page_seconds, expected in cases:
         clock = SampleClock()
@@ -544,11 +547,27 @@ def time_failures() -> list[str]:
         found = None
         # The warning it prints would show on the run of every self-check.
         with (
-            unittest.mock.patch.dict(os.environ, variables),
+            unittest.mock.patch.dict(os.environ, QUEUE_RUN),
             contextlib.redirect_stdout(io.StringIO()),
             contextlib.suppress(OutOfTimeError),
         ):
             found = find_passes(slow_read, lambda clock=clock: clock.now, TREE, "Apple")
+        if found != expected:
+            failures.append(f"reuse, {name}: {found}")
+    return failures
+
+
+def age_failures() -> list[str]:
+    """Returns the cases of `reuse` that count or drop a pass on the wrong side of three days."""
+    failures = []
+    now = datetime.datetime.now(datetime.UTC)
+    for name, age, expected in (
+        ("a pass just under three days old", datetime.timedelta(days=3, hours=-1), ["Mac"]),
+        ("a pass just over three days old", datetime.timedelta(days=3, hours=1), []),
+    ):
+        run = sample_run(1, created_at=f"{now - age:%Y-%m-%dT%H:%M:%SZ}")
+        with unittest.mock.patch.dict(os.environ, QUEUE_RUN):
+            found = find_passes(sample_reader([run], {1: [MAC_PASSED]}), lambda: 0, TREE, "Apple")
         if found != expected:
             failures.append(f"reuse, {name}: {found}")
     return failures

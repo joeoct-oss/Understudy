@@ -159,12 +159,13 @@ custom_rules:
         message: 'Put each member of this type on its own line.'
         severity: error
 
-    # The shared rules, Layout: "A type or extension ... lists one enum case per line".
+    # The shared rules, Layout: "A type or extension ... lists one enum case per line". A `switch`
+    # label such as `case nil, .some(0):` starts with a literal, which no enum case can be named.
     one_case_per_line:
         name: 'one_case_per_line'
         regex: |-
             (?x)
-            ^[\x20\t]*(?:indirect[\x20\t]+)?case[\x20\t]+(?!let\b|var\b|\.)[A-Za-z_`][\w`]*
+            ^[\x20\t]*(?:indirect[\x20\t]+)?case[\x20\t]+(?!(?:let|var|nil|true|false)\b|\.)[A-Za-z_`][\w`]*
             (?:\([^)\n]*\))?(?:[\x20\t]*=[\x20\t]*[^,\n]+)?[\x20\t]*,
         excluded_match_kinds:
             - comment
@@ -468,7 +469,7 @@ custom_rules:
         severity: error
 
     # The shared rules, Expressions: "No array, dictionary or set literal ... inside a call's
-    # arguments".
+    # arguments or on either side of `==` or `!=`".
     no_literal_in_argument:
         name: 'no_literal_in_argument'
         regex: |-
@@ -558,7 +559,7 @@ custom_rules:
                 :[\x20\t]*(?://[^\n]*)?\n
                 (?:[\x20\t]*(?://[^\n]*|(?:/\*(?:[^*\n]|\*(?!/))*\*/[\x20\t]*)+(?://[^\n]*)?)\n)*
                 [\x20\t]*(?!//|(?:/\*(?:[^*\n]|\*(?!/))*\*/[\x20\t]*)+(?://|\n))\S[^\n]*\n
-                (?:[\x20\t]*(?://[^\n]*|(?:/\*(?:[^*\n]|\*(?!/))*\*/[\x20\t]*)+(?://[^\n]*)?)\n)*
+                (?:[\x20\t]*(?://[^\n]*|(?:/\*(?:[^*\n]|\*(?!/))*\*/[\x20\t]*)+(?://[^\n]*)?)?\n)*
                 [\x20\t]*
                 (?!case\b|default\b|@unknown\b|\}|//|$
                     |(?:/\*(?:[^*\n]|\*(?!/))*\*/[\x20\t]*)+(?://|$)
@@ -683,7 +684,8 @@ custom_rules:
         message: 'Say why this is a `var` in a comment above it that starts "`var` because".'
         severity: error
 
-    # The shared rules, Values: "A public stored `var` has a `private(set)` setter".
+    # The shared rules, Values: "A public stored `var` has a `private(set)` setter". One whose
+    # braces start with `willSet` or `didSet` is stored too.
     no_public_stored_var:
         name: 'no_public_stored_var'
         regex: |-
@@ -691,7 +693,10 @@ custom_rules:
             ^[\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]+)*(?:public|open)
             (?:[\x20\t]+(?:internal|package)\(set\))?[\x20\t]+
             (?:(?:static|class|final|override|nonisolated)[\x20\t]+)*var[\x20\t]+\w+
-            (?=(?:[\x20\t]*:[^{=\n]*)?(?:[\x20\t]*=[^\n]*)?[\x20\t]*(?://[^\n]*)?$)
+            (?=
+                (?:[\x20\t]*:[^{=\n]*)?(?:[\x20\t]*=[^\n]*)?[\x20\t]*(?://[^\n]*)?$
+                |[^{\n]*\{[\x20\t]*(?://[^\n]*)?(?:\s|//[^\n]*\n)*(?:willSet|didSet)\b
+            )
         excluded_match_kinds:
             - comment
             - doccomment
@@ -778,7 +783,8 @@ custom_rules:
     # except a value type that owns a large collection, whose `mutating` functions each have a
     # comment above them that starts "`mutating` because". Up to 8 more comment lines and up to 4
     # attribute-only lines may sit between that comment and the function. Review checks that the
-    # collection is large.
+    # collection is large. The match is only the first word and the rest is looked at ahead of it,
+    # as in the case_body rules, so a string in an attribute on the line hides nothing.
     mutating_func_needs_reason:
         name: 'mutating_func_needs_reason'
         regex: |-
@@ -793,12 +799,15 @@ custom_rules:
                     [\x20\t]{0,8}\n
                 ){0,4}
             )
-            [\x20\t]*(?:@\w+(?:\([^)\n]*\))?[\x20\t]+)*
-            (?:
-                (?:public|internal|private|fileprivate|package|nonisolated|override)
-                [\x20\t]+
-            )*
-            mutating[\x20\t]+func\b
+            (?=
+                [\x20\t]*(?:@\w+(?:\((?:[^)"\n]|"[^"\n]*")*\))?[\x20\t]+)*
+                (?:
+                    (?:public|internal|private|fileprivate|package|nonisolated|override)
+                    [\x20\t]+
+                )*
+                mutating[\x20\t]+func\b
+            )
+            [\x20\t]*@?\w+
         excluded_match_kinds:
             - comment
             - doccomment
