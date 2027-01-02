@@ -287,7 +287,7 @@ struct Rack {
     @SampleDefault(9) static let limit = 1
     /// The cache a rack's mark names, which the sample never sets because no `init` takes it.
     static let fullCache = [1]
-    // Default because `@SampleDefault` replaces a declared default in the sample.
+    // Default because a `let` with its value keeps it in the sample, whatever its mark says.
     @SampleDefault("floor") let kind = "wall"
     // `var` because a rack can gain rows; its type is left unwritten on purpose.
     // Default because `@SampleDefault` replaces a declared default in the sample.
