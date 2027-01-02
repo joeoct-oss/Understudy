@@ -288,11 +288,14 @@ def lost_jobs(jobs: list[Json]) -> set[tuple[str, str]]:
     return {(str(job.get("name")), str(job.get("completed_at"))) for job in jobs if had_no_runner(job)}
 
 
-def times_tried(call: Caller, repo: str, number: str) -> int:
-    """Returns how many of the run's attempts looked for a runner and found none for a job."""
+def times_tried(call: Caller, run: Run) -> int:
+    """Returns how many of the run's attempts looked for a runner and found none for a job.
+
+    A job that only reports the others doesn't count, so starting it alone is no try.
+    """
     tries, seen = 0, set[tuple[str, str]]()
-    for _, jobs in sorted(jobs_by_attempt(call, repo, number).items()):
-        lost = lost_jobs(jobs)
+    for _, jobs in sorted(jobs_by_attempt(call, run.repo, run.number).items()):
+        lost = lost_jobs([job for job in jobs if job.get("name") not in run.gates])
         tries += bool(lost - seen)
         seen |= lost
     return tries
@@ -348,7 +351,7 @@ def lost_in_a_row(call: Caller, run: Run) -> int:
 def settle_lost_run(call: Caller, run: Run, outcome: Outcome, again: str) -> str:
     """Has a lost run started again, or reports it once too many were lost; returns which."""
     reason = f"GitHub had no runner for {outcome.missing}, so this run proves nothing."
-    if again and times_tried(call, run.repo, run.number) < MAX_TRIES:
+    if again and times_tried(call, run) < MAX_TRIES:
         inputs = {"run-id": run.number, "attempt": str(run.attempt)}
         call("POST", f"/repos/{run.repo}/actions/workflows/{again}/dispatches", {"ref": run.branch, "inputs": inputs})
         return f"{reason} {again} starts those jobs again later."
@@ -584,6 +587,11 @@ def check_lost_runs() -> list[str]:
     """Returns the cases on runs GitHub had no runner for that don't hold."""
     lost, last = tried(1), tried(3)
     same_name = [*tried(2), *(NO_RUNNER | {"run_attempt": 2, "completed_at": f"{hour}:30"} for hour in range(3))]
+    lost_report = NO_RUNNER | {"name": "Report"}
+    lost_reports = [
+        *tried(1, 3),
+        *(lost_report | {"run_attempt": attempt, "completed_at": f"{attempt}:30"} for attempt in (1, 2, 3)),
+    ]
     cases: list[tuple[str, list[Json], Runs, str, list[str]]] = [
         ("a lost run is started again", lost, {}, AGAIN, STARTS_AGAIN),
         ("so is its second try, whatever was lost before it", tried(2), {3: lost}, AGAIN, STARTS_AGAIN),
@@ -591,6 +599,7 @@ def check_lost_runs() -> list[str]:
         ("starting the report alone again uses up no try", tried(1, 3), {3: lost}, AGAIN, STARTS_AGAIN),
         ("nor does it give one", tried(3, 1), {3: [PASSED]}, AGAIN, []),
         ("two lost jobs of one name are one try", same_name, {3: lost}, AGAIN, STARTS_AGAIN),
+        ("a report that found no runner itself is no try", lost_reports, {3: lost}, AGAIN, STARTS_AGAIN),
         ("a run with a failed job isn't", [FAILED, NO_RUNNER, GATE], {}, AGAIN, OPENS),
         ("a run that passed isn't", [PASSED, REPORTING], {}, AGAIN, []),
         ("a lost run behind a newer one that proved something isn't", lost, {5: [PASSED]}, AGAIN, []),
