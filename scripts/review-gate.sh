@@ -36,8 +36,9 @@
 #   (Yousef, 2026-12-25). Dependabot's, which CodeRabbit doesn't review, is still marked ready here.
 # - A pull request that is ready when a push lands on it, or that opens ready, as Dependabot's do,
 #   is turned into a draft and given the label, unless its head is already green, so it comes back
-#   on its own once the push passes. Only a push or an opening does this: a person who marks a
-#   pull request ready by hand keeps it ready until the next push.
+#   on its own once the push passes. So is one whose checks can't be read, and the run then fails,
+#   unless a second look finds them green. Only a push or an opening does this: a person who marks
+#   a pull request ready by hand keeps it ready until the next push.
 # - Left exactly as it is: a pull request from a fork or by an outsider, as scripts/auto-merge.sh
 #   leaves them, and one that is closed or doesn't go into the default branch.
 # - Every run decides from the pull request as it is when the run reads it, whatever started the
@@ -118,10 +119,10 @@ is_managed() {
 }
 
 # Whether every required check's latest run on the commit passed. Sets missing to the first one
-# that didn't, for the note. A failed read ends the run at once, as a failure, before any label or
-# draft change, so it can be run again: it is called inside if, where set -e doesn't apply.
+# that didn't, for the note, and unread to the one that couldn't be read.
 is_green() {
     local sha="$1" check conclusion
+    unread=""
     if [[ -n "$settings_error" ]]; then
         missing="$settings_error"
         return 1
@@ -130,14 +131,23 @@ is_green() {
         if ! conclusion=$(gh api -X GET "repos/$repo/commits/$sha/check-runs" \
             -f check_name="$check" -f filter=latest -F app_id="$actions_app_id" \
             --jq '[.check_runs[] | .conclusion // "pending"] | first // "missing"'); then
-            echo "Couldn't read the $check check run on ${sha:0:7}." >&2
-            exit 1
+            unread="the $check check run couldn't be read"
+            missing="$unread"
+            return 1
         fi
         if [[ "$conclusion" != "success" ]]; then
             missing="$check is $conclusion"
             return 1
         fi
     done
+}
+
+# Ends the run as a failure when is_green couldn't read a check, so the run can be started again.
+# No draft is marked ready then, and a pushed head is a draft by the time this is called.
+stop_if_unread() {
+    [[ -n "$unread" ]] || return 0
+    echo "::error::#$1: $unread, so this run can't say whether its head is green." >&2
+    exit 1
 }
 
 mark_ready() {
@@ -172,6 +182,7 @@ hold_as_draft() {
     if is_green "$head_sha"; then
         start_review "$number" "$url" "$head_sha"
     fi
+    stop_if_unread "$number"
 }
 
 gate() {
@@ -184,6 +195,7 @@ gate() {
     local url="https://github.com/$repo/pull/$number"
     local state draft has_label head_sha
     missing=""
+    unread=""
     state=$(gh api "repos/$repo/pulls/$number")
     AUTHOR=$(jq -r '.user.login' <<< "$state")
     AUTHOR_ASSOCIATION=$(jq -r '.author_association' <<< "$state")
@@ -213,6 +225,7 @@ gate() {
             start_review "$number" "$url" "$head_sha"
         else
             note "#$number: stays a draft until its head ${head_sha:0:7} passes its checks ($missing)."
+            stop_if_unread "$number"
         fi
         return 0
     fi
