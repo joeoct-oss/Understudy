@@ -62,6 +62,40 @@ struct LayoutExpansionTests {
         """,
     ]
 
+    // Names of 40 characters, so a comment that holds one, or lists a few, has to wrap.
+    private static let longName = String(repeating: "warehouse", count: 4) + "Desk"
+    private static let longProtocolName = String(repeating: "Warehouse", count: 4) + "Desk"
+
+    // Sources whose comments hold those names.
+    private static let longNamedSources = [
+        // A parent, a requirement of each kind a fake never gets, and an unscripted closure.
+        """
+        @GenerateSpies
+        protocol \(longProtocolName): Shop {
+            func \(longName)(_ \(longName)Body: () throws -> Void) rethrows -> Int
+            func \(longName)Total(_ numbers: Int...) -> Int
+            func \(longName)Count(_ numbers: Int...) -> Int
+            static func \(longName)Open() -> AsyncStream<Int>
+            static func \(longName)Sum(_ numbers: Int...) -> Int
+            static func \(longName)Size(_ numbers: Int...) -> Int
+        }
+        """,
+        // One no other protocol's spy can forward to.
+        "@GenerateSpies\nprotocol \(longProtocolName) {\n    init(\(longName): Int)\n}",
+        """
+        enum Outer {
+            enum Inner {
+                @GenerateSpies(forwardingTo: (any Shop).self)
+                final class SpyShop: Shop {
+                    @Spied func \(longName)(_ \(longName)Body: () throws -> Void) rethrows -> Int
+                    @Spied func \(longName)Total(_ numbers: Int...) -> Int
+                    @Spied func \(longName)Count(_ numbers: Int...) -> Int
+                }
+            }
+        }
+        """,
+    ]
+
     // How many spaces `line` starts with.
     private static func depth(of line: String) -> Int {
         line.prefix { character in character == " " }.count
@@ -97,6 +131,19 @@ struct LayoutExpansionTests {
         // The protocol's own, its spy's and the forwarding extension's.
         #expect(texts.count == 3)
         #expect(texts.map(Self.depth) == closings.map(Self.depth))
+    }
+
+    @Test(
+        "Every comment line ends by column 100, for names of 40 characters and in nested types",
+        arguments: longNamedSources
+    )
+    func commentsFitInAHundredColumns(source: String) {
+        let comments = expand(source).split(separator: "\n").filter { line in
+            line.drop { character in character == " " }.hasPrefix("//")
+        }
+
+        #expect(!comments.isEmpty)
+        #expect(comments.allSatisfy { comment in comment.count <= 100 })
     }
 
     // Expands the macros in `source`, and gives the expanded file.

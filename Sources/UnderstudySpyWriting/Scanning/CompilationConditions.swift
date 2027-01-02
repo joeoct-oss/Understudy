@@ -55,7 +55,7 @@ struct CompilationConditions: Hashable, Sendable {
 
     /// `condition` in parentheses when it joins others with `&&` or `||`, so joining it with `&&`
     /// keeps its meaning.
-    private static func grouped(_ condition: String) -> String {
+    static func grouped(_ condition: String) -> String {
         condition.contains("&&") || condition.contains("||") ? "(\(condition))" : condition
     }
 

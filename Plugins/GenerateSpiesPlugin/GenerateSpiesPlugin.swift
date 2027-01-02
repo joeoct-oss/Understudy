@@ -28,7 +28,8 @@ struct GenerateSpiesPlugin: BuildToolPlugin {
             throw SpiesPluginError.missingUnderstudy(target: testTarget.name)
         }
         let tested = TestedModules(of: testTarget, in: context.package)
-        for executable in tested.executables where executable.holdsMarkedProtocol {
+        let executables = tested.executables.map { executable in executable.read() }
+        for executable in executables where executable.holdsMarkedProtocol {
             Diagnostics.warning(executable.unreadExecutableWarning(testTarget: testTarget.name))
         }
         let modules = tested.modules
@@ -49,30 +50,14 @@ struct GenerateSpiesPlugin: BuildToolPlugin {
 }
 
 extension SwiftSourceModuleTarget {
-    /// Whether one of the target's files has a line that is the marker, `// understudy:spy`. A file
-    /// that can't be read counts as one without: the compiler reports it.
-    fileprivate var holdsMarkedProtocol: Bool {
-        sourceFiles(withSuffix: "swift").contains { file in
-            let text = (try? String(contentsOf: file.url, encoding: .utf8)) ?? ""
-            return text.split(whereSeparator: \.isNewline).contains { line in
-                line.trimmingCharacters(in: .whitespaces) == "// understudy:spy"
-            }
-        }
-    }
-
-    /// What to do about the marked protocols of this executable target, which `testTarget` tests.
-    fileprivate func unreadExecutableWarning(testTarget: String) -> String {
-        "GenerateSpiesPlugin: '\(name)' is an executable target, so its protocols marked `// understudy:spy` get no "
-            + "spies. Move them to a library target, or remove the marker and write their spies by hand in "
-            + "'\(testTarget)'."
-    }
-
     /// The target as the plan reads it, with `files` besides its own Swift files.
     fileprivate func read(adding files: [URL] = []) -> SpiesTarget {
         SpiesTarget(
             name: name,
             moduleName: moduleName,
-            swiftFiles: sourceFiles(withSuffix: "swift").map(\.url) + files
+            swiftFiles: sourceFiles(withSuffix: "swift").map(\.url) + files,
+            // SwiftPM hides a dependency from the plugin where its condition doesn't hold.
+            condition: nil
         )
     }
 }

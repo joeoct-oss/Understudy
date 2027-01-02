@@ -24,7 +24,7 @@ enum SpiesCommand {
     /// How to call the tool.
     static let usage = """
         usage: understudy-spies write --module <name> --sources <response file> --test-names <file>
-                 --public-spies <file> --internal-spies <file> --list <file>
+                 --public-spies <file> --internal-spies <file> --list <file> [--when <condition>]
                understudy-spies test-names --sources <response file> --output <file>
                understudy-spies check --lists <response file> --output <file>
         """

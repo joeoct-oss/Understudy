@@ -44,7 +44,7 @@ struct FakeStorage {
             return []
         }
         let names = keptSpies.map { name in "`\(name)`" }.joined(separator: ", ")
-        return ["// Never passed on to the fake, so scripted as usual: \(names)."]
+        return GeneratedComment.lines("Never passed on to the fake, so scripted as usual: \(names).", marker: "//")
     }
 
     /// The stored property that holds the fake, or none, the executor of a double that runs on its

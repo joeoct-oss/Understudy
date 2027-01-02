@@ -99,7 +99,7 @@ struct ListedModules {
         guard !sources.swiftFiles.isEmpty else {
             throw XcodeDiscoveryError.noSwiftFiles(place: line.place, module: line.name, folder: sources)
         }
-        let module = XcodeTestedModules.Module(name: line.name, swiftFiles: sources.swiftFiles)
+        let module = XcodeTestedModules.Module(name: line.name, swiftFiles: sources.swiftFiles, platforms: .every)
         return Listed(module: module, folder: sources)
     }
 

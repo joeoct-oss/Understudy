@@ -20,10 +20,13 @@ extension ProtocolSpy {
         guard let why = whyNotForwarded else {
             let stored = own.property
             let inherited = ([name] + parents.map(\.forwarding) + ["AnyObject"]).joined(separator: ", ")
+            let comment = GeneratedComment.documentation(
+                "Lets the spy of a protocol that inherits `\(name)` answer its requirements through a "
+                    + "`\(spyName)`, written by `@GenerateSpies`."
+            )
+            let start = comment + availability + actors + prefix
             return """
-                /// Lets the spy of a protocol that inherits `\(raw: name)` answer its requirements
-                /// through a `\(raw: spyName)`, written by `@GenerateSpies`.
-                \(raw: availability)\(raw: actors)\(raw: prefix)protocol \(raw: forwarding): \(raw: inherited) {
+                \(raw: start)protocol \(raw: forwarding): \(raw: inherited) {
                     /// The spy that keeps the calls to `\(raw: name)`'s requirements.
                     var \(raw: stored): \(raw: spyName) { get }
                 }
@@ -33,10 +36,12 @@ extension ProtocolSpy {
         let message =
             "@GenerateSpies: '\(bareName)' \(why), so the spy of a protocol that inherits it can't "
             + "forward to its spy; use @GenerateSpies on a class or an actor that conforms to that protocol"
+        let comment = GeneratedComment.documentation(
+            "Stands in for the forwarding protocol `\(name)` can't have, so the spy of a protocol that "
+                + "inherits it explains why, written by `@GenerateSpies`."
+        )
         return """
-            /// Stands in for the forwarding protocol `\(raw: name)` can't have, so the spy of a
-            /// protocol that inherits it explains why, written by `@GenerateSpies`.
-            \(raw: availability)@available(*, unavailable, message: \(literal: message))
+            \(raw: comment)\(raw: availability)@available(*, unavailable, message: \(literal: message))
             \(raw: prefix)protocol \(raw: forwarding) { }
             """
     }

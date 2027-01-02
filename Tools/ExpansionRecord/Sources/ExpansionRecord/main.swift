@@ -21,10 +21,11 @@ import UnderstudySamplesMacros
 //   diagnostic: its place, message and fix-its.
 // Files are read in the order given. A review aid, not a test: two records are compared with diff.
 // With `--count`, prints how much code the macros write for the sources of each file instead, one
-// line for each file that uses a macro; with `--time`, how long expanding them all takes, as the
-// median and range of 10 rounds after 3 warm-up rounds.
+// line for each file that uses a macro; with `--check`, those lines and then, after
+// "long comment: ", each comment line in the expansions that ends past column 100; with `--time`,
+// how long expanding them all takes, as the median and range of 10 rounds after 3 warm-up rounds.
 //
-// Usage: ExpansionRecord [--count | --time] [--] <file.swift>...
+// Usage: ExpansionRecord [--count | --check | --time] [--] <file.swift>...
 
 /// Every macro the package declares, by the name a source writes it with.
 let macros: [String: MacroSpec] = [
@@ -149,6 +150,43 @@ func count(in node: Syntax, where counts: (Syntax) -> Bool) -> Int {
     }
 }
 
+/// The comment lines in `code` that end past column 100, but for the ones the lint of hand-written
+/// comments lets run long too: a line with a URL, and one that quotes a compiler's error. A line of
+/// a string that only looks like a comment isn't one.
+func longCommentLines(in code: String) -> [String] {
+    let lines = code.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+    let long = lines.indices.filter { index in
+        let text = lines[index].drop { character in character == " " }
+        return lines[index].count > 100 && text.hasPrefix("//") && !text.hasPrefix("// expected-error: ")
+            && !text.contains("http://") && !text.contains("https://")
+    }
+    // Few sources have such a line, so only those are parsed.
+    let comments = long.isEmpty ? [] : commentLines(in: code)
+    return long.filter { index in comments.contains(index + 1) }.map { index in lines[index] }
+}
+
+/// The numbers of the lines in `code` that start a `//` or `///` comment.
+func commentLines(in code: String) -> Set<Int> {
+    let tree = Parser.parse(source: code)
+    let converter = SourceLocationConverter(fileName: "", tree: tree)
+    let numbers = tree.tokens(viewMode: .sourceAccurate).flatMap { token in
+        // `var` because each piece of trivia starts where the one before it ends.
+        var position = token.position
+        return token.leadingTrivia.pieces.compactMap { piece -> Int? in
+            defer {
+                position += piece.sourceLength
+            }
+            switch piece {
+            case .lineComment, .docLineComment:
+                return converter.location(for: position).line
+            default:
+                return nil
+            }
+        }
+    }
+    return Set(numbers)
+}
+
 /// Whether `node` is a declaration.
 func isDeclaration(_ node: Syntax) -> Bool {
     node.is(DeclSyntax.self)
@@ -172,25 +210,34 @@ struct FileCount {
     let lines: Int
     /// The declarations the macros add to them.
     let declarations: Int
+    /// The comment lines in the expanded sources that end past column 100.
+    let longComments: [String]
 
     /// Counts what the macros write for `sources`, all from the file at `path`.
     init(path: String, sources: [ExpandedSource]) {
         let added = sources.map { source in
             let code = expansion(of: source.text).code
             let declarations = count(in: code, where: isDeclaration) - count(in: source.text, where: isDeclaration)
-            return (lines: lineCount(code) - lineCount(source.text), declarations: declarations)
+            return (
+                lines: lineCount(code) - lineCount(source.text), declarations: declarations,
+                longComments: longCommentLines(in: code)
+            )
         }
         self.path = path
         self.sources = sources.count
         uses = sources.reduce(0) { total, source in total + count(in: source.text, where: isMacroUse) }
         lines = added.reduce(0) { total, written in total + written.lines }
         declarations = added.reduce(0) { total, written in total + written.declarations }
+        longComments = added.flatMap(\.longComments)
     }
 }
 
 /// Prints one line for each of the files at `paths` that uses a macro: how many sources and macro
-/// uses it holds, and the lines and declarations the macros add to them.
-func printCount(of paths: [String]) throws {
+/// uses it holds, and the lines and declarations the macros add to them. With
+/// `checksComments`, prints the comment lines past column 100 after them.
+func printCount(of paths: [String], checksComments: Bool = false) throws {
+    // `var` because the loop adds each file's.
+    var longComments: [String] = []
     for path in paths {
         let found = try sources(in: path)
         guard !found.isEmpty else {
@@ -201,6 +248,12 @@ func printCount(of paths: [String]) throws {
             "\(file.path): sources \(file.sources), macro uses \(file.uses),",
             "lines written \(file.lines), declarations written \(file.declarations)"
         )
+        longComments += file.longComments
+    }
+    if checksComments {
+        for comment in longComments {
+            print("long comment: \(comment)")
+        }
     }
 }
 
@@ -232,6 +285,8 @@ let arguments = CommandLine.arguments.dropFirst()
 let paths = arguments.filter { argument in !argument.hasPrefix("--") }
 if arguments.contains("--count") {
     try printCount(of: paths)
+} else if arguments.contains("--check") {
+    try printCount(of: paths, checksComments: true)
 } else if arguments.contains("--time") {
     try printTime(of: paths.flatMap(sources(in:)))
 } else {

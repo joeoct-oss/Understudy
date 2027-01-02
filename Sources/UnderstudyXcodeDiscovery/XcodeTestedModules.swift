@@ -26,6 +26,19 @@ public struct XcodeTestedModules {
         public let name: String
         /// The module's Swift files.
         public let swiftFiles: [URL]
+        /// The platforms the test target links it for.
+        let platforms: LinkedPlatforms
+
+        /// The `#if` condition code that imports the module needs, such as `os(macOS)` when the
+        /// test target links it for macOS only, or none when it is linked everywhere.
+        public var condition: String? {
+            platforms.condition
+        }
+
+        /// The module, linked for `platforms`.
+        func linked(for platforms: LinkedPlatforms) -> Self {
+            Self(name: name, swiftFiles: swiftFiles, platforms: platforms)
+        }
     }
 
     /// The modules, each name once.
@@ -57,42 +70,60 @@ public struct XcodeTestedModules {
         let kept = found.modules.filter { module in
             !listedModules.contains { listed in listed.replaces(module) }
         }
-        modules = Self.unique(kept) + listedModules.map(\.module)
+        modules = Self.unique(kept) + listedModules.map { listed in listed.linked(as: found) }
         warnings = found.missing
             .filter { module in !listedModules.contains { listed in listed.covers(module) } }
-            .map { module in Self.warning(module: module.name, testTarget: testTarget) }
+            .map { missing in Self.warning(missing, testTarget: testTarget) }
     }
 
-    /// `modules` with the first of each name.
+    /// `modules` with the first of each name, linked wherever any of them is.
     private static func unique(_ modules: [Module]) -> [Module] {
         modules.reduce(into: [Module]()) { all, module in
             if !all.contains(where: { earlier in earlier.name == module.name }) {
-                all.append(module)
+                let same = modules.filter { other in other.name == module.name }
+                all.append(module.linked(for: LinkedPlatforms(ofAny: same.map(\.platforms))))
             }
         }
     }
 
-    /// What to add to the list file for `module`, whose sources can't be found.
-    private static func warning(module: String, testTarget: String) -> String {
-        "GenerateSpiesPlugin: can't find the Swift files of '\(module)', which '\(testTarget)' links, so its marked "
-            + "protocols get no spies. Add a line with its module and their folder to \(ListedModules.fileName) in "
-            + "the test target's folder, such as '\(module) ../Packages/\(module)/Sources/\(module)'."
+    /// What to add to the list file for `missing`, which can't be read.
+    private static func warning(_ missing: ProjectModules.MissingModule, testTarget: String) -> String {
+        let module = missing.name
+        let problem =
+            missing.platforms.isUnreadable
+            ? "can't tell which platforms '\(testTarget)' links '\(module)' for"
+            : "can't find the Swift files of '\(module)', which '\(testTarget)' links"
+        return "GenerateSpiesPlugin: \(problem), so its marked protocols get no spies. Add a line with its module and "
+            + "the folder of its Swift files to \(ListedModules.fileName) in the test target's folder, such as "
+            + "'\(module) ../Packages/\(module)/Sources/\(module)'."
     }
 }
 
 extension ListedModules.Listed {
+    /// The line's module, linked for the platforms the project file gives the one it stands for. A
+    /// product it only shares a package with says nothing about it, so that filter doesn't count.
+    func linked(as found: ProjectModules) -> XcodeTestedModules.Module {
+        let replaced = found.modules.filter(replaces).map(\.platforms)
+        let named = found.missing.filter { missing in missing.name == module.name }.map(\.platforms)
+        return module.linked(for: LinkedPlatforms(ofAny: replaced + named))
+    }
+
     /// Whether the line takes the place of `other`, a module found another way: it has the same
     /// name, or its folder holds all of that module's files, so a wrong name can be put right.
     func replaces(_ other: XcodeTestedModules.Module) -> Bool {
-        let inside = other.swiftFiles.allSatisfy { file in file.isInside(folder) }
-        return module.name == other.name || (inside && !other.swiftFiles.isEmpty)
+        module.name == other.name || holds(other.swiftFiles)
     }
 
-    /// Whether the line answers for `missing`: it has the module's name. When the package hides
-    /// which modules the product holds, any folder in the package answers, since nothing but the
-    /// person who wrote the line knows their names.
+    /// Whether `files` are all in the line's folder, and there is at least one.
+    private func holds(_ files: [URL]) -> Bool {
+        !files.isEmpty && files.allSatisfy { file in file.isInside(folder) }
+    }
+
+    /// Whether the line answers for `missing`: it has the module's name, or its files. When the
+    /// package hides which modules the product holds, any folder in the package answers, since
+    /// nothing but the person who wrote the line knows their names.
     func covers(_ missing: ProjectModules.MissingModule) -> Bool {
         let inPackage = missing.packageFolder.map(folder.isInside) ?? false
-        return module.name == missing.name || inPackage
+        return module.name == missing.name || inPackage || holds(missing.swiftFiles)
     }
 }

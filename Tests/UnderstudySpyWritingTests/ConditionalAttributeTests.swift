@@ -51,6 +51,21 @@ struct ConditionalAttributeTests {
         #expect(spies.internalSpies.contains(media))
     }
 
+    @Test(
+        "An import's attribute that is about its own module isn't copied",
+        arguments: ["@_exported", "@_implementationOnly", "@_spiOnly", "@`_exported`"]
+    )
+    func attributeAboutItsOwnModuleIsLeftOut(attribute: String) {
+        let spies = scan(
+            "\(attribute) import Media\n@preconcurrency \(attribute) import Dispatch\nimport Media\n\n"
+                + "// understudy:spy\nprotocol Clock {}"
+        )
+
+        #expect(!spies.internalSpies.contains(attribute))
+        #expect(spies.internalSpies.ranges(of: "import Media\n").count == 1)
+        #expect(spies.internalSpies.contains("\n@preconcurrency import Dispatch\n"))
+    }
+
     @Test("Two modules whose spies step aside for each other's @GenerateSpies under #if don't clash")
     func spiesSteppingAsideForEachOtherDontClash() {
         let domain = scan("// understudy:spy\n#if FEATURE\n@GenerateSpies\n#endif\nprotocol Store {}")

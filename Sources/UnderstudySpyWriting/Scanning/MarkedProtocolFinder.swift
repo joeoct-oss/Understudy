@@ -78,12 +78,24 @@ final class MarkedProtocolFinder: SyntaxVisitor {
         }
     }
 
+    /// Whether `element` is an import's attribute that says what the module that holds the import
+    /// does with it, not how the file sees the imported one. In a test target, `@_exported` would
+    /// pass the module on to whoever imports the target, and `@_implementationOnly` clashes with a
+    /// plain import of the module in the target's other files.
+    private static func isAboutItsOwnModule(_ element: AttributeListSyntax.Element) -> Bool {
+        ["_exported", "_implementationOnly", "_spiOnly"].contains(attributeName(of: element))
+    }
+
     /// Whether `element` is `@GenerateSpies`, written alone or with its module, either name in
     /// backticks or not.
     static func isGenerateSpies(_ element: AttributeListSyntax.Element) -> Bool {
+        ["GenerateSpies", "Understudy.GenerateSpies"].contains(attributeName(of: element))
+    }
+
+    /// The name of the attribute `element` is, without backticks, or nothing when it is an `#if`.
+    private static func attributeName(of element: AttributeListSyntax.Element) -> String {
         let written = element.as(AttributeSyntax.self)?.attributeName.trimmedDescription ?? ""
-        let name = written.filter { character in character != "`" }
-        return name == "GenerateSpies" || name == "Understudy.GenerateSpies"
+        return written.filter { character in character != "`" }
     }
 
     /// The conditions under which `attributes` hold `@GenerateSpies` inside an `#if`, one for
@@ -135,12 +147,13 @@ final class MarkedProtocolFinder: SyntaxVisitor {
     override func visit(_ node: ImportDeclSyntax) -> SyntaxVisitorContinueKind {
         // An import is always at the top level of a file, and always names a module first. It is
         // written as the file writes it, attributes, kind and whole path included, so the spy
-        // sees what the protocol sees; only an access level, such as `public`, is left out. The
-        // module and declaration it names are kept without backticks, the way names are matched.
+        // sees what the protocol sees; only an access level, such as `public`, and an attribute
+        // about the protocol's own module are left out. The module and declaration it names are
+        // kept without backticks, the way names are matched.
         let module = FunctionRequirement.unescaped(node.path.first?.name.text ?? node.path.trimmedDescription)
         // An attribute under `#if` starts and ends with a directive, which must have its line
         // to itself, so a line break comes after it and before it.
-        let written = Array(node.attributes)
+        let written = Array(node.attributes).filter { element in !Self.isAboutItsOwnModule(element) }
         let isConditional = { (index: Int) in
             written.indices.contains(index) && written[index].is(IfConfigDeclSyntax.self)
         }
@@ -149,7 +162,7 @@ final class MarkedProtocolFinder: SyntaxVisitor {
         }.joined()
         let kind = node.importKindSpecifier.map { kind in kind.text + " " } ?? ""
         let statement = attributes + "import " + kind + node.path.trimmedDescription
-        let isBare = node.attributes.isEmpty && node.importKindSpecifier == nil && node.path.count == 1
+        let isBare = written.isEmpty && node.importKindSpecifier == nil && node.path.count == 1
         let named = node.path.last.map { component in FunctionRequirement.unescaped(component.name.text) }
         let declaration = node.importKindSpecifier == nil ? nil : named
         imports.append(
