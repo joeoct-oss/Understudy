@@ -29,10 +29,11 @@
 #    report their gate as a pass with no macOS job: they run in the merge queue. The tests on one
 #    Mac before the review are a workflow of their own (mac-check.yml), which the label starts.
 # Merge queue, about 11 minutes with a Mac free for each job: of the fast checks, only which later
-#    legs the change needs and which Apple jobs already passed; no lint, format or tool check runs
-#    there, since the deeper Linux and Apple checks build and test the merged code, and the push to main runs the fast checks again (Yousef, 2026-12-04). SonarQube's
-#    gate passes without an analysis (it passed on the pull request, and main's push analyses the
-#    merged code); the release check; and
+#    legs the change needs and which Apple jobs already passed, and that the record of equivalent
+#    mutants matches the merged sources; no lint, format or other tool check runs there, since the
+#    deeper Linux and Apple checks build and test the merged code, and the push to main runs the
+#    fast checks again (Yousef, 2026-12-04). SonarQube's gate passes without an analysis (it passed
+#    on the pull request, and main's push analyses the merged code); the release check; and
 #    the Apple platform checks beside the Linux checks, not after them, since the pull
 #    request already proved Linux. Their two macos-15 jobs run there only when the merge releases a
 #    version, and otherwise at night (apple.yml says why). The Linux checks reuse the pull request
@@ -104,8 +105,8 @@ jobs:
   fast:
     name: Fast checks
     # Every other job needs this one, so a close runs nothing. In the merge queue only the leg
-    # decision and the lookup of earlier Apple passes run: every lint, format and tool step skips
-    # there (Yousef, 2026-12-04).
+    # decision, the lookup of earlier Apple passes and the check of the record of equivalent mutants
+    # run: every lint, format and other tool step skips there (Yousef, 2026-12-04).
     if: ${{ github.event.action != 'closed' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

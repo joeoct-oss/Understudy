@@ -210,6 +210,19 @@ struct InoutParameterTests {
         #expect(scriptedText == "two synced")
     }
 
+    @Test("A call that isn't async leaves the hold for the next async call, when it may change its argument too")
+    func callThatIsNotAsyncLeavesTheHold() async {
+        let spy = Spy<String, Int>(returning: 0)
+        let held = spy.holdNextCall()
+        // Resumed before the calls, so the one that takes the hold returns this at once.
+        held.resume(returning: 7)
+        // `var` because the call takes it `inout`.
+        var text = "a"
+
+        #expect(spy(changing: &text) == 0)
+        #expect(await spy.respond(toChanging: &text) == 7)
+    }
+
     @Test("A rethrows function's spy records an inout closure, writes its change back and never calls it")
     func rethrowsWritesTheClosureBack() throws {
         let neverCalled: () throws -> Void = {
