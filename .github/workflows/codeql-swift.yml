@@ -5,15 +5,15 @@
 # configuration as main's, so code scanning compares them: without one its CodeQL check reports
 # "1 configuration not found" and can't tell which Swift alerts it adds.
 # - CodeQL reads Swift only on macOS and a scan takes up to half an hour, and the whole account gets
-#   5 macOS jobs at once, which the merge queue's Apple checks fill. So only a change to the Swift
-#   .github/codeql-swift.toml names is scanned, on a pull request or a push to main. That file says
-#   which paths count, and leaves out the DocC catalogs, which compile no Swift. A pull request that
-#   touches none of them has main's Swift, so a Linux job uploads main's newest Swift result again
-#   for its commit, when no Swift changed on main since that result, after the waits below; a push
-#   to main that touches none isn't scanned again. A renamed file counts by its old path too, and a
-#   pull request with too many files to list is scanned. A pull request reads the paths from its
-#   base, so the one that adds or changes them is judged by the file before it (scanned in full when
-#   the base has none).
+#   5 macOS jobs at once, which the merge queue's Apple checks need most of. So only a change to
+#   the Swift .github/codeql-swift.toml names is scanned, on a pull request or a push to main. That
+#   file says which paths count, and leaves out the DocC catalogs, which compile no Swift. A pull
+#   request that touches none of them has main's Swift, so a Linux job uploads main's newest Swift
+#   result again for its commit, when no Swift changed on main since that result, after the waits
+#   below; a push to main that touches none isn't scanned again. A renamed file counts by its old
+#   path too, and a pull request with too many files to list is scanned. A pull request reads the
+#   paths from its base, so the one that adds or changes them is judged by the file before it
+#   (scanned in full when the base has none).
 # - A pull request is scanned only once its "Fast checks" passed, so a head that can't merge
 #   doesn't take a macOS slot; when they fail, the CodeQL Swift gate fails and says so. Fast checks
 #   that haven't reported within the wait limit don't hold the scan back
