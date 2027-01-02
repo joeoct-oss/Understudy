@@ -18,8 +18,10 @@
 #   jobs in the queue got no Mac, against 4 of 37 on macos-26, and 10 of the 14 failed queue runs
 #   would have passed without them. The price: code that breaks only on them reaches main, and
 #   that night's run reports it. Looked at again when the count of failed queue runs ends on
-#   6 January 2027. To put them back in every queue run, give skip-oldest the same value as
-#   skip-tests in checks.yml's call.
+#   6 January 2027. To put them back in every queue run that needs the Apple checks, let
+#   checks.yml's call skip them only on a pull request, or when the Apple leg isn't needed and the
+#   merge releases no version: a release that changes only the changelog still needs both before it
+#   merges.
 # - "Apple builds and tests" is the gate: it passes only when every job below that this run asks
 #   for passed, in this run or in the earlier one the next point allows. "Oldest Xcode and
 #   platforms" says that the two macos-15 jobs did, which release.yml asks for before it publishes.
