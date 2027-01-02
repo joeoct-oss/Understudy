@@ -12,7 +12,8 @@
 #
 # Decides whether codeql-swift.yml scans the Swift, and how, and writes the answer to
 # $GITHUB_OUTPUT: scan (true or false), mode (full scans on macOS; reuse uploads main's newest
-# Swift result again, on Linux) and, in reuse mode, reuse-analysis ("<analysis id> <commit>").
+# Swift result again, on Linux), in reuse mode reuse-analysis ("<analysis id> <commit>"), and the
+# runner and xcode a scan uses.
 # codeql-swift.yml's header says why each case is scanned or not.
 # - A pull request is scanned only once "Fast checks" passed on its head (Yousef, 2026-12-05): a
 #   head that fails them can't merge, so a 12 to 25 minute macOS scan of it is wasted. This waits
@@ -36,6 +37,10 @@
 #   result (engineering-standards#78). ignored_paths may be left out. A pull request is judged by
 #   the file at its base, read through the API, so a change to the file never decides its own
 #   scan. Settings that can't be read, or a pattern grep can't read, mean the Swift is scanned.
+# - The same file names the scan's runner and xcode. They are read from the run's own commit, so a
+#   pull request that changes them is scanned, with its own. Only a GitHub-hosted macOS runner with
+#   no larger size and an Xcode in /Applications are taken; without them nothing can be scanned, so
+#   the run fails.
 # - A file counts by its path or, for a renamed file, its old path. A list of changed files that
 #   can't be read, or that GitHub cuts at 300 files, counts as touching the Swift, and so does a
 #   newest Swift result that can't be read: when in doubt, the Swift is scanned.
@@ -53,6 +58,9 @@ script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 settings_path=".github/codeql-swift.toml"
 swift_paths=""
 ignored_paths=""
+# The runner and the Xcode of this run's commit and of a pull request's base, as read_machine prints.
+machine=""
+base_machine=""
 # What jq prints instead of the changed files when GitHub cut the list.
 too_many="(too many changed files to list)"
 
@@ -80,6 +88,29 @@ print(ignored)
 PYTHON
 }
 
+# Prints the settings file $1's runner and xcode on one line, and fails when it names no runner and
+# Xcode a scan may use.
+read_machine() {
+    python3 -I - "$1" << 'PYTHON'
+import re
+import sys
+import tomllib
+
+path = sys.argv[1]
+try:
+    with open(path, "rb") as handle:
+        settings = tomllib.load(handle)
+except (OSError, tomllib.TOMLDecodeError) as error:
+    sys.exit(f"{path} can't be read: {error}")
+runner, xcode = str(settings.get("runner")), str(settings.get("xcode"))
+if not re.fullmatch(r"macos-\d+", runner):
+    sys.exit(f"{path} needs runner, a macOS runner of GitHub's such as macos-26")
+if not re.fullmatch(r"/Applications/Xcode[\w.-]*\.app", xcode):
+    sys.exit(f"{path} needs xcode, such as /Applications/Xcode_26.6.app")
+print(runner, xcode)
+PYTHON
+}
+
 # Sets swift_paths and ignored_paths from the settings file $1, named $2 in messages. Fails,
 # with a warning, when the file can't be read or grep can't read a pattern, so the caller scans.
 load_scope() {
@@ -104,7 +135,8 @@ load_scope() {
 }
 
 # Loads the scope from the settings file at the pull request's base, not its own, which may
-# change it. Fails when the base has none, as before the file was added, so the caller scans.
+# change it, and sets base_machine, empty when the base names none. Fails when the base has no such
+# file, as before it was added, so the caller scans.
 load_base_scope() {
     local base_file
     base_file=$(mktemp)
@@ -116,6 +148,7 @@ load_base_scope() {
     fi
     local loaded=0
     load_scope "$base_file" "$settings_path at ${PR_BASE:0:7}" || loaded=$?
+    base_machine=$(read_machine "$base_file" 2> /dev/null) || base_machine=""
     rm -f -- "$base_file"
     return "$loaded"
 }
@@ -124,12 +157,31 @@ output() {
     echo "$1" >> "$GITHUB_OUTPUT"
 }
 
+# Prints the files the commits from $1 to $2 change, with a renamed file's old path too, or
+# $too_many when GitHub cut the list. Fails when they can't be listed.
+changed_files() {
+    gh api "repos/$GH_REPO/compare/$1...$2" \
+        --jq "if (.files | length) >= 300 then \"$too_many\" else .files[] | .filename, (.previous_filename // empty) end"
+}
+
+# Whether the pull request changes the runner or the Xcode its scan uses. Main may have moved on
+# from its base, so a difference counts only when the pull request touches the file.
+changes_machine() {
+    local files
+    [[ "$machine" != "$base_machine" ]] || return 1
+    if ! files=$(changed_files "$PR_BASE" "$PR_HEAD"); then
+        echo "The changed files couldn't be listed, so the Swift is scanned."
+        return 0
+    fi
+    grep --fixed-strings --line-regexp -- "$settings_path" <<< "$files" || return 1
+    echo "It changes the runner or the Xcode, so the Swift is scanned with its own."
+}
+
 # Whether the commits from $1 to $2 touch the Swift the scan reads: the paths swift_paths matches
 # and ignored_paths doesn't. The matching paths are printed, so the log shows why.
 touches_swift() {
     local files
-    if ! files=$(gh api "repos/$GH_REPO/compare/$1...$2" \
-        --jq "if (.files | length) >= 300 then \"$too_many\" else .files[] | .filename, (.previous_filename // empty) end"); then
+    if ! files=$(changed_files "$1" "$2"); then
         echo "The changed files couldn't be listed, so the Swift is scanned."
         return 0
     fi
@@ -209,6 +261,12 @@ waited_for_main_scan() {
     return 1
 }
 
+if ! machine=$(read_machine "$script_dir/../$settings_path"); then
+    echo "::error::$settings_path names no runner and Xcode a scan can use, so the Swift can't be scanned."
+    exit 1
+fi
+output "runner=${machine%% *}"
+output "xcode=${machine#* }"
 output "mode=full"
 
 if [[ "$EVENT" == "pull_request" ]]; then
@@ -218,7 +276,7 @@ if [[ "$EVENT" == "pull_request" ]]; then
         exit 0
     fi
     output "scan=true"
-    if ! load_base_scope || touches_swift "$PR_BASE" "$PR_HEAD"; then
+    if ! load_base_scope || touches_swift "$PR_BASE" "$PR_HEAD" || changes_machine; then
         exit 0
     fi
     if ! main_result_holds; then

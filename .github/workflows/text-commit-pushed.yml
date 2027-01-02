@@ -7,6 +7,8 @@
 # - Every push, not only those changing the text folder, so a branch pushed to during a run gets a
 #   run of its own that clears it. A forced push or a branch delete is skipped here, so nothing is
 #   published for it.
+# - A private repository may name its own Linux runner in the variable LINUX_RUNNER. A public one
+#   never does: a self-hosted runner must not run what strangers send.
 # The same file is in every repository that runs it: it changes in engineering-standards'
 # workflows/github/, never here.
 name: Text commit pushed
@@ -23,7 +25,7 @@ jobs:
     if: >-
       github.triggering_actor == 'JoeOCT91' && github.actor == 'JoeOCT91'
       && github.event.deleted == false && github.event.forced == false
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions:
       contents: read
