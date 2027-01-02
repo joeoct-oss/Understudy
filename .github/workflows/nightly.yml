@@ -9,10 +9,12 @@
 #   noticed" keeps one issue here with them, its text replaced each night with no comment, and
 #   closes it when there are none. It leaves the issue alone on a night some mutants didn't run.
 # - "Report the night" keeps one issue open here while a night fails, and closes it when one
-#   passes (scripts/report-scheduled-run.py, the one home for that rule). A night whose only
-#   trouble was that GitHub had no Mac for a job changes no issue.
-# Hardening as in ci.yml. Only the two report jobs can write, and only issues; they run no
-# package code.
+#   passes (scripts/report-scheduled-run.py, the one home for that rule). When a night's only
+#   trouble was that GitHub had no Mac for a job, it starts "Start jobs again"
+#   (start-jobs-again.yml), which starts those jobs again an hour later, twice at most. Two such
+#   nights in a row open the issue too.
+# Hardening as in ci.yml. Only the two report jobs can write issues, and the last one can start
+# that workflow; they run no package code.
 name: Nightly checks
 
 on:
@@ -115,7 +117,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      actions: read # this run's jobs
+      actions: write # reads this run's jobs, and starts the workflow that starts lost ones again
       contents: read
       issues: write # opens, updates or closes the one issue
     steps:
@@ -131,4 +133,5 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: >-
           python3 -I scripts/report-scheduled-run.py --title "Nightly checks fail on main"
-          --gate "Apple platform checks / Apple builds and tests"
+          --gate "Apple platform checks / Apple builds and tests" --gate "Report the night"
+          --again-with start-jobs-again.yml
